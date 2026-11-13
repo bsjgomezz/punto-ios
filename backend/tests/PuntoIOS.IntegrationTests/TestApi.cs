@@ -35,22 +35,29 @@ public sealed class TestApi : IDisposable
     /// <summary>Servicios de la API, para revisar directamente lo que quedó guardado en la base.</summary>
     public IServiceProvider Servicios => _factory.Services;
 
-    public static async Task<TestApi> CrearAsync(PostgresFixture postgres)
+    /// <param name="postgres">Contenedor compartido; cada API trabaja en una base nueva.</param>
+    /// <param name="configuracion">Valores extra (o que reemplazan a los de prueba), p. ej. los límites del portal.</param>
+    public static async Task<TestApi> CrearAsync(PostgresFixture postgres, IReadOnlyDictionary<string, string?>? configuracion = null)
     {
         var cadena = await postgres.CrearBaseDeDatosAsync();
+
+        var valores = new Dictionary<string, string?>
+        {
+            ["Firebase:ProjectId"] = ProjectId,
+            ["ConnectionStrings:Default"] = cadena,
+            ["Database:MigrateOnStartup"] = "true",
+            ["Seed:AdminEmail"] = EmailAdministrador,
+            ["Archivos:Carpeta"] = Path.Combine(Path.GetTempPath(), "puntoios-tests", Guid.NewGuid().ToString("N")),
+        };
+        foreach (var (clave, valor) in configuracion ?? new Dictionary<string, string?>())
+        {
+            valores[clave] = valor;
+        }
 
         var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
-            builder.ConfigureAppConfiguration((_, config) =>
-                config.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Firebase:ProjectId"] = ProjectId,
-                    ["ConnectionStrings:Default"] = cadena,
-                    ["Database:MigrateOnStartup"] = "true",
-                    ["Seed:AdminEmail"] = EmailAdministrador,
-                    ["Archivos:Carpeta"] = Path.Combine(Path.GetTempPath(), "puntoios-tests", Guid.NewGuid().ToString("N")),
-                }));
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(valores));
             builder.ConfigureTestServices(services =>
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
                 {

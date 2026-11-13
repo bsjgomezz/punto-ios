@@ -1216,3 +1216,94 @@ span.patron-celda {
   border: 1px solid var(--line);
   cursor: pointer;
 }
+
+/* Portal público de seguimiento (pensado para celular) */
+.portal-ordenes {
+  display: grid;
+  gap: 1rem;
+  margin-top: 0.9rem;
+}
+
+.portal-orden {
+  padding: 1rem 1rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--surface);
+}
+
+.portal-orden-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.8rem;
+}
+
+.portal-orden-titulo {
+  margin: 0;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.portal-frase {
+  margin: 0.6rem 0 0.4rem;
+  font-weight: 600;
+}
+
+.portal-presupuesto {
+  margin: 0 0 0.9rem;
+  padding-top: 0.2rem;
+}
+
+.portal-presupuesto-titulo {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.portal-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portal-item,
+.portal-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.8rem;
+  padding: 0.45rem 0.1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.portal-total {
+  margin: 0;
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+.portal-monto {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.portal-presupuesto-estado {
+  margin: 0.3rem 0 0.2rem;
+  font-weight: 600;
+  color: var(--violet);
+}
+
+.portal-presupuesto-estado[data-estado="aprobado"] {
+  color: var(--ok);
+}
+
+.portal-presupuesto-estado[data-estado="rechazado"] {
+  color: var(--bad);
+}
+
+.portal-pie {
+  margin-top: 2.5rem;
+}

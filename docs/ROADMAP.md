@@ -55,7 +55,7 @@ Backend ASP.NET Core con solución por capas, frontend Next.js (TS estricto), Po
 **Aceptación:** una reparación completa desde ingreso hasta entrega, con historial.
 
 ### Fase 7 — Portal de seguimiento y notificaciones → Hito A
-- S18 Portal público: consulta por código, DTOs públicos, rate limiting y anti-enumeración.
+- S18 Portal público: consulta por código, DTOs públicos, rate limiting y anti-enumeración. ✅ *(`POST /api/v1/portal/consulta` anónimo, con el código en el cuerpo (no en la URL). DTOs públicos propios: solo nombre de pila, equipos con los últimos 4 dígitos del IMEI y reparaciones con estado, fechas y presupuesto vigente con ítems; nunca notas, diagnóstico, técnico, cobro, garantía, teléfono ni ids. Anti-enumeración: formato roto, código inexistente y código regenerado devuelven el mismo 404 `codigo_invalido`. Límites "muy estrictos" en memoria: 5 consultas/min por IP y 20/min por código; desde el 3.º código inválido la IP se bloquea de forma progresiva (1, 5, 15 y 60 min) y recibe 429 con `Retry-After`, aun con un código válido. Los logs nunca llevan el código (solo IP, motivo y 8 caracteres de la huella). Cabeceras `no-store` y `no-referrer`. Sin migración. Limitación: los contadores son por instancia; con varias instancias haría falta un almacén compartido; detrás de proxy hay que activar `Proxy:ConfiarEnEncabezadosReenviados`. Frontend: `/seguimiento/{código}` y `/seguimiento` (ingreso manual), con presupuesto solo informativo hasta S19. Backend 418/418, frontend 159/159; lint y typecheck limpios; verificado por el usuario)*
 - S19 Aprobar/rechazar presupuesto desde el portal (idempotente, timestamp de servidor).
 - S20 Notificaciones internas (bandeja, leídas, enlaces) para eventos de reparación y presupuestos.
 

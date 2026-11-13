@@ -36,6 +36,13 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
         return new PagedResult<OrdenReparacion>(items, pagina.Page, pagina.PageSize, total);
     }
 
+    public async Task<IReadOnlyList<OrdenReparacion>> ListarPorClienteAsync(Guid clienteId, int maximo, CancellationToken ct) =>
+        await db.OrdenesReparacion
+            .Where(o => o.ClienteId == clienteId)
+            .OrderByDescending(o => o.CreadoEn).ThenByDescending(o => o.Numero)
+            .Take(maximo)
+            .ToListAsync(ct);
+
     public void Agregar(OrdenReparacion orden) => db.OrdenesReparacion.Add(orden);
 
     public void AgregarFoto(FotoOrden foto) => db.FotosOrden.Add(foto);

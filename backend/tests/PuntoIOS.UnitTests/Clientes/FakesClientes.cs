@@ -21,6 +21,9 @@ internal sealed class ClienteRepoEnMemoria : IClienteRepositorio
     public Task<IReadOnlyList<Cliente>> ObtenerPorIdsAsync(IEnumerable<Guid> ids, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Cliente>>(Clientes.Where(c => ids.Contains(c.Id)).ToList());
 
+    public Task<Cliente?> ObtenerPorHuellaDeCodigoAsync(string huella, CancellationToken ct) =>
+        Task.FromResult(Clientes.FirstOrDefault(c => c.CodigoSeguimientoHuella == huella));
+
     public Task<IReadOnlyList<Cliente>> BuscarPorTelefonoAsync(string telefonoNormalizado, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Cliente>>(Clientes.Where(c => c.TelefonoNormalizado == telefonoNormalizado).ToList());
 
@@ -121,6 +124,20 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
                     && o.Estado != PuntoIOS.Domain.Reparaciones.EstadosDeReparacion.Cancelado))
             .ToList();
         return Task.FromResult(new PagedResult<PuntoIOS.Domain.Reparaciones.OrdenReparacion>(items, pagina.Page, pagina.PageSize, items.Count));
+    }
+
+    public int ListadosPorCliente { get; private set; }
+
+    public Task<IReadOnlyList<PuntoIOS.Domain.Reparaciones.OrdenReparacion>> ListarPorClienteAsync(
+        Guid clienteId, int maximo, CancellationToken ct)
+    {
+        ListadosPorCliente++;
+        return Task.FromResult<IReadOnlyList<PuntoIOS.Domain.Reparaciones.OrdenReparacion>>(
+            Ordenes
+                .Where(o => o.ClienteId == clienteId)
+                .OrderByDescending(o => o.CreadoEn).ThenByDescending(o => o.Numero)
+                .Take(maximo)
+                .ToList());
     }
 
     public void Agregar(PuntoIOS.Domain.Reparaciones.OrdenReparacion orden) => Ordenes.Add(orden);

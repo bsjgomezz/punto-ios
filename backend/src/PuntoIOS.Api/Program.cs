@@ -1,5 +1,7 @@
+using System.Net;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using PuntoIOS.Api.Authentication;
 using PuntoIOS.Api.Configuration;
@@ -99,6 +101,33 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+}
+
+// Detrás de un proxy inverso (nginx, Caddy...): toma la IP real del cliente de X-Forwarded-For. Apagado por defecto
+// para que nadie pueda falsear su IP mandando ese encabezado (el portal limita y bloquea por IP). Solo se confía en
+// proxies de loopback y en los que se listen en Proxy:ProxiesConfiables (IPs separadas por coma). Va antes de
+// CORS y de la autenticación para que todo lo que sigue vea la IP y el esquema reales.
+if (app.Configuration.GetValue<bool>("Proxy:ConfiarEnEncabezadosReenviados"))
+{
+    var reenviados = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    };
+    var proxies = (app.Configuration["Proxy:ProxiesConfiables"] ?? string.Empty)
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    foreach (var proxy in proxies)
+    {
+        if (IPAddress.TryParse(proxy, out var direccion))
+        {
+            reenviados.KnownProxies.Add(direccion);
+        }
+        else
+        {
+            app.Logger.LogWarning("Proxy:ProxiesConfiables tiene una IP inválida que se ignora: {Proxy}", proxy);
+        }
+    }
+
+    app.UseForwardedHeaders(reenviados);
 }
 
 if (app.Configuration.GetValue<bool>("Https:Redirect"))

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using PuntoIOS.Application.Common.Archivos;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Infrastructure.Archivos;
@@ -7,8 +8,11 @@ using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
+using PuntoIOS.Application.Features.Portal;
+using PuntoIOS.Application.Features.Portal.Puertos;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Infrastructure.Persistence;
+using PuntoIOS.Infrastructure.Portal;
 
 namespace PuntoIOS.Infrastructure;
 
@@ -40,6 +44,12 @@ public static class DependencyInjection
         services.AddSingleton<ILocalActual, LocalUnico>();
         services.AddScoped<InicializadorBaseDeDatos>();
         services.AddSingleton<IAlmacenDeArchivos>(sp => new AlmacenEnDisco(carpetaArchivos?.Invoke(sp)));
+
+        // Singleton: guarda los cupos y bloqueos del portal entre solicitudes (en memoria, por instancia).
+        // Las opciones (sección "Portal") y el TimeProvider los registra la API.
+        services.AddSingleton<IControlDeIntentosDelPortal>(sp => new ControlDeIntentosEnMemoria(
+            sp.GetRequiredService<IOptions<PortalOptions>>().Value,
+            sp.GetRequiredService<TimeProvider>()));
         return services;
     }
 }

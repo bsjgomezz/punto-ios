@@ -18,6 +18,9 @@ internal sealed class ClienteRepositorio(PuntoIosDbContext db) : IClienteReposit
         return await db.Clientes.Where(c => lista.Contains(c.Id)).ToListAsync(ct);
     }
 
+    public Task<Cliente?> ObtenerPorHuellaDeCodigoAsync(string huella, CancellationToken ct) =>
+        db.Clientes.FirstOrDefaultAsync(c => c.CodigoSeguimientoHuella == huella, ct);
+
     public async Task<IReadOnlyList<Cliente>> BuscarPorTelefonoAsync(string telefonoNormalizado, CancellationToken ct) =>
         await db.Clientes
             .Where(c => c.TelefonoNormalizado == telefonoNormalizado)

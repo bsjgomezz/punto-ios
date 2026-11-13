@@ -10,6 +10,12 @@ public interface IClienteRepositorio
 
     Task<IReadOnlyList<Cliente>> ObtenerPorIdsAsync(IEnumerable<Guid> ids, CancellationToken ct);
 
+    /// <summary>
+    /// Cliente cuyo código de seguimiento vigente tiene esa huella (ver <c>CodigoSeguimiento.Huella</c>), o null.
+    /// Un código regenerado deja de encontrarse porque la huella guardada pasa a ser la del código nuevo.
+    /// </summary>
+    Task<Cliente?> ObtenerPorHuellaDeCodigoAsync(string huella, CancellationToken ct);
+
     /// <summary>Clientes cuyo teléfono normalizado coincide (para detectar duplicados).</summary>
     Task<IReadOnlyList<Cliente>> BuscarPorTelefonoAsync(string telefonoNormalizado, CancellationToken ct);
 

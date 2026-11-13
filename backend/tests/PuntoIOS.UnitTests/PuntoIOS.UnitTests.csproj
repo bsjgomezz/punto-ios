@@ -21,6 +21,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PuntoIOS.Domain\PuntoIOS.Domain.csproj" />
     <ProjectReference Include="..\..\src\PuntoIOS.Application\PuntoIOS.Application.csproj" />
+    <!-- Para probar adaptadores sin base de datos (p. ej. el control de intentos del portal, que vive en memoria). -->
+    <ProjectReference Include="..\..\src\PuntoIOS.Infrastructure\PuntoIOS.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

@@ -16,11 +16,12 @@ export class ApiError extends Error {
 async function request<T>(
   method: "GET" | "POST" | "PUT",
   path: string,
-  token: string,
+  token: string | null,
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  // token null = pedido anónimo (portal público): no se manda Authorization.
+  const headers: Record<string, string> = token === null ? {} : { Authorization: `Bearer ${token}` };
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -51,6 +52,11 @@ export function apiPost<T>(path: string, token: string, body: unknown, signal?: 
 /** PUT autenticado con cuerpo JSON. */
 export function apiPut<T>(path: string, token: string, body: unknown, signal?: AbortSignal): Promise<T> {
   return request<T>("PUT", path, token, body, signal);
+}
+
+/** POST anónimo con cuerpo JSON (portal público): no manda el header Authorization. */
+export function apiPostPublico<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  return request<T>("POST", path, null, body, signal);
 }
 
 /** POST autenticado con `multipart/form-data` (subida de archivos). */

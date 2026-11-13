@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using PuntoIOS.Api.Authentication;
+using PuntoIOS.Api.Portal;
 using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Clientes.ActualizarCliente;
@@ -16,6 +17,9 @@ using PuntoIOS.Application.Features.Dispositivos.ListarDispositivos;
 using PuntoIOS.Application.Features.Dispositivos.ObtenerDispositivo;
 using PuntoIOS.Application.Features.Dispositivos.RevelarImei;
 using PuntoIOS.Application.Features.Identidad.ActualizarUsuario;
+using PuntoIOS.Application.Features.Portal;
+using PuntoIOS.Application.Features.Portal.ConsultarPortal;
+using PuntoIOS.Application.Features.Portal.Puertos;
 using PuntoIOS.Application.Features.Reparaciones.ActualizarDatosTecnicos;
 using PuntoIOS.Application.Features.Reparaciones.CambiarEstado;
 using PuntoIOS.Application.Features.Reparaciones.ConsultarOrdenes;
@@ -78,6 +82,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ListarVersionesPresupuestoHandler>();
         services.AddScoped<ResponderPresupuestoHandler>();
         services.AddScoped<EntregarOrdenHandler>();
+
+        // Portal público: límites de la sección "Portal" (el control de intentos lo registra AddInfrastructure).
+        services.AddOptions<PortalOptions>().BindConfiguration(PortalOptions.Seccion);
+        services.AddSingleton<IBitacoraDelPortal, BitacoraDelPortalConLogger>();
+        services.AddScoped<ConsultarPortalHandler>();
         return services;
     }
 

@@ -8,6 +8,7 @@ using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
+using PuntoIOS.Application.Features.Notificaciones.Puertos;
 using PuntoIOS.Application.Features.Portal;
 using PuntoIOS.Application.Features.Portal.Puertos;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
@@ -41,6 +42,8 @@ public static class DependencyInjection
         services.AddScoped<IOrdenReparacionRepositorio, OrdenReparacionRepositorio>();
         services.AddScoped<IAuditoriaRepositorio, AuditoriaRepositorio>();
         services.AddScoped<IDirectorioDeUsuarios, DirectorioDeUsuarios>();
+        services.AddScoped<INotificacionRepositorio, NotificacionRepositorio>();
+        services.AddScoped<IDestinatariosDeNotificaciones, DestinatariosDeNotificaciones>();
         services.AddSingleton<ILocalActual, LocalUnico>();
         services.AddScoped<InicializadorBaseDeDatos>();
         services.AddSingleton<IAlmacenDeArchivos>(sp => new AlmacenEnDisco(carpetaArchivos?.Invoke(sp)));

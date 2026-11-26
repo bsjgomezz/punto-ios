@@ -24,9 +24,9 @@
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1794611245.6251378,
-    "seen": 1794611394.5598218,
-    "ast_hash": "ddfcf91439e88188dc74560ffc1214d8",
+    "mtime": 1795708187.424508,
+    "seen": 1795708445.601279,
+    "ast_hash": "a5b9def61efa480499d5ff4aacf26647",
     "semantic_hash": ""
   },
   "docs/SDD.md": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/Extensions/ServiceCollectionExtensions.cs": {
-    "mtime": 1794517824.4851522,
-    "seen": 1794611394.5555348,
-    "ast_hash": "9ab8ff7e17e2c690eb6e8489875e0dbc",
+    "mtime": 1794612723.870287,
+    "seen": 1795708445.601279,
+    "ast_hash": "9d396506bc2e5a7bb5e37e93f225f00b",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Common/Results/Resultado.cs": {
@@ -846,9 +846,9 @@
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Clientes/FakesClientes.cs": {
-    "mtime": 1794517847.0775373,
-    "seen": 1794611394.5598218,
-    "ast_hash": "e411466e0dd1372a4952b1f2034ede0e",
+    "mtime": 1794611898.625356,
+    "seen": 1795708445.601279,
+    "ast_hash": "be9c445aa473bf3a232c0302e1638aae",
     "semantic_hash": ""
   },
   "frontend/src/app/clientes/page.tsx": {
@@ -1170,15 +1170,15 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Reparaciones/OrdenDtos.cs": {
-    "mtime": 1794509127.0653868,
-    "seen": 1794516940.5759094,
-    "ast_hash": "fd663d85d3e9d760609f22e24930ee1c",
+    "mtime": 1794612541.1157563,
+    "seen": 1795708445.601279,
+    "ast_hash": "6bae914b9e56ad536d10abf85f27a2be",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Reparaciones/Puertos/IOrdenReparacionRepositorio.cs": {
-    "mtime": 1794517520.2799559,
-    "seen": 1794611394.5555348,
-    "ast_hash": "5df97f7f52d0919530c9e7215e428eff",
+    "mtime": 1794611886.3886163,
+    "seen": 1795708445.601279,
+    "ast_hash": "430db48de3ddf5f28f07502ea6870fa3",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Reparaciones/RecibirEquipo/RecibirEquipoHandler.cs": {
@@ -1224,9 +1224,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Infrastructure/Persistence/OrdenReparacionRepositorio.cs": {
-    "mtime": 1794517631.7997286,
-    "seen": 1794611394.5555348,
-    "ast_hash": "ad58a75c584bb81e587fa16733bedfb7",
+    "mtime": 1794611886.4355538,
+    "seen": 1795708445.601279,
+    "ast_hash": "8e0ec2841f7f4b4c0478bb1ca3b04f88",
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.IntegrationTests/ReparacionesEndpointTests.cs": {
@@ -1254,9 +1254,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/reparaciones/api.ts": {
-    "mtime": 1794511531.1857054,
-    "seen": 1794516940.5769088,
-    "ast_hash": "3b66ff9c8e146aff98e055913267b77f",
+    "mtime": 1794611806.1390069,
+    "seen": 1795708445.601279,
+    "ast_hash": "fed4c70a99cfe8e8c4566a337cfd85ff",
     "semantic_hash": ""
   },
   "frontend/src/features/reparaciones/lista-ordenes.tsx": {
@@ -1278,15 +1278,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/reparaciones/orden-detalle.test.tsx": {
-    "mtime": 1794514839.3815184,
-    "seen": 1794516940.5769088,
-    "ast_hash": "16fb494041124380cd45027d5914d73f",
+    "mtime": 1794611916.8523567,
+    "seen": 1795708445.601279,
+    "ast_hash": "79cf648ad18521aaa58c57646f5e5929",
     "semantic_hash": ""
   },
   "frontend/src/features/reparaciones/orden-detalle.tsx": {
-    "mtime": 1794514707.6139452,
-    "seen": 1794516940.5769088,
-    "ast_hash": "725ace9ba5a7228e01ed6e9146c8e9eb",
+    "mtime": 1794611812.9902172,
+    "seen": 1795708445.601279,
+    "ast_hash": "d77033886ac1fb5db5f009084700119d",
     "semantic_hash": ""
   },
   "frontend/src/features/reparaciones/ordenes-cliente.tsx": {
@@ -1374,9 +1374,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Reparaciones/CambiarEstado/CambiarEstadoOrdenHandler.cs": {
-    "mtime": 1794509115.7393386,
-    "seen": 1794516940.5759094,
-    "ast_hash": "53945afff43f5265ce938a1870f5fc73",
+    "mtime": 1794627321.4518647,
+    "seen": 1795708445.601279,
+    "ast_hash": "95a2f4d367c13f472100287ea348675e",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Domain/Reparaciones/MaquinaDeEstados.cs": {
@@ -1404,9 +1404,9 @@
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Reparaciones/CambiarEstadoOrdenHandlerTests.cs": {
-    "mtime": 1794509181.337155,
-    "seen": 1794516940.5769088,
-    "ast_hash": "d6768fe662166db8ae14134101f11625",
+    "mtime": 1794627412.0368927,
+    "seen": 1795708445.601279,
+    "ast_hash": "09848401417ab419c833658782a46eb1",
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Reparaciones/MaquinaDeEstadosTests.cs": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Reparaciones/ActualizarDatosTecnicos/ActualizarDatosTecnicosHandler.cs": {
-    "mtime": 1794506421.838727,
-    "seen": 1794508295.7289488,
-    "ast_hash": "210af5b45504aa3862d8cdfd0a8c3641",
+    "mtime": 1794627360.7393556,
+    "seen": 1795708445.601279,
+    "ast_hash": "b37f48025bd1e9fd06bf30769c27eed8",
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.IntegrationTests/DatosTecnicosEndpointTests.cs": {
@@ -1446,9 +1446,9 @@
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Reparaciones/DatosTecnicosTests.cs": {
-    "mtime": 1794506460.116322,
-    "seen": 1794508295.7289488,
-    "ast_hash": "3c1e7c40ac4e0d7af70aa7e43d72317d",
+    "mtime": 1794627412.0470998,
+    "seen": 1795708445.601279,
+    "ast_hash": "dfaeb59284d506c2089f25c4cbd6114d",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Infrastructure/Persistence/Migrations/20261108165905_DatosTecnicosDeOrden.Designer.cs": {
@@ -1464,9 +1464,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Reparaciones/CrearVersionPresupuesto/CrearVersionPresupuestoHandler.cs": {
-    "mtime": 1794159409.3007839,
-    "seen": 1794159644.7309425,
-    "ast_hash": "e05e6778a52981a055abfe6c022ea23f",
+    "mtime": 1794627301.631644,
+    "seen": 1795708445.601279,
+    "ast_hash": "e1566fb28feca55592c9fd16d3828198",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Reparaciones/ListarVersionesPresupuesto/ListarVersionesPresupuestoHandler.cs": {
@@ -1494,9 +1494,9 @@
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Reparaciones/PresupuestoTests.cs": {
-    "mtime": 1794159517.181669,
-    "seen": 1794159644.7311535,
-    "ast_hash": "eb0150fcd087a12d1a388866bff453e6",
+    "mtime": 1794627412.031431,
+    "seen": 1795708445.601279,
+    "ast_hash": "d252817032ede147bdfd5fe3d83063b6",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Infrastructure/Persistence/Migrations/20261108174742_VersionesPresupuesto.Designer.cs": {
@@ -1512,9 +1512,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Reparaciones/ResponderPresupuesto/ResponderPresupuestoHandler.cs": {
-    "mtime": 1794335896.4366288,
-    "seen": 1794336075.1897087,
-    "ast_hash": "3844425dbc8fb1dcca2544db943f385c",
+    "mtime": 1794627278.2843814,
+    "seen": 1795708445.601279,
+    "ast_hash": "61ea39245fcb3dd5b282f92c7762ce7e",
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.IntegrationTests/ResponderPresupuestoEndpointTests.cs": {
@@ -1524,9 +1524,9 @@
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Reparaciones/ResponderPresupuestoTests.cs": {
-    "mtime": 1794335976.9116285,
-    "seen": 1794336075.1898344,
-    "ast_hash": "c6feeb21dcd7a3e14ea42a11e0741d14",
+    "mtime": 1794627412.0186796,
+    "seen": 1795708445.601279,
+    "ast_hash": "ff6809bb18901f60d775c652f3bb847b",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Infrastructure/Persistence/Migrations/20261110193957_RespuestaPresupuesto.Designer.cs": {
@@ -1554,9 +1554,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Reparaciones/EntregarOrden/EntregarOrdenHandler.cs": {
-    "mtime": 1794509115.785473,
-    "seen": 1794516940.5759094,
-    "ast_hash": "fa1028ee8ced1f7b4bebff0dee37e8eb",
+    "mtime": 1794627340.178658,
+    "seen": 1795708445.601279,
+    "ast_hash": "c96747a5ada2d31cd6a0100621678ba8",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Domain/Reparaciones/Entrega.cs": {
@@ -1584,27 +1584,27 @@
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Reparaciones/EntregarOrdenTests.cs": {
-    "mtime": 1794509261.144583,
-    "seen": 1794516940.5769088,
-    "ast_hash": "e9b0e37403d2f9567dcc44bff315a4b3",
+    "mtime": 1794627412.0470998,
+    "seen": 1795708445.601279,
+    "ast_hash": "c837a7b3d917c2e97f12042ea6eba155",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/Controllers/PortalController.cs": {
-    "mtime": 1794517807.9715984,
-    "seen": 1794611394.5555348,
-    "ast_hash": "a0422b3673943e85d4de49447658a233",
+    "mtime": 1794612723.8222156,
+    "seen": 1795708445.601279,
+    "ast_hash": "daa1f28a64f774af5ff9d82dff07c538",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/Portal/BitacoraDelPortalConLogger.cs": {
-    "mtime": 1794517796.1252687,
-    "seen": 1794611394.5555348,
-    "ast_hash": "c070d87fb08aae64e333e9c095c38e7b",
+    "mtime": 1794611989.225348,
+    "seen": 1795708445.601279,
+    "ast_hash": "6e54a2b91eb4f49737bf0ec5cec697e1",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Portal/ConsultarPortal/ConsultarPortalHandler.cs": {
-    "mtime": 1794517777.8859792,
-    "seen": 1794611394.5555348,
-    "ast_hash": "fbbc2d5c971e273b8e5f43c8241b31e5",
+    "mtime": 1794612172.9725463,
+    "seen": 1795708445.601279,
+    "ast_hash": "a3f1c9fda1d3c4025f2c350dda06827f",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Portal/ConsultarPortal/PortalDtos.cs": {
@@ -1620,9 +1620,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Portal/Puertos/IBitacoraDelPortal.cs": {
-    "mtime": 1794517579.1824698,
-    "seen": 1794611394.5555348,
-    "ast_hash": "e0fac6b5dc68d4b94b6bab7ea8ec13eb",
+    "mtime": 1794611989.16022,
+    "seen": 1795708445.601279,
+    "ast_hash": "f7ec81c459309b18cb42a3f934a9aa5e",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Portal/Puertos/IControlDeIntentosDelPortal.cs": {
@@ -1644,9 +1644,9 @@
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Portal/ConsultarPortalHandlerTests.cs": {
-    "mtime": 1794518140.3273246,
-    "seen": 1794611394.5598218,
-    "ast_hash": "4cbefede2a1d022b8513308f6a4382c4",
+    "mtime": 1794612925.9442608,
+    "seen": 1795708445.601279,
+    "ast_hash": "5c7147c5a55aed3c952cf41673e12462",
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Portal/ControlDeIntentosTests.cs": {
@@ -1662,15 +1662,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/portal/api.test.ts": {
-    "mtime": 1794518985.841871,
-    "seen": 1794611394.5598218,
-    "ast_hash": "9d55ac050d2098ec3013479704c5b135",
+    "mtime": 1794611842.995275,
+    "seen": 1795708445.601279,
+    "ast_hash": "3e79fd9ccd71991cf09525fe9a7508ee",
     "semantic_hash": ""
   },
   "frontend/src/features/portal/api.ts": {
-    "mtime": 1794518808.65247,
-    "seen": 1794611394.5598218,
-    "ast_hash": "a036df89a650e0dfc80b7261669f3283",
+    "mtime": 1794611756.5409615,
+    "seen": 1795708445.601279,
+    "ast_hash": "7bd8907c85ac6103636aec724f7e318a",
     "semantic_hash": ""
   },
   "frontend/src/features/portal/ingresar-codigo.test.tsx": {
@@ -1686,15 +1686,45 @@
     "semantic_hash": ""
   },
   "frontend/src/features/portal/portal-seguimiento.test.tsx": {
-    "mtime": 1794519133.044885,
-    "seen": 1794611394.5598218,
-    "ast_hash": "777fbb8ab9aea709f17eae4cea3ad312",
+    "mtime": 1794611905.742197,
+    "seen": 1795708445.601279,
+    "ast_hash": "bfa72171cfe42142b94537845d652e83",
     "semantic_hash": ""
   },
   "frontend/src/features/portal/portal-seguimiento.tsx": {
-    "mtime": 1794518850.86659,
-    "seen": 1794611394.5598218,
-    "ast_hash": "c172e4b269b4c326c92d7da88f4512d4",
+    "mtime": 1794611793.1188817,
+    "seen": 1795708445.601279,
+    "ast_hash": "704d893fdae4d926df16fbd10b55c06e",
+    "semantic_hash": ""
+  },
+  "backend/src/PuntoIOS.Application/Features/Portal/ArmadorDelPortal.cs": {
+    "mtime": 1794612172.8847978,
+    "seen": 1795708445.601279,
+    "ast_hash": "390ce4735ab66c47e7a9aabceeef3812",
+    "semantic_hash": ""
+  },
+  "backend/src/PuntoIOS.Application/Features/Portal/ResponderPresupuesto/ResponderPresupuestoPortalHandler.cs": {
+    "mtime": 1794613259.0121002,
+    "seen": 1795708445.601279,
+    "ast_hash": "1c6d8393de42b359456f6f468a58488b",
+    "semantic_hash": ""
+  },
+  "backend/tests/PuntoIOS.IntegrationTests/ConcurrenciaDeOrdenesEndpointTests.cs": {
+    "mtime": 1794627667.8169217,
+    "seen": 1795708445.601279,
+    "ast_hash": "921d0785d9277690b3f1e90063c67be3",
+    "semantic_hash": ""
+  },
+  "backend/tests/PuntoIOS.IntegrationTests/ResponderPresupuestoPortalEndpointTests.cs": {
+    "mtime": 1794613190.0851583,
+    "seen": 1795708445.601279,
+    "ast_hash": "69c8e9f815a97165a267c876fcbdeb0b",
+    "semantic_hash": ""
+  },
+  "backend/tests/PuntoIOS.UnitTests/Portal/ResponderPresupuestoPortalHandlerTests.cs": {
+    "mtime": 1794613075.059337,
+    "seen": 1795708445.601279,
+    "ast_hash": "22eb1f486a85b030bde7e4606a263c84",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

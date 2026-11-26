@@ -6,6 +6,7 @@ using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
+using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Reparaciones;
@@ -35,7 +36,8 @@ public sealed class EntregarOrdenHandler(
     IDirectorioDeUsuarios directorio,
     ILocalActual local,
     ICurrentUserAccessor usuarioActual,
-    TimeProvider reloj)
+    TimeProvider reloj,
+    NotificadorDeReparaciones notificador)
 {
     public async Task<Resultado<OrdenReparacionDto>> HandleAsync(EntregarOrdenCommand comando, CancellationToken ct)
     {
@@ -109,8 +111,10 @@ public sealed class EntregarOrdenHandler(
             ahora,
             [new CambioDeCampo("estado", estadoAnterior, EstadosDeReparacion.Entregado)]));
 
-        // La entrega, el cambio de estado y su auditoría se guardan juntos, dentro de la transacción del bloqueo (se
-        // confirman al terminar la operación).
+        await notificador.EstadoCambiadoAsync(orden, estadoAnterior, usuarioId, ahora, ct);
+
+        // La entrega, el cambio de estado, su auditoría y los avisos se guardan juntos, dentro de la transacción del
+        // bloqueo (se confirman al terminar la operación).
         await ordenes.GuardarCambiosAsync(ct);
         return Resultado<OrdenReparacion>.Ok(orden);
     }

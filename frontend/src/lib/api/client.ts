@@ -14,7 +14,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "PATCH",
   path: string,
   token: string | null,
   body?: unknown,
@@ -52,6 +52,11 @@ export function apiPost<T>(path: string, token: string, body: unknown, signal?: 
 /** PUT autenticado con cuerpo JSON. */
 export function apiPut<T>(path: string, token: string, body: unknown, signal?: AbortSignal): Promise<T> {
   return request<T>("PUT", path, token, body, signal);
+}
+
+/** PATCH autenticado con cuerpo JSON (cambios parciales). */
+export function apiPatch<T>(path: string, token: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  return request<T>("PATCH", path, token, body, signal);
 }
 
 /** POST anónimo con cuerpo JSON (portal público): no manda el header Authorization. */

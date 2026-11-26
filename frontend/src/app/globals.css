@@ -1307,3 +1307,281 @@ span.patron-celda {
 .portal-pie {
   margin-top: 2.5rem;
 }
+
+/* ---------- Notificaciones ---------- */
+.notif {
+  position: relative;
+}
+
+.notif-boton {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.notif-boton:hover,
+.notif-boton[aria-expanded="true"] {
+  background: var(--surface);
+}
+
+.notif-boton:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.notif-insignia {
+  position: absolute;
+  top: -0.4rem;
+  right: -0.4rem;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--violet-strong);
+  box-shadow: 0 0 0 2px var(--bg);
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.15rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.notif-bandeja {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 20;
+  width: 360px;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--surface);
+  overflow: hidden;
+  animation: notif-aparecer 120ms ease-out;
+}
+
+@keyframes notif-aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.notif-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.notif-bandeja-titulo {
+  margin: 0;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.notif-accion {
+  color: var(--violet);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.notif-estado {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 1.25rem 1rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.notif-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notif-bandeja .notif-lista {
+  max-height: min(60vh, 28rem);
+  overflow-y: auto;
+}
+
+.notif-lista-pagina {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.notif-item + .notif-item {
+  border-top: 1px solid var(--line);
+}
+
+.notif-enlace {
+  position: relative;
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.75rem 1rem 0.75rem 1.1rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.notif-enlace:hover {
+  background: rgb(160 123 255 / 0.06);
+}
+
+.notif-enlace:focus-visible {
+  outline-offset: -3px;
+}
+
+.notif-item[data-leida="false"] .notif-enlace::before {
+  content: "";
+  position: absolute;
+  top: 0.75rem;
+  bottom: 0.75rem;
+  left: 0;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--violet);
+}
+
+.notif-titulo {
+  color: var(--muted);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.notif-item[data-leida="false"] .notif-titulo {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.notif-texto {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.88rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.notif-hora {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.notif-pie {
+  margin: 0;
+  padding: 0.65rem 1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.92rem;
+}
+
+.notif-pie a {
+  color: var(--violet);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.notif-pie a:hover {
+  text-decoration: underline;
+}
+
+.notif-filtro {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.notif-filtro button {
+  padding: 0.4rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.notif-filtro button[aria-pressed="true"] {
+  border-color: var(--violet-strong);
+  background: var(--violet-strong);
+  color: var(--text);
+}
+
+.notif-error {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+/* En pantallas angostas la bandeja toma el ancho del viewport con 12px de margen: se ancla al encabezado
+   (que ocupa el ancho del contenedor) y se estira con márgenes negativos calculados. */
+@media (max-width: 479.98px) {
+  .panel-head {
+    position: relative;
+  }
+
+  .notif {
+    position: static;
+  }
+
+  .notif-bandeja {
+    right: calc(12px - (100vw - 100%) / 2);
+    left: calc(12px - (100vw - 100%) / 2);
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notif-bandeja {
+    animation: none;
+  }
+}
+
+/* Usuarios: texto de ayuda, controles por fila y errores que ocupan todo el ancho de la fila. */
+.usuarios-ayuda {
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.usuarios-controles {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.usuarios-controles p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.usuarios-controles select {
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.usuarios-error {
+  grid-column: 1 / -1;
+  margin-top: 0.5rem;
+}

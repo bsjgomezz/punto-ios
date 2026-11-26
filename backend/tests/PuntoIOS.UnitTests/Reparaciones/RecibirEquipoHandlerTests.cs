@@ -7,6 +7,7 @@ using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
+using PuntoIOS.UnitTests.Notificaciones;
 
 namespace PuntoIOS.UnitTests.Reparaciones;
 
@@ -44,7 +45,8 @@ public class RecibirEquipoHandlerTests
             new CifradoDePrueba(),
             new LocalFijo(LocalId),
             new UsuarioFijo(UsuarioId),
-            new RelojFijo(Ahora));
+            new RelojFijo(Ahora),
+            Notificadores.SinDestinatarios(_clientes, _dispositivos));
 
     private RecibirEquipoCommand Comando(
         Guid? dispositivoId = null,

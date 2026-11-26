@@ -7,6 +7,7 @@ using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
+using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Clientes;
@@ -42,7 +43,8 @@ public sealed class RecibirEquipoHandler(
     ICifradoDeDatos cifrado,
     ILocalActual local,
     ICurrentUserAccessor usuarioActual,
-    TimeProvider reloj)
+    TimeProvider reloj,
+    NotificadorDeReparaciones notificador)
 {
     public async Task<Resultado<OrdenReparacionDto>> HandleAsync(RecibirEquipoCommand comando, CancellationToken ct)
     {
@@ -121,8 +123,21 @@ public sealed class RecibirEquipoHandler(
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId, EntidadesAuditadas.Reparacion, orden.Id, AccionesAuditadas.Creado, usuarioId, ahora));
 
-        // Orden, equipo nuevo y auditoría comparten la unidad de trabajo: se guardan juntos o nada.
-        await ordenes.GuardarCambiosAsync(ct);
+        // Orden, equipo nuevo, auditoría y aviso al técnico comparten la unidad de trabajo y una transacción: se guardan
+        // juntos o nada. El aviso lleva el número de la orden, que lo asigna la base al guardarla: por eso se guarda
+        // primero la orden y después el aviso (solo si hay alguno), los dos dentro de la misma transacción.
+        await ordenes.EjecutarEnTransaccionAsync(
+            async token =>
+            {
+                await ordenes.GuardarCambiosAsync(token);
+                if (await notificador.EquipoRecibidoAsync(orden, cliente, equipo, usuarioId, ahora, token))
+                {
+                    await ordenes.GuardarCambiosAsync(token);
+                }
+
+                return true;
+            },
+            ct);
 
         var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio);
         return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([orden], ct))[0]);

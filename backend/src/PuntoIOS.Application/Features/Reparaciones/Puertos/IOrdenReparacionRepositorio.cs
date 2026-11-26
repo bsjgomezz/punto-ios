@@ -36,6 +36,15 @@ public interface IOrdenReparacionRepositorio
     /// </summary>
     Task<T> EjecutarConOrdenBloqueadaAsync<T>(Guid ordenId, Func<CancellationToken, Task<T>> operacion, CancellationToken ct);
 
+    /// <summary>
+    /// Ejecuta <paramref name="operacion"/> dentro de una transacción: todo lo que guarde con <see cref="GuardarCambiosAsync"/>
+    /// (aunque sean varios guardados) se confirma junto al final, o nada si algo falla. A diferencia de
+    /// <see cref="EjecutarConOrdenBloqueadaAsync{T}"/> no bloquea ninguna fila ni descarta lo pendiente de guardar: sirve
+    /// para guardar algo nuevo en dos pasos (p. ej. la orden, para que la base le asigne el número, y después lo que
+    /// necesita ese número) sin que pueda quedar guardado solo el primero.
+    /// </summary>
+    Task<T> EjecutarEnTransaccionAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct);
+
     void Agregar(OrdenReparacion orden);
 
     void AgregarFoto(FotoOrden foto);

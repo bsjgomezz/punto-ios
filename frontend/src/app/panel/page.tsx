@@ -2,6 +2,7 @@ import Link from "next/link";
 import { RequireAuth } from "@/features/auth/require-auth";
 import { ServerIdentity } from "@/features/auth/server-identity";
 import { SessionBar } from "@/features/auth/session-bar";
+import { LinkUsuarios } from "@/features/usuarios/link-usuarios";
 
 export default function PanelPage() {
   return (
@@ -29,6 +30,11 @@ export default function PanelPage() {
             <span className="panel-link-name">Reparaciones</span>
             <span className="panel-link-hint">Recibir equipos y ver las órdenes</span>
           </Link>
+          <Link href="/notificaciones" className="panel-link">
+            <span className="panel-link-name">Notificaciones</span>
+            <span className="panel-link-hint">Avisos de presupuestos y reparaciones</span>
+          </Link>
+          <LinkUsuarios />
         </nav>
 
         <ServerIdentity />

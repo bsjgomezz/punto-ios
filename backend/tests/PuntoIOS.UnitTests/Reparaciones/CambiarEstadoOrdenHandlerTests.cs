@@ -4,6 +4,7 @@ using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
+using PuntoIOS.UnitTests.Notificaciones;
 
 namespace PuntoIOS.UnitTests.Reparaciones;
 
@@ -39,7 +40,8 @@ public class CambiarEstadoOrdenHandlerTests
 
     private CambiarEstadoOrdenHandler Crear() =>
         new(_ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]),
-            new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora));
+            new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
+            Notificadores.SinDestinatarios(_clientes, _dispositivos));
 
     /// <summary>Mueve la orden directo en el dominio (sin pasar por el handler ni dejar auditoría).</summary>
     private void Llevar(params string[] estados)

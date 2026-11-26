@@ -152,6 +152,15 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
         return operacion(ct);
     }
 
+    /// <summary>Cuántas veces se pidió ejecutar dentro de una transacción (en memoria no hay transacciones: solo se cuenta).</summary>
+    public int EjecucionesEnTransaccion { get; private set; }
+
+    public Task<T> EjecutarEnTransaccionAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct)
+    {
+        EjecucionesEnTransaccion++;
+        return operacion(ct);
+    }
+
     public void Agregar(PuntoIOS.Domain.Reparaciones.OrdenReparacion orden) => Ordenes.Add(orden);
 
     public List<PuntoIOS.Domain.Reparaciones.FotoOrden> Fotos { get; } = [];

@@ -35,7 +35,13 @@ internal sealed class RolConfiguration : IEntityTypeConfiguration<Rol>
         builder.HasData(
             new Rol(RolesDeSistema.AdministradorId, RolesDeSistema.Administrador, "Acceso total al sistema", true),
             new Rol(RolesDeSistema.RecepcionVentasId, RolesDeSistema.RecepcionVentas, "Atiende clientes, recibe equipos y registra ventas", true),
-            new Rol(RolesDeSistema.TecnicoId, RolesDeSistema.Tecnico, "Diagnostica y repara los equipos asignados", true));
+            new Rol(RolesDeSistema.TecnicoId, RolesDeSistema.Tecnico, "Diagnostica y repara los equipos asignados", true),
+            new Rol(
+                RolesDeSistema.GestionId,
+                RolesDeSistema.Gestion,
+                "Opera clientes, equipos, reparaciones, presupuestos y entregas; no administra usuarios",
+                true),
+            new Rol(RolesDeSistema.Admin2Id, RolesDeSistema.Admin2, "Mismos permisos que el Administrador", true));
     }
 }
 
@@ -68,10 +74,20 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
             Permisos.ReparacionesCambiarEstado, Permisos.PresupuestosGestionar,
         };
 
+        // Gestión opera todo el taller (todo el catálogo) salvo la administración de usuarios y roles. Se calcula desde el
+        // catálogo: un permiso nuevo que no sea de administración también le llega en la próxima migración.
+        string[] administracion = [Permisos.UsuariosVer, Permisos.UsuariosGestionar, Permisos.RolesVer];
+        var gestion = Permisos.Catalogo.Keys.Except(administracion);
+
+        // Admin2 tiene exactamente los mismos permisos que el Administrador: se siembra desde el catálogo completo (igual
+        // que el Administrador), así cualquier permiso que se agregue en el futuro se le concede automáticamente en la
+        // migración que lo siembra, sin tener que acordarse de sumarlo a mano.
         builder.HasData(
             Permisos.Catalogo.Keys.Select(c => new RolPermiso(RolesDeSistema.AdministradorId, c))
                 .Concat(recepcion.Select(c => new RolPermiso(RolesDeSistema.RecepcionVentasId, c)))
-                .Concat(tecnico.Select(c => new RolPermiso(RolesDeSistema.TecnicoId, c))));
+                .Concat(tecnico.Select(c => new RolPermiso(RolesDeSistema.TecnicoId, c)))
+                .Concat(gestion.Select(c => new RolPermiso(RolesDeSistema.GestionId, c)))
+                .Concat(Permisos.Catalogo.Keys.Select(c => new RolPermiso(RolesDeSistema.Admin2Id, c))));
     }
 }
 

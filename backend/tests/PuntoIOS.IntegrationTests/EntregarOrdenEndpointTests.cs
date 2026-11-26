@@ -264,6 +264,7 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
         var admin = api.ClienteAdministrador();
         var recepcion = api.Cliente(await api.RegistrarUsuarioAsync("recepcion@x.com", RolesDeSistema.RecepcionVentasId));
         var tecnico = api.Cliente(await api.RegistrarUsuarioAsync("tecnico@x.com", RolesDeSistema.TecnicoId));
+        var gestion = api.Cliente(await api.RegistrarUsuarioAsync("gestion@x.com", RolesDeSistema.GestionId));
         var anonimo = api.Cliente();
 
         var soloConsultaId = Guid.NewGuid();
@@ -285,7 +286,8 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(HttpStatusCode.Unauthorized, (await EntregarAsync(anonimo, orden.Id)).StatusCode);
         Assert.Equal("irreparable", (await admin.GetFromJsonAsync<OrdenReparacionDto>($"{Ruta}/{orden.Id}"))!.Estado);
 
-        foreach (var cliente in new[] { recepcion, admin })
+        // Gestión también entrega y cobra (tiene todo menos la administración de usuarios).
+        foreach (var cliente in new[] { recepcion, gestion, admin })
         {
             var otra = await OrdenEnAsync(admin, "irreparable");
             var respuesta = await EntregarAsync(cliente, otra.Id, "45_dias", 12000m, "transferencia_bancaria");

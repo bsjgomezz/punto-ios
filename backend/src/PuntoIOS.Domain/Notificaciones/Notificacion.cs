@@ -1,0 +1,188 @@
+using System.Text;
+
+namespace PuntoIOS.Domain.Notificaciones;
+
+/// <summary>Qué pasó para que llegue una notificación. El frontend puede elegir ícono o estilo según el tipo.</summary>
+public static class TiposDeNotificacion
+{
+    /// <summary>El cliente aprobó o rechazó el presupuesto desde el portal público.</summary>
+    public const string PresupuestoRespondidoPortal = "presupuesto_respondido_portal";
+
+    /// <summary>Se creó una versión nueva del presupuesto (lista para enviarle al cliente).</summary>
+    public const string PresupuestoCreado = "presupuesto_creado";
+
+    /// <summary>La orden cambió de estado (si una acción encadena varias transiciones, se avisa solo el estado final).</summary>
+    public const string EstadoCambiado = "estado_cambiado";
+
+    /// <summary>Se recibió un equipo y se le asignó a un técnico.</summary>
+    public const string EquipoRecibido = "equipo_recibido";
+
+    public static readonly IReadOnlySet<string> Todos = new HashSet<string>(StringComparer.Ordinal)
+    {
+        PresupuestoRespondidoPortal, PresupuestoCreado, EstadoCambiado, EquipoRecibido,
+    };
+}
+
+/// <summary>
+/// Aviso interno para un usuario del personal. Se crea en la misma transacción que la acción que la origina, así nunca
+/// hay un aviso de algo que no pasó (ni algo que pasó sin su aviso). Cada notificación es de UN destinatario: leerla no
+/// afecta a las de los demás.
+/// </summary>
+public sealed class Notificacion
+{
+    public const int LargoMaximoTipo = 50;
+    public const int LargoMaximoTitulo = 120;
+    public const int LargoMaximoTexto = 500;
+    public const int LargoMaximoEnlace = 200;
+
+    /// <summary>Se agrega al final de un título o texto recortado, para que se note que sigue.</summary>
+    public const string Puntos = "…";
+
+    private Notificacion()
+    {
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid LocalId { get; private set; }
+
+    /// <summary>Destinatario. Cada usuario ve y marca solo las suyas.</summary>
+    public Guid UsuarioId { get; private set; }
+
+    /// <summary>Uno de <see cref="TiposDeNotificacion"/>.</summary>
+    public string Tipo { get; private set; } = string.Empty;
+
+    public string Titulo { get; private set; } = string.Empty;
+
+    public string Texto { get; private set; } = string.Empty;
+
+    /// <summary>Ruta relativa del frontend a la que lleva el aviso (p. ej. <c>/reparaciones/{id}</c>).</summary>
+    public string Enlace { get; private set; } = string.Empty;
+
+    /// <summary>Entidad de la que habla el aviso (hoy, siempre una orden de reparación).</summary>
+    public Guid? EntidadId { get; private set; }
+
+    public DateTimeOffset CreadaEn { get; private set; }
+
+    /// <summary>Cuándo la leyó el destinatario por primera vez; null si todavía no la leyó.</summary>
+    public DateTimeOffset? LeidaEn { get; private set; }
+
+    /// <summary>
+    /// Crea el aviso. Título y texto se arman con datos cargados por usuarios (nombres, modelo, problema informado) que
+    /// pueden ser largos: si se pasan del máximo se RECORTAN (con "…") en lugar de fallar, porque un aviso nunca debe
+    /// hacer fallar la acción que lo origina. Lo que sí es un error de programación (destinatario o local vacíos, tipo
+    /// desconocido, título o texto vacíos, enlace que no es una ruta relativa válida) lanza <see cref="ArgumentException"/>.
+    /// Los espacios y saltos de línea seguidos se juntan en un solo espacio: el aviso se muestra en una o dos líneas.
+    /// </summary>
+    public static Notificacion Crear(
+        Guid localId,
+        Guid usuarioId,
+        string tipo,
+        string titulo,
+        string texto,
+        string enlace,
+        Guid? entidadId,
+        DateTimeOffset ahora)
+    {
+        if (localId == Guid.Empty)
+        {
+            throw new ArgumentException("El local es obligatorio.", nameof(localId));
+        }
+
+        if (usuarioId == Guid.Empty)
+        {
+            throw new ArgumentException("El destinatario es obligatorio.", nameof(usuarioId));
+        }
+
+        if (tipo is null || !TiposDeNotificacion.Todos.Contains(tipo))
+        {
+            throw new ArgumentException("El tipo de notificación no existe.", nameof(tipo));
+        }
+
+        var tituloLimpio = Recortar(titulo, LargoMaximoTitulo);
+        if (tituloLimpio.Length == 0)
+        {
+            throw new ArgumentException("El título es obligatorio.", nameof(titulo));
+        }
+
+        var textoLimpio = Recortar(texto, LargoMaximoTexto);
+        if (textoLimpio.Length == 0)
+        {
+            throw new ArgumentException("El texto es obligatorio.", nameof(texto));
+        }
+
+        // Un enlace recortado llevaría a cualquier lado: acá no se recorta, se rechaza. Siempre lo arma el sistema.
+        var enlaceLimpio = (enlace ?? string.Empty).Trim();
+        if (enlaceLimpio.Length == 0 || enlaceLimpio.Length > LargoMaximoEnlace
+            || !enlaceLimpio.StartsWith('/') || enlaceLimpio.StartsWith("//", StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"El enlace debe ser una ruta relativa que empiece con \"/\" (hasta {LargoMaximoEnlace} caracteres).", nameof(enlace));
+        }
+
+        return new Notificacion
+        {
+            Id = Guid.CreateVersion7(),
+            LocalId = localId,
+            UsuarioId = usuarioId,
+            Tipo = tipo,
+            Titulo = tituloLimpio,
+            Texto = textoLimpio,
+            Enlace = enlaceLimpio,
+            EntidadId = entidadId,
+            CreadaEn = ahora,
+        };
+    }
+
+    /// <summary>Idempotente: si ya estaba leída conserva la hora de la primera lectura.</summary>
+    public void MarcarLeida(DateTimeOffset ahora)
+    {
+        LeidaEn ??= ahora;
+    }
+
+    /// <summary>
+    /// Junta los espacios en blanco seguidos (incluidos saltos de línea) en uno solo, saca los de los extremos y, si el
+    /// resultado se pasa de <paramref name="maximo"/>, lo corta y agrega "…" sin pasarse del máximo. No corta a la mitad
+    /// de un carácter compuesto por dos unidades UTF-16 (p. ej. un emoji).
+    /// </summary>
+    public static string Recortar(string? valor, int maximo)
+    {
+        if (string.IsNullOrWhiteSpace(valor))
+        {
+            return string.Empty;
+        }
+
+        var compacto = new StringBuilder(valor.Length);
+        var espacioPendiente = false;
+        foreach (var caracter in valor.Trim())
+        {
+            if (char.IsWhiteSpace(caracter))
+            {
+                espacioPendiente = true;
+                continue;
+            }
+
+            if (espacioPendiente)
+            {
+                compacto.Append(' ');
+                espacioPendiente = false;
+            }
+
+            compacto.Append(caracter);
+        }
+
+        var limpio = compacto.ToString();
+        if (limpio.Length <= maximo)
+        {
+            return limpio;
+        }
+
+        var corte = maximo - Puntos.Length;
+        if (corte > 0 && char.IsHighSurrogate(limpio[corte - 1]))
+        {
+            corte--;
+        }
+
+        return limpio[..corte].TrimEnd() + Puntos;
+    }
+}

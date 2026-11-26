@@ -82,6 +82,24 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
         });
     }
 
+    /// <summary>
+    /// Transacción explícita sin bloqueo de filas. NO limpia el seguimiento de entidades (a diferencia de
+    /// <see cref="EjecutarConOrdenBloqueadaAsync{T}"/>): lo agregado antes de llamar sigue pendiente y se guarda adentro.
+    /// Misma estrategia de ejecución que el bloqueo (hoy sin reintentos). Si la operación lanza una excepción, la
+    /// transacción se descarta sin confirmar (rollback) y nada queda guardado.
+    /// </summary>
+    public Task<T> EjecutarEnTransaccionAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct)
+    {
+        var estrategia = db.Database.CreateExecutionStrategy();
+        return estrategia.ExecuteAsync(async () =>
+        {
+            await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+            var resultado = await operacion(ct);
+            await transaccion.CommitAsync(ct);
+            return resultado;
+        });
+    }
+
     public void Agregar(OrdenReparacion orden) => db.OrdenesReparacion.Add(orden);
 
     public void AgregarFoto(FotoOrden foto) => db.FotosOrden.Add(foto);

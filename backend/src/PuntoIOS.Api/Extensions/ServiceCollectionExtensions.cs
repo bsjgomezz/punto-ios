@@ -17,6 +17,9 @@ using PuntoIOS.Application.Features.Dispositivos.ListarDispositivos;
 using PuntoIOS.Application.Features.Dispositivos.ObtenerDispositivo;
 using PuntoIOS.Application.Features.Dispositivos.RevelarImei;
 using PuntoIOS.Application.Features.Identidad.ActualizarUsuario;
+using PuntoIOS.Application.Features.Notificaciones;
+using PuntoIOS.Application.Features.Notificaciones.ConsultarNotificaciones;
+using PuntoIOS.Application.Features.Notificaciones.MarcarLeidas;
 using PuntoIOS.Application.Features.Portal;
 using PuntoIOS.Application.Features.Portal.ConsultarPortal;
 using PuntoIOS.Application.Features.Portal.Puertos;
@@ -83,6 +86,14 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ListarVersionesPresupuestoHandler>();
         services.AddScoped<ResponderPresupuestoHandler>();
         services.AddScoped<EntregarOrdenHandler>();
+
+        // Notificaciones internas: el notificador lo usan los handlers de Reparaciones y del portal (mismo scope, misma
+        // unidad de trabajo); los otros cuatro atienden /api/v1/notificaciones.
+        services.AddScoped<NotificadorDeReparaciones>();
+        services.AddScoped<ListarNotificacionesHandler>();
+        services.AddScoped<ContarNotificacionesNoLeidasHandler>();
+        services.AddScoped<MarcarNotificacionLeidaHandler>();
+        services.AddScoped<MarcarTodasLeidasHandler>();
 
         // Portal público: límites de la sección "Portal" (el control de intentos lo registra AddInfrastructure).
         services.AddOptions<PortalOptions>().BindConfiguration(PortalOptions.Seccion);

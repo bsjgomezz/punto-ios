@@ -5,6 +5,7 @@ using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
+using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Reparaciones;
@@ -34,7 +35,8 @@ public sealed class CambiarEstadoOrdenHandler(
     IDirectorioDeUsuarios directorio,
     ILocalActual local,
     ICurrentUserAccessor usuarioActual,
-    TimeProvider reloj)
+    TimeProvider reloj,
+    NotificadorDeReparaciones notificador)
 {
     public async Task<Resultado<OrdenReparacionDto>> HandleAsync(CambiarEstadoOrdenCommand comando, CancellationToken ct)
     {
@@ -112,8 +114,10 @@ public sealed class CambiarEstadoOrdenHandler(
             ahora,
             [new CambioDeCampo("estado", estadoAnterior, comando.NuevoEstado)]));
 
-        // El cambio de estado y su registro de auditoría se guardan juntos, dentro de la transacción del bloqueo (se
-        // confirman al terminar la operación).
+        await notificador.EstadoCambiadoAsync(orden, estadoAnterior, usuarioId, ahora, ct);
+
+        // El cambio de estado, su registro de auditoría y los avisos se guardan juntos, dentro de la transacción del
+        // bloqueo (se confirman al terminar la operación).
         await ordenes.GuardarCambiosAsync(ct);
         return Resultado<OrdenReparacion>.Ok(orden);
     }

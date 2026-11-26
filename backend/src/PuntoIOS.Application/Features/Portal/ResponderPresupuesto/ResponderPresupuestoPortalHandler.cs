@@ -3,6 +3,7 @@ using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
+using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Portal.ConsultarPortal;
 using PuntoIOS.Application.Features.Portal.Puertos;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
@@ -53,7 +54,8 @@ public sealed class ResponderPresupuestoPortalHandler(
     IDispositivoRepositorio dispositivos,
     IOrdenReparacionRepositorio ordenes,
     IAuditoriaRepositorio auditoria,
-    TimeProvider reloj)
+    TimeProvider reloj,
+    NotificadorDeReparaciones notificador)
 {
     public const string SolicitudInvalida = "solicitud_invalida";
     public const string OrdenInexistente = "orden_inexistente";
@@ -246,7 +248,11 @@ public sealed class ResponderPresupuestoPortalHandler(
             ahora,
             [new CambioDeCampo("estado", estadoAnterior, nuevoEstado)]));
 
-        // Respuesta, cambio de estado y auditoría en un solo guardado, dentro de la transacción del bloqueo.
+        // Aviso al técnico y a Recepción. Solo acá, cuando la respuesta se aplica: la repetición idempotente y los rechazos
+        // salen antes. Reemplaza al aviso genérico de cambio de estado (el técnico recibe uno solo).
+        await notificador.PresupuestoRespondidoPorPortalAsync(orden, vigente, aprobado, ahora, ct);
+
+        // Respuesta, cambio de estado, auditoría y avisos en un solo guardado, dentro de la transacción del bloqueo.
         await ordenes.GuardarCambiosAsync(ct);
         return Desenlace.Aplicada;
     }

@@ -5,6 +5,7 @@ using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
+using PuntoIOS.UnitTests.Notificaciones;
 
 namespace PuntoIOS.UnitTests.Reparaciones;
 
@@ -36,7 +37,8 @@ public class ChecklistYFotosTests
 
     private RecibirEquipoHandler Recibir() =>
         new(_ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]), new CifradoDePrueba(),
-            new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora));
+            new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
+            Notificadores.SinDestinatarios(_clientes, _dispositivos));
 
     private AgregarFotoHandler AgregarFoto() =>
         new(_ordenes, _almacen, _auditoria, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora));

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using PuntoIOS.Api.Controllers;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Identidad;
@@ -17,9 +18,32 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         var roles = await api.ClienteAdministrador().GetFromJsonAsync<List<RolDto>>("/api/v1/roles");
 
         Assert.NotNull(roles);
-        string[] esperados = [RolesDeSistema.Administrador, RolesDeSistema.RecepcionVentas, RolesDeSistema.Tecnico];
+        string[] esperados =
+        [
+            RolesDeSistema.Administrador, RolesDeSistema.RecepcionVentas, RolesDeSistema.Tecnico,
+            RolesDeSistema.Gestion, RolesDeSistema.Admin2,
+        ];
         Assert.Equal(esperados.Order(StringComparer.Ordinal), roles.Select(r => r.Nombre).Order(StringComparer.Ordinal));
+        Assert.All(roles, r => Assert.True(r.EsDeSistema));
         Assert.Equal(Permisos.Catalogo.Count, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
+
+        // Admin2: exactamente el catálogo completo, igual que el Administrador.
+        var todos = Permisos.Catalogo.Keys.Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(todos, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos);
+        Assert.Equal(todos, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos);
+
+        // Gestión: todo el catálogo menos la administración de usuarios y roles.
+        var gestion = roles.Single(r => r.Id == RolesDeSistema.GestionId);
+        Assert.Equal(
+            todos.Except(new[] { Permisos.UsuariosVer, Permisos.UsuariosGestionar, Permisos.RolesVer }),
+            gestion.Permisos);
+        Assert.Equal(Permisos.Catalogo.Count - 3, gestion.Permisos.Count);
+        Assert.DoesNotContain(Permisos.UsuariosVer, gestion.Permisos);
+        Assert.DoesNotContain(Permisos.UsuariosGestionar, gestion.Permisos);
+        Assert.DoesNotContain(Permisos.RolesVer, gestion.Permisos);
+        Assert.Contains(Permisos.ReparacionesEntregar, gestion.Permisos);
+        Assert.Contains(Permisos.ReparacionesReparar, gestion.Permisos);
+        Assert.Contains(Permisos.PresupuestosGestionar, gestion.Permisos);
         Assert.Equal(
             [
                 Permisos.ClientesVer, Permisos.DispositivosVer, Permisos.DispositivosVerImei, Permisos.PresupuestosGestionar,
@@ -114,5 +138,62 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
 
         var inexistente = await admin.PatchAsJsonAsync($"/api/v1/usuarios/{Guid.NewGuid()}", new ActualizarUsuarioRequest(null, false));
         Assert.Equal(HttpStatusCode.NotFound, inexistente.StatusCode);
+    }
+
+    [Fact]
+    public async Task Gestion_opera_el_taller_pero_no_administra_usuarios_ni_roles()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var gestion = api.Cliente(await api.RegistrarUsuarioAsync("gestion@x.com", RolesDeSistema.GestionId));
+
+        // Operación del taller: clientes y reparaciones.
+        Assert.Equal(HttpStatusCode.OK, (await gestion.GetAsync("/api/v1/clientes")).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await gestion.PostAsJsonAsync("/api/v1/clientes",
+            new CrearClienteRequest("Ana", "Pérez", "3498 111111", null, null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await gestion.GetAsync("/api/v1/reparaciones")).StatusCode);
+
+        // Administración: sin acceso.
+        Assert.Equal(HttpStatusCode.Forbidden, (await gestion.GetAsync("/api/v1/usuarios")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await gestion.GetAsync("/api/v1/roles")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await gestion.PostAsJsonAsync("/api/v1/usuarios",
+            new RegistrarUsuarioRequest("otro@x.com", "Otro", RolesDeSistema.TecnicoId))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin2_administra_usuarios_y_roles_como_el_administrador()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin2 = api.Cliente(await api.RegistrarUsuarioAsync("admin2@x.com", RolesDeSistema.Admin2Id));
+
+        Assert.Equal(HttpStatusCode.OK, (await admin2.GetAsync("/api/v1/usuarios")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin2.GetAsync("/api/v1/roles")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin2.GetAsync("/api/v1/clientes")).StatusCode);
+
+        var creado = await admin2.PostAsJsonAsync("/api/v1/usuarios",
+            new RegistrarUsuarioRequest("nuevo@x.com", "Nuevo", RolesDeSistema.GestionId));
+        Assert.Equal(HttpStatusCode.Created, creado.StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin2_cuenta_como_administrador_para_no_dejar_el_sistema_sin_administradores()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        var admin2 = api.Cliente(await api.RegistrarUsuarioAsync("admin2@x.com", RolesDeSistema.Admin2Id));
+        var pagina = await admin.GetFromJsonAsync<PagedResult<UsuarioDto>>("/api/v1/usuarios");
+        var yo = pagina!.Items.Single(u => u.Email == TestApi.EmailAdministrador);
+        var otro = pagina.Items.Single(u => u.Email == "admin2@x.com");
+
+        // Hay un Admin2 activo: se puede degradar al único Administrador.
+        var degradado = await admin.PatchAsJsonAsync($"/api/v1/usuarios/{yo.Id}", new ActualizarUsuarioRequest(RolesDeSistema.GestionId, null));
+        Assert.Equal(HttpStatusCode.OK, degradado.StatusCode);
+
+        // Ahora el Admin2 es el único que gestiona usuarios: no se puede degradar ni desactivar.
+        var sinAdmin = await admin2.PatchAsJsonAsync($"/api/v1/usuarios/{otro.Id}", new ActualizarUsuarioRequest(RolesDeSistema.GestionId, null));
+        Assert.Equal(HttpStatusCode.Conflict, sinAdmin.StatusCode);
+        Assert.Equal("ultimo_administrador", (await sinAdmin.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("codigo").GetString());
+
+        var baja = await admin2.PatchAsJsonAsync($"/api/v1/usuarios/{otro.Id}", new ActualizarUsuarioRequest(null, false));
+        Assert.Equal(HttpStatusCode.Conflict, baja.StatusCode);
     }
 }

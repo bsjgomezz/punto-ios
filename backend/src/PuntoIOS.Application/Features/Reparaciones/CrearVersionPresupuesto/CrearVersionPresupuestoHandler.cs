@@ -6,6 +6,7 @@ using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
+using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Reparaciones;
@@ -37,7 +38,8 @@ public sealed class CrearVersionPresupuestoHandler(
     IDirectorioDeUsuarios directorio,
     ILocalActual local,
     ICurrentUserAccessor usuarioActual,
-    TimeProvider reloj)
+    TimeProvider reloj,
+    NotificadorDeReparaciones notificador)
 {
     public async Task<Resultado<OrdenReparacionDto>> HandleAsync(CrearVersionPresupuestoCommand comando, CancellationToken ct)
     {
@@ -108,6 +110,7 @@ public sealed class CrearVersionPresupuestoHandler(
                 new CambioDeCampo("total_presupuesto", anterior is null ? null : Monto(anterior.Total), Monto(version.Total)),
             ]));
 
+        var estadoInicial = orden.Estado;
         switch (orden.Estado)
         {
             case EstadosDeReparacion.EsperandoPresupuesto:
@@ -127,8 +130,11 @@ public sealed class CrearVersionPresupuestoHandler(
                 break;
         }
 
-        // La versión, los cambios de estado y sus registros de auditoría se guardan juntos, dentro de la transacción del
-        // bloqueo (se confirman al terminar la operación).
+        // Avisos: el presupuesto a Recepción y, si la orden avanzó, UN cambio de estado (el final) al técnico.
+        await notificador.PresupuestoCreadoAsync(orden, version, estadoInicial, usuarioId, ahora, ct);
+
+        // La versión, los cambios de estado, sus registros de auditoría y los avisos se guardan juntos, dentro de la
+        // transacción del bloqueo (se confirman al terminar la operación).
         await ordenes.GuardarCambiosAsync(ct);
         return Resultado<OrdenReparacion>.Ok(orden);
     }

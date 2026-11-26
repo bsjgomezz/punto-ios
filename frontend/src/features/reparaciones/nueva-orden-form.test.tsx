@@ -70,7 +70,8 @@ describe("NuevaOrdenForm", () => {
       desbloqueoTipo: "patron",
       desbloqueoValor: "1-2-3-6",
     });
-  });
+    // Test largo (muchas consultas por rol en jsdom): bajo carga supera los 5 s por defecto.
+  }, 15_000);
 
   it("si el cliente no tiene equipos pide cargarlo y lo envía como equipo nuevo", async () => {
     mocks.getIdToken.mockResolvedValue("t");

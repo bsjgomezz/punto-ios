@@ -1,7 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import { ESTADOS } from "@/features/reparaciones/api";
-import { consultarPortal, mensajeDeErrorDelPortal, textoDeEstadoParaCliente } from "./api";
+import {
+  consultarPortal,
+  convieneActualizarTrasResponder,
+  esCodigoInvalido,
+  esCodigoInvalidoAlResponder,
+  mensajeDeErrorDelPortal,
+  mensajeDeErrorDeRespuesta,
+  responderPresupuestoPortal,
+  textoDeEstadoParaCliente,
+} from "./api";
 
 const portal = { nombre: "Ana", equipos: [], reparaciones: [] };
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
@@ -106,6 +115,136 @@ describe("consultarPortal", () => {
     responder(json(portal));
     await expect(otra).resolves.toEqual(portal);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("responderPresupuestoPortal", () => {
+  it("hace POST anónimo a /api/v1/portal/presupuesto/respuesta con el cuerpo exacto", async () => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(json(portal)));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(responderPresupuestoPortal(" ABCD-1234 ", 101, 2, true)).resolves.toEqual(portal);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/\/api\/v1\/portal\/presupuesto\/respuesta$/);
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({ codigo: "ABCD-1234", numeroOrden: 101, versionPresupuesto: 2, aprobado: true });
+    const headers = new Headers(init?.headers);
+    expect(headers.has("Authorization")).toBe(false);
+    expect(headers.get("Content-Type")).toBe("application/json");
+  });
+
+  it("manda aprobado=false al rechazar y no deduplica (cada llamada va al servidor)", async () => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(json(portal)));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await Promise.all([responderPresupuestoPortal("X", 5, 1, false), responderPresupuestoPortal("X", 5, 1, false)]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      codigo: "X",
+      numeroOrden: 5,
+      versionPresupuesto: 1,
+      aprobado: false,
+    });
+  });
+
+  it("lanza ApiError con el status y el código del problema", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({ title: "x", codigo: "presupuesto_desactualizado" }, 409))));
+    await expect(responderPresupuestoPortal("X", 5, 1, true)).rejects.toMatchObject({
+      status: 409,
+      problem: { codigo: "presupuesto_desactualizado" },
+    });
+  });
+});
+
+describe("mensajeDeErrorDeRespuesta", () => {
+  const generico = "No pudimos registrar tu respuesta. Verificá tu conexión e intentá de nuevo.";
+
+  it.each([
+    {
+      status: 409,
+      codigo: "presupuesto_desactualizado",
+      texto: "El presupuesto cambió mientras lo mirabas. Actualizá la información para ver el nuevo antes de responder.",
+    },
+    {
+      status: 409,
+      codigo: "presupuesto_ya_respondido",
+      texto: "Este presupuesto ya tiene una respuesta distinta registrada. Si fue un error, escribinos por WhatsApp.",
+    },
+    {
+      status: 409,
+      codigo: "fuera_de_esperando_aprobacion",
+      texto: "Este presupuesto ya no se puede responder desde acá. Escribinos por WhatsApp si necesitás ayuda.",
+    },
+    {
+      status: 409,
+      codigo: "sin_presupuesto_vigente",
+      texto: "Este presupuesto ya no se puede responder desde acá. Escribinos por WhatsApp si necesitás ayuda.",
+    },
+    {
+      status: 404,
+      codigo: "orden_inexistente",
+      texto: "No encontramos esa reparación. Actualizá la información e intentá de nuevo.",
+    },
+    {
+      status: 404,
+      codigo: "codigo_invalido",
+      texto: "El código no es válido o ya no está vigente. Revisá el link que te enviamos o pedinos uno nuevo por WhatsApp.",
+    },
+    { status: 400, codigo: "solicitud_invalida", texto: generico },
+    { status: 500, codigo: undefined, texto: generico },
+  ])("$status $codigo", ({ status, codigo, texto }) => {
+    expect(mensajeDeErrorDeRespuesta(new ApiError(status, codigo ? { codigo } : undefined))).toBe(texto);
+  });
+
+  it("429: los mismos minutos que la consulta", () => {
+    const error = new ApiError(429, { codigo: "demasiados_intentos", reintentarEnSegundos: 90 });
+    expect(mensajeDeErrorDeRespuesta(error)).toBe("Hiciste demasiadas consultas. Probá de nuevo en 2 minutos.");
+    expect(mensajeDeErrorDeRespuesta(new ApiError(429, { codigo: "demasiados_intentos" }))).toBe(
+      "Hiciste demasiadas consultas. Esperá un momento y volvé a intentar.",
+    );
+  });
+
+  it("error de red: mensaje genérico", () => {
+    expect(mensajeDeErrorDeRespuesta(new TypeError("Failed to fetch"))).toBe(generico);
+  });
+});
+
+describe("orden_inexistente no es código inválido", () => {
+  it("esCodigoInvalido y esCodigoInvalidoAlResponder lo distinguen por el código del problema", () => {
+    const ordenInexistente = new ApiError(404, { codigo: "orden_inexistente" });
+    expect(esCodigoInvalido(ordenInexistente)).toBe(false);
+    expect(esCodigoInvalidoAlResponder(ordenInexistente)).toBe(false);
+    expect(mensajeDeErrorDelPortal(ordenInexistente)).not.toMatch(/código no es válido/);
+
+    const codigoInvalido = new ApiError(404, { codigo: "codigo_invalido" });
+    expect(esCodigoInvalido(codigoInvalido)).toBe(true);
+    expect(esCodigoInvalidoAlResponder(codigoInvalido)).toBe(true);
+  });
+
+  it("al responder, un 400 no es código inválido (en la consulta sí, como en S18)", () => {
+    const solicitudInvalida = new ApiError(400, { codigo: "solicitud_invalida" });
+    expect(esCodigoInvalidoAlResponder(solicitudInvalida)).toBe(false);
+    expect(esCodigoInvalido(solicitudInvalida)).toBe(true);
+  });
+});
+
+describe("convieneActualizarTrasResponder", () => {
+  it.each(["presupuesto_desactualizado", "presupuesto_ya_respondido", "fuera_de_esperando_aprobacion", "sin_presupuesto_vigente", "orden_inexistente"])(
+    "%s: sí",
+    (codigo) => {
+      expect(convieneActualizarTrasResponder(new ApiError(codigo === "orden_inexistente" ? 404 : 409, { codigo }))).toBe(true);
+    },
+  );
+
+  it("429, código inválido, 400, 500 y error de red: no", () => {
+    expect(convieneActualizarTrasResponder(new ApiError(429, { codigo: "demasiados_intentos" }))).toBe(false);
+    expect(convieneActualizarTrasResponder(new ApiError(404, { codigo: "codigo_invalido" }))).toBe(false);
+    expect(convieneActualizarTrasResponder(new ApiError(400, { codigo: "solicitud_invalida" }))).toBe(false);
+    expect(convieneActualizarTrasResponder(new ApiError(500))).toBe(false);
+    expect(convieneActualizarTrasResponder(new TypeError("Failed to fetch"))).toBe(false);
   });
 });
 

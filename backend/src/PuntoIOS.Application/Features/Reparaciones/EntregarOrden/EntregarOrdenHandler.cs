@@ -19,6 +19,13 @@ public sealed record EntregarOrdenCommand(Guid OrdenId, string? GarantiaCodigo, 
 /// "listo_para_retirar", "presupuesto_rechazado" o "irreparable" — las únicas tres que la máquina de estados
 /// deja llegar a "entregado". El cambio de estado genérico rechaza llegar directo a "entregado" (igual razón que
 /// rechaza "aprobado"/"presupuesto_rechazado" desde S14): así nunca queda una entrega sin su cobro y garantía.
+/// <para>
+/// Concurrencia: la lectura, las validaciones y la escritura corren con la orden bloqueada
+/// (<see cref="IOrdenReparacionRepositorio.EjecutarConOrdenBloqueadaAsync{T}"/>), porque dos usuarios del personal (o
+/// un doble envío) pueden entregar la misma orden a la vez, o alguien moverla de estado mientras tanto. Así se atienden
+/// de a una: la primera entrega gana y las demás ven la orden ya "entregado" y reciben 409
+/// <c>fuera_de_estado_entregable</c>; nunca dos cobros ni registros de entrega duplicados.
+/// </para>
 /// </summary>
 public sealed class EntregarOrdenHandler(
     IOrdenReparacionRepositorio ordenes,
@@ -32,15 +39,35 @@ public sealed class EntregarOrdenHandler(
 {
     public async Task<Resultado<OrdenReparacionDto>> HandleAsync(EntregarOrdenCommand comando, CancellationToken ct)
     {
+        var resultado = await ordenes.EjecutarConOrdenBloqueadaAsync(
+            comando.OrdenId, token => EntregarConOrdenBloqueadaAsync(comando, token), ct);
+        if (resultado.Error is { } error)
+        {
+            return Resultado<OrdenReparacionDto>.Falla(error);
+        }
+
+        // Ya confirmado, fuera del bloqueo (armar el DTO no necesita retenerlo). La orden es la que leyó y guardó la
+        // operación, que sigue seguida por el contexto (con el cobro y la garantía recién registrados).
+        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio);
+        return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([resultado.Valor!], ct))[0]);
+    }
+
+    /// <summary>
+    /// Corre con la orden bloqueada: la orden se lee acá adentro (no antes), así el estado entregable se valida contra lo
+    /// ya confirmado. El dominio valida garantía, monto y método de pago antes de cambiar algún campo: si algo no da, se
+    /// devuelve el error sin haber modificado nada. Si todo da, devuelve la orden ya guardada.
+    /// </summary>
+    private async Task<Resultado<OrdenReparacion>> EntregarConOrdenBloqueadaAsync(EntregarOrdenCommand comando, CancellationToken ct)
+    {
         var orden = await ordenes.ObtenerPorIdAsync(comando.OrdenId, ct);
         if (orden is null)
         {
-            return Resultado<OrdenReparacionDto>.Falla(TipoError.NoEncontrado, "orden_inexistente", "La orden no existe.");
+            return Resultado<OrdenReparacion>.Falla(TipoError.NoEncontrado, "orden_inexistente", "La orden no existe.");
         }
 
         if (!MaquinaDeEstados.PuedeTransicionar(orden.Estado, EstadosDeReparacion.Entregado))
         {
-            return Resultado<OrdenReparacionDto>.Falla(
+            return Resultado<OrdenReparacion>.Falla(
                 TipoError.Conflicto,
                 "fuera_de_estado_entregable",
                 $"No se puede entregar una orden en estado \"{orden.Estado}\".");
@@ -56,7 +83,7 @@ public sealed class EntregarOrdenHandler(
         }
         catch (ArgumentException ex)
         {
-            return Resultado<OrdenReparacionDto>.Falla(TipoError.Validacion, "entrega_invalida", MensajeSinParametro(ex));
+            return Resultado<OrdenReparacion>.Falla(TipoError.Validacion, "entrega_invalida", MensajeSinParametro(ex));
         }
 
         orden.CambiarEstado(EstadosDeReparacion.Entregado);
@@ -82,11 +109,10 @@ public sealed class EntregarOrdenHandler(
             ahora,
             [new CambioDeCampo("estado", estadoAnterior, EstadosDeReparacion.Entregado)]));
 
-        // La entrega, el cambio de estado y su auditoría se guardan juntos.
+        // La entrega, el cambio de estado y su auditoría se guardan juntos, dentro de la transacción del bloqueo (se
+        // confirman al terminar la operación).
         await ordenes.GuardarCambiosAsync(ct);
-
-        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio);
-        return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([orden], ct))[0]);
+        return Resultado<OrdenReparacion>.Ok(orden);
     }
 
     /// <summary>

@@ -22,6 +22,12 @@ public sealed record CrearVersionPresupuestoCommand(Guid OrdenId, List<ItemPresu
 /// esperando presupuesto → presupuesto enviado; presupuesto rechazado → esperando presupuesto → presupuesto enviado;
 /// aprobado o en reparación → esperando aprobación. En otro estado no se toca. Cada cambio de estado se registra
 /// igual que en <see cref="CambiarEstado.CambiarEstadoOrdenHandler"/>. Una orden entregada o cancelada no se presupuesta.
+/// <para>
+/// Concurrencia: la lectura (orden y versión vigente), las validaciones y la escritura corren con la orden bloqueada
+/// (<see cref="IOrdenReparacionRepositorio.EjecutarConOrdenBloqueadaAsync{T}"/>). Sin eso, dos versiones creadas a la vez
+/// calcularían el mismo número (500 por el índice único), o el cliente podría aprobar desde el portal la versión anterior
+/// mientras se crea esta y la orden quedaría "aprobado" con una versión nueva pendiente. Así se atienden de a una.
+/// </para>
 /// </summary>
 public sealed class CrearVersionPresupuestoHandler(
     IOrdenReparacionRepositorio ordenes,
@@ -35,15 +41,36 @@ public sealed class CrearVersionPresupuestoHandler(
 {
     public async Task<Resultado<OrdenReparacionDto>> HandleAsync(CrearVersionPresupuestoCommand comando, CancellationToken ct)
     {
+        var resultado = await ordenes.EjecutarConOrdenBloqueadaAsync(
+            comando.OrdenId, token => CrearConOrdenBloqueadaAsync(comando, token), ct);
+        if (resultado.Error is { } error)
+        {
+            return Resultado<OrdenReparacionDto>.Falla(error);
+        }
+
+        // Ya confirmado, fuera del bloqueo (armar el DTO no necesita retenerlo). La orden es la que leyó y guardó la
+        // operación: sigue seguida por el contexto, y el armador lee la versión vigente ya confirmada (la nueva).
+        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio);
+        return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([resultado.Valor!], ct))[0]);
+    }
+
+    /// <summary>
+    /// Corre con la orden bloqueada: la orden y la versión vigente se leen acá adentro (no antes), así el número de la
+    /// versión nueva sale de lo último confirmado. Valida todo antes de tocar nada; si algo no da, devuelve el error sin
+    /// haber agregado ni modificado nada. Si todo da, devuelve la orden ya guardada.
+    /// </summary>
+    private async Task<Resultado<OrdenReparacion>> CrearConOrdenBloqueadaAsync(
+        CrearVersionPresupuestoCommand comando, CancellationToken ct)
+    {
         var orden = await ordenes.ObtenerPorIdAsync(comando.OrdenId, ct);
         if (orden is null)
         {
-            return Resultado<OrdenReparacionDto>.Falla(TipoError.NoEncontrado, "orden_inexistente", "La orden no existe.");
+            return Resultado<OrdenReparacion>.Falla(TipoError.NoEncontrado, "orden_inexistente", "La orden no existe.");
         }
 
         if (orden.Estado is EstadosDeReparacion.Entregado or EstadosDeReparacion.Cancelado)
         {
-            return Resultado<OrdenReparacionDto>.Falla(
+            return Resultado<OrdenReparacion>.Falla(
                 TipoError.Conflicto, "orden_finalizada", "No se puede presupuestar una orden entregada o cancelada.");
         }
 
@@ -65,7 +92,7 @@ public sealed class CrearVersionPresupuestoHandler(
         }
         catch (ArgumentException ex)
         {
-            return Resultado<OrdenReparacionDto>.Falla(TipoError.Validacion, "presupuesto_invalido", MensajeSinParametro(ex));
+            return Resultado<OrdenReparacion>.Falla(TipoError.Validacion, "presupuesto_invalido", MensajeSinParametro(ex));
         }
 
         ordenes.AgregarVersionPresupuesto(version);
@@ -100,11 +127,10 @@ public sealed class CrearVersionPresupuestoHandler(
                 break;
         }
 
-        // La versión, los cambios de estado y sus registros de auditoría se guardan juntos.
+        // La versión, los cambios de estado y sus registros de auditoría se guardan juntos, dentro de la transacción del
+        // bloqueo (se confirman al terminar la operación).
         await ordenes.GuardarCambiosAsync(ct);
-
-        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio);
-        return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([orden], ct))[0]);
+        return Resultado<OrdenReparacion>.Ok(orden);
     }
 
     /// <summary>Cambia el estado y lo registra exactamente como <see cref="CambiarEstado.CambiarEstadoOrdenHandler"/>.</summary>

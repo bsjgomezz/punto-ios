@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AVISO_FECHA_ESTIMADA,
   formatearFecha,
@@ -9,11 +9,16 @@ import {
   nombreDeTipo,
   nombreDeTipoItemPresupuesto,
 } from "@/features/reparaciones/api";
+import { ApiError } from "@/lib/api/client";
 import {
   consultarPortal,
+  convieneActualizarTrasResponder,
   esCodigoInvalido,
+  esCodigoInvalidoAlResponder,
   MENSAJE_CODIGO_INVALIDO,
   mensajeDeErrorDelPortal,
+  mensajeDeErrorDeRespuesta,
+  responderPresupuestoPortal,
   textoDeEstadoParaCliente,
   type EquipoPortal,
   type PortalData,
@@ -22,6 +27,27 @@ import {
 } from "./api";
 
 type Estado = { tipo: "cargando" } | { tipo: "error"; error: unknown } | { tipo: "listo"; datos: PortalData };
+
+/** Estado de la respuesta al presupuesto de UNA reparación (se guarda por número de orden). */
+type EstadoRespuesta =
+  | { tipo: "confirmando"; aprobado: boolean }
+  | { tipo: "enviando"; aprobado: boolean }
+  | { tipo: "exito"; aprobado: boolean }
+  | { tipo: "error"; error: unknown }
+  | { tipo: "actualizando" }
+  | { tipo: "errorAlActualizar"; error: unknown };
+
+type AccionesRespuesta = {
+  pedirConfirmacion: (numeroOrden: number, aprobado: boolean) => void;
+  cancelar: (numeroOrden: number) => void;
+  confirmar: (numeroOrden: number, versionPresupuesto: number, aprobado: boolean) => void;
+  actualizar: (numeroOrden: number) => void;
+};
+
+/** Tras estos errores aprobar/rechazar ya no tiene sentido hasta ver la información nueva. */
+function bloqueaLaRespuesta(error: unknown): boolean {
+  return convieneActualizarTrasResponder(error) || esCodigoInvalidoAlResponder(error);
+}
 
 /** Para fechas con hora (ISO): se muestran en la zona horaria del celular del cliente. */
 const formatoFechaLarga = new Intl.DateTimeFormat("es-AR", { dateStyle: "long" });
@@ -50,8 +76,112 @@ function textoDeTipos(reparacion: ReparacionPortal): string {
     .join(", ");
 }
 
-function BloquePresupuesto({ presupuesto, numeroOrden }: { presupuesto: PresupuestoPortal; numeroOrden: number }) {
+function ConfirmacionRespuesta({
+  aprobado,
+  total,
+  enviando,
+  onConfirmar,
+  onVolver,
+}: {
+  aprobado: boolean;
+  total: number;
+  enviando: boolean;
+  onConfirmar: () => void;
+  onVolver: () => void;
+}) {
+  const pregunta = aprobado
+    ? `¿Confirmás que aprobás el presupuesto de ${formatearMonto(total)}?`
+    : `¿Confirmás que rechazás el presupuesto de ${formatearMonto(total)}? Vamos a avisarle al taller que no querés avanzar con la reparación.`;
+  return (
+    <div className="dup-warning" role="group" aria-label={aprobado ? "Confirmar aprobación" : "Confirmar rechazo"}>
+      <p>{pregunta}</p>
+      <div className="form-actions">
+        <button type="button" className={aprobado ? "btn" : "btn btn-quiet"} disabled={enviando} onClick={onConfirmar}>
+          {aprobado ? "Sí, aprobar" : "Sí, rechazar"}
+        </button>
+        <button type="button" className="btn btn-quiet" disabled={enviando} onClick={onVolver}>
+          Volver
+        </button>
+      </div>
+      {enviando ? (
+        <p className="client-meta" role="status">
+          Enviando…
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function AvisoDeRespuesta({
+  respuesta,
+  onActualizar,
+}: {
+  respuesta: EstadoRespuesta | undefined;
+  onActualizar: () => void;
+}) {
+  if (!respuesta) return null;
+  if (respuesta.tipo === "exito") {
+    return (
+      <p className="identity" data-state="ok" role="status">
+        {respuesta.aprobado
+          ? "¡Listo! Registramos tu aprobación del presupuesto."
+          : "Registramos que rechazaste el presupuesto."}
+      </p>
+    );
+  }
+  if (respuesta.tipo === "actualizando") {
+    return (
+      <p className="client-meta" role="status">
+        Actualizando la información…
+      </p>
+    );
+  }
+  if (respuesta.tipo === "error" || respuesta.tipo === "errorAlActualizar") {
+    const alResponder = respuesta.tipo === "error";
+    const mensaje = alResponder ? mensajeDeErrorDeRespuesta(respuesta.error) : mensajeDeErrorDelPortal(respuesta.error);
+    // Cada consulta cuenta contra el límite: se ofrece actualizar solo a pedido, nunca automáticamente.
+    const ofrecerActualizar = alResponder
+      ? convieneActualizarTrasResponder(respuesta.error)
+      : !esCodigoInvalido(respuesta.error) && !(respuesta.error instanceof ApiError && respuesta.error.status === 429);
+    return (
+      <>
+        <p className="form-error" role="alert">
+          {mensaje}
+        </p>
+        {ofrecerActualizar ? (
+          <div className="form-actions">
+            <button type="button" className="btn btn-quiet" onClick={onActualizar}>
+              Actualizar información
+            </button>
+          </div>
+        ) : null}
+      </>
+    );
+  }
+  return null;
+}
+
+function BloquePresupuesto({
+  presupuesto,
+  numeroOrden,
+  puedeResponder,
+  respuesta,
+  acciones,
+}: {
+  presupuesto: PresupuestoPortal;
+  numeroOrden: number;
+  /** Solo con la orden esperando aprobación el cliente puede responder desde acá. */
+  puedeResponder: boolean;
+  respuesta: EstadoRespuesta | undefined;
+  acciones: AccionesRespuesta;
+}) {
   const idTitulo = `presupuesto-${numeroOrden}`;
+  const ocupado = respuesta?.tipo === "enviando" || respuesta?.tipo === "actualizando";
+  const bloqueado =
+    ocupado ||
+    respuesta?.tipo === "errorAlActualizar" ||
+    (respuesta?.tipo === "error" && bloqueaLaRespuesta(respuesta.error));
+  const confirmacion = respuesta?.tipo === "confirmando" || respuesta?.tipo === "enviando" ? respuesta : null;
   return (
     <section className="portal-presupuesto" aria-labelledby={idTitulo}>
       <h4 id={idTitulo} className="portal-presupuesto-titulo">
@@ -72,14 +202,44 @@ function BloquePresupuesto({ presupuesto, numeroOrden }: { presupuesto: Presupue
         <span>Total</span>
         <span className="portal-monto">{formatearMonto(presupuesto.total)}</span>
       </p>
-      {presupuesto.estado === "pendiente" ? (
+      {presupuesto.estado === "pendiente" && puedeResponder ? (
         <>
           <p className="portal-presupuesto-estado" data-estado="pendiente">
             Pendiente de tu respuesta
           </p>
-          {/* S19: acá van los botones para aprobar o rechazar el presupuesto desde el portal. */}
-          <p className="client-meta">Para responder, comunicate con nosotros por WhatsApp.</p>
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn"
+              disabled={bloqueado}
+              onClick={() => acciones.pedirConfirmacion(numeroOrden, true)}
+            >
+              Aprobar presupuesto
+            </button>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              disabled={bloqueado}
+              onClick={() => acciones.pedirConfirmacion(numeroOrden, false)}
+            >
+              Rechazar presupuesto
+            </button>
+          </div>
+          {confirmacion ? (
+            <ConfirmacionRespuesta
+              aprobado={confirmacion.aprobado}
+              total={presupuesto.total}
+              enviando={confirmacion.tipo === "enviando"}
+              onConfirmar={() => acciones.confirmar(numeroOrden, presupuesto.numero, confirmacion.aprobado)}
+              onVolver={() => acciones.cancelar(numeroOrden)}
+            />
+          ) : null}
         </>
+      ) : presupuesto.estado === "pendiente" ? (
+        // Pendiente pero la orden no está esperando aprobación: solo informativo, sin botones.
+        <p className="portal-presupuesto-estado" data-estado="pendiente">
+          Pendiente
+        </p>
       ) : (
         <p className="portal-presupuesto-estado" data-estado={presupuesto.estado}>
           {presupuesto.estado === "aprobado" ? "Aprobado" : "Rechazado"}
@@ -91,11 +251,20 @@ function BloquePresupuesto({ presupuesto, numeroOrden }: { presupuesto: Presupue
           ) : null}
         </p>
       )}
+      <AvisoDeRespuesta respuesta={respuesta} onActualizar={() => acciones.actualizar(numeroOrden)} />
     </section>
   );
 }
 
-function TarjetaActiva({ reparacion }: { reparacion: ReparacionPortal }) {
+function TarjetaActiva({
+  reparacion,
+  respuesta,
+  acciones,
+}: {
+  reparacion: ReparacionPortal;
+  respuesta: EstadoRespuesta | undefined;
+  acciones: AccionesRespuesta;
+}) {
   const idTitulo = `orden-${reparacion.numero}`;
   return (
     <article className="portal-orden" aria-labelledby={idTitulo}>
@@ -140,7 +309,13 @@ function TarjetaActiva({ reparacion }: { reparacion: ReparacionPortal }) {
         ) : null}
       </dl>
       {reparacion.presupuesto ? (
-        <BloquePresupuesto presupuesto={reparacion.presupuesto} numeroOrden={reparacion.numero} />
+        <BloquePresupuesto
+          presupuesto={reparacion.presupuesto}
+          numeroOrden={reparacion.numero}
+          puedeResponder={reparacion.estado === "esperando_aprobacion"}
+          respuesta={respuesta}
+          acciones={acciones}
+        />
       ) : null}
     </article>
   );
@@ -168,7 +343,15 @@ function FilaHistorial({ reparacion }: { reparacion: ReparacionPortal }) {
   );
 }
 
-function Contenido({ datos }: { datos: PortalData }) {
+function Contenido({
+  datos,
+  respuestas,
+  acciones,
+}: {
+  datos: PortalData;
+  respuestas: ReadonlyMap<number, EstadoRespuesta>;
+  acciones: AccionesRespuesta;
+}) {
   const activas = datos.reparaciones.filter((r) => r.activa);
   const cerradas = datos.reparaciones.filter((r) => !r.activa);
 
@@ -188,7 +371,7 @@ function Contenido({ datos }: { datos: PortalData }) {
           </h2>
           <div className="portal-ordenes">
             {activas.map((r) => (
-              <TarjetaActiva key={r.numero} reparacion={r} />
+              <TarjetaActiva key={r.numero} reparacion={r} respuesta={respuestas.get(r.numero)} acciones={acciones} />
             ))}
           </div>
         </section>
@@ -233,6 +416,10 @@ export function PortalSeguimiento({ codigo }: { codigo: string }) {
   const codigoLimpio = codigo.trim();
   const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
   const [intento, setIntento] = useState(0);
+  // Por número de orden: así el aviso de éxito o error sobrevive al reemplazo de los datos.
+  const [respuestas, setRespuestas] = useState<ReadonlyMap<number, EstadoRespuesta>>(new Map());
+  // Órdenes con un envío o una actualización en curso: evita el doble envío aunque el botón aún no se haya deshabilitado.
+  const ocupadas = useRef(new Set<number>());
 
   useEffect(() => {
     if (!codigoLimpio) return;
@@ -252,6 +439,54 @@ export function PortalSeguimiento({ codigo }: { codigo: string }) {
     setEstado({ tipo: "cargando" });
     setIntento((n) => n + 1);
   }
+
+  function fijarRespuesta(numeroOrden: number, valor: EstadoRespuesta | null) {
+    setRespuestas((previas) => {
+      const nuevas = new Map(previas);
+      if (valor) nuevas.set(numeroOrden, valor);
+      else nuevas.delete(numeroOrden);
+      return nuevas;
+    });
+  }
+
+  const acciones: AccionesRespuesta = {
+    pedirConfirmacion(numeroOrden, aprobado) {
+      if (ocupadas.current.has(numeroOrden)) return;
+      fijarRespuesta(numeroOrden, { tipo: "confirmando", aprobado });
+    },
+    cancelar(numeroOrden) {
+      if (ocupadas.current.has(numeroOrden)) return;
+      fijarRespuesta(numeroOrden, null);
+    },
+    confirmar(numeroOrden, versionPresupuesto, aprobado) {
+      if (ocupadas.current.has(numeroOrden)) return;
+      ocupadas.current.add(numeroOrden);
+      fijarRespuesta(numeroOrden, { tipo: "enviando", aprobado });
+      responderPresupuestoPortal(codigoLimpio, numeroOrden, versionPresupuesto, aprobado)
+        .then(
+          (datos) => {
+            setEstado({ tipo: "listo", datos });
+            fijarRespuesta(numeroOrden, { tipo: "exito", aprobado });
+          },
+          (error: unknown) => fijarRespuesta(numeroOrden, { tipo: "error", error }),
+        )
+        .finally(() => ocupadas.current.delete(numeroOrden));
+    },
+    actualizar(numeroOrden) {
+      if (ocupadas.current.has(numeroOrden)) return;
+      ocupadas.current.add(numeroOrden);
+      fijarRespuesta(numeroOrden, { tipo: "actualizando" });
+      consultarPortal(codigoLimpio)
+        .then(
+          (datos) => {
+            setEstado({ tipo: "listo", datos });
+            fijarRespuesta(numeroOrden, null);
+          },
+          (error: unknown) => fijarRespuesta(numeroOrden, { tipo: "errorAlActualizar", error }),
+        )
+        .finally(() => ocupadas.current.delete(numeroOrden));
+    },
+  };
 
   let cuerpo: ReactNode;
   if (!codigoLimpio) {
@@ -287,7 +522,7 @@ export function PortalSeguimiento({ codigo }: { codigo: string }) {
       </>
     );
   } else {
-    cuerpo = <Contenido datos={estado.datos} />;
+    cuerpo = <Contenido datos={estado.datos} respuestas={respuestas} acciones={acciones} />;
   }
 
   return (

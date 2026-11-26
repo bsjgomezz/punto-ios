@@ -53,9 +53,13 @@ public sealed class ConsultarPortalHandler(
     /// Un código formateado mide 34 caracteres (28 más 6 guiones). Con más de esto ni se intenta normalizar: es formato
     /// inválido, y se evita procesar textos enormes.
     /// </summary>
-    private const int LargoMaximoDelTexto = 64;
+    internal const int LargoMaximoDelTexto = 64;
 
-    private static readonly Error ErrorCodigoInvalido =
+    /// <summary>
+    /// Error uniforme de código inválido. La respuesta al presupuesto (<c>ResponderPresupuestoPortalHandler</c>) usa esta
+    /// misma instancia, para que un código inválido se vea idéntico en los dos endpoints.
+    /// </summary>
+    internal static readonly Error ErrorCodigoInvalido =
         new(TipoError.NoEncontrado, CodigoInvalido, "El código no es válido o ya no está vigente.");
 
     public async Task<Resultado<PortalDto>> HandleAsync(ConsultarPortalCommand command, CancellationToken ct)
@@ -88,7 +92,7 @@ public sealed class ConsultarPortalHandler(
         }
 
         bitacora.ConsultaValida(ip, huella[..CaracteresDeHuellaEnBitacora]);
-        return Resultado<PortalDto>.Ok(await ArmarAsync(cliente, ct));
+        return Resultado<PortalDto>.Ok(await new ArmadorDelPortal(dispositivos, ordenes).ArmarAsync(cliente, ct));
     }
 
     /// <summary>Activa = todavía no se entregó ni se canceló (los dos estados terminales).</summary>
@@ -105,60 +109,14 @@ public sealed class ConsultarPortalHandler(
     private Resultado<PortalDto> Rechazar(string ip, DecisionDelControl decision)
     {
         bitacora.ConsultaRechazada(ip, decision.Motivo ?? MotivoDeRechazo.Cupo);
-        return Resultado<PortalDto>.Falla(new Error(
+        return Resultado<PortalDto>.Falla(ErrorDemasiadosIntentos(decision));
+    }
+
+    /// <summary>429 con los segundos a esperar (que la API copia a Retry-After). Lo comparten consulta y respuesta.</summary>
+    internal static Error ErrorDemasiadosIntentos(DecisionDelControl decision) =>
+        new(
             TipoError.DemasiadasSolicitudes,
             DemasiadosIntentos,
             "Hiciste demasiadas consultas. Esperá un momento y volvé a intentar.",
-            new Dictionary<string, object?> { [Error.ClaveReintentarEnSegundos] = decision.ReintentarEnSegundos }));
-    }
-
-    /// <summary>Arma el DTO con una consulta por tipo de dato (equipos, órdenes y presupuestos vigentes): nada de N+1.</summary>
-    private async Task<PortalDto> ArmarAsync(Cliente cliente, CancellationToken ct)
-    {
-        var equipos = await dispositivos.ListarPorClienteAsync(cliente.Id, ct);
-        var lista = await ordenes.ListarPorClienteAsync(cliente.Id, MaximoReparaciones, ct);
-
-        var equiposPorId = equipos.ToDictionary(d => d.Id);
-        var faltantes = lista.Select(o => o.DispositivoId).Distinct().Where(id => !equiposPorId.ContainsKey(id)).ToList();
-        if (faltantes.Count > 0)
-        {
-            // No debería pasar (el equipo de una orden es del mismo cliente), pero si pasa se busca igual, en una sola consulta.
-            foreach (var equipo in await dispositivos.ObtenerPorIdsAsync(faltantes, ct))
-            {
-                equiposPorId[equipo.Id] = equipo;
-            }
-        }
-
-        var vigentes = (await ordenes.ObtenerVersionesVigentesPresupuestoAsync(lista.Select(o => o.Id), ct))
-            .ToDictionary(v => v.OrdenId);
-
-        var reparaciones = lista
-            .Where(o => equiposPorId.ContainsKey(o.DispositivoId))
-            .OrderBy(o => EstaActiva(o.Estado) ? 0 : 1)
-            .ThenByDescending(o => o.CreadoEn)
-            .ThenByDescending(o => o.Numero)
-            .Select(o => new ReparacionPortalDto(
-                o.Numero,
-                o.Estado,
-                EstaActiva(o.Estado),
-                EquipoPortalDto.Desde(equiposPorId[o.DispositivoId]),
-                o.ProblemaInformado,
-                o.TiposReparacion.ToList(),
-                o.OtroTipoDescripcion,
-                o.FechaEstimadaEntrega,
-                o.CreadoEn,
-                o.EntregadoEn,
-                vigentes.TryGetValue(o.Id, out var vigente) ? PresupuestoPortalDto.Desde(vigente) : null))
-            .ToList();
-
-        var listaDeEquipos = equipos
-            .OrderBy(d => d.Marca, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(d => d.Modelo, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(d => d.CreadoEn)
-            .ThenBy(d => d.Id)
-            .Select(EquipoPortalDto.Desde)
-            .ToList();
-
-        return new PortalDto(cliente.Nombre, listaDeEquipos, reparaciones);
-    }
+            new Dictionary<string, object?> { [Error.ClaveReintentarEnSegundos] = decision.ReintentarEnSegundos });
 }

@@ -712,6 +712,30 @@ describe("OrdenDetalle", () => {
         expect(seccion.queryByRole("button", { name: "Aprobar" })).not.toBeInTheDocument();
         expect(seccion.queryByRole("button", { name: "Rechazar" })).not.toBeInTheDocument();
       });
+
+      it.each([
+        { respuestaAprobada: true, texto: /^Aprobado por el cliente desde el portal el/ },
+        { respuestaAprobada: false, texto: /^Rechazado por el cliente desde el portal el/ },
+      ])("si la respondió el cliente desde el portal ($respuestaAprobada) lo dice en vez del usuario", async (caso) => {
+        mocks.getIdToken.mockResolvedValue("t");
+        stubRespuesta(() => json({}), PERMISOS_PRESUPUESTO, {
+          ...ordenEsperando,
+          estado: caso.respuestaAprobada ? "aprobado" : "presupuesto_rechazado",
+          presupuestoVigente: {
+            ...vigente,
+            respuestaAprobada: caso.respuestaAprobada,
+            respondidoEn: "2026-11-09T15:00:00Z",
+            respondidoPor: null,
+            respondidoDesdePortal: true,
+          },
+        });
+
+        render(<OrdenDetalle id="o1" />);
+
+        const seccion = within(await screen.findByRole("region", { name: "Presupuesto" }));
+        expect(seccion.getByText(caso.texto)).toBeInTheDocument();
+        expect(seccion.queryByText(/null|undefined/)).not.toBeInTheDocument();
+      });
     });
   });
 
@@ -1034,6 +1058,32 @@ describe("OrdenDetalle", () => {
 
     const historial = within(await screen.findByRole("region", { name: "Historial de la orden" }));
     expect(historial.getByText((_, el) => el?.tagName === "SPAN" && el.textContent === caso.texto)).toBeInTheDocument();
+  });
+
+  it("muestra en el historial una respuesta al presupuesto hecha por el cliente desde el portal (sin usuario)", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubCambioDeEstado(() => json({}), { ...orden, estadosDisponibles: [] }, [
+      {
+        id: "r1",
+        accion: "presupuesto_respondido",
+        usuario: null,
+        fecha: "2026-11-09T15:00:00Z",
+        cambios: [
+          { campo: "version_presupuesto", anterior: null, nuevo: "3" },
+          { campo: "respuesta", anterior: null, nuevo: "aprobado" },
+          { campo: "canal", anterior: null, nuevo: "portal" },
+        ],
+      },
+    ]);
+
+    render(<OrdenDetalle id="o1" />);
+
+    const historial = within(await screen.findByRole("region", { name: "Historial de la orden" }));
+    expect(
+      historial.getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Aprobó la versión 3 del presupuesto desde el portal"),
+    ).toBeInTheDocument();
+    expect(historial.getByText(/^por el cliente ·/)).toBeInTheDocument();
+    expect(historial.queryByText(/null|undefined/)).not.toBeInTheDocument();
   });
 
   it("muestra en el historial la creación de una versión del presupuesto", async () => {

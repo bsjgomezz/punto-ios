@@ -17,6 +17,25 @@ public interface IOrdenReparacionRepositorio
     /// </summary>
     Task<IReadOnlyList<OrdenReparacion>> ListarPorClienteAsync(Guid clienteId, int maximo, CancellationToken ct);
 
+    /// <summary>
+    /// Id de la orden con ese número, buscándola SOLO entre las órdenes del cliente indicado: si el número existe pero es
+    /// de otro cliente, devuelve null igual que si no existiera (el portal público no debe revelar qué números existen).
+    /// Devuelve solo el id, sin cargar la orden: la orden se lee después, dentro de <see cref="EjecutarConOrdenBloqueadaAsync{T}"/>.
+    /// </summary>
+    Task<Guid?> ObtenerIdPorNumeroDeClienteAsync(Guid clienteId, long numero, CancellationToken ct);
+
+    /// <summary>
+    /// Ejecuta <paramref name="operacion"/> con la orden bloqueada en exclusiva: dos llamadas simultáneas sobre la misma
+    /// orden se ejecutan una después de la otra, nunca a la vez. La operación ve todo lo que guardó la anterior y lo que
+    /// guarde con <see cref="GuardarCambiosAsync"/> se confirma junto al final (todo o nada).
+    /// <para>
+    /// Contrato: todo lo que la operación necesite de la orden (la orden, su presupuesto vigente) se lee ADENTRO, porque lo
+    /// leído antes de bloquear puede estar desactualizado. Por eso, al empezar, lo leído antes deja de estar seguido y no
+    /// debe quedar nada pendiente de guardar.
+    /// </para>
+    /// </summary>
+    Task<T> EjecutarConOrdenBloqueadaAsync<T>(Guid ordenId, Func<CancellationToken, Task<T>> operacion, CancellationToken ct);
+
     void Agregar(OrdenReparacion orden);
 
     void AgregarFoto(FotoOrden foto);

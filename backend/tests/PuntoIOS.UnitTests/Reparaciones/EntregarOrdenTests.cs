@@ -215,6 +215,23 @@ public class EntregarOrdenHandlerTests
     }
 
     [Fact]
+    public async Task Cada_solicitud_corre_una_vez_con_la_orden_bloqueada_aunque_se_rechace()
+    {
+        // Dos entregas simultáneas verían la orden todavía entregable: la lectura va dentro del bloqueo.
+        await Crear().HandleAsync(
+            new EntregarOrdenCommand(Guid.NewGuid(), OpcionesDeGarantia.Dias30, 1000m, MetodosDePago.Efectivo), default);
+        Assert.Equal(1, _ordenes.EjecucionesBloqueadas);
+
+        Llevar(HastaListoParaRetirar);
+        var resultado = await Crear().HandleAsync(
+            new EntregarOrdenCommand(_orden.Id, OpcionesDeGarantia.Dias30, 1000m, MetodosDePago.Efectivo), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(2, _ordenes.EjecucionesBloqueadas);
+        Assert.Equal(1, _ordenes.Guardados);
+    }
+
+    [Fact]
     public async Task Una_orden_inexistente_devuelve_no_encontrado()
     {
         var resultado = await Crear().HandleAsync(

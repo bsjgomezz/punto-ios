@@ -118,7 +118,7 @@ describe("PortalSeguimiento", () => {
     expect(enCurso.compareDocumentPosition(historial) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("muestra el presupuesto pendiente con ítems, total y la leyenda de WhatsApp", async () => {
+  it("muestra el presupuesto pendiente con ítems, total y los botones para responder", async () => {
     stubFetch(ok(datos));
     render(<PortalSeguimiento codigo="PRESU-1" />);
 
@@ -130,8 +130,10 @@ describe("PortalSeguimiento", () => {
     expect(within(presupuesto).getByText(monto(85000))).toBeInTheDocument();
     expect(within(presupuesto).getByText(monto(100000))).toBeInTheDocument();
     expect(within(presupuesto).getByText("Pendiente de tu respuesta")).toBeInTheDocument();
-    expect(within(presupuesto).getByText("Para responder, comunicate con nosotros por WhatsApp.")).toBeInTheDocument();
-    expect(within(presupuesto).queryByRole("button")).not.toBeInTheDocument();
+    // S19: con la orden esperando aprobación la leyenda de WhatsApp se reemplazó por los botones.
+    expect(within(presupuesto).queryByText("Para responder, comunicate con nosotros por WhatsApp.")).not.toBeInTheDocument();
+    expect(within(presupuesto).getByRole("button", { name: "Aprobar presupuesto" })).toBeEnabled();
+    expect(within(presupuesto).getByRole("button", { name: "Rechazar presupuesto" })).toBeEnabled();
   });
 
   it("muestra el presupuesto aprobado y el rechazado", async () => {
@@ -227,5 +229,249 @@ describe("PortalSeguimiento", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent("El código no es válido");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+/** Respuestas en orden para cada ruta del portal; la última se repite si se pide de más. */
+function stubPortal(rutas: { consulta: (() => Promise<Response>)[]; respuesta?: (() => Promise<Response>)[] }) {
+  const indices = { consulta: 0, respuesta: 0 };
+  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url) => {
+    const ruta = url.endsWith("/portal/presupuesto/respuesta") ? "respuesta" : "consulta";
+    const lista = rutas[ruta] ?? [];
+    if (lista.length === 0) return Promise.reject(new Error(`Ruta inesperada: ${url}`));
+    const respuesta = lista[Math.min(indices[ruta], lista.length - 1)];
+    indices[ruta] += 1;
+    return respuesta();
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const llamadasA = (fetchMock: ReturnType<typeof stubPortal>, ruta: RegExp) =>
+  fetchMock.mock.calls.filter(([url]) => ruta.test(url));
+const RUTA_RESPUESTA = /\/api\/v1\/portal\/presupuesto\/respuesta$/;
+const RUTA_CONSULTA = /\/api\/v1\/portal\/consulta$/;
+
+const errorJson = (cuerpo: unknown, status: number) => () => Promise.resolve(json(cuerpo, status));
+
+function datosConRespuesta(estadoOrden: string, estadoPresupuesto: "aprobado" | "rechazado"): PortalData {
+  return {
+    ...datos,
+    reparaciones: [
+      {
+        ...activa,
+        estado: estadoOrden,
+        presupuesto: { ...activa.presupuesto!, estado: estadoPresupuesto, respondidoEn: "2026-11-12T10:00:00Z" },
+      },
+      cerrada,
+    ],
+  };
+}
+
+describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
+  it("con el presupuesto pendiente pero la orden en otro estado no hay botones, solo 'Pendiente'", async () => {
+    const enDiagnostico: ReparacionPortal = { ...activa, estado: "en_diagnostico" };
+    stubPortal({ consulta: [ok({ ...datos, reparaciones: [enDiagnostico] })] });
+    render(<PortalSeguimiento codigo="S19-OTRO-ESTADO" />);
+
+    const presupuesto = await screen.findByRole("region", { name: /Presupuesto/ });
+    expect(within(presupuesto).getByText("Pendiente")).toHaveAttribute("data-estado", "pendiente");
+    expect(within(presupuesto).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      boton: "Aprobar presupuesto",
+      confirmar: "Sí, aprobar",
+      grupo: "Confirmar aprobación",
+      pregunta: `¿Confirmás que aprobás el presupuesto de ${monto(100000)}?`,
+      aprobado: true,
+      estadoOrden: "aprobado",
+      estadoPresupuesto: "aprobado" as const,
+      exito: "¡Listo! Registramos tu aprobación del presupuesto.",
+      textoEstado: /^Aprobado/,
+    },
+    {
+      boton: "Rechazar presupuesto",
+      confirmar: "Sí, rechazar",
+      grupo: "Confirmar rechazo",
+      pregunta: `¿Confirmás que rechazás el presupuesto de ${monto(100000)}? Vamos a avisarle al taller que no querés avanzar con la reparación.`,
+      aprobado: false,
+      estadoOrden: "presupuesto_rechazado",
+      estadoPresupuesto: "rechazado" as const,
+      exito: "Registramos que rechazaste el presupuesto.",
+      textoEstado: /^Rechazado/,
+    },
+  ])("$boton: confirma en pantalla, envía la respuesta y muestra el estado nuevo", async (caso) => {
+    const codigo = `S19-${caso.aprobado ? "APRUEBA" : "RECHAZA"}`;
+    const fetchMock = stubPortal({
+      consulta: [ok(datos)],
+      respuesta: [ok(datosConRespuesta(caso.estadoOrden, caso.estadoPresupuesto))],
+    });
+    render(<PortalSeguimiento codigo={codigo} />);
+
+    const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
+    fireEvent.click(within(tarjeta).getByRole("button", { name: caso.boton }));
+
+    const confirmacion = within(tarjeta).getByRole("group", { name: caso.grupo });
+    expect(confirmacion).toHaveTextContent(caso.pregunta);
+    expect(llamadasA(fetchMock, RUTA_RESPUESTA)).toHaveLength(0);
+
+    fireEvent.click(within(confirmacion).getByRole("button", { name: caso.confirmar }));
+
+    // Mientras envía hay otro status ("Enviando…"): se espera directamente el texto de éxito.
+    expect(await within(tarjeta).findByText(caso.exito)).toHaveAttribute("role", "status");
+    const posts = llamadasA(fetchMock, RUTA_RESPUESTA);
+    expect(posts).toHaveLength(1);
+    expect(posts[0][1]?.method).toBe("POST");
+    expect(JSON.parse(String(posts[0][1]?.body))).toEqual({
+      codigo,
+      numeroOrden: 101,
+      versionPresupuesto: 2,
+      aprobado: caso.aprobado,
+    });
+
+    // Los datos mostrados son los que devolvió el backend.
+    expect(within(tarjeta).getByText(caso.textoEstado, { selector: ".portal-presupuesto-estado" })).toHaveAttribute(
+      "data-estado",
+      caso.estadoPresupuesto,
+    );
+    expect(within(tarjeta).getByText(caso.estadoOrden === "aprobado" ? "Aprobado" : "Presupuesto rechazado", { selector: ".estado-chip" })).toBeInTheDocument();
+    expect(within(tarjeta).queryByRole("button", { name: caso.boton })).not.toBeInTheDocument();
+    expect(within(tarjeta).queryByRole("group")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // Nunca se manda Authorization: ni en la consulta ni en la respuesta.
+    for (const [, init] of fetchMock.mock.calls) expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+  });
+
+  it("'Volver' cierra la confirmación sin enviar nada", async () => {
+    const fetchMock = stubPortal({ consulta: [ok(datos)], respuesta: [ok(datos)] });
+    render(<PortalSeguimiento codigo="S19-VOLVER" />);
+
+    const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Rechazar presupuesto" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Volver" }));
+
+    expect(within(tarjeta).queryByRole("group")).not.toBeInTheDocument();
+    expect(llamadasA(fetchMock, RUTA_RESPUESTA)).toHaveLength(0);
+    expect(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" })).toBeEnabled();
+  });
+
+  it("solo hay una confirmación abierta: tocar el otro botón la reemplaza", async () => {
+    stubPortal({ consulta: [ok(datos)] });
+    render(<PortalSeguimiento codigo="S19-UNA-SOLA" />);
+
+    const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Rechazar presupuesto" }));
+
+    expect(within(tarjeta).getAllByRole("group")).toHaveLength(1);
+    expect(within(tarjeta).getByRole("group", { name: "Confirmar rechazo" })).toBeInTheDocument();
+  });
+
+  it("mientras envía deshabilita todos los botones y un doble clic manda una sola respuesta", async () => {
+    let responder: (r: Response) => void = () => {};
+    const fetchMock = stubPortal({
+      consulta: [ok(datos)],
+      respuesta: [() => new Promise<Response>((resolve) => (responder = resolve))],
+    });
+    render(<PortalSeguimiento codigo="S19-DOBLE" />);
+
+    const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" }));
+    const confirmar = within(tarjeta).getByRole("button", { name: "Sí, aprobar" });
+    fireEvent.click(confirmar);
+    fireEvent.click(confirmar);
+
+    expect(within(tarjeta).getByRole("status")).toHaveTextContent("Enviando…");
+    for (const nombre of ["Aprobar presupuesto", "Rechazar presupuesto", "Sí, aprobar", "Volver"]) {
+      expect(within(tarjeta).getByRole("button", { name: nombre })).toBeDisabled();
+    }
+    // Ni siquiera reabrir la confirmación con el botón deshabilitado vuelve a enviar.
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Rechazar presupuesto" }));
+    expect(llamadasA(fetchMock, RUTA_RESPUESTA)).toHaveLength(1);
+
+    responder(json(datosConRespuesta("aprobado", "aprobado")));
+    expect(await within(tarjeta).findByText("¡Listo! Registramos tu aprobación del presupuesto.")).toBeInTheDocument();
+    expect(llamadasA(fetchMock, RUTA_RESPUESTA)).toHaveLength(1);
+  });
+
+  it("409 desactualizado: muestra el mensaje y 'Actualizar información' vuelve a consultar y muestra lo nuevo", async () => {
+    const version3: PortalData = {
+      ...datos,
+      reparaciones: [
+        { ...activa, presupuesto: { ...activa.presupuesto!, numero: 3, total: 120000 } },
+        cerrada,
+      ],
+    };
+    const fetchMock = stubPortal({
+      consulta: [ok(datos), ok(version3)],
+      respuesta: [errorJson({ title: "El presupuesto cambió", codigo: "presupuesto_desactualizado" }, 409)],
+    });
+    render(<PortalSeguimiento codigo="S19-DESACT" />);
+
+    const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Sí, aprobar" }));
+
+    expect(await within(tarjeta).findByRole("alert")).toHaveTextContent(
+      "El presupuesto cambió mientras lo mirabas. Actualizá la información para ver el nuevo antes de responder.",
+    );
+    // Responder de nuevo lo mismo no tiene sentido: los botones quedan deshabilitados hasta actualizar.
+    expect(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" })).toBeDisabled();
+    expect(within(tarjeta).getByRole("button", { name: "Rechazar presupuesto" })).toBeDisabled();
+    expect(llamadasA(fetchMock, RUTA_CONSULTA)).toHaveLength(1);
+
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Actualizar información" }));
+
+    expect(await within(tarjeta).findByText("versión 3", { exact: false })).toBeInTheDocument();
+    expect(within(tarjeta).getByText(monto(120000))).toBeInTheDocument();
+    expect(llamadasA(fetchMock, RUTA_CONSULTA)).toHaveLength(2);
+    expect(within(tarjeta).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" })).toBeEnabled();
+    expect(llamadasA(fetchMock, RUTA_RESPUESTA)).toHaveLength(1);
+  });
+
+  it("error de red: muestra el mensaje, no ofrece actualizar y deja reintentar", async () => {
+    const fetchMock = stubPortal({
+      consulta: [ok(datos)],
+      respuesta: [() => Promise.reject(new TypeError("Failed to fetch")), ok(datosConRespuesta("aprobado", "aprobado"))],
+    });
+    render(<PortalSeguimiento codigo="S19-RED" />);
+
+    const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Sí, aprobar" }));
+
+    expect(await within(tarjeta).findByRole("alert")).toHaveTextContent(
+      "No pudimos registrar tu respuesta. Verificá tu conexión e intentá de nuevo.",
+    );
+    expect(within(tarjeta).queryByRole("button", { name: "Actualizar información" })).not.toBeInTheDocument();
+
+    const aprobar = within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" });
+    expect(aprobar).toBeEnabled();
+    fireEvent.click(aprobar);
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Sí, aprobar" }));
+
+    expect(await within(tarjeta).findByText("¡Listo! Registramos tu aprobación del presupuesto.")).toBeInTheDocument();
+    expect(llamadasA(fetchMock, RUTA_RESPUESTA)).toHaveLength(2);
+    expect(llamadasA(fetchMock, RUTA_CONSULTA)).toHaveLength(1);
+  });
+
+  it("429: dice cuántos minutos esperar y no ofrece actualizar", async () => {
+    const fetchMock = stubPortal({
+      consulta: [ok(datos)],
+      respuesta: [errorJson({ title: "Demasiados intentos", codigo: "demasiados_intentos", reintentarEnSegundos: 90 }, 429)],
+    });
+    render(<PortalSeguimiento codigo="S19-LIMITE" />);
+
+    const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Rechazar presupuesto" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Sí, rechazar" }));
+
+    expect(await within(tarjeta).findByRole("alert")).toHaveTextContent("Hiciste demasiadas consultas. Probá de nuevo en 2 minutos.");
+    expect(within(tarjeta).queryByRole("button", { name: "Actualizar información" })).not.toBeInTheDocument();
+    expect(llamadasA(fetchMock, RUTA_CONSULTA)).toHaveLength(1);
   });
 });

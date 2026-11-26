@@ -21,6 +21,20 @@ internal sealed class BitacoraEnMemoria : IBitacoraDelPortal
     public void ConsultaRechazada(string ip, MotivoDeRechazo motivo) => Rechazos.Add((ip, motivo));
 
     public void ConsultaValida(string ip, string prefijoDeHuella) => Validas.Add((ip, prefijoDeHuella));
+
+    /// <summary>Respuestas al presupuesto: resultado ("aplicada", "repetida" o "rechazada") y todo lo que recibió el puerto.</summary>
+    public List<(string Resultado, string Ip, MotivoDeRechazoDeRespuesta? Motivo, string? PrefijoDeHuella, long? NumeroOrden, int? Version, bool? Aprobado)>
+        Respuestas { get; } = [];
+
+    public void RespuestaAplicada(string ip, string prefijoDeHuella, long numeroOrden, int versionPresupuesto, bool aprobado) =>
+        Respuestas.Add(("aplicada", ip, null, prefijoDeHuella, numeroOrden, versionPresupuesto, aprobado));
+
+    public void RespuestaRepetida(string ip, string prefijoDeHuella, long numeroOrden, int versionPresupuesto, bool aprobado) =>
+        Respuestas.Add(("repetida", ip, null, prefijoDeHuella, numeroOrden, versionPresupuesto, aprobado));
+
+    public void RespuestaRechazada(
+        string ip, MotivoDeRechazoDeRespuesta motivo, string? prefijoDeHuella, long? numeroOrden, int? versionPresupuesto) =>
+        Respuestas.Add(("rechazada", ip, motivo, prefijoDeHuella, numeroOrden, versionPresupuesto, null));
 }
 
 public class ConsultarPortalHandlerTests

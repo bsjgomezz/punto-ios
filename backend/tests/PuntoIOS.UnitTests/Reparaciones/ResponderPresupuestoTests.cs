@@ -126,6 +126,22 @@ public class ResponderPresupuestoHandlerTests
     }
 
     [Fact]
+    public async Task Cada_solicitud_corre_una_vez_con_la_orden_bloqueada_aunque_se_rechace()
+    {
+        // Carrera taller/cliente/otro usuario: la lectura y la escritura van dentro del bloqueo, también si la orden no existe.
+        await Crear().HandleAsync(new ResponderPresupuestoCommand(Guid.NewGuid(), true), default);
+        Assert.Equal(1, _ordenes.EjecucionesBloqueadas);
+
+        LlevarAEsperandoAprobacion();
+        AgregarVersion(1);
+        var resultado = await Crear().HandleAsync(new ResponderPresupuestoCommand(_orden.Id, true), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(2, _ordenes.EjecucionesBloqueadas);
+        Assert.Equal(1, _ordenes.Guardados);
+    }
+
+    [Fact]
     public async Task Una_orden_inexistente_devuelve_no_encontrado()
     {
         var resultado = await Crear().HandleAsync(new ResponderPresupuestoCommand(Guid.NewGuid(), true), default);

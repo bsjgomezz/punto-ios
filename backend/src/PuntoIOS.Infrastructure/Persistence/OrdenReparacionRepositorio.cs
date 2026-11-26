@@ -43,6 +43,45 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
             .Take(maximo)
             .ToListAsync(ct);
 
+    public async Task<Guid?> ObtenerIdPorNumeroDeClienteAsync(Guid clienteId, long numero, CancellationToken ct) =>
+        await db.OrdenesReparacion
+            .Where(o => o.ClienteId == clienteId && o.Numero == numero)
+            .Select(o => (Guid?)o.Id)
+            .FirstOrDefaultAsync(ct);
+
+    /// <summary>
+    /// Transacción explícita que empieza con <c>SELECT ... FOR UPDATE</c> sobre la fila de la orden. En PostgreSQL ese
+    /// bloqueo de fila dura hasta el COMMIT o ROLLBACK, así que otra solicitud que intente lo mismo con la misma orden
+    /// espera ahí. Con el nivel de aislamiento por defecto (READ COMMITTED) cada sentencia toma una foto nueva de los
+    /// datos: cuando la que esperaba consigue el bloqueo, sus lecturas siguientes ya ven lo que confirmó la primera.
+    /// <para>
+    /// Antes de bloquear se limpia el seguimiento de entidades: si una orden o versión ya estuviera cargada en el contexto,
+    /// EF devolvería esa copia (posiblemente vieja) en lugar de la fila recién leída, y se validaría contra datos viejos.
+    /// </para>
+    /// <para>
+    /// Se usa la estrategia de ejecución del contexto, como exige EF para transacciones manuales si algún día se activan
+    /// los reintentos de Npgsql. Hoy no hay reintentos (estrategia por defecto, ejecuta una sola vez); si se activaran, cada
+    /// intento vuelve a limpiar el contexto y a leer todo, así que un reintento no arrastra cambios del intento fallido.
+    /// </para>
+    /// Si la operación lanza una excepción, la transacción se descarta sin confirmar (rollback) y nada queda guardado.
+    /// </summary>
+    public Task<T> EjecutarConOrdenBloqueadaAsync<T>(Guid ordenId, Func<CancellationToken, Task<T>> operacion, CancellationToken ct)
+    {
+        var estrategia = db.Database.CreateExecutionStrategy();
+        return estrategia.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+
+            // Si la orden no existe no se bloquea nada y la operación la verá como inexistente (no hay borrado de órdenes).
+            await db.Database.ExecuteSqlAsync($"SELECT id FROM ordenes_reparacion WHERE id = {ordenId} FOR UPDATE", ct);
+
+            var resultado = await operacion(ct);
+            await transaccion.CommitAsync(ct);
+            return resultado;
+        });
+    }
+
     public void Agregar(OrdenReparacion orden) => db.OrdenesReparacion.Add(orden);
 
     public void AgregarFoto(FotoOrden foto) => db.FotosOrden.Add(foto);

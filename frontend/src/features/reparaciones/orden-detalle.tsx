@@ -75,7 +75,19 @@ const NOMBRES_DE_CAMPO: Record<string, string> = {
   garantia: "Garantía",
   monto_cobrado: "Monto cobrado",
   metodo_pago: "Método de pago",
+  canal: "Canal",
 };
+
+/** Registro de una respuesta al presupuesto que hizo el cliente desde el portal (sin usuario del staff). */
+function esDelPortal(registro: Registro): boolean {
+  return registro.cambios?.some((c) => c.campo === "canal" && c.nuevo === "portal") ?? false;
+}
+
+/** Autor a mostrar en el historial: el usuario del staff, "el cliente" si vino del portal, o nadie. */
+function autorDeRegistro(registro: Registro): string | null {
+  if (registro.usuario) return registro.usuario;
+  return esDelPortal(registro) ? "el cliente" : null;
+}
 
 function historialDeOrden(token: string, id: string, signal?: AbortSignal) {
   return apiGet<{ items: Registro[] }>(`/api/v1/reparaciones/${encodeURIComponent(id)}/historial?pageSize=50`, token, signal);
@@ -254,6 +266,7 @@ function TextoDeRegistro({ registro }: { registro: Registro }) {
     return (
       <span>
         {respuesta === "aprobado" ? "Aprobó" : "Rechazó"} la versión <strong>{version ?? "?"}</strong> del presupuesto
+        {esDelPortal(registro) ? " desde el portal" : ""}
       </span>
     );
   }
@@ -907,7 +920,11 @@ export function OrdenDetalle({ id }: { id: string }) {
                 {presupuestoVigente.respuestaAprobada !== null && (
                   <p className={presupuestoVigente.respuestaAprobada ? "client-meta" : "form-error"}>
                     {presupuestoVigente.respuestaAprobada ? "Aprobado" : "Rechazado"}
-                    {presupuestoVigente.respondidoPor ? ` por ${presupuestoVigente.respondidoPor}` : ""}
+                    {presupuestoVigente.respondidoDesdePortal
+                      ? " por el cliente desde el portal"
+                      : presupuestoVigente.respondidoPor
+                        ? ` por ${presupuestoVigente.respondidoPor}`
+                        : ""}
                     {presupuestoVigente.respondidoEn
                       ? ` el ${formatoFechaHora.format(new Date(presupuestoVigente.respondidoEn))}`
                       : ""}
@@ -1179,7 +1196,7 @@ export function OrdenDetalle({ id }: { id: string }) {
                   <p className="history-head">
                     <TextoDeRegistro registro={r} />
                     <span className="client-meta">
-                      {r.usuario ? ` por ${r.usuario}` : ""} · {formatoFechaHora.format(new Date(r.fecha))}
+                      {autorDeRegistro(r) ? ` por ${autorDeRegistro(r)}` : ""} · {formatoFechaHora.format(new Date(r.fecha))}
                     </span>
                   </p>
                 </li>

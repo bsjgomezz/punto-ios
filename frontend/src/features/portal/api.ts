@@ -101,22 +101,92 @@ function esperarConCorte<T>(promesa: Promise<T>, signal: AbortSignal): Promise<T
 export const MENSAJE_CODIGO_INVALIDO =
   "El código no es válido o ya no está vigente. Revisá el link que te enviamos o pedinos uno nuevo por WhatsApp.";
 
-/** true si el error indica un código inválido: reintentar no sirve (y gasta consultas). */
+/**
+ * true si el error indica un código inválido: reintentar no sirve (y gasta consultas). Un 404
+ * `orden_inexistente` (al responder un presupuesto) NO es un código inválido: el código anda, la orden no.
+ */
 export function esCodigoInvalido(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 404 || error.status === 400);
+  if (!(error instanceof ApiError)) return false;
+  if (error.status === 400) return true;
+  return error.status === 404 && error.problem?.codigo !== "orden_inexistente";
+}
+
+/** Texto para un 429 con los minutos a esperar si el servidor los informa. */
+function mensajeDeLimite(error: ApiError): string {
+  const segundos = error.problem?.reintentarEnSegundos;
+  if (typeof segundos === "number" && Number.isFinite(segundos) && segundos > 0) {
+    const minutos = Math.max(1, Math.ceil(segundos / 60));
+    return `Hiciste demasiadas consultas. Probá de nuevo en ${minutos} ${minutos === 1 ? "minuto" : "minutos"}.`;
+  }
+  return "Hiciste demasiadas consultas. Esperá un momento y volvé a intentar.";
 }
 
 export function mensajeDeErrorDelPortal(error: unknown): string {
   if (esCodigoInvalido(error)) return MENSAJE_CODIGO_INVALIDO;
-  if (error instanceof ApiError && error.status === 429) {
-    const segundos = error.problem?.reintentarEnSegundos;
-    if (typeof segundos === "number" && Number.isFinite(segundos) && segundos > 0) {
-      const minutos = Math.max(1, Math.ceil(segundos / 60));
-      return `Hiciste demasiadas consultas. Probá de nuevo en ${minutos} ${minutos === 1 ? "minuto" : "minutos"}.`;
-    }
-    return "Hiciste demasiadas consultas. Esperá un momento y volvé a intentar.";
-  }
+  if (error instanceof ApiError && error.status === 429) return mensajeDeLimite(error);
   return "No pudimos cargar la información. Verificá tu conexión e intentá de nuevo.";
+}
+
+const RUTA_RESPUESTA_PRESUPUESTO = "/api/v1/portal/presupuesto/respuesta";
+
+/**
+ * El cliente aprueba o rechaza desde el portal la versión `versionPresupuesto` del presupuesto de la
+ * orden. Devuelve el portal completo con la respuesta ya aplicada (también si era una repetición).
+ * Sin deduplicación: es una mutación y el backend es idempotente; la UI evita el doble envío.
+ */
+export function responderPresupuestoPortal(
+  codigo: string,
+  numeroOrden: number,
+  versionPresupuesto: number,
+  aprobado: boolean,
+): Promise<PortalData> {
+  return apiPostPublico<PortalData>(RUTA_RESPUESTA_PRESUPUESTO, {
+    codigo: codigo.trim(),
+    numeroOrden,
+    versionPresupuesto,
+    aprobado,
+  });
+}
+
+/** Errores de respuesta que significan "lo que estás viendo quedó viejo": conviene volver a consultar. */
+const CODIGOS_PARA_ACTUALIZAR = new Set([
+  "presupuesto_desactualizado",
+  "presupuesto_ya_respondido",
+  "fuera_de_esperando_aprobacion",
+  "sin_presupuesto_vigente",
+  "orden_inexistente",
+]);
+
+/**
+ * true si al responder el servidor dijo que el código no es válido (404 que no es `orden_inexistente`).
+ * A diferencia de `esCodigoInvalido`, un 400 acá es un pedido mal armado, no un código inválido.
+ */
+export function esCodigoInvalidoAlResponder(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404 && error.problem?.codigo !== "orden_inexistente";
+}
+
+/** true si tras este error al responder conviene ofrecer "Actualizar información" (y no reintentar la respuesta). */
+export function convieneActualizarTrasResponder(error: unknown): boolean {
+  return error instanceof ApiError && typeof error.problem?.codigo === "string" && CODIGOS_PARA_ACTUALIZAR.has(error.problem.codigo);
+}
+
+export function mensajeDeErrorDeRespuesta(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 429) return mensajeDeLimite(error);
+    switch (error.problem?.codigo) {
+      case "presupuesto_desactualizado":
+        return "El presupuesto cambió mientras lo mirabas. Actualizá la información para ver el nuevo antes de responder.";
+      case "presupuesto_ya_respondido":
+        return "Este presupuesto ya tiene una respuesta distinta registrada. Si fue un error, escribinos por WhatsApp.";
+      case "fuera_de_esperando_aprobacion":
+      case "sin_presupuesto_vigente":
+        return "Este presupuesto ya no se puede responder desde acá. Escribinos por WhatsApp si necesitás ayuda.";
+      case "orden_inexistente":
+        return "No encontramos esa reparación. Actualizá la información e intentá de nuevo.";
+    }
+    if (esCodigoInvalidoAlResponder(error)) return MENSAJE_CODIGO_INVALIDO;
+  }
+  return "No pudimos registrar tu respuesta. Verificá tu conexión e intentá de nuevo.";
 }
 
 /** Frases para el cliente; para los estados técnicos son neutras y no prometen plazos. */

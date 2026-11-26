@@ -187,6 +187,21 @@ public class CrearVersionPresupuestoHandlerTests
         estados.Zip(estados.Skip(1), (anterior, nuevo) => new CambioDeCampo("estado", anterior, nuevo)).ToArray();
 
     [Fact]
+    public async Task Cada_solicitud_corre_una_vez_con_la_orden_bloqueada_aunque_se_rechace()
+    {
+        // Dos versiones simultáneas tomarían el mismo número: la lectura de la vigente va dentro del bloqueo.
+        await Crear().HandleAsync(new CrearVersionPresupuestoCommand(Guid.NewGuid(), ItemsValidos()), default);
+        Assert.Equal(1, _ordenes.EjecucionesBloqueadas);
+
+        Llevar(EstadosDeReparacion.EnDiagnostico);
+        var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos()), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(2, _ordenes.EjecucionesBloqueadas);
+        Assert.Equal(1, _ordenes.Guardados);
+    }
+
+    [Fact]
     public async Task Una_orden_inexistente_devuelve_no_encontrado()
     {
         var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(Guid.NewGuid(), ItemsValidos()), default);

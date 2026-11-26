@@ -93,6 +93,8 @@ export type VersionDePresupuesto = {
   respondidoEn: string | null;
   /** Nombre de quién del staff registró la respuesta. */
   respondidoPor: string | null;
+  /** true si la respuesta la registró el cliente desde el portal (entonces `respondidoPor` no aplica). */
+  respondidoDesdePortal: boolean;
 };
 
 export type TipoDesbloqueo = "pin" | "contrasena" | "patron";

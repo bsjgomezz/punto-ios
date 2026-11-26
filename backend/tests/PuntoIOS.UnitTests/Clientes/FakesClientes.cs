@@ -140,6 +140,18 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
                 .ToList());
     }
 
+    public Task<Guid?> ObtenerIdPorNumeroDeClienteAsync(Guid clienteId, long numero, CancellationToken ct) =>
+        Task.FromResult(Ordenes.Where(o => o.ClienteId == clienteId && o.Numero == numero).Select(o => (Guid?)o.Id).FirstOrDefault());
+
+    /// <summary>Cuántas veces se pidió ejecutar con una orden bloqueada (en memoria no hay concurrencia: solo se cuenta).</summary>
+    public int EjecucionesBloqueadas { get; private set; }
+
+    public Task<T> EjecutarConOrdenBloqueadaAsync<T>(Guid ordenId, Func<CancellationToken, Task<T>> operacion, CancellationToken ct)
+    {
+        EjecucionesBloqueadas++;
+        return operacion(ct);
+    }
+
     public void Agregar(PuntoIOS.Domain.Reparaciones.OrdenReparacion orden) => Ordenes.Add(orden);
 
     public List<PuntoIOS.Domain.Reparaciones.FotoOrden> Fotos { get; } = [];

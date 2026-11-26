@@ -20,6 +20,7 @@ using PuntoIOS.Application.Features.Identidad.ActualizarUsuario;
 using PuntoIOS.Application.Features.Portal;
 using PuntoIOS.Application.Features.Portal.ConsultarPortal;
 using PuntoIOS.Application.Features.Portal.Puertos;
+using PuntoIOS.Application.Features.Portal.ResponderPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.ActualizarDatosTecnicos;
 using PuntoIOS.Application.Features.Reparaciones.CambiarEstado;
 using PuntoIOS.Application.Features.Reparaciones.ConsultarOrdenes;
@@ -87,6 +88,7 @@ public static class ServiceCollectionExtensions
         services.AddOptions<PortalOptions>().BindConfiguration(PortalOptions.Seccion);
         services.AddSingleton<IBitacoraDelPortal, BitacoraDelPortalConLogger>();
         services.AddScoped<ConsultarPortalHandler>();
+        services.AddScoped<ResponderPresupuestoPortalHandler>();
         return services;
     }
 

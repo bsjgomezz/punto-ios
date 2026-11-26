@@ -60,6 +60,8 @@ public sealed record ItemPresupuestoDto(string Descripcion, string Tipo, decimal
 /// Una versión del presupuesto de una orden. <c>CreadoPor</c>: nombre de quien la creó.
 /// <c>RespuestaAprobada</c>: true = aprobada, false = rechazada, null = sin respuesta todavía.
 /// <c>RespondidoPor</c>: nombre de quien del staff registró la respuesta.
+/// <c>RespondidoDesdePortal</c>: la respondió el propio cliente desde el portal público (hay respuesta pero ningún
+/// usuario del personal la registró), para que el taller lo vea como "respondido por el cliente desde el portal".
 /// </summary>
 public sealed record VersionDePresupuestoDto(
     Guid Id,
@@ -70,7 +72,8 @@ public sealed record VersionDePresupuestoDto(
     DateTimeOffset CreadoEn,
     bool? RespuestaAprobada,
     DateTimeOffset? RespondidoEn,
-    string? RespondidoPor)
+    string? RespondidoPor,
+    bool RespondidoDesdePortal)
 {
     public static VersionDePresupuestoDto Desde(VersionDePresupuesto version, IReadOnlyDictionary<Guid, string> nombres) =>
         new(
@@ -82,7 +85,8 @@ public sealed record VersionDePresupuestoDto(
             version.CreadoEn,
             version.RespuestaAprobada,
             version.RespondidoEn,
-            version.RespondidoPorUsuarioId is { } r ? nombres.GetValueOrDefault(r) : null);
+            version.RespondidoPorUsuarioId is { } r ? nombres.GetValueOrDefault(r) : null,
+            version.RespuestaAprobada is not null && version.RespondidoPorUsuarioId is null);
 
     /// <summary>Usuarios cuyos nombres hacen falta para armar el DTO de esta versión (quién la creó y quién registró la respuesta).</summary>
     public static IEnumerable<Guid?> UsuariosDe(VersionDePresupuesto version) =>

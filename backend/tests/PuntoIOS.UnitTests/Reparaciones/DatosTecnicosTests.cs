@@ -255,6 +255,22 @@ public class ActualizarDatosTecnicosHandlerTests
             new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora));
 
     [Fact]
+    public async Task Cada_solicitud_corre_una_vez_con_la_orden_bloqueada_aunque_se_rechace()
+    {
+        // Dos ediciones simultáneas compararían contra los mismos valores viejos: la lectura va dentro del bloqueo.
+        await Crear().HandleAsync(
+            new ActualizarDatosTecnicosCommand(Guid.NewGuid(), "Prueba", null, null, null, null, null), default);
+        Assert.Equal(1, _ordenes.EjecucionesBloqueadas);
+
+        var resultado = await Crear().HandleAsync(
+            new ActualizarDatosTecnicosCommand(_orden.Id, "Prueba", null, null, null, null, null), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(2, _ordenes.EjecucionesBloqueadas);
+        Assert.Equal(1, _ordenes.Guardados);
+    }
+
+    [Fact]
     public async Task Una_orden_inexistente_devuelve_no_encontrado()
     {
         var resultado = await Crear().HandleAsync(

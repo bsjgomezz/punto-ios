@@ -11,8 +11,10 @@ import {
 import {
   browserLocalPersistence,
   browserSessionPersistence,
+  createUserWithEmailAndPassword,
   GoogleAuthProvider,
   onAuthStateChanged,
+  sendEmailVerification,
   setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -31,6 +33,9 @@ type AuthContextValue = {
   configError: string | null;
   /** `remember`: true mantiene la sesión abierta en este dispositivo; false la cierra al cerrar el navegador. */
   signIn: (email: string, password: string, remember: boolean) => Promise<void>;
+  /** Crea la cuenta con email y contraseña, deja la sesión abierta y manda el correo de verificación. */
+  signUp: (email: string, password: string, remember: boolean) => Promise<void>;
+  /** Con Google no hay registro aparte: si la cuenta no existe, Firebase la crea al ingresar. */
   signInWithGoogle: (remember: boolean) => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -74,6 +79,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!auth) throw new Error(configError ?? "Firebase no está disponible.");
         await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
         await signInWithEmailAndPassword(auth, email, password);
+      },
+      signUp: async (email, password, remember) => {
+        if (!auth) throw new Error(configError ?? "Firebase no está disponible.");
+        await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+        const credencial = await createUserWithEmailAndPassword(auth, email, password);
+        // Si el correo no sale (cuota, red), la cuenta igual queda creada: el aviso del panel permite reenviarlo.
+        await sendEmailVerification(credencial.user).catch(() => undefined);
       },
       signInWithGoogle: async (remember) => {
         if (!auth) throw new Error(configError ?? "Firebase no está disponible.");

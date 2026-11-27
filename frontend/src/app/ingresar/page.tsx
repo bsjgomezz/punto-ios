@@ -9,7 +9,7 @@ export default function IngresarPage() {
         Punto iOS
       </p>
       <h1 className="page-title">Ingresar</h1>
-      <p className="hero-lead">Usá la cuenta que te dio el administrador del local.</p>
+      <p className="hero-lead">Ingresá o creá tu cuenta. Para usar el sistema, el administrador del local tiene que habilitar tu email.</p>
 
       <LoginForm />
 

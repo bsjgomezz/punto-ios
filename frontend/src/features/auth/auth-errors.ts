@@ -23,6 +23,12 @@ export function describeAuthError(error: unknown): string {
       return "El navegador bloqueó la ventana de Google. Permití las ventanas emergentes para este sitio.";
     case "auth/account-exists-with-different-credential":
       return "Ya existe una cuenta con ese email. Ingresá con email y contraseña.";
+    case "auth/email-already-in-use":
+      return "Ya existe una cuenta con ese email. Ingresá con tu contraseña o con Google.";
+    case "auth/weak-password":
+      return "La contraseña es muy corta: usá al menos 6 caracteres.";
+    case "auth/operation-not-allowed":
+      return "El registro con email y contraseña no está habilitado. Avisale al administrador.";
     case "auth/network-request-failed":
       return "No hay conexión con el servicio de acceso. Revisá tu internet.";
     default:

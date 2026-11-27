@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   signIn: vi.fn(),
+  signUp: vi.fn(),
   signInWithGoogle: vi.fn(),
   auth: { status: "signedOut" as string, configError: null as string | null },
 }));
@@ -13,6 +14,7 @@ vi.mock("./auth-provider", () => ({
   useAuth: () => ({
     ...mocks.auth,
     signIn: mocks.signIn,
+    signUp: mocks.signUp,
     signInWithGoogle: mocks.signInWithGoogle,
   }),
 }));
@@ -105,7 +107,7 @@ describe("LoginForm", () => {
     mocks.signInWithGoogle.mockResolvedValue(undefined);
     render(<LoginForm />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Ingresar con Google" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar con Google" }));
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/panel"));
     expect(mocks.signInWithGoogle).toHaveBeenCalledWith(true);
@@ -116,11 +118,11 @@ describe("LoginForm", () => {
     mocks.signInWithGoogle.mockRejectedValue({ code: "auth/popup-closed-by-user" });
     render(<LoginForm />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Ingresar con Google" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar con Google" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Se cerró la ventana de Google");
     expect(mocks.replace).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Ingresar con Google" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Continuar con Google" })).toBeEnabled();
   });
 
   it("muestra el problema de configuración de Firebase", () => {
@@ -135,5 +137,77 @@ describe("LoginForm", () => {
     render(<LoginForm />);
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/panel"));
+  });
+
+  describe("crear cuenta", () => {
+    function abrirRegistro() {
+      fireEvent.click(screen.getByRole("button", { name: "Creá una" }));
+    }
+
+    function completarRegistro(email: string, password: string, confirmacion: string) {
+      completar(email, password);
+      fireEvent.change(screen.getByLabelText("Repetí la contraseña"), { target: { value: confirmacion } });
+    }
+
+    it("cambia el formulario a crear cuenta y vuelve a ingresar", () => {
+      render(<LoginForm />);
+
+      abrirRegistro();
+      expect(screen.getByRole("form", { name: "Crear cuenta" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Repetí la contraseña")).toBeInTheDocument();
+      expect(screen.getByText(/el administrador del local tiene que habilitar tu cuenta/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Ingresá" }));
+      expect(screen.getByRole("form", { name: "Ingresar" })).toBeInTheDocument();
+      expect(screen.queryByLabelText("Repetí la contraseña")).not.toBeInTheDocument();
+    });
+
+    it("crea la cuenta y lleva al panel", async () => {
+      mocks.signUp.mockResolvedValue(undefined);
+      render(<LoginForm />);
+
+      abrirRegistro();
+      completarRegistro(" nuevo@puntoios.com ", "secreta123", "secreta123");
+      fireEvent.click(screen.getByRole("button", { name: "Crear cuenta" }));
+
+      await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/panel"));
+      expect(mocks.signUp).toHaveBeenCalledWith("nuevo@puntoios.com", "secreta123", true);
+      expect(mocks.signIn).not.toHaveBeenCalled();
+    });
+
+    it("no crea la cuenta si las contraseñas no coinciden", () => {
+      render(<LoginForm />);
+
+      abrirRegistro();
+      completarRegistro("nuevo@puntoios.com", "secreta123", "otra1234");
+      fireEvent.click(screen.getByRole("button", { name: "Crear cuenta" }));
+
+      expect(screen.getByRole("alert")).toHaveTextContent("Las contraseñas no coinciden.");
+      expect(mocks.signUp).not.toHaveBeenCalled();
+    });
+
+    it("pide al menos 6 caracteres", () => {
+      render(<LoginForm />);
+
+      abrirRegistro();
+      completarRegistro("nuevo@puntoios.com", "abc", "abc");
+      fireEvent.click(screen.getByRole("button", { name: "Crear cuenta" }));
+
+      expect(screen.getByRole("alert")).toHaveTextContent("al menos 6 caracteres");
+      expect(mocks.signUp).not.toHaveBeenCalled();
+    });
+
+    it("si el email ya tiene cuenta, lo explica y no sale del formulario", async () => {
+      mocks.signUp.mockRejectedValue({ code: "auth/email-already-in-use" });
+      render(<LoginForm />);
+
+      abrirRegistro();
+      completarRegistro("dueno@puntoios.com", "secreta123", "secreta123");
+      fireEvent.click(screen.getByRole("button", { name: "Crear cuenta" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Ya existe una cuenta con ese email.");
+      expect(mocks.replace).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Crear cuenta" })).toBeEnabled();
+    });
   });
 });

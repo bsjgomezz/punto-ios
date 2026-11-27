@@ -78,9 +78,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/appsettings.Development.json": {
-    "mtime": 1794063613.24879,
-    "seen": 1794071916.871992,
-    "ast_hash": "0efc05743b30877e19f96600da220b2b",
+    "mtime": 1795811776.7868662,
+    "seen": 1795814678.860284,
+    "ast_hash": "0ea5a49077ca8f4a53cf13469b1d8d8a",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/appsettings.json": {
@@ -1947,6 +1947,12 @@
     "mtime": 1795713338.4896765,
     "seen": 1795716308.6099083,
     "ast_hash": "66a1d637441645f2b6717c71d7b66967",
+    "semantic_hash": ""
+  },
+  "docs/USO-REMOTO.md": {
+    "mtime": 1795814537.9765716,
+    "seen": 1795814678.860284,
+    "ast_hash": "f7f765737c5cee3a387aa9e75f2355ee",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

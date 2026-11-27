@@ -9,17 +9,29 @@ import { readRememberedEmail, writeRememberedEmail } from "./remembered-email";
 
 const noSubscribe = () => () => {};
 
+/** Mínimo que exige Firebase para una contraseña. */
+const LARGO_MINIMO_CONTRASENA = 6;
+
+type Modo = "ingresar" | "registrarse";
+
 export function LoginForm() {
-  const { status, signIn, signInWithGoogle, configError } = useAuth();
+  const { status, signIn, signUp, signInWithGoogle, configError } = useAuth();
   const router = useRouter();
+  const [modo, setModo] = useState<Modo>("ingresar");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const rememberedEmail = useSyncExternalStore(noSubscribe, readRememberedEmail, () => "");
+  const registrando = modo === "registrarse";
 
   useEffect(() => {
     if (status === "signedIn") router.replace("/panel");
   }, [status, router]);
+
+  function cambiarModo() {
+    setModo(registrando ? "ingresar" : "registrarse");
+    setError(null);
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,11 +44,22 @@ export function LoginForm() {
       setError("Ingresá tu email y tu contraseña.");
       return;
     }
+    if (registrando) {
+      if (password.length < LARGO_MINIMO_CONTRASENA) {
+        setError(`La contraseña tiene que tener al menos ${LARGO_MINIMO_CONTRASENA} caracteres.`);
+        return;
+      }
+      if (password !== String(data.get("confirmacion") ?? "")) {
+        setError("Las contraseñas no coinciden.");
+        return;
+      }
+    }
 
     setError(null);
     setSubmitting(true);
     try {
-      await signIn(email, password, remember);
+      if (registrando) await signUp(email, password, remember);
+      else await signIn(email, password, remember);
       writeRememberedEmail(remember ? email : null);
       router.replace("/panel");
     } catch (caught) {
@@ -61,8 +84,18 @@ export function LoginForm() {
     }
   }
 
+  const textoBoton = registrando
+    ? submitting ? "Creando cuenta…" : "Crear cuenta"
+    : submitting ? "Ingresando…" : "Ingresar";
+
   return (
-    <form className="board form" ref={formRef} onSubmit={onSubmit} noValidate>
+    <form
+      className="board form"
+      ref={formRef}
+      onSubmit={onSubmit}
+      noValidate
+      aria-label={registrando ? "Crear cuenta" : "Ingresar"}
+    >
       {configError ? (
         <p className="form-error" role="alert">
           {configError}
@@ -84,13 +117,31 @@ export function LoginForm() {
 
       <div className="field">
         <label htmlFor="password">Contraseña</label>
-        <PasswordInput id="password" name="password" autoComplete="current-password" />
+        <PasswordInput
+          id="password"
+          name="password"
+          autoComplete={registrando ? "new-password" : "current-password"}
+        />
       </div>
+
+      {registrando ? (
+        <div className="field">
+          <label htmlFor="confirmacion">Repetí la contraseña</label>
+          <PasswordInput id="confirmacion" name="confirmacion" autoComplete="new-password" />
+        </div>
+      ) : null}
 
       <label className="remember">
         <input type="checkbox" name="remember" defaultChecked />
         Recordarme en este dispositivo
       </label>
+
+      {registrando ? (
+        <p className="form-hint">
+          Te vamos a mandar un correo para verificar el email. Para usar el sistema, el administrador del local
+          tiene que habilitar tu cuenta.
+        </p>
+      ) : null}
 
       {error ? (
         <p className="form-error" role="alert">
@@ -99,14 +150,21 @@ export function LoginForm() {
       ) : null}
 
       <button type="submit" className="btn" disabled={submitting}>
-        {submitting ? "Ingresando…" : "Ingresar"}
+        {textoBoton}
       </button>
 
       <p className="form-divider">o</p>
 
       <button type="button" className="btn btn-quiet" onClick={onGoogle} disabled={submitting}>
-        Ingresar con Google
+        Continuar con Google
       </button>
+
+      <p className="form-switch">
+        {registrando ? "¿Ya tenés cuenta?" : "¿No tenés cuenta?"}{" "}
+        <button type="button" className="link-button" onClick={cambiarModo} disabled={submitting}>
+          {registrando ? "Ingresá" : "Creá una"}
+        </button>
+      </p>
     </form>
   );
 }

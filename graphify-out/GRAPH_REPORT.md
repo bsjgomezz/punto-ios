@@ -1,7 +1,7 @@
 # Graph Report - Punto iOS  (2026-11-28)
 
 ## Corpus Check
-- 339 files · ~147,680 words
+- 339 files · ~147,679 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 9 file(s) not represented in the graph (top: (none) 5, .example 1, .ico 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3c68874c`
+- Built from commit: `fee2da97`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 

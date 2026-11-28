@@ -1278,9 +1278,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/reparaciones/orden-detalle.test.tsx": {
-    "mtime": 1795894159.249945,
-    "seen": 1795894351.5076077,
-    "ast_hash": "89b252e52d4a84b9264d4dbd4f5efd16",
+    "mtime": 1795894585.4299881,
+    "seen": 1795894713.8034408,
+    "ast_hash": "feda1396c9d7bac3759c9a49634f99e5",
     "semantic_hash": ""
   },
   "frontend/src/features/reparaciones/orden-detalle.tsx": {

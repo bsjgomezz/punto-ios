@@ -21,6 +21,8 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<RolPermiso> RolesPermisos => Set<RolPermiso>();
 
+    public DbSet<SolicitudAcceso> SolicitudesAcceso => Set<SolicitudAcceso>();
+
     public DbSet<Local> Locales => Set<Local>();
 
     public DbSet<Cliente> Clientes => Set<Cliente>();

@@ -54,6 +54,55 @@ internal sealed class UsuarioRepositorioEnMemoria : IUsuarioRepositorio
     }
 }
 
+internal sealed class SolicitudAccesoRepositorioEnMemoria : ISolicitudAccesoRepositorio
+{
+    public List<SolicitudAcceso> Solicitudes { get; } = [];
+
+    public int Guardados { get; private set; }
+
+    /// <summary>Si se indica, reemplaza la cantidad real (para probar el tope sin crear cientos de solicitudes).</summary>
+    public int? CantidadSimulada { get; set; }
+
+    /// <summary>Si se indica, todas las operaciones fallan con esta excepción (simula una base caída).</summary>
+    public Exception? Falla { get; set; }
+
+    /// <summary>Emails de usuarios ya registrados (simula la exclusión de <see cref="ListarPendientesAsync"/>).</summary>
+    public HashSet<string> EmailsRegistrados { get; } = [];
+
+    public Task<SolicitudAcceso?> ObtenerPorFirebaseUidAsync(string uid, CancellationToken ct) =>
+        Falla is not null
+            ? Task.FromException<SolicitudAcceso?>(Falla)
+            : Task.FromResult(Solicitudes.FirstOrDefault(s => s.FirebaseUid == uid));
+
+    public Task<SolicitudAcceso?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(Solicitudes.FirstOrDefault(s => s.Id == id));
+
+    public Task<int> ContarAsync(CancellationToken ct) => Task.FromResult(CantidadSimulada ?? Solicitudes.Count);
+
+    public Task<IReadOnlyList<SolicitudAcceso>> ListarPendientesAsync(int maximo, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<SolicitudAcceso>>(Solicitudes
+            .Where(s => !EmailsRegistrados.Contains(s.Email))
+            .OrderByDescending(s => s.UltimaVezEn)
+            .Take(maximo)
+            .ToList());
+
+    public void Agregar(SolicitudAcceso solicitud) => Solicitudes.Add(solicitud);
+
+    public void Eliminar(SolicitudAcceso solicitud) => Solicitudes.Remove(solicitud);
+
+    public Task EliminarPorEmailAsync(string emailNormalizado, CancellationToken ct)
+    {
+        Solicitudes.RemoveAll(s => s.Email == emailNormalizado);
+        return Task.CompletedTask;
+    }
+
+    public Task GuardarCambiosAsync(CancellationToken ct)
+    {
+        Guardados++;
+        return Task.CompletedTask;
+    }
+}
+
 internal sealed class RolRepositorioEnMemoria(params Rol[] roles) : IRolRepositorio
 {
     public Task<IReadOnlyList<Rol>> ListarAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Rol>>(roles);

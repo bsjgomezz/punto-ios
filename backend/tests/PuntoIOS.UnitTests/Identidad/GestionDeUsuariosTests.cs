@@ -13,7 +13,10 @@ public class GestionDeUsuariosTests
     private readonly Rol _tecnico = Roles.Tecnico();
     private readonly UsuarioRepositorioEnMemoria _repo = new();
 
-    private RegistrarUsuarioHandler Registrar() => new(_repo, new RolRepositorioEnMemoria(_admin, _tecnico), new RelojFijo(Ahora));
+    private readonly SolicitudAccesoRepositorioEnMemoria _solicitudes = new();
+
+    private RegistrarUsuarioHandler Registrar() =>
+        new(_repo, new RolRepositorioEnMemoria(_admin, _tecnico), _solicitudes, new RelojFijo(Ahora));
 
     private ActualizarUsuarioHandler Actualizar() => new(_repo, new RolRepositorioEnMemoria(_admin, _tecnico));
 
@@ -27,6 +30,19 @@ public class GestionDeUsuariosTests
         Assert.Equal(RolesDeSistema.Tecnico, resultado.Valor.Rol);
         Assert.False(resultado.Valor.Vinculado);
         Assert.Single(_repo.Usuarios);
+    }
+
+    [Fact]
+    public async Task Registrar_borra_las_solicitudes_de_acceso_con_ese_email()
+    {
+        _solicitudes.Agregar(SolicitudAcceso.Registrar("uid-ana", "ana@taller.com", true, "Ana", Ahora));
+        _solicitudes.Agregar(SolicitudAcceso.Registrar("uid-otro", "otro@taller.com", false, null, Ahora));
+
+        var resultado = await Registrar().HandleAsync(new RegistrarUsuarioCommand("Ana@Taller.com", "Ana", _tecnico.Id), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal("uid-otro", Assert.Single(_solicitudes.Solicitudes).FirebaseUid);
+        Assert.Equal(1, _repo.Guardados);
     }
 
     [Theory]

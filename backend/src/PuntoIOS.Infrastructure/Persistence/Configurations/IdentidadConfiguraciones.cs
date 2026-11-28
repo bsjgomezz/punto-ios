@@ -113,3 +113,27 @@ internal sealed class UsuarioConfiguration : IEntityTypeConfiguration<Usuario>
         builder.Navigation(u => u.Rol).AutoInclude();
     }
 }
+
+/// <summary>
+/// Solicitudes de acceso: del sistema entero (sin local ni filtro global, igual que <see cref="Usuario"/>).
+/// Una por cuenta de Firebase (uid único); el email se indexa para excluir los ya registrados y borrarlas al registrar.
+/// </summary>
+internal sealed class SolicitudAccesoConfiguration : IEntityTypeConfiguration<SolicitudAcceso>
+{
+    public void Configure(EntityTypeBuilder<SolicitudAcceso> builder)
+    {
+        builder.ToTable("solicitudes_acceso");
+        builder.HasKey(s => s.Id);
+        builder.Property(s => s.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(s => s.FirebaseUid).HasColumnName("firebase_uid")
+            .HasMaxLength(SolicitudAcceso.LargoMaximoFirebaseUid).IsRequired();
+        builder.Property(s => s.Email).HasColumnName("email").HasMaxLength(SolicitudAcceso.LargoMaximoEmail).IsRequired();
+        builder.Property(s => s.EmailVerificado).HasColumnName("email_verificado");
+        builder.Property(s => s.Nombre).HasColumnName("nombre").HasMaxLength(SolicitudAcceso.LargoMaximoNombre);
+        builder.Property(s => s.CreadaEn).HasColumnName("creada_en");
+        builder.Property(s => s.UltimaVezEn).HasColumnName("ultima_vez_en");
+
+        builder.HasIndex(s => s.FirebaseUid).IsUnique();
+        builder.HasIndex(s => s.Email);
+    }
+}

@@ -314,4 +314,109 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.Cliente().DeleteAsync(ruta)).StatusCode);
         Assert.Equal("otro@x.com", (await BuscarAsync(admin, "otro@x.com")).Email);
     }
+
+    private const string RutaSolicitudes = "/api/v1/usuarios/solicitudes";
+
+    private static async Task<List<SolicitudAccesoDto>> SolicitudesAsync(HttpClient admin) =>
+        (await admin.GetFromJsonAsync<List<SolicitudAccesoDto>>(RutaSolicitudes))!;
+
+    [Fact]
+    public async Task Quien_no_esta_registrado_queda_como_solicitud_y_al_registrarlo_sale_de_la_lista_y_puede_ingresar()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        var pendiente = api.Cliente(TestApi.CrearToken("uid-pendiente", "Pendiente@X.com"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await pendiente.GetAsync("/api/v1/me")).StatusCode);
+
+        var solicitud = Assert.Single(await SolicitudesAsync(admin));
+        Assert.Equal("pendiente@x.com", solicitud.Email);
+        Assert.True(solicitud.EmailVerificado);
+        Assert.Equal("Usuario de prueba", solicitud.Nombre);
+        Assert.Equal(solicitud.CreadaEn, solicitud.UltimaVezEn);
+
+        var creado = await admin.PostAsJsonAsync("/api/v1/usuarios",
+            new RegistrarUsuarioRequest(solicitud.Email, solicitud.Nombre!, RolesDeSistema.TecnicoId));
+
+        Assert.Equal(HttpStatusCode.Created, creado.StatusCode);
+        Assert.Empty(await SolicitudesAsync(admin));
+        Assert.Equal(HttpStatusCode.OK, (await pendiente.GetAsync("/api/v1/me")).StatusCode);
+        Assert.Empty(await SolicitudesAsync(admin));
+        await using var scope = api.Servicios.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PuntoIosDbContext>();
+        Assert.False(await db.SolicitudesAcceso.AnyAsync());
+    }
+
+    [Fact]
+    public async Task La_solicitud_de_un_email_sin_verificar_se_lista_marcada_y_la_de_un_email_ya_registrado_no_se_lista()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        await api.RegistrarUsuarioAsync("existente@x.com", RolesDeSistema.TecnicoId);
+
+        var sinVerificar = api.Cliente(TestApi.CrearToken("uid-sin-verificar", "sinverificar@x.com", emailVerificado: false));
+        var otraCuenta = api.Cliente(TestApi.CrearToken("uid-otra-cuenta", "existente@x.com", emailVerificado: false));
+        Assert.Equal(HttpStatusCode.Forbidden, (await sinVerificar.GetAsync("/api/v1/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await otraCuenta.GetAsync("/api/v1/me")).StatusCode);
+
+        var solicitud = Assert.Single(await SolicitudesAsync(admin));
+        Assert.Equal("sinverificar@x.com", solicitud.Email);
+        Assert.False(solicitud.EmailVerificado);
+    }
+
+    [Fact]
+    public async Task Dos_solicitudes_en_paralelo_de_la_misma_cuenta_nueva_dejan_una_sola_solicitud()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var token = TestApi.CrearToken("uid-paralelo", "paralelo@x.com");
+
+        var respuestas = await Task.WhenAll(
+            api.Cliente(token).GetAsync("/api/v1/me"),
+            api.Cliente(token).GetAsync("/api/v1/me"),
+            api.Cliente(token).GetAsync("/api/v1/me"));
+
+        Assert.All(respuestas, r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
+        Assert.Equal("paralelo@x.com", Assert.Single(await SolicitudesAsync(api.ClienteAdministrador())).Email);
+    }
+
+    [Fact]
+    public async Task Descartar_una_solicitud_responde_204_y_la_quita_y_una_inexistente_404()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        await api.Cliente(TestApi.CrearToken("uid-descartar", "descartar@x.com")).GetAsync("/api/v1/me");
+        var solicitud = Assert.Single(await SolicitudesAsync(admin));
+
+        var descartada = await admin.DeleteAsync($"{RutaSolicitudes}/{solicitud.Id}");
+        var otraVez = await admin.DeleteAsync($"{RutaSolicitudes}/{solicitud.Id}");
+        var inexistente = await admin.DeleteAsync($"{RutaSolicitudes}/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.NoContent, descartada.StatusCode);
+        Assert.Empty(await SolicitudesAsync(admin));
+        Assert.Equal(HttpStatusCode.NotFound, otraVez.StatusCode);
+        Assert.Equal("solicitud_inexistente", await CodigoAsync(otraVez));
+        Assert.Equal(HttpStatusCode.NotFound, inexistente.StatusCode);
+        Assert.Equal("solicitud_inexistente", await CodigoAsync(inexistente));
+    }
+
+    [Fact]
+    public async Task Quien_no_gestiona_usuarios_no_ve_ni_descarta_solicitudes_y_sin_token_responde_401()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        await api.Cliente(TestApi.CrearToken("uid-pendiente", "pendiente@x.com")).GetAsync("/api/v1/me");
+        var ruta = $"{RutaSolicitudes}/{Assert.Single(await SolicitudesAsync(admin)).Id}";
+        var tecnico = api.Cliente(await api.RegistrarUsuarioAsync("tec@x.com", RolesDeSistema.TecnicoId));
+        var gestion = api.Cliente(await api.RegistrarUsuarioAsync("gestion@x.com", RolesDeSistema.GestionId));
+
+        foreach (var cliente in new[] { tecnico, gestion })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await cliente.GetAsync(RutaSolicitudes)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await cliente.DeleteAsync(ruta)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.Cliente().GetAsync(RutaSolicitudes)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.Cliente().DeleteAsync(ruta)).StatusCode);
+        Assert.Single(await SolicitudesAsync(admin));
+    }
 }

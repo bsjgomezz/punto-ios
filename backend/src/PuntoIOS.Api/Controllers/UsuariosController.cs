@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Identidad;
 using PuntoIOS.Application.Features.Identidad.ActualizarUsuario;
+using PuntoIOS.Application.Features.Identidad.EliminarUsuario;
 using PuntoIOS.Application.Features.Identidad.ListarUsuarios;
 using PuntoIOS.Application.Features.Identidad.RegistrarUsuario;
 using PuntoIOS.Domain.Identidad;
@@ -18,7 +19,8 @@ public sealed record ActualizarUsuarioRequest(Guid? RolId, bool? Activo);
 public sealed class UsuariosController(
     ListarUsuariosHandler listar,
     RegistrarUsuarioHandler registrar,
-    ActualizarUsuarioHandler actualizar) : ControllerBase
+    ActualizarUsuarioHandler actualizar,
+    EliminarUsuarioHandler eliminar) : ControllerBase
 {
     [HttpGet]
     [Authorize(Policy = Permisos.UsuariosVer)]
@@ -46,5 +48,17 @@ public sealed class UsuariosController(
     {
         var resultado = await actualizar.HandleAsync(new ActualizarUsuarioCommand(id, request.RolId, request.Activo), ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>
+    /// Borra la cuenta de un usuario sin actividad (204). Libera su email para registrarlo de nuevo.
+    /// 404 si no existe; 409 si es la propia cuenta, si es el último administrador o si ya tiene actividad registrada.
+    /// </summary>
+    [HttpDelete("{id:guid}")]
+    [Authorize(Policy = Permisos.UsuariosGestionar)]
+    public async Task<IActionResult> Eliminar(Guid id, CancellationToken ct)
+    {
+        var resultado = await eliminar.HandleAsync(new EliminarUsuarioCommand(id), ct);
+        return resultado.EsExitoso ? NoContent() : resultado.Error!.ToProblem();
     }
 }

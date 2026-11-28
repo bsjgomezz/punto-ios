@@ -3,7 +3,14 @@
 import { useState } from "react";
 import { useAuth } from "@/features/auth/auth-provider";
 import { ApiError } from "@/lib/api/client";
-import { actualizarUsuario, type CambioUsuario, type Rol, type Usuario } from "./api";
+import {
+  actualizarUsuario,
+  eliminarUsuario,
+  mensajeDeErrorAlEliminar,
+  type CambioUsuario,
+  type Rol,
+  type Usuario,
+} from "./api";
 
 const formatoFecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" });
 
@@ -13,13 +20,18 @@ type Props = {
   puedeGestionar: boolean;
   esVos: boolean;
   onActualizado: (usuario: Usuario) => void;
+  onEliminado: (usuario: Usuario) => void;
 };
 
-/** Un usuario de la lista, con cambio de rol y activación si el rol lo permite. */
-export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualizado }: Props) {
+/**
+ * Un usuario de la lista, con cambio de rol, activación y eliminación si el rol lo permite.
+ * La propia cuenta no se puede eliminar.
+ */
+export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualizado, onEliminado }: Props) {
   const { user } = useAuth();
   const [guardando, setGuardando] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
+  const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function guardar(cambio: CambioUsuario) {
@@ -36,6 +48,22 @@ export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualiza
           ? e.problem.title
           : "No se pudo guardar el cambio. Verificá que el backend esté corriendo e intentá de nuevo.",
       );
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function eliminar() {
+    if (!user) return;
+    setGuardando(true);
+    setError(null);
+    try {
+      const token = await user.getIdToken();
+      await eliminarUsuario(token, usuario.id);
+      onEliminado(usuario);
+    } catch (e) {
+      setError(mensajeDeErrorAlEliminar(e));
+      setConfirmandoEliminar(false);
     } finally {
       setGuardando(false);
     }
@@ -61,7 +89,7 @@ export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualiza
         Último ingreso: {usuario.ultimoIngresoEn ? formatoFecha.format(new Date(usuario.ultimoIngresoEn)) : "Nunca"}
       </span>
 
-      {conControles && !confirmando && (
+      {conControles && !confirmando && !confirmandoEliminar && (
         <div className="usuarios-controles">
           <select
             aria-label={`Rol de ${usuario.nombre}`}
@@ -94,6 +122,19 @@ export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualiza
               Activar
             </button>
           )}
+          {!esVos && (
+            <button
+              type="button"
+              className="btn btn-quiet"
+              disabled={guardando}
+              onClick={() => {
+                setError(null);
+                setConfirmandoEliminar(true);
+              }}
+            >
+              Eliminar
+            </button>
+          )}
         </div>
       )}
 
@@ -106,6 +147,27 @@ export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualiza
             </button>
             <button type="button" className="btn btn-quiet" disabled={guardando} onClick={() => setConfirmando(false)}>
               Volver
+            </button>
+          </div>
+        </div>
+      )}
+
+      {conControles && confirmandoEliminar && (
+        <div className="usuarios-controles">
+          <p>
+            ¿Eliminar a {usuario.email}? Se borra su acceso. Si vuelve a necesitarlo, hay que registrarlo de nuevo.
+          </p>
+          <div className="form-actions">
+            <button type="button" className="btn" disabled={guardando} onClick={() => void eliminar()}>
+              Sí, eliminar
+            </button>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              disabled={guardando}
+              onClick={() => setConfirmandoEliminar(false)}
+            >
+              Cancelar
             </button>
           </div>
         </div>

@@ -34,7 +34,7 @@ export function UsuariosPage() {
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [roles, setRoles] = useState<Rol[]>([]);
   const [errorRoles, setErrorRoles] = useState<string | null>(null);
-  const [creado, setCreado] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const clave = `${page}|${recarga}`;
   const cargando = resultado?.clave !== clave;
@@ -75,7 +75,7 @@ export function UsuariosPage() {
   }, [user, puedeGestionar]);
 
   function alCrear(usuario: Usuario) {
-    setCreado(`Listo. ${usuario.nombre} ya puede ingresar con ${usuario.email}.`);
+    setAviso(`Listo. ${usuario.nombre} ya puede ingresar con ${usuario.email}.`);
     setRecarga((n) => n + 1);
   }
 
@@ -83,6 +83,22 @@ export function UsuariosPage() {
     setResultado((r) =>
       r?.kind === "listo"
         ? { ...r, pagina: { ...r.pagina, items: r.pagina.items.map((u) => (u.id === usuario.id ? usuario : u)) } }
+        : r,
+    );
+  }
+
+  function alEliminar(usuario: Usuario) {
+    setAviso(`Listo. Se eliminó el acceso de ${usuario.email}.`);
+    setResultado((r) =>
+      r?.kind === "listo"
+        ? {
+            ...r,
+            pagina: {
+              ...r.pagina,
+              items: r.pagina.items.filter((u) => u.id !== usuario.id),
+              totalCount: Math.max(0, r.pagina.totalCount - 1),
+            },
+          }
         : r,
     );
   }
@@ -129,9 +145,9 @@ export function UsuariosPage() {
                 errorRoles={errorRoles}
                 onCreado={alCrear}
               />
-              {creado && (
+              {aviso && (
                 <p className="identity" data-state="ok" role="status">
-                  {creado}
+                  {aviso}
                 </p>
               )}
               <p className="usuarios-ayuda">
@@ -169,6 +185,7 @@ export function UsuariosPage() {
                     puedeGestionar={puedeGestionar}
                     esVos={esUsuarioActual(u, me)}
                     onActualizado={alActualizar}
+                    onEliminado={alEliminar}
                   />
                 ))}
               </ul>

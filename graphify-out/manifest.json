@@ -2027,6 +2027,12 @@
     "ast_hash": "eacbb8372e419697a3ed2eb0b05c62e0",
     "semantic_hash": ""
   },
+  ".github/workflows/ci.yml": {
+    "mtime": 1795890319.3632433,
+    "seen": 1795890429.0129774,
+    "ast_hash": "42f9737f40a1f2d65d7215f67a0b1f6a",
+    "semantic_hash": ""
+  },
   "frontend/package-lock.json": {
     "mtime": 1793850606.4152305,
     "seen": 1793851106.0525868,

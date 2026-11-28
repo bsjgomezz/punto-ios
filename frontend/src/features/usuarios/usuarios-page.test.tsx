@@ -241,7 +241,87 @@ describe("UsuariosPage", () => {
     expect(screen.queryByRole("form", { name: "Registrar usuario" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Desactivar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Eliminar" })).not.toBeInTheDocument();
     expect(screen.getByText("Rol: Técnico")).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([url]) => url.includes("/api/v1/roles"))).toBe(false);
+  });
+
+  it("eliminar pide confirmación, manda DELETE y saca la fila de la lista", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi(GESTION, [dueno, tecnico], (_url, init) =>
+      init?.method === "DELETE" ? new Response(null, { status: 204 }) : undefined,
+    );
+    render(<UsuariosPage />);
+    await screen.findByRole("combobox", { name: "Rol de Lucía" });
+
+    const fila = screen.getByText("Lucía").closest("li")!;
+    fireEvent.click(within(fila).getByRole("button", { name: "Eliminar" }));
+
+    expect(
+      within(fila).getByText(
+        "¿Eliminar a tecnico@puntoios.com? Se borra su acceso. Si vuelve a necesitarlo, hay que registrarlo de nuevo.",
+      ),
+    ).toBeInTheDocument();
+    expect(llamadas(fetchMock, "DELETE")).toHaveLength(0);
+
+    fireEvent.click(within(fila).getByRole("button", { name: "Sí, eliminar" }));
+
+    await waitFor(() => expect(llamadas(fetchMock, "DELETE")).toHaveLength(1));
+    expect(llamadas(fetchMock, "DELETE")[0][0]).toMatch(/\/api\/v1\/usuarios\/u-tec$/);
+    await waitFor(() => expect(screen.queryByText("Lucía")).not.toBeInTheDocument());
+    expect(screen.getByText("Listo. Se eliminó el acceso de tecnico@puntoios.com.")).toBeInTheDocument();
+    expect(screen.getByText("1 usuario")).toBeInTheDocument();
+    expect(screen.getByText(/Gustavo\s*\(vos\)/)).toBeInTheDocument();
+  });
+
+  it("cancelar la eliminación no manda nada y vuelve a los controles", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi(GESTION, [dueno, tecnico]);
+    render(<UsuariosPage />);
+    await screen.findByRole("combobox", { name: "Rol de Lucía" });
+
+    const fila = screen.getByText("Lucía").closest("li")!;
+    fireEvent.click(within(fila).getByRole("button", { name: "Eliminar" }));
+    fireEvent.click(within(fila).getByRole("button", { name: "Cancelar" }));
+
+    expect(within(fila).queryByText(/¿Eliminar a/)).not.toBeInTheDocument();
+    expect(within(fila).getByRole("button", { name: "Eliminar" })).toBeInTheDocument();
+    expect(within(fila).getByRole("combobox", { name: "Rol de Lucía" })).toBeInTheDocument();
+    expect(llamadas(fetchMock, "DELETE")).toHaveLength(0);
+  });
+
+  it("si el usuario tiene actividad muestra el aviso en la fila y la conserva", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(GESTION, [dueno, tecnico], (_url, init) =>
+      init?.method === "DELETE"
+        ? json({ title: "Este usuario ya tiene actividad registrada.", codigo: "usuario_con_historial" }, 409)
+        : undefined,
+    );
+    render(<UsuariosPage />);
+    await screen.findByRole("combobox", { name: "Rol de Lucía" });
+
+    const fila = screen.getByText("Lucía").closest("li")!;
+    fireEvent.click(within(fila).getByRole("button", { name: "Eliminar" }));
+    fireEvent.click(within(fila).getByRole("button", { name: "Sí, eliminar" }));
+
+    expect(await within(fila).findByRole("alert")).toHaveTextContent(
+      "Este usuario ya tiene actividad registrada. Desactivalo en lugar de eliminarlo.",
+    );
+    expect(screen.getByText("Lucía")).toBeInTheDocument();
+    expect(screen.getByText("2 usuarios")).toBeInTheDocument();
+    expect(within(fila).getByRole("button", { name: "Desactivar" })).toBeInTheDocument();
+  });
+
+  it("no ofrece eliminar la propia cuenta", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(GESTION, [dueno, tecnico]);
+    render(<UsuariosPage />);
+    await screen.findByRole("combobox", { name: "Rol de Lucía" });
+
+    const propia = screen.getByText(/Gustavo\s*\(vos\)/).closest("li")!;
+    const otra = screen.getByText("Lucía").closest("li")!;
+    expect(within(propia).queryByRole("button", { name: "Eliminar" })).not.toBeInTheDocument();
+    expect(within(propia).getByRole("button", { name: "Desactivar" })).toBeInTheDocument();
+    expect(within(otra).getByRole("button", { name: "Eliminar" })).toBeInTheDocument();
   });
 });

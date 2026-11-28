@@ -17,6 +17,9 @@ internal sealed class UsuarioRepositorioEnMemoria : IUsuarioRepositorio
 
     public int Guardados { get; private set; }
 
+    /// <summary>Ids que figuran en algún registro del negocio (simula <see cref="TieneActividadAsync"/>).</summary>
+    public HashSet<Guid> ConActividad { get; } = [];
+
     public Task<Usuario?> ObtenerPorFirebaseUidAsync(string uid, CancellationToken ct) =>
         Task.FromResult(Usuarios.FirstOrDefault(u => u.FirebaseUid == uid));
 
@@ -34,6 +37,15 @@ internal sealed class UsuarioRepositorioEnMemoria : IUsuarioRepositorio
         Task.FromResult(Usuarios.Count(u => u.Activo && u.Rol.Concede(permiso)));
 
     public void Agregar(Usuario usuario) => Usuarios.Add(usuario);
+
+    public Task<bool> TieneActividadAsync(Guid usuarioId, CancellationToken ct) =>
+        Task.FromResult(ConActividad.Contains(usuarioId));
+
+    public Task EliminarAsync(Usuario usuario, CancellationToken ct)
+    {
+        Usuarios.Remove(usuario);
+        return Task.CompletedTask;
+    }
 
     public Task GuardarCambiosAsync(CancellationToken ct)
     {

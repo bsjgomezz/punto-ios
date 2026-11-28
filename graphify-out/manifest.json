@@ -306,9 +306,9 @@
     "semantic_hash": ""
   },
   "frontend/src/app/ingresar/page.tsx": {
-    "mtime": 1794082253.2457025,
-    "seen": 1794090349.0343366,
-    "ast_hash": "9947dfb6802a85c0093e06078a60f7d0",
+    "mtime": 1795816581.7421558,
+    "seen": 1795822123.801306,
+    "ast_hash": "8c073fa34a4bfccdfc3ea5d2daecdfb1",
     "semantic_hash": ""
   },
   "frontend/src/app/panel/page.tsx": {
@@ -318,33 +318,33 @@
     "semantic_hash": ""
   },
   "frontend/src/features/auth/auth-errors.test.ts": {
-    "mtime": 1793850508.077968,
-    "seen": 1793850511.3449357,
-    "ast_hash": "41d904d3565950408300be81266fd81d",
+    "mtime": 1795816608.092639,
+    "seen": 1795822123.801306,
+    "ast_hash": "f3b8741f59354d4a0135e82eb7d53230",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/auth-errors.ts": {
-    "mtime": 1793850508.0599327,
-    "seen": 1793850511.3449368,
-    "ast_hash": "80cf77df0f9e83f81e3f7fa1e13f872d",
+    "mtime": 1795816557.8515496,
+    "seen": 1795822123.801306,
+    "ast_hash": "16a060f548448a9f80de54ae1254fc54",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/auth-provider.tsx": {
-    "mtime": 1793851101.5335135,
-    "seen": 1793851106.052556,
-    "ast_hash": "c7c5022b910c2e919847bbbd3265ec60",
+    "mtime": 1795816557.8406758,
+    "seen": 1795822123.801306,
+    "ast_hash": "a2b249aca83dd4687411bf92d72d7e91",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/login-form.test.tsx": {
-    "mtime": 1794063623.3488147,
-    "seen": 1794071916.871992,
-    "ast_hash": "4929d01e74f8c88b98649c7ded414049",
+    "mtime": 1795816598.5126078,
+    "seen": 1795822123.801306,
+    "ast_hash": "14e4d795bee76843f2104fec6cdead0b",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/login-form.tsx": {
-    "mtime": 1794082267.7746174,
-    "seen": 1794090349.0343366,
-    "ast_hash": "ed358b6f2e6c4e0921b53be8a7abc641",
+    "mtime": 1795816573.9775653,
+    "seen": 1795822123.801306,
+    "ast_hash": "be3ae467f686df0acf341cca0e34554b",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/require-auth.test.tsx": {

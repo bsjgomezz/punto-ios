@@ -59,7 +59,10 @@ public sealed class Usuario
         };
     }
 
-    /// <summary>Asocia la cuenta de Firebase. Una vez vinculada no puede cambiar a otro uid.</summary>
+    /// <summary>
+    /// Asocia la cuenta de Firebase. Una vez vinculada no puede cambiar a otro uid: para que ese email ingrese con
+    /// otra cuenta hay que eliminar al usuario (solo si no tiene actividad registrada) y registrarlo de nuevo.
+    /// </summary>
     public void VincularFirebase(string uid, DateTimeOffset ahora)
     {
         if (string.IsNullOrWhiteSpace(uid))

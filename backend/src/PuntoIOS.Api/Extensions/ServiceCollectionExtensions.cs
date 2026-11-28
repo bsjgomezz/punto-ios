@@ -17,6 +17,7 @@ using PuntoIOS.Application.Features.Dispositivos.ListarDispositivos;
 using PuntoIOS.Application.Features.Dispositivos.ObtenerDispositivo;
 using PuntoIOS.Application.Features.Dispositivos.RevelarImei;
 using PuntoIOS.Application.Features.Identidad.ActualizarUsuario;
+using PuntoIOS.Application.Features.Identidad.EliminarUsuario;
 using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Notificaciones.ConsultarNotificaciones;
 using PuntoIOS.Application.Features.Notificaciones.MarcarLeidas;
@@ -58,6 +59,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ListarRolesHandler>();
         services.AddScoped<RegistrarUsuarioHandler>();
         services.AddScoped<ActualizarUsuarioHandler>();
+        services.AddScoped<EliminarUsuarioHandler>();
         services.AddScoped<CrearClienteHandler>();
         services.AddScoped<BuscarClientesHandler>();
         services.AddScoped<ObtenerClienteHandler>();

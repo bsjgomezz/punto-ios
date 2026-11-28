@@ -14,7 +14,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(
-  method: "GET" | "POST" | "PUT" | "PATCH",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   token: string | null,
   body?: unknown,
@@ -36,6 +36,8 @@ async function request<T>(
     const problem = (await response.json().catch(() => undefined)) as ProblemDetails | undefined;
     throw new ApiError(response.status, problem);
   }
+  // 204 No Content (p. ej. un DELETE) o cuerpo vacío: no hay JSON que leer.
+  if (response.status === 204 || response.headers?.get("content-length") === "0") return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -57,6 +59,11 @@ export function apiPut<T>(path: string, token: string, body: unknown, signal?: A
 /** PATCH autenticado con cuerpo JSON (cambios parciales). */
 export function apiPatch<T>(path: string, token: string, body: unknown, signal?: AbortSignal): Promise<T> {
   return request<T>("PATCH", path, token, body, signal);
+}
+
+/** DELETE autenticado. Con 204 No Content resuelve `undefined`. */
+export function apiDelete<T = void>(path: string, token: string, signal?: AbortSignal): Promise<T> {
+  return request<T>("DELETE", path, token, undefined, signal);
 }
 
 /** POST anónimo con cuerpo JSON (portal público): no manda el header Authorization. */

@@ -36,6 +36,32 @@ internal sealed class UsuarioRepositorio(PuntoIosDbContext db) : IUsuarioReposit
 
     public void Agregar(Usuario usuario) => db.Usuarios.Add(usuario);
 
+    /// <summary>
+    /// Lista única de las columnas que guardan el id de un usuario en un registro del negocio. Solo
+    /// <c>ordenes_reparacion.tecnico_usuario_id</c> tiene clave foránea; el resto son columnas sueltas, así que
+    /// toda tabla nueva con un "…UsuarioId" tiene que sumarse acá. <c>notificaciones.usuario_id</c> queda afuera a
+    /// propósito: es la bandeja del propio usuario y se borra con él. Se ignora el filtro por local porque el
+    /// usuario es del sistema entero, no de un local.
+    /// </summary>
+    public async Task<bool> TieneActividadAsync(Guid usuarioId, CancellationToken ct) =>
+        await db.OrdenesReparacion.IgnoreQueryFilters()
+            .AnyAsync(o => o.TecnicoUsuarioId == usuarioId || o.CreadoPorUsuarioId == usuarioId, ct)
+        || await db.Clientes.IgnoreQueryFilters().AnyAsync(c => c.CreadoPorUsuarioId == usuarioId, ct)
+        || await db.Dispositivos.IgnoreQueryFilters().AnyAsync(d => d.CreadoPorUsuarioId == usuarioId, ct)
+        || await db.FotosOrden.IgnoreQueryFilters().AnyAsync(f => f.CreadoPorUsuarioId == usuarioId, ct)
+        || await db.VersionesPresupuesto.IgnoreQueryFilters()
+            .AnyAsync(v => v.CreadoPorUsuarioId == usuarioId || v.RespondidoPorUsuarioId == usuarioId, ct)
+        || await db.Auditoria.IgnoreQueryFilters().AnyAsync(r => r.UsuarioId == usuarioId, ct);
+
+    public async Task EliminarAsync(Usuario usuario, CancellationToken ct)
+    {
+        var notificaciones = await db.Notificaciones.IgnoreQueryFilters()
+            .Where(n => n.UsuarioId == usuario.Id)
+            .ToListAsync(ct);
+        db.Notificaciones.RemoveRange(notificaciones);
+        db.Usuarios.Remove(usuario);
+    }
+
     public Task GuardarCambiosAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 }
 

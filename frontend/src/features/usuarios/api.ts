@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiPost } from "@/lib/api/client";
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api/client";
 import type { Pagina } from "@/features/clientes/api";
 
 export type Usuario = {
@@ -39,6 +39,31 @@ export function crearUsuario(token: string, usuario: NuevoUsuario): Promise<Usua
 
 export function actualizarUsuario(token: string, id: string, cambio: CambioUsuario): Promise<Usuario> {
   return apiPatch<Usuario>(`/api/v1/usuarios/${encodeURIComponent(id)}`, token, cambio);
+}
+
+/**
+ * Borra la cuenta de acceso (solo si el usuario no tiene actividad registrada). Libera el email: si la persona
+ * vuelve a necesitar acceso, hay que registrarla de nuevo.
+ */
+export function eliminarUsuario(token: string, id: string): Promise<void> {
+  return apiDelete(`/api/v1/usuarios/${encodeURIComponent(id)}`, token);
+}
+
+/** Mensaje para mostrar en la fila cuando no se pudo eliminar un usuario. */
+export function mensajeDeErrorAlEliminar(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.problem?.codigo) {
+      case "usuario_con_historial":
+        return "Este usuario ya tiene actividad registrada. Desactivalo en lugar de eliminarlo.";
+      case "no_podes_eliminarte":
+        return "No podés eliminar tu propia cuenta.";
+      case "ultimo_administrador":
+        return "No se puede dejar el sistema sin un administrador activo.";
+      case "usuario_inexistente":
+        return "Este usuario ya no existe. Recargá la página para ver la lista actualizada.";
+    }
+  }
+  return "No se pudo eliminar el usuario. Verificá que el backend esté corriendo e intentá de nuevo.";
 }
 
 export function listarRoles(token: string, signal?: AbortSignal): Promise<Rol[]> {

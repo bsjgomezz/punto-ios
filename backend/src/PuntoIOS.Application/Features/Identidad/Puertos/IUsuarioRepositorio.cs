@@ -19,5 +19,14 @@ public interface IUsuarioRepositorio
 
     void Agregar(Usuario usuario);
 
+    /// <summary>
+    /// Indica si el id del usuario figura en algún registro del negocio (órdenes, clientes, equipos, fotos,
+    /// presupuestos, auditoría…), en cualquier local. Su propia bandeja de notificaciones no cuenta.
+    /// </summary>
+    Task<bool> TieneActividadAsync(Guid usuarioId, CancellationToken ct);
+
+    /// <summary>Prepara el borrado del usuario y de sus notificaciones; se aplica en <see cref="GuardarCambiosAsync"/>.</summary>
+    Task EliminarAsync(Usuario usuario, CancellationToken ct);
+
     Task GuardarCambiosAsync(CancellationToken ct);
 }

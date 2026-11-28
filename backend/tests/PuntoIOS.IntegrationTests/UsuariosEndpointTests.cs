@@ -1,10 +1,16 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using PuntoIOS.Api.Controllers;
 using PuntoIOS.Application.Common.Pagination;
+using PuntoIOS.Application.Features.Clientes;
 using PuntoIOS.Application.Features.Identidad;
 using PuntoIOS.Domain.Identidad;
+using PuntoIOS.Domain.Locales;
+using PuntoIOS.Domain.Notificaciones;
+using PuntoIOS.Infrastructure.Persistence;
 
 namespace PuntoIOS.IntegrationTests;
 
@@ -195,5 +201,117 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
 
         var baja = await admin2.PatchAsJsonAsync($"/api/v1/usuarios/{otro.Id}", new ActualizarUsuarioRequest(null, false));
         Assert.Equal(HttpStatusCode.Conflict, baja.StatusCode);
+    }
+
+    private static async Task<UsuarioDto> BuscarAsync(HttpClient admin, string email) =>
+        (await admin.GetFromJsonAsync<PagedResult<UsuarioDto>>("/api/v1/usuarios"))!.Items.Single(u => u.Email == email);
+
+    private static async Task<string?> CodigoAsync(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("codigo").GetString();
+
+    [Fact]
+    public async Task Eliminar_un_usuario_sin_actividad_borra_su_cuenta_y_sus_notificaciones_y_libera_el_email()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        var tokenViejo = await api.RegistrarUsuarioAsync("equivocado@x.com", RolesDeSistema.TecnicoId);
+
+        // Primer ingreso: queda vinculado a su cuenta de Firebase.
+        Assert.Equal(HttpStatusCode.OK, (await api.Cliente(tokenViejo).GetAsync("/api/v1/me")).StatusCode);
+        var usuario = await BuscarAsync(admin, "equivocado@x.com");
+        await using (var scope = api.Servicios.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PuntoIosDbContext>();
+            db.Notificaciones.Add(Notificacion.Crear(
+                LocalesDeSistema.PrincipalId, usuario.Id, TiposDeNotificacion.EquipoRecibido,
+                "Equipo recibido", "Orden #1", "/reparaciones", null, DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+        }
+
+        var borrado = await admin.DeleteAsync($"/api/v1/usuarios/{usuario.Id}");
+
+        Assert.Equal(HttpStatusCode.NoContent, borrado.StatusCode);
+        var pagina = await admin.GetFromJsonAsync<PagedResult<UsuarioDto>>("/api/v1/usuarios");
+        Assert.DoesNotContain(pagina!.Items, u => u.Id == usuario.Id);
+        await using (var scope = api.Servicios.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PuntoIosDbContext>();
+            Assert.False(await db.Notificaciones.IgnoreQueryFilters().AnyAsync(n => n.UsuarioId == usuario.Id));
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.Cliente(tokenViejo).GetAsync("/api/v1/me")).StatusCode);
+
+        // El email quedó libre: se registra de nuevo y se vincula a otra cuenta de Firebase.
+        var registrado = await admin.PostAsJsonAsync("/api/v1/usuarios",
+            new RegistrarUsuarioRequest("equivocado@x.com", "Correcto", RolesDeSistema.TecnicoId));
+        Assert.Equal(HttpStatusCode.Created, registrado.StatusCode);
+        var tokenNuevo = TestApi.CrearToken("uid-cuenta-correcta", "equivocado@x.com");
+        Assert.Equal(HttpStatusCode.OK, (await api.Cliente(tokenNuevo).GetAsync("/api/v1/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Eliminar_un_usuario_inexistente_responde_404_y_la_propia_cuenta_409()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        var yo = await BuscarAsync(admin, TestApi.EmailAdministrador);
+
+        var inexistente = await admin.DeleteAsync($"/api/v1/usuarios/{Guid.NewGuid()}");
+        var propia = await admin.DeleteAsync($"/api/v1/usuarios/{yo.Id}");
+
+        Assert.Equal(HttpStatusCode.NotFound, inexistente.StatusCode);
+        Assert.Equal("usuario_inexistente", await CodigoAsync(inexistente));
+        Assert.Equal(HttpStatusCode.Conflict, propia.StatusCode);
+        Assert.Equal("no_podes_eliminarte", await CodigoAsync(propia));
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/v1/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Eliminar_un_usuario_con_actividad_responde_409_y_lo_conserva()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        await api.RegistrarUsuarioAsync("tec@x.com", RolesDeSistema.TecnicoId);
+        var recepcion = api.Cliente(await api.RegistrarUsuarioAsync("recepcion@x.com", RolesDeSistema.RecepcionVentasId));
+        var tecnico = await BuscarAsync(admin, "tec@x.com");
+        var vendedor = await BuscarAsync(admin, "recepcion@x.com");
+
+        // Recepción dio de alta un cliente; al técnico le asignaron una orden que cargó el administrador.
+        var alta = await recepcion.PostAsJsonAsync("/api/v1/clientes",
+            new CrearClienteRequest("Ana", "Pérez", "3498 111111", null, null, null));
+        Assert.Equal(HttpStatusCode.Created, alta.StatusCode);
+        var cliente = (await alta.Content.ReadFromJsonAsync<ClienteDto>())!;
+        var orden = await admin.PostAsJsonAsync("/api/v1/reparaciones", new RecibirEquipoRequest(
+            cliente.Id, null, new EquipoNuevoRequest("Apple", "iPhone 13", null, null, null),
+            "No carga", ["conector_carga"], null, tecnico.Id, null, null, null));
+        Assert.Equal(HttpStatusCode.Created, orden.StatusCode);
+
+        foreach (var usuario in new[] { tecnico, vendedor })
+        {
+            var response = await admin.DeleteAsync($"/api/v1/usuarios/{usuario.Id}");
+
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal("usuario_con_historial", await CodigoAsync(response));
+        }
+
+        var pagina = await admin.GetFromJsonAsync<PagedResult<UsuarioDto>>("/api/v1/usuarios");
+        Assert.Contains(pagina!.Items, u => u.Id == tecnico.Id);
+        Assert.Contains(pagina.Items, u => u.Id == vendedor.Id);
+    }
+
+    [Fact]
+    public async Task Quien_no_gestiona_usuarios_no_puede_eliminar_y_sin_token_responde_401()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        await api.RegistrarUsuarioAsync("otro@x.com", RolesDeSistema.TecnicoId);
+        var tecnico = api.Cliente(await api.RegistrarUsuarioAsync("tec@x.com", RolesDeSistema.TecnicoId));
+        var gestion = api.Cliente(await api.RegistrarUsuarioAsync("gestion@x.com", RolesDeSistema.GestionId));
+        var ruta = $"/api/v1/usuarios/{(await BuscarAsync(admin, "otro@x.com")).Id}";
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await tecnico.DeleteAsync(ruta)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await gestion.DeleteAsync(ruta)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await api.Cliente().DeleteAsync(ruta)).StatusCode);
+        Assert.Equal("otro@x.com", (await BuscarAsync(admin, "otro@x.com")).Email);
     }
 }

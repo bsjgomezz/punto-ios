@@ -62,7 +62,8 @@ function stubApi(permisos: string[], ordenPersonalizada: unknown = orden, fotos:
     if (url.includes("/api/v1/me")) return Promise.resolve(json(me(permisos)));
     if (init?.method === "POST") return Promise.resolve(json({ tipo: "patron", valor: "1-5-9" }));
     if (url.includes("/historial")) return Promise.resolve(json({ items: [] }));
-    if (url.match(/\/fotos\/[^/]+$/)) return Promise.resolve(new Response(new Blob(["x"], { type: "image/jpeg" })));
+    // Cuerpo como texto: un Blob de jsdom no sirve como cuerpo de Response en todas las versiones de Node.
+    if (url.match(/\/fotos\/[^/]+$/)) return Promise.resolve(new Response("x", { headers: { "Content-Type": "image/jpeg" } }));
     if (url.endsWith("/fotos")) return Promise.resolve(json(fotos));
     return Promise.resolve(json(ordenPersonalizada));
   });
@@ -132,8 +133,7 @@ describe("OrdenDetalle", () => {
       checklist: { items: { enciende: false }, saludBateria: 42, notas: "Vidrio roto" },
     };
     stubApi(["reparaciones.ver"], ordenNoEnciende, [{ id: "f1", creadoEn: "2026-11-07T12:00:00Z" }]);
-    // La miniatura usa URL.createObjectURL: según la versión de Node/jsdom no existe o rechaza el Blob del test
-    // (en GitHub Actions fallaba y la foto nunca aparecía). Se fija para que el test no dependa del entorno.
+    // La miniatura usa URL.createObjectURL, que depende del entorno (Node/jsdom): se fija para el test.
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:foto-f1");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
 

@@ -94,6 +94,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe("OrdenDetalle", () => {
@@ -131,6 +132,10 @@ describe("OrdenDetalle", () => {
       checklist: { items: { enciende: false }, saludBateria: 42, notas: "Vidrio roto" },
     };
     stubApi(["reparaciones.ver"], ordenNoEnciende, [{ id: "f1", creadoEn: "2026-11-07T12:00:00Z" }]);
+    // La miniatura usa URL.createObjectURL: según la versión de Node/jsdom no existe o rechaza el Blob del test
+    // (en GitHub Actions fallaba y la foto nunca aparecía). Se fija para que el test no dependa del entorno.
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:foto-f1");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
 
     render(<OrdenDetalle id="o1" />);
 
@@ -140,7 +145,7 @@ describe("OrdenDetalle", () => {
     expect(screen.getByText((_, el) => el?.tagName === "LI" && el.textContent === "Enciende: no")).toBeInTheDocument();
     expect(screen.getByText("Salud de batería: 42%")).toBeInTheDocument();
     expect(screen.getByText("Notas: Vidrio roto")).toBeInTheDocument();
-    expect(await screen.findByRole("img", { name: "Foto del equipo" })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "Foto del equipo" }, { timeout: 3000 })).toBeInTheDocument();
   });
 
   describe("cambio de estado", () => {

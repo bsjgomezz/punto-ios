@@ -59,13 +59,20 @@ const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuer
 
 type Handler = (url: string, init?: RequestInit) => Response | undefined;
 
-/** Responde /me, /roles, /usuarios y la campana; `extra` resuelve primero lo que el test necesite. */
-function stubApi(permisos: string[], usuarios: unknown[], extra?: Handler) {
+/**
+ * Responde /me, /roles, /usuarios, las cuentas pendientes (`solicitudes`, vacías por defecto; una función para que
+ * cambien entre llamadas) y la campana; `extra` resuelve primero lo que el test necesite.
+ */
+function stubApi(permisos: string[], usuarios: unknown[], extra?: Handler, solicitudes: unknown[] | (() => unknown[]) = []) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const propia = extra?.(url, init);
     if (propia) return Promise.resolve(propia);
     if (url.includes("/api/v1/me")) return Promise.resolve(json(me(permisos)));
     if (url.includes("/api/v1/roles")) return Promise.resolve(json(roles));
+    // Antes que /api/v1/usuarios: la ruta de las cuentas pendientes también lo contiene.
+    if (url.includes("/api/v1/usuarios/solicitudes")) {
+      return Promise.resolve(json(typeof solicitudes === "function" ? solicitudes() : solicitudes));
+    }
     if (url.includes("/api/v1/usuarios")) return Promise.resolve(json(pagina(usuarios)));
     if (url.includes("/notificaciones")) return Promise.resolve(url.includes("no-leidas") ? json({ cantidad: 0 }) : json(pagina([])));
     return Promise.resolve(new Response("", { status: 404 }));
@@ -323,5 +330,177 @@ describe("UsuariosPage", () => {
     expect(within(propia).queryByRole("button", { name: "Eliminar" })).not.toBeInTheDocument();
     expect(within(propia).getByRole("button", { name: "Desactivar" })).toBeInTheDocument();
     expect(within(otra).getByRole("button", { name: "Eliminar" })).toBeInTheDocument();
+  });
+});
+
+const pendienteAna = {
+  id: "s-ana",
+  email: "ana@gmail.com",
+  emailVerificado: true,
+  nombre: "Ana Gómez",
+  creadaEn: "2026-11-27T10:00:00Z",
+  ultimaVezEn: "2026-11-28T09:00:00Z",
+};
+
+const pendienteSinVerificar = {
+  id: "s-beto",
+  email: "beto@gmail.com",
+  emailVerificado: false,
+  nombre: null,
+  creadaEn: "2026-11-26T10:00:00Z",
+  ultimaVezEn: "2026-11-27T09:00:00Z",
+};
+
+const llamadasASolicitudes = (fetchMock: ReturnType<typeof stubApi>) =>
+  fetchMock.mock.calls.filter(([url, init]) => url.includes("/api/v1/usuarios/solicitudes") && init?.method === "GET");
+
+describe("Cuentas pendientes de habilitar", () => {
+  async function formulario() {
+    const form = await screen.findByRole("form", { name: "Registrar usuario" });
+    await waitFor(() => expect(within(form).getByRole("option", { name: "Técnico" })).toBeInTheDocument());
+    return form;
+  }
+
+  it("muestra el desplegable con las cuentas pendientes y marca las que no verificaron el email", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(GESTION, [dueno], undefined, [pendienteAna, pendienteSinVerificar]);
+    render(<UsuariosPage />);
+    const form = await formulario();
+
+    const select = await within(form).findByRole("combobox", { name: "Cuentas pendientes de habilitar" });
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Elegí una cuenta…",
+      "ana@gmail.com — Ana Gómez",
+      "beto@gmail.com (sin verificar)",
+    ]);
+    expect(select).toHaveValue("");
+    expect(
+      within(form).getByText(
+        "Las cuentas sin verificar se pueden registrar, pero la persona tiene que verificar su email antes de poder ingresar.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Descartar" })).toBeDisabled();
+  });
+
+  it("elegir una cuenta completa el email y el nombre, sin pisar un nombre ya escrito", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(GESTION, [dueno], undefined, [pendienteAna, pendienteSinVerificar]);
+    render(<UsuariosPage />);
+    const form = await formulario();
+    const select = await within(form).findByRole("combobox", { name: "Cuentas pendientes de habilitar" });
+
+    fireEvent.change(select, { target: { value: "s-ana" } });
+    expect(within(form).getByLabelText("Email")).toHaveValue("ana@gmail.com");
+    expect(within(form).getByLabelText("Nombre")).toHaveValue("Ana Gómez");
+
+    fireEvent.change(within(form).getByLabelText("Nombre"), { target: { value: "Beto" } });
+    fireEvent.change(select, { target: { value: "s-beto" } });
+    expect(within(form).getByLabelText("Email")).toHaveValue("beto@gmail.com");
+    expect(within(form).getByLabelText("Nombre")).toHaveValue("Beto");
+  });
+
+  it("registrar la cuenta elegida manda el body exacto y la lista se recarga sin ella", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    let pendientes: unknown[] = [pendienteAna, pendienteSinVerificar];
+    const fetchMock = stubApi(
+      GESTION,
+      [dueno],
+      (_url, init) => {
+        if (init?.method !== "POST") return undefined;
+        pendientes = [pendienteSinVerificar];
+        return json({ ...tecnico, id: "u-ana", nombre: "Ana Gómez", email: "ana@gmail.com" }, 201);
+      },
+      () => pendientes,
+    );
+    render(<UsuariosPage />);
+    const form = await formulario();
+    const select = await within(form).findByRole("combobox", { name: "Cuentas pendientes de habilitar" });
+
+    fireEvent.change(select, { target: { value: "s-ana" } });
+    fireEvent.change(within(form).getByLabelText("Rol"), { target: { value: "r-tec" } });
+    const cargasAntes = llamadasASolicitudes(fetchMock).length;
+    fireEvent.click(within(form).getByRole("button", { name: "Registrar usuario" }));
+
+    expect(await screen.findByText("Listo. Ana Gómez ya puede ingresar con ana@gmail.com.")).toBeInTheDocument();
+    const [post] = llamadas(fetchMock, "POST");
+    expect(post[0]).toMatch(/\/api\/v1\/usuarios$/);
+    expect(JSON.parse(post[1]!.body as string)).toEqual({ email: "ana@gmail.com", nombre: "Ana Gómez", rolId: "r-tec" });
+    await waitFor(() => expect(llamadasASolicitudes(fetchMock).length).toBeGreaterThan(cargasAntes));
+    await waitFor(() =>
+      expect(within(form).queryByRole("option", { name: "ana@gmail.com — Ana Gómez" })).not.toBeInTheDocument(),
+    );
+    expect(within(form).getByRole("option", { name: "beto@gmail.com (sin verificar)" })).toBeInTheDocument();
+    expect(within(form).getByRole("combobox", { name: "Cuentas pendientes de habilitar" })).toHaveValue("");
+  });
+
+  it("Descartar manda DELETE y saca la cuenta del desplegable", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi(
+      GESTION,
+      [dueno],
+      (_url, init) => (init?.method === "DELETE" ? new Response(null, { status: 204 }) : undefined),
+      [pendienteAna, pendienteSinVerificar],
+    );
+    render(<UsuariosPage />);
+    const form = await formulario();
+    const select = await within(form).findByRole("combobox", { name: "Cuentas pendientes de habilitar" });
+
+    fireEvent.change(select, { target: { value: "s-beto" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Descartar" }));
+
+    await waitFor(() => expect(llamadas(fetchMock, "DELETE")).toHaveLength(1));
+    expect(llamadas(fetchMock, "DELETE")[0][0]).toMatch(/\/api\/v1\/usuarios\/solicitudes\/s-beto$/);
+    await waitFor(() =>
+      expect(within(form).queryByRole("option", { name: "beto@gmail.com (sin verificar)" })).not.toBeInTheDocument(),
+    );
+    expect(within(form).getByRole("combobox", { name: "Cuentas pendientes de habilitar" })).toHaveValue("");
+    expect(within(form).getByRole("option", { name: "ana@gmail.com — Ana Gómez" })).toBeInTheDocument();
+    expect(within(form).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("si no se puede descartar muestra el error y conserva la cuenta", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(
+      GESTION,
+      [dueno],
+      (_url, init) => (init?.method === "DELETE" ? json({ title: "Error interno" }, 500) : undefined),
+      [pendienteAna],
+    );
+    render(<UsuariosPage />);
+    const form = await formulario();
+    const select = await within(form).findByRole("combobox", { name: "Cuentas pendientes de habilitar" });
+
+    fireEvent.change(select, { target: { value: "s-ana" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Descartar" }));
+
+    expect(await within(form).findByRole("alert")).toHaveTextContent(
+      "No se pudo descartar la cuenta. Verificá que el backend esté corriendo e intentá de nuevo.",
+    );
+    expect(within(form).getByRole("option", { name: "ana@gmail.com — Ana Gómez" })).toBeInTheDocument();
+  });
+
+  it("sin cuentas pendientes no muestra el desplegable", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi(GESTION, [dueno]);
+    render(<UsuariosPage />);
+    const form = await formulario();
+
+    await waitFor(() => expect(llamadasASolicitudes(fetchMock).length).toBeGreaterThan(0));
+    expect(within(form).queryByRole("combobox", { name: "Cuentas pendientes de habilitar" })).not.toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: "Descartar" })).not.toBeInTheDocument();
+  });
+
+  it("si no se pueden cargar las cuentas pendientes el formulario sigue funcionando", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi(GESTION, [dueno], (url, init) =>
+      url.includes("/api/v1/usuarios/solicitudes") && init?.method === "GET" ? json({ title: "Error" }, 500) : undefined,
+    );
+    render(<UsuariosPage />);
+    const form = await formulario();
+
+    await waitFor(() => expect(llamadasASolicitudes(fetchMock).length).toBeGreaterThan(0));
+    expect(within(form).queryByRole("combobox", { name: "Cuentas pendientes de habilitar" })).not.toBeInTheDocument();
+    expect(within(form).queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Registrar usuario" })).toBeEnabled();
   });
 });

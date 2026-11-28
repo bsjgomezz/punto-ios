@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Mvc;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Identidad;
 using PuntoIOS.Application.Features.Identidad.ActualizarUsuario;
+using PuntoIOS.Application.Features.Identidad.DescartarSolicitudAcceso;
 using PuntoIOS.Application.Features.Identidad.EliminarUsuario;
+using PuntoIOS.Application.Features.Identidad.ListarSolicitudesAcceso;
 using PuntoIOS.Application.Features.Identidad.ListarUsuarios;
 using PuntoIOS.Application.Features.Identidad.RegistrarUsuario;
 using PuntoIOS.Domain.Identidad;
@@ -20,7 +22,9 @@ public sealed class UsuariosController(
     ListarUsuariosHandler listar,
     RegistrarUsuarioHandler registrar,
     ActualizarUsuarioHandler actualizar,
-    EliminarUsuarioHandler eliminar) : ControllerBase
+    EliminarUsuarioHandler eliminar,
+    ListarSolicitudesAccesoHandler listarSolicitudes,
+    DescartarSolicitudAccesoHandler descartarSolicitud) : ControllerBase
 {
     [HttpGet]
     [Authorize(Policy = Permisos.UsuariosVer)]
@@ -59,6 +63,24 @@ public sealed class UsuariosController(
     public async Task<IActionResult> Eliminar(Guid id, CancellationToken ct)
     {
         var resultado = await eliminar.HandleAsync(new EliminarUsuarioCommand(id), ct);
+        return resultado.EsExitoso ? NoContent() : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>
+    /// Cuentas pendientes de habilitar: quienes iniciaron sesión con Firebase y no están registrados (las más recientes
+    /// primero, como mucho 100). No incluye las que ya tienen un usuario con ese email.
+    /// </summary>
+    [HttpGet("solicitudes")]
+    [Authorize(Policy = Permisos.UsuariosGestionar)]
+    public async Task<ActionResult<IReadOnlyList<SolicitudAccesoDto>>> ListarSolicitudes(CancellationToken ct) =>
+        Ok(await listarSolicitudes.HandleAsync(ct));
+
+    /// <summary>Descarta una solicitud de acceso (204); 404 si no existe.</summary>
+    [HttpDelete("solicitudes/{id:guid}")]
+    [Authorize(Policy = Permisos.UsuariosGestionar)]
+    public async Task<IActionResult> DescartarSolicitud(Guid id, CancellationToken ct)
+    {
+        var resultado = await descartarSolicitud.HandleAsync(new DescartarSolicitudAccesoCommand(id), ct);
         return resultado.EsExitoso ? NoContent() : resultado.Error!.ToProblem();
     }
 }

@@ -774,6 +774,51 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Identidad.SolicitudAcceso", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creada_en");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<bool>("EmailVerificado")
+                        .HasColumnType("boolean")
+                        .HasColumnName("email_verificado");
+
+                    b.Property<string>("FirebaseUid")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("firebase_uid");
+
+                    b.Property<string>("Nombre")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("nombre");
+
+                    b.Property<DateTimeOffset>("UltimaVezEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ultima_vez_en");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email");
+
+                    b.HasIndex("FirebaseUid")
+                        .IsUnique();
+
+                    b.ToTable("solicitudes_acceso", (string)null);
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Identidad.Usuario", b =>
                 {
                     b.Property<Guid>("Id")

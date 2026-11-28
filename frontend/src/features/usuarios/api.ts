@@ -66,6 +66,30 @@ export function mensajeDeErrorAlEliminar(error: unknown): string {
   return "No se pudo eliminar el usuario. Verificá que el backend esté corriendo e intentá de nuevo.";
 }
 
+/**
+ * Cuenta pendiente de habilitar: alguien que inició sesión con Firebase y todavía no está registrado como usuario.
+ * El backend no lista las que ya tienen un usuario con ese email.
+ */
+export type SolicitudAcceso = {
+  id: string;
+  email: string;
+  /** Sin verificar se puede registrar, pero la persona no entra hasta verificar su email. */
+  emailVerificado: boolean;
+  nombre: string | null;
+  creadaEn: string;
+  ultimaVezEn: string;
+};
+
+/** Cuentas pendientes de habilitar, las más recientes primero (como mucho 100). */
+export function listarSolicitudes(token: string, signal?: AbortSignal): Promise<SolicitudAcceso[]> {
+  return apiGet<SolicitudAcceso[]>("/api/v1/usuarios/solicitudes", token, signal);
+}
+
+/** Descarta una cuenta pendiente. Si esa persona vuelve a intentar ingresar, aparece de nuevo. */
+export function descartarSolicitud(token: string, id: string): Promise<void> {
+  return apiDelete(`/api/v1/usuarios/solicitudes/${encodeURIComponent(id)}`, token);
+}
+
 export function listarRoles(token: string, signal?: AbortSignal): Promise<Rol[]> {
   return apiGet<Rol[]>("/api/v1/roles", token, signal);
 }

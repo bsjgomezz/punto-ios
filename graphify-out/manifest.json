@@ -24,15 +24,15 @@
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1795972357.9337769,
-    "seen": 1795977805.1952217,
-    "ast_hash": "7e0820fc4421ec085a880b5fed1b2de7",
+    "mtime": 1795983541.5526202,
+    "seen": 1795983674.0986855,
+    "ast_hash": "d0da72954c3e90ef9fab0632d39c97cd",
     "semantic_hash": ""
   },
   "docs/SDD.md": {
-    "mtime": 1793844761.108213,
-    "seen": 1793845083.1283324,
-    "ast_hash": "01a7d4c50b4b245b2fabb2a6dcefe092",
+    "mtime": 1795983541.5417726,
+    "seen": 1795983674.0986855,
+    "ast_hash": "44c12ffe989bf407eed21c20f324b646",
     "semantic_hash": ""
   },
   "docs/ADR/0001-decisiones-iniciales.md": {

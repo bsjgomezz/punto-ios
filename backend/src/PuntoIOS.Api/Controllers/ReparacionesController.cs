@@ -11,6 +11,7 @@ using PuntoIOS.Application.Features.Reparaciones.ConsultarOrdenes;
 using PuntoIOS.Application.Features.Reparaciones.CrearVersionPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.EliminarPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.EntregarOrden;
+using PuntoIOS.Application.Features.Reparaciones.EnviarPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.Fotos;
 using PuntoIOS.Application.Features.Reparaciones.ListarVersionesPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
@@ -41,7 +42,11 @@ public sealed record ChecklistRequest(Dictionary<string, bool>? Items, int? Salu
 
 public sealed record TipoReparacionDto(string Codigo, string Nombre);
 
-public sealed record CambiarEstadoRequest(string? NuevoEstado);
+/// <summary>"No realizarlo": informe obligatorio (10 a 2000 caracteres) que verá el cliente.</summary>
+public sealed record NoRealizarRequest(string? Informe);
+
+/// <summary>"Reparación terminada": <c>ConfirmaTesteo</c> tiene que venir en true (se volvió a testear el equipo).</summary>
+public sealed record TerminarRequest(bool ConfirmaTesteo);
 
 /// <summary>Datos técnicos de la reparación. Reemplaza todos los campos: lo que se manda vacío o null queda vacío.</summary>
 public sealed record ActualizarDatosTecnicosRequest(
@@ -65,14 +70,20 @@ public sealed record ItemPresupuestoRequest(
     string? Calidad = null,
     Guid? ProveedorId = null);
 
-/// <summary>Versión nueva del presupuesto (de 1 a 30 ítems).</summary>
-public sealed record CrearVersionPresupuestoRequest(List<ItemPresupuestoRequest>? Items);
+/// <summary>
+/// Versión nueva del presupuesto (de 1 a 30 ítems). <c>Enviar</c>: false (por defecto) = "Guardar borrador", que el
+/// cliente no ve; true = "Guardar y enviar".
+/// </summary>
+public sealed record CrearVersionPresupuestoRequest(List<ItemPresupuestoRequest>? Items, bool Enviar = false);
 
 /// <summary>Respuesta a la versión vigente del presupuesto: true = aprobado, false = rechazado.</summary>
 public sealed record ResponderPresupuestoRequest(bool Aprobado);
 
-/// <summary>Entrega del equipo: código de garantía, monto cobrado y método de pago.</summary>
-public sealed record EntregarOrdenRequest(string? GarantiaCodigo, decimal MontoCobrado, string? MetodoPago);
+/// <summary>
+/// Entrega del equipo: código de garantía, monto cobrado y método de pago. Reparado (listo para retirar): los tres
+/// obligatorios. Devolución sin reparar: sin garantía (null o "sin_garantia") y el cobro opcional (sin monto, sin método).
+/// </summary>
+public sealed record EntregarOrdenRequest(string? GarantiaCodigo, decimal? MontoCobrado, string? MetodoPago);
 
 [ApiController]
 [Route("api/v1/reparaciones")]
@@ -93,7 +104,8 @@ public sealed class ReparacionesController(
     ListarVersionesPresupuestoHandler listarPresupuestos,
     ResponderPresupuestoHandler responderPresupuesto,
     EliminarPresupuestoHandler eliminarPresupuesto,
-    EntregarOrdenHandler entregarOrden) : ControllerBase
+    EntregarOrdenHandler entregarOrden,
+    EnviarPresupuestoHandler enviarPresupuesto) : ControllerBase
 {
     /// <summary>
     /// Órdenes de la más nueva a la más vieja. Con <c>clienteId</c>, solo las de ese cliente; con <c>tecnicoId</c>,
@@ -153,7 +165,7 @@ public sealed class ReparacionesController(
     public ActionResult<IReadOnlyList<TipoReparacionDto>> Tipos() =>
         Ok(TiposDeReparacion.Catalogo.Select(t => new TipoReparacionDto(t.Key, t.Value)).ToList());
 
-    /// <summary>Todos los estados posibles de una orden, con su nombre para mostrar.</summary>
+    /// <summary>Los estados vigentes de una orden (SDD §6), con su nombre para mostrar.</summary>
     [HttpGet("estados")]
     [Authorize(Policy = Permisos.ReparacionesVer)]
     public ActionResult<IReadOnlyList<TipoReparacionDto>> Estados() =>
@@ -174,12 +186,50 @@ public sealed class ReparacionesController(
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 
-    /// <summary>Pasa la orden a otro estado (solo transiciones permitidas). Queda registrado en el historial.</summary>
-    [HttpPost("{id:guid}/estado")]
-    [Authorize(Policy = Permisos.ReparacionesCambiarEstado)]
-    public async Task<ActionResult<OrdenReparacionDto>> CambiarEstado(Guid id, CambiarEstadoRequest request, CancellationToken ct)
+    // Acciones de estado (SDD §6). Una por transición, cada una con su permiso; no hay cambio de estado genérico. Todas
+    // corren con la orden bloqueada, quedan en el historial (desde/hacia, quién) y avisan. Una acción que no corresponde al
+    // estado actual responde 409: "ya_en_estado" si la orden ya está en el destino (p. ej. un doble clic) o
+    // "transicion_invalida".
+
+    /// <summary>"Dispositivo recibido": a la espera de recibir → recibido. Recepción.</summary>
+    [HttpPost("{id:guid}/recibir")]
+    [Authorize(Policy = Permisos.ReparacionesRecepcion)]
+    public Task<ActionResult<OrdenReparacionDto>> MarcarRecibido(Guid id, CancellationToken ct) =>
+        EjecutarAccionAsync(new CambiarEstadoOrdenCommand(id, AccionDeEstado.Recibir), ct);
+
+    /// <summary>"Empezar a diagnosticar": recibido → diagnosticando. Técnico.</summary>
+    [HttpPost("{id:guid}/diagnostico/iniciar")]
+    [Authorize(Policy = Permisos.ReparacionesTrabajoTecnico)]
+    public Task<ActionResult<OrdenReparacionDto>> IniciarDiagnostico(Guid id, CancellationToken ct) =>
+        EjecutarAccionAsync(new CambiarEstadoOrdenCommand(id, AccionDeEstado.EmpezarDiagnostico), ct);
+
+    /// <summary>
+    /// "No realizarlo": diagnosticando → devolución sin reparar, con informe obligatorio (10 a 2000 caracteres; 400
+    /// <c>informe_invalido</c>) que verá el cliente. Técnico.
+    /// </summary>
+    [HttpPost("{id:guid}/no-realizar")]
+    [Authorize(Policy = Permisos.ReparacionesTrabajoTecnico)]
+    public Task<ActionResult<OrdenReparacionDto>> NoRealizar(Guid id, NoRealizarRequest request, CancellationToken ct) =>
+        EjecutarAccionAsync(new CambiarEstadoOrdenCommand(id, AccionDeEstado.NoRealizar, Informe: request.Informe), ct);
+
+    /// <summary>
+    /// "Reparación terminada": aprobado → listo para retirar. Exige <c>confirmaTesteo: true</c> (400
+    /// <c>confirmacion_requerida</c>). Técnico.
+    /// </summary>
+    [HttpPost("{id:guid}/terminar")]
+    [Authorize(Policy = Permisos.ReparacionesTrabajoTecnico)]
+    public Task<ActionResult<OrdenReparacionDto>> Terminar(Guid id, TerminarRequest request, CancellationToken ct) =>
+        EjecutarAccionAsync(new CambiarEstadoOrdenCommand(id, AccionDeEstado.Terminar, ConfirmaTesteo: request.ConfirmaTesteo), ct);
+
+    /// <summary>Cancelar: a la espera de recibir o recibido → cancelado. Solo administración.</summary>
+    [HttpPost("{id:guid}/cancelar")]
+    [Authorize(Policy = Permisos.ReparacionesCancelar)]
+    public Task<ActionResult<OrdenReparacionDto>> Cancelar(Guid id, CancellationToken ct) =>
+        EjecutarAccionAsync(new CambiarEstadoOrdenCommand(id, AccionDeEstado.Cancelar), ct);
+
+    private async Task<ActionResult<OrdenReparacionDto>> EjecutarAccionAsync(CambiarEstadoOrdenCommand comando, CancellationToken ct)
     {
-        var resultado = await cambiarEstado.HandleAsync(new CambiarEstadoOrdenCommand(id, request.NuevoEstado), ct);
+        var resultado = await cambiarEstado.HandleAsync(comando, ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 
@@ -201,8 +251,9 @@ public sealed class ReparacionesController(
     }
 
     /// <summary>
-    /// Crea una versión nueva del presupuesto (nunca se edita una existente). Según el estado, la orden avanza
-    /// (por ejemplo, de esperando presupuesto a presupuesto enviado). No se puede en una orden entregada o cancelada.
+    /// Crea una versión nueva del presupuesto (nunca se edita una existente): borrador, o borrador y envío en un paso con
+    /// <c>enviar: true</c> (diagnosticando o aprobado → esperando aprobación). Solo con la orden diagnosticando, esperando
+    /// aprobación o aprobada (si no, 409 <c>presupuesto_no_editable</c>).
     /// </summary>
     [HttpPost("{id:guid}/presupuestos")]
     [Authorize(Policy = Permisos.PresupuestosGestionar)]
@@ -214,16 +265,29 @@ public sealed class ReparacionesController(
                 id,
                 request.Items?
                     .Select(i => new ItemPresupuestoInput(i?.Descripcion, i?.Tipo, i?.Monto ?? 0, i?.Marca, i?.Calidad, i?.ProveedorId))
-                    .ToList()),
+                    .ToList(),
+                request.Enviar),
             ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 
     /// <summary>
+    /// "Enviar presupuesto": envía al cliente la versión vigente, que tiene que ser un borrador (409
+    /// <c>presupuesto_ya_enviado</c> si ya se envió). Diagnosticando o aprobado → esperando aprobación.
+    /// </summary>
+    [HttpPost("{id:guid}/presupuestos/vigente/enviar")]
+    [Authorize(Policy = Permisos.PresupuestosGestionar)]
+    public async Task<ActionResult<OrdenReparacionDto>> EnviarPresupuesto(Guid id, CancellationToken ct)
+    {
+        var resultado = await enviarPresupuesto.HandleAsync(id, ct);
+        return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>
     /// Elimina la versión vigente del presupuesto (borrado lógico: queda en el historial de versiones como eliminada) y
-    /// vuelve a ser vigente la anterior, si hay. No se puede si está aprobada ni en una orden entregada o cancelada. Si la
-    /// orden estaba en presupuesto enviado, esperando aprobación o rechazado, vuelve al estado que corresponde a la nueva
-    /// vigente (sin ninguna, a esperando presupuesto). Devuelve la orden actualizada.
+    /// vuelve a ser vigente la anterior, si hay. No se puede si está aprobada ni fuera de los estados en que se presupuesta.
+    /// Eliminar un borrador no cambia el estado; eliminar la enviada con la orden esperando aprobación la lleva a lo que
+    /// corresponde según la enviada que queda (ninguna o rechazada: diagnosticando; aprobada: aprobado). Devuelve la orden.
     /// </summary>
     [HttpDelete("{id:guid}/presupuestos/vigente")]
     [Authorize(Policy = Permisos.PresupuestosGestionar)]
@@ -234,8 +298,9 @@ public sealed class ReparacionesController(
     }
 
     /// <summary>
-    /// Aprueba o rechaza la versión vigente del presupuesto y mueve el estado de la orden en consecuencia (a aprobado o
-    /// presupuesto rechazado). Solo con la orden esperando aprobación, y una sola vez por versión.
+    /// Aprueba o rechaza (en nombre del cliente) la versión enviada vigente del presupuesto y mueve el estado de la orden:
+    /// a aprobado o a devolución sin reparar. Solo con la orden esperando aprobación, y una sola vez por versión. Un
+    /// borrador no se responde.
     /// </summary>
     [HttpPost("{id:guid}/presupuestos/respuesta")]
     [Authorize(Policy = Permisos.PresupuestosGestionar)]
@@ -247,11 +312,12 @@ public sealed class ReparacionesController(
     }
 
     /// <summary>
-    /// Entrega el equipo: registra la garantía elegida y el cobro, y mueve el estado a "entregado". Solo desde
-    /// "listo para retirar", "presupuesto rechazado" o "irreparable".
+    /// "Dispositivo entregado": registra la garantía y el cobro, y mueve el estado a "entregado". Solo desde "listo para
+    /// retirar" (garantía, monto y método obligatorios) o "devolución sin reparar" (sin garantía; cobro opcional).
+    /// Recepción.
     /// </summary>
     [HttpPost("{id:guid}/entrega")]
-    [Authorize(Policy = Permisos.ReparacionesEntregar)]
+    [Authorize(Policy = Permisos.ReparacionesRecepcion)]
     public async Task<ActionResult<OrdenReparacionDto>> Entregar(Guid id, EntregarOrdenRequest request, CancellationToken ct)
     {
         var resultado = await entregarOrden.HandleAsync(

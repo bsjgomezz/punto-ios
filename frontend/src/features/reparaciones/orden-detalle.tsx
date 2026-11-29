@@ -13,21 +13,33 @@ import {
   AVISO_FECHA_ESTIMADA,
   CALIDADES_SUGERIDAS,
   CHECKLIST_CATALOGO,
+  ESTADOS_CON_PRESUPUESTO_EDITABLE,
   ESTADOS_ENTREGABLES,
+  ESTADOS_FINALES,
+  LARGO_MAXIMO_INFORME,
+  LARGO_MINIMO_INFORME,
   METODOS_DE_PAGO,
   NOMBRES_DESBLOQUEO,
   OPCIONES_DE_GARANTIA,
+  PERMISO_CANCELAR,
+  PERMISO_PRESUPUESTOS,
+  PERMISO_RECEPCION,
+  PERMISO_TRABAJO_TECNICO,
   RAZON_SIN_FECHA,
   TIPOS_DE_ITEM_PRESUPUESTO,
   actualizarDatosTecnicos,
-  cambiarEstadoDeOrden,
+  cancelarOrden,
   crearVersionPresupuesto,
   eliminarPresupuestoVigente,
   entregarOrden,
+  enviarPresupuesto,
   formatearFecha,
   formatearMonto,
+  iniciarDiagnostico,
   listarFotos,
   listarVersionesPresupuesto,
+  marcarRecibido,
+  noRealizar,
   nombreDeTipoItemPresupuesto,
   nombreDeEstado,
   nombreDeGarantia,
@@ -38,6 +50,7 @@ import {
   quitarFoto,
   responderPresupuesto,
   subirFoto,
+  terminarReparacion,
   verDesbloqueo,
   type DatosTecnicos,
   type Foto,
@@ -63,6 +76,7 @@ const ACCIONES: Record<string, string> = {
   estado_cambiado: "Cambió el estado",
   editado: "Editó datos de la orden",
   presupuesto_creado: "Presupuesto creado",
+  presupuesto_enviado: "Presupuesto enviado al cliente",
   presupuesto_respondido: "Presupuesto respondido",
   presupuesto_eliminado: "Presupuesto eliminado",
   entrega_registrada: "Registró la entrega",
@@ -83,7 +97,27 @@ const NOMBRES_DE_CAMPO: Record<string, string> = {
   monto_cobrado: "Monto cobrado",
   metodo_pago: "Método de pago",
   canal: "Canal",
+  informe_no_realizado: "Informe para el cliente",
+  testeo_confirmado: "Testeo confirmado",
 };
+
+/**
+ * Una versión es borrador si el backend la manda con `enviadaEn: null`. Si el campo no viene (datos de antes de los
+ * borradores) se la toma como enviada: todas las versiones viejas las veía el cliente.
+ */
+const esBorrador = (version: VersionDePresupuesto) => version.enviadaEn === null;
+
+/** Acción de estado que se ofrece en la ficha, con su descripción breve. */
+type AccionDeOrden = {
+  clave: string;
+  etiqueta: string;
+  descripcion: string;
+  /** Las acciones alternativas (no realizar, cancelar) van con el botón secundario. */
+  secundaria?: boolean;
+  alElegir: () => void;
+};
+
+type Dialogo = "no_realizar" | "terminar" | "cancelar";
 
 /** Registro de una respuesta al presupuesto que hizo el cliente desde el portal (sin usuario del staff). */
 function esDelPortal(registro: Registro): boolean {
@@ -101,7 +135,7 @@ function historialDeOrden(token: string, id: string, signal?: AbortSignal) {
 }
 
 function mensajeDeErrorDeEstado(error: unknown): string {
-  if (error instanceof ApiError && error.status === 403) return "Tu rol no permite cambiar el estado de la orden.";
+  if (error instanceof ApiError && error.status === 403) return "Tu rol no permite hacer esta acción en la orden.";
   if (error instanceof ApiError && error.problem?.title) return error.problem.title;
   return "No se pudo cambiar el estado. Verificá la conexión e intentá de nuevo.";
 }
@@ -380,6 +414,14 @@ function TextoDeRegistro({ registro }: { registro: Registro }) {
       </span>
     );
   }
+  if (registro.accion === "presupuesto_enviado") {
+    const version = registro.cambios?.find((c) => c.campo === "version_presupuesto")?.nuevo;
+    return (
+      <span>
+        Envió al cliente la versión <strong>{version ?? "?"}</strong> del presupuesto
+      </span>
+    );
+  }
   if (registro.accion === "presupuesto_respondido" && registro.cambios && registro.cambios.length > 0) {
     const version = registro.cambios.find((c) => c.campo === "version_presupuesto")?.nuevo;
     const respuesta = registro.cambios.find((c) => c.campo === "respuesta")?.nuevo;
@@ -427,10 +469,13 @@ export function OrdenDetalle({ id }: { id: string }) {
   const { user } = useAuth();
   const me = useMe();
   const puedeVerDesbloqueo = me.kind === "listo" && me.me.permisos.includes("reparaciones.ver_desbloqueo");
-  const puedeCambiarEstado = me.kind === "listo" && me.me.permisos.includes("reparaciones.cambiar_estado");
   const puedeEditarDatosTecnicos = me.kind === "listo" && me.me.permisos.includes("reparaciones.reparar");
-  const puedePresupuestar = me.kind === "listo" && me.me.permisos.includes("presupuestos.gestionar");
-  const puedeEntregar = me.kind === "listo" && me.me.permisos.includes("reparaciones.entregar");
+  const puedePresupuestar = me.kind === "listo" && me.me.permisos.includes(PERMISO_PRESUPUESTOS);
+  // Acciones de estado (SDD §6): Recepción recibe y entrega; el técnico diagnostica, no realiza y termina; cancelar es
+  // solo de administración. El backend vuelve a controlar cada permiso.
+  const puedeRecepcion = me.kind === "listo" && me.me.permisos.includes(PERMISO_RECEPCION);
+  const puedeTrabajoTecnico = me.kind === "listo" && me.me.permisos.includes(PERMISO_TRABAJO_TECNICO);
+  const puedeCancelar = me.kind === "listo" && me.me.permisos.includes(PERMISO_CANCELAR);
   const puedeQuitarFotos = me.kind === "listo" && me.me.permisos.includes("reparaciones.crear");
 
   const [estado, setEstado] = useState<Estado | null>(null);
@@ -443,9 +488,14 @@ export function OrdenDetalle({ id }: { id: string }) {
   const [confirmandoQuitarFoto, setConfirmandoQuitarFoto] = useState<string | null>(null);
   const [quitandoFoto, setQuitandoFoto] = useState(false);
   const [token, setToken] = useState<string | null>(null);
-  const [estadoElegido, setEstadoElegido] = useState("");
-  const [cambiandoEstado, setCambiandoEstado] = useState(false);
+  // Acción de estado en curso (su clave) y el diálogo de confirmación abierto, si hay.
+  const [accionEnCurso, setAccionEnCurso] = useState<string | null>(null);
   const [errorEstado, setErrorEstado] = useState<string | null>(null);
+  const [dialogo, setDialogo] = useState<Dialogo | null>(null);
+  const [informe, setInforme] = useState("");
+  const [testeoConfirmado, setTesteoConfirmado] = useState(false);
+  // El formulario de entrega se abre con "Dispositivo entregado".
+  const [mostrandoEntrega, setMostrandoEntrega] = useState(false);
   const [datosTecnicos, setDatosTecnicos] = useState<FormDatosTecnicos | null>(null);
   const [nuevoComponente, setNuevoComponente] = useState("");
   const [guardandoDatosTecnicos, setGuardandoDatosTecnicos] = useState(false);
@@ -453,6 +503,10 @@ export function OrdenDetalle({ id }: { id: string }) {
   const siguienteClaveDeFila = useRef(1);
   const [filasPresupuesto, setFilasPresupuesto] = useState<FilaPresupuesto[]>(() => [filaVacia(0)]);
   const [guardandoPresupuesto, setGuardandoPresupuesto] = useState(false);
+  // Cómo se está guardando (para rotular el botón que se apretó): solo el borrador o borrador y envío.
+  const [guardandoComo, setGuardandoComo] = useState<"borrador" | "enviar" | null>(null);
+  const [enviandoBorrador, setEnviandoBorrador] = useState(false);
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [errorPresupuesto, setErrorPresupuesto] = useState<string | null>(null);
   // Se prende al intentar guardar con repuestos sin marca o sin proveedor elegido: muestra qué le falta a cada uno.
   const [mostrarFaltantes, setMostrarFaltantes] = useState(false);
@@ -556,23 +610,40 @@ export function OrdenDetalle({ id }: { id: string }) {
     }
   }
 
-  async function cambiarEstado() {
-    if (!estadoElegido || !user) return;
+  /**
+   * Ejecuta una acción de estado (recibir, diagnosticar, no realizar, terminar, cancelar) y muestra la orden que devuelve
+   * el backend. Un 409 (la orden ya cambió, p. ej. otra persona la movió) muestra el mensaje del backend.
+   */
+  async function ejecutarAccion(clave: string, accion: (token: string) => Promise<Orden>) {
+    if (!user) return;
     setErrorEstado(null);
-    setCambiandoEstado(true);
+    setAccionEnCurso(clave);
     try {
       const t = token ?? (await user.getIdToken());
-      const actualizada = await cambiarEstadoDeOrden(t, id, estadoElegido);
+      const actualizada = await accion(t);
       setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
-      setEstadoElegido("");
+      cerrarDialogo();
       // El cambio queda en el historial: se recarga solo eso, sin pisar la orden que devolvió el backend.
       const historial = await historialDeOrden(t, id).catch(() => null);
       if (historial) setEstado((actual) => (actual?.kind === "listo" ? { ...actual, historial: historial.items } : actual));
     } catch (error) {
       setErrorEstado(mensajeDeErrorDeEstado(error));
     } finally {
-      setCambiandoEstado(false);
+      setAccionEnCurso(null);
     }
+  }
+
+  function abrirDialogo(cual: Dialogo) {
+    setErrorEstado(null);
+    setInforme("");
+    setTesteoConfirmado(false);
+    setDialogo(cual);
+  }
+
+  function cerrarDialogo() {
+    setDialogo(null);
+    setInforme("");
+    setTesteoConfirmado(false);
   }
 
   function agregarComponente() {
@@ -646,7 +717,7 @@ export function OrdenDetalle({ id }: { id: string }) {
     return user.getIdToken();
   }
 
-  async function guardarPresupuesto() {
+  async function guardarPresupuesto(enviar: boolean) {
     if (!user || !filasPresupuesto.some(filaCompleta)) return;
     setErrorPresupuesto(null);
     // Cada repuesto necesita marca y un proveedor elegido: si falta, se marca en la fila y no se llama a la API.
@@ -656,9 +727,10 @@ export function OrdenDetalle({ id }: { id: string }) {
     }
     setMostrarFaltantes(false);
     setGuardandoPresupuesto(true);
+    setGuardandoComo(enviar ? "enviar" : "borrador");
     try {
       const t = token ?? (await user.getIdToken());
-      const actualizada = await crearVersionPresupuesto(t, id, itemsDeFilas(filasPresupuesto));
+      const actualizada = await crearVersionPresupuesto(t, id, itemsDeFilas(filasPresupuesto), enviar);
       setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
       // Guardado: se cierra el formulario. La vigente cambió, así que las versiones se vuelven a pedir solas.
       setModoPresupuesto(null);
@@ -670,6 +742,26 @@ export function OrdenDetalle({ id }: { id: string }) {
       setErrorPresupuesto(mensajeDeErrorDePresupuesto(error));
     } finally {
       setGuardandoPresupuesto(false);
+      setGuardandoComo(null);
+    }
+  }
+
+  /** "Enviar presupuesto": manda al cliente la versión vigente, que es un borrador. */
+  async function enviarBorrador() {
+    if (!user) return;
+    setErrorEnvio(null);
+    setEnviandoBorrador(true);
+    try {
+      const t = token ?? (await user.getIdToken());
+      const actualizada = await enviarPresupuesto(t, id);
+      setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
+      // El envío (y el cambio de estado, si lo hubo) quedan en el historial: se recarga solo eso.
+      const historial = await historialDeOrden(t, id).catch(() => null);
+      if (historial) setEstado((actual) => (actual?.kind === "listo" ? { ...actual, historial: historial.items } : actual));
+    } catch (error) {
+      setErrorEnvio(mensajeDeErrorDePresupuesto(error));
+    } finally {
+      setEnviandoBorrador(false);
     }
   }
 
@@ -730,18 +822,14 @@ export function OrdenDetalle({ id }: { id: string }) {
   }
 
   async function entregar() {
-    const montoCobrado = montoDeEntrega(montoEntregaCargado ?? "");
-    if (!user || !garantiaEntrega || !metodoPagoEntrega || montoCobrado === null) return;
+    if (!user || !datosDeEntrega) return;
     setErrorEntrega(null);
     setEntregando(true);
     try {
       const t = token ?? (await user.getIdToken());
-      const actualizada = await entregarOrden(t, id, {
-        garantiaCodigo: garantiaEntrega,
-        montoCobrado,
-        metodoPago: metodoPagoEntrega,
-      });
+      const actualizada = await entregarOrden(t, id, datosDeEntrega);
       setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
+      setMostrandoEntrega(false);
       // La entrega y el cambio de estado quedan en el historial: se recarga solo eso, sin pisar la orden.
       const historial = await historialDeOrden(t, id).catch(() => null);
       if (historial) setEstado((actual) => (actual?.kind === "listo" ? { ...actual, historial: historial.items } : actual));
@@ -773,10 +861,118 @@ export function OrdenDetalle({ id }: { id: string }) {
   // `!= null`: una orden sin los campos de entrega (undefined) cuenta como no entregada.
   const yaEntregada = orden?.entregadoEn != null;
   const esEntregable = orden !== null && ESTADOS_ENTREGABLES.includes(orden.estado);
+  // Devolución sin reparar: sin garantía y con el cobro opcional (p. ej. un cargo de revisión).
+  const esDevolucion = orden?.estado === "devolucion_sin_reparar";
   // Mismo criterio que el backend: las fotos se pueden quitar mientras la orden no esté entregada ni cancelada.
   const fotosEditables = orden !== null && orden.estado !== "entregado" && orden.estado !== "cancelado";
-  const puedeEnviarEntrega =
-    !entregando && garantiaEntrega !== "" && metodoPagoEntrega !== "" && montoDeEntrega(montoEntrega) !== null;
+  const montoEntregaValido = montoDeEntrega(montoEntrega);
+  // Lo que se manda al entregar, o null si todavía falta algo. En una devolución, sin monto no va método.
+  const datosDeEntrega: { garantiaCodigo: string | null; montoCobrado: number | null; metodoPago: string | null } | null =
+    esDevolucion
+      ? montoEntrega.trim() === ""
+        ? { garantiaCodigo: null, montoCobrado: null, metodoPago: null }
+        : montoEntregaValido !== null && metodoPagoEntrega !== ""
+          ? { garantiaCodigo: null, montoCobrado: montoEntregaValido, metodoPago: metodoPagoEntrega }
+          : null
+      : garantiaEntrega !== "" && metodoPagoEntrega !== "" && montoEntregaValido !== null
+        ? { garantiaCodigo: garantiaEntrega, montoCobrado: montoEntregaValido, metodoPago: metodoPagoEntrega }
+        : null;
+  const puedeEnviarEntrega = !entregando && datosDeEntrega !== null;
+  // Los botones del presupuesto (crear, editar, enviar, eliminar, responder) solo mientras se presupuesta: nunca en una
+  // orden lista para retirar, devuelta, entregada o cancelada (mismo criterio que el backend).
+  const presupuestoEditable = orden !== null && ESTADOS_CON_PRESUPUESTO_EDITABLE.includes(orden.estado);
+  const puedeEditarPresupuesto = puedePresupuestar && presupuestoEditable;
+  const vigenteEsBorrador = presupuestoVigente !== null && esBorrador(presupuestoVigente);
+
+  /** Acciones de estado que corresponden al estado de la orden y a los permisos de quien la mira (SDD §6). */
+  const acciones: AccionDeOrden[] = [];
+  if (orden) {
+    switch (orden.estado) {
+      case "esperando_recepcion":
+        if (puedeRecepcion) {
+          acciones.push({
+            clave: "recibir",
+            etiqueta: "Dispositivo recibido",
+            descripcion: "El equipo ya está en el taller, esperando diagnóstico.",
+            alElegir: () => void ejecutarAccion("recibir", (t) => marcarRecibido(t, id)),
+          });
+        }
+        if (puedeCancelar) {
+          acciones.push({
+            clave: "cancelar",
+            etiqueta: "Cancelar pedido",
+            descripcion: "El equipo nunca llegó: el pedido se cierra.",
+            secundaria: true,
+            alElegir: () => abrirDialogo("cancelar"),
+          });
+        }
+        break;
+      case "recibido":
+        if (puedeTrabajoTecnico) {
+          acciones.push({
+            clave: "diagnosticar",
+            etiqueta: "Empezar a diagnosticar",
+            descripcion: "Tomás el equipo y empezás a probarlo.",
+            alElegir: () => void ejecutarAccion("diagnosticar", (t) => iniciarDiagnostico(t, id)),
+          });
+        }
+        if (puedeCancelar) {
+          acciones.push({
+            clave: "cancelar",
+            etiqueta: "Cancelar",
+            descripcion: "La orden se cierra sin reparar el equipo.",
+            secundaria: true,
+            alElegir: () => abrirDialogo("cancelar"),
+          });
+        }
+        break;
+      case "diagnosticando":
+        // Con el formulario del presupuesto abierto no hace falta ofrecer abrirlo otra vez.
+        if (puedePresupuestar && modoPresupuesto === null) {
+          acciones.push({
+            clave: "presupuestar",
+            etiqueta: "Presupuestar reparación",
+            descripcion: "Armá el presupuesto para que el cliente lo apruebe.",
+            alElegir: () => abrirFormularioPresupuesto(presupuestoVigente ? "editar" : "crear"),
+          });
+        }
+        if (puedeTrabajoTecnico) {
+          acciones.push({
+            clave: "no_realizar",
+            etiqueta: "No realizarlo",
+            descripcion: "No hay solución: el cliente verá tu informe y una disculpa.",
+            secundaria: true,
+            alElegir: () => abrirDialogo("no_realizar"),
+          });
+        }
+        break;
+      // Esperando aprobación no tiene botones acá: lo responde el cliente y el presupuesto se edita en su sección.
+      case "aprobado":
+        if (puedeTrabajoTecnico) {
+          acciones.push({
+            clave: "terminar",
+            etiqueta: "Reparación terminada",
+            descripcion: "Avisá al cliente que puede retirarlo.",
+            alElegir: () => abrirDialogo("terminar"),
+          });
+        }
+        break;
+      case "listo_para_retirar":
+      case "devolucion_sin_reparar":
+        if (puedeRecepcion && !mostrandoEntrega) {
+          acciones.push({
+            clave: "entregar",
+            etiqueta: "Dispositivo entregado",
+            descripcion: "El cliente retiró el equipo.",
+            alElegir: () => {
+              setErrorEntrega(null);
+              setMostrandoEntrega(true);
+            },
+          });
+        }
+        break;
+    }
+  }
 
   return (
     <main className="shell shell-wide">
@@ -832,63 +1028,134 @@ export function OrdenDetalle({ id }: { id: string }) {
             </p>
           )}
 
-          {puedeCambiarEstado && (
-            <section aria-label="Estado de la orden" className="history">
-              <h2 className="client-form-title">Estado</h2>
-              {orden.estado === "esperando_aprobacion" ? (
-                // El combo genérico no ofrece aprobado / presupuesto_rechazado: eso se hace respondiendo el presupuesto.
-                <p className="list-count">Para aprobar o rechazar, usá la sección &quot;Presupuesto&quot; más abajo.</p>
-              ) : (
-                <>
-                  {esEntregable && puedeEntregar && (
-                    // "entregado" no viene en estadosDisponibles: se llega solo registrando la entrega (con su cobro y garantía).
-                    <p className="list-count">Para entregar el equipo, usá la sección &quot;Entrega&quot; más abajo.</p>
-                  )}
-                  {orden.estadosDisponibles.length === 0 ? (
-                    !esEntregable ? (
-                      <p className="list-count">{nombreDeEstado(orden.estado)} es un estado final: la orden ya no cambia de estado.</p>
-                    ) : (
-                      !puedeEntregar && <p className="list-count">No hay otros cambios de estado disponibles.</p>
-                    )
-                  ) : (
-                    <>
-                      <div className="field">
-                        <label htmlFor="nuevo-estado">Pasar a</label>
-                        <select
-                          id="nuevo-estado"
-                          value={estadoElegido}
-                          disabled={cambiandoEstado}
-                          onChange={(e) => setEstadoElegido(e.target.value)}
-                        >
-                          <option value="">Elegí un estado</option>
-                          {orden.estadosDisponibles.map((codigo) => (
-                            <option key={codigo} value={codigo}>
-                              {nombreDeEstado(codigo)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="form-actions">
+          <section aria-label="Estado de la orden" className="history">
+            <h2 className="client-form-title">Estado</h2>
+            {ESTADOS_FINALES.includes(orden.estado) ? (
+              <p className="list-count">{nombreDeEstado(orden.estado)} es un estado final: la orden ya no cambia de estado.</p>
+            ) : (
+              <>
+                {orden.estado === "esperando_aprobacion" && (
+                  <>
+                    <p className="list-count">Esperando que el cliente responda desde su código de seguimiento.</p>
+                    {puedePresupuestar && (
+                      <p className="client-meta">
+                        Para cambiarlo, usá &quot;Editar presupuesto&quot; más abajo: se arma una versión nueva y el cliente la
+                        tiene que aprobar otra vez.
+                      </p>
+                    )}
+                  </>
+                )}
+                {acciones.length > 0 ? (
+                  <ul className="acciones-orden" aria-label="Acciones de la orden">
+                    {acciones.map((accion) => (
+                      <li key={accion.clave} className="accion-orden">
                         <button
                           type="button"
-                          className="btn"
-                          disabled={!estadoElegido || cambiandoEstado}
-                          onClick={() => void cambiarEstado()}
+                          className={accion.secundaria ? "btn btn-quiet" : "btn"}
+                          aria-describedby={`accion-${accion.clave}-descripcion`}
+                          disabled={accionEnCurso !== null || dialogo !== null}
+                          onClick={accion.alElegir}
                         >
-                          {cambiandoEstado ? "Cambiando…" : "Cambiar estado"}
+                          {accionEnCurso === accion.clave ? "Guardando…" : accion.etiqueta}
                         </button>
-                      </div>
-                    </>
-                  )}
-                </>
-              )}
-              {errorEstado && (
-                <p className="form-error" role="alert">
-                  {errorEstado}
-                </p>
-              )}
-            </section>
-          )}
+                        <p id={`accion-${accion.clave}-descripcion`} className="client-meta">
+                          {accion.descripcion}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  orden.estado !== "esperando_aprobacion" &&
+                  !mostrandoEntrega && <p className="list-count">No hay otros cambios de estado disponibles.</p>
+                )}
+                {dialogo === "no_realizar" && (
+                  <div className="accion-dialogo" role="dialog" aria-label="No realizar la reparación">
+                    <div className="field">
+                      <label htmlFor="informe-no-realizado">Informe para el cliente</label>
+                      <textarea
+                        id="informe-no-realizado"
+                        rows={4}
+                        required
+                        minLength={LARGO_MINIMO_INFORME}
+                        maxLength={LARGO_MAXIMO_INFORME}
+                        value={informe}
+                        disabled={accionEnCurso !== null}
+                        aria-describedby="informe-no-realizado-ayuda"
+                        onChange={(e) => setInforme(e.target.value)}
+                      />
+                      <p id="informe-no-realizado-ayuda" className="client-meta">
+                        Contale qué encontraste y por qué no se puede reparar: lo va a leer en su seguimiento. Mínimo{" "}
+                        {LARGO_MINIMO_INFORME} caracteres.
+                      </p>
+                    </div>
+                    <div className="form-actions">
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={accionEnCurso !== null || informe.trim().length < LARGO_MINIMO_INFORME}
+                        onClick={() => void ejecutarAccion("no_realizar", (t) => noRealizar(t, id, informe.trim()))}
+                      >
+                        {accionEnCurso === "no_realizar" ? "Guardando…" : "Confirmar"}
+                      </button>
+                      <button type="button" className="btn btn-quiet" disabled={accionEnCurso !== null} onClick={cerrarDialogo}>
+                        Volver
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {dialogo === "terminar" && (
+                  <div className="accion-dialogo" role="dialog" aria-label="Reparación terminada">
+                    <label className="casilla-confirmacion">
+                      <input
+                        type="checkbox"
+                        required
+                        checked={testeoConfirmado}
+                        disabled={accionEnCurso !== null}
+                        onChange={(e) => setTesteoConfirmado(e.target.checked)}
+                      />
+                      Confirmo que la reparación está terminada y que el equipo se volvió a testear
+                    </label>
+                    <div className="form-actions">
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={accionEnCurso !== null || !testeoConfirmado}
+                        onClick={() => void ejecutarAccion("terminar", (t) => terminarReparacion(t, id))}
+                      >
+                        {accionEnCurso === "terminar" ? "Guardando…" : "Confirmar"}
+                      </button>
+                      <button type="button" className="btn btn-quiet" disabled={accionEnCurso !== null} onClick={cerrarDialogo}>
+                        Volver
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {dialogo === "cancelar" && (
+                  <div className="accion-dialogo" role="dialog" aria-label="Cancelar la orden">
+                    <p>¿Cancelar la orden? Es un estado final: no se puede deshacer.</p>
+                    <div className="form-actions">
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={accionEnCurso !== null}
+                        onClick={() => void ejecutarAccion("cancelar", (t) => cancelarOrden(t, id))}
+                      >
+                        {accionEnCurso === "cancelar" ? "Cancelando…" : "Sí, cancelar la orden"}
+                      </button>
+                      <button type="button" className="btn btn-quiet" disabled={accionEnCurso !== null} onClick={cerrarDialogo}>
+                        Volver
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+            {errorEstado && (
+              <p className="form-error" role="alert">
+                {errorEstado}
+              </p>
+            )}
+          </section>
 
           <dl className="detail-list">
             <div>
@@ -905,6 +1172,12 @@ export function OrdenDetalle({ id }: { id: string }) {
               <dt>Problema que cuenta el cliente</dt>
               <dd className="texto-largo">{orden.problemaInformado}</dd>
             </div>
+            {orden.informeNoRealizado && (
+              <div>
+                <dt>Informe para el cliente (no se realiza)</dt>
+                <dd className="texto-largo">{orden.informeNoRealizado}</dd>
+              </div>
+            )}
             <div>
               <dt>Tipo de reparación</dt>
               <dd>
@@ -1116,7 +1389,9 @@ export function OrdenDetalle({ id }: { id: string }) {
               <div>
                 <p>
                   <strong>Versión {presupuestoVigente.numero}</strong>
+                  {vigenteEsBorrador && <span className="version-borrador">Borrador</span>}
                 </p>
+                {vigenteEsBorrador && <p className="client-meta">El cliente todavía no lo ve: falta enviarlo.</p>}
                 <ul className="checklist-resultado" aria-label="Ítems del presupuesto vigente">
                   {presupuestoVigente.items.map((item, i) => {
                     const detalle = detalleDeRepuesto(item);
@@ -1148,7 +1423,10 @@ export function OrdenDetalle({ id }: { id: string }) {
                       : ""}
                   </p>
                 )}
-                {puedePresupuestar && orden.estado === "esperando_aprobacion" && presupuestoVigente.respuestaAprobada === null && (
+                {puedePresupuestar &&
+                  orden.estado === "esperando_aprobacion" &&
+                  !vigenteEsBorrador &&
+                  presupuestoVigente.respuestaAprobada === null && (
                   <div className="form-actions" role="group" aria-label="Respuesta del cliente">
                     <button type="button" className="btn" disabled={respondiendo !== null} onClick={() => void responder(true)}>
                       {respondiendo === "aprobar" ? "Aprobando…" : "Aprobar"}
@@ -1168,8 +1446,18 @@ export function OrdenDetalle({ id }: { id: string }) {
                     {errorRespuesta}
                   </p>
                 )}
-                {puedePresupuestar && modoPresupuesto === null && !confirmandoEliminar && (
+                {puedeEditarPresupuesto && modoPresupuesto === null && !confirmandoEliminar && (
                   <div className="form-actions" role="group" aria-label="Acciones del presupuesto">
+                    {vigenteEsBorrador && (
+                      <button
+                        type="button"
+                        className="btn btn-enviar"
+                        disabled={enviandoBorrador}
+                        onClick={() => void enviarBorrador()}
+                      >
+                        {enviandoBorrador ? "Enviando…" : "Enviar presupuesto"}
+                      </button>
+                    )}
                     <button type="button" className="btn btn-quiet" onClick={() => abrirFormularioPresupuesto("editar")}>
                       Editar presupuesto
                     </button>
@@ -1211,6 +1499,11 @@ export function OrdenDetalle({ id }: { id: string }) {
                     </div>
                   </div>
                 )}
+                {errorEnvio && (
+                  <p className="form-error" role="alert">
+                    {errorEnvio}
+                  </p>
+                )}
                 {errorEliminar && (
                   <p className="form-error" role="alert">
                     {errorEliminar}
@@ -1225,7 +1518,11 @@ export function OrdenDetalle({ id }: { id: string }) {
                           <p className="history-head">
                             <span>
                               Versión {v.numero}: <strong>{formatearMonto(v.total)}</strong>
-                              {v.eliminadaEn && <span className="version-eliminada">Eliminada</span>}
+                              {v.eliminadaEn ? (
+                                <span className="version-eliminada">Eliminada</span>
+                              ) : (
+                                esBorrador(v) && <span className="version-borrador">Borrador</span>
+                              )}
                             </span>
                             <span className="client-meta">
                               {v.creadoPor ? ` por ${v.creadoPor}` : ""} · {formatoFechaHora.format(new Date(v.creadoEn))}
@@ -1245,7 +1542,7 @@ export function OrdenDetalle({ id }: { id: string }) {
             ) : (
               <>
                 <p className="list-count">Todavía no se presupuestó esta orden.</p>
-                {puedePresupuestar && modoPresupuesto === null && (
+                {puedeEditarPresupuesto && modoPresupuesto === null && (
                   <div className="form-actions">
                     <button type="button" className="btn" onClick={() => abrirFormularioPresupuesto("crear")}>
                       Crear presupuesto
@@ -1255,14 +1552,14 @@ export function OrdenDetalle({ id }: { id: string }) {
               </>
             )}
 
-            {puedePresupuestar && modoPresupuesto !== null && (
+            {puedeEditarPresupuesto && modoPresupuesto !== null && (
               <div
                 className="presupuesto-form"
                 aria-label={modoPresupuesto === "editar" ? "Editar presupuesto" : "Crear presupuesto"}
                 role="group"
               >
                 {modoPresupuesto === "editar" && presupuestoVigente?.respuestaAprobada === true && (
-                  <p className="presupuesto-aviso">Al guardar, el cliente va a tener que aprobarlo de nuevo.</p>
+                  <p className="presupuesto-aviso">Al enviarlo, el cliente va a tener que aprobarlo de nuevo.</p>
                 )}
                 {filasPresupuesto.map((fila, i) => {
                   const faltante = mostrarFaltantes ? faltanteDeFila(fila) : null;
@@ -1371,11 +1668,19 @@ export function OrdenDetalle({ id }: { id: string }) {
                 <div className="form-actions">
                   <button
                     type="button"
-                    className="btn"
+                    className="btn btn-quiet"
                     disabled={guardandoPresupuesto || !filasPresupuesto.some(filaCompleta)}
-                    onClick={() => void guardarPresupuesto()}
+                    onClick={() => void guardarPresupuesto(false)}
                   >
-                    {guardandoPresupuesto ? "Guardando…" : modoPresupuesto === "editar" ? "Guardar cambios" : "Guardar presupuesto"}
+                    {guardandoComo === "borrador" ? "Guardando…" : "Guardar borrador"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-enviar"
+                    disabled={guardandoPresupuesto || !filasPresupuesto.some(filaCompleta)}
+                    onClick={() => void guardarPresupuesto(true)}
+                  >
+                    {guardandoComo === "enviar" ? "Enviando…" : "Guardar y enviar"}
                   </button>
                   <button
                     type="button"
@@ -1400,7 +1705,7 @@ export function OrdenDetalle({ id }: { id: string }) {
             )}
           </section>
 
-          {(yaEntregada || (puedeEntregar && esEntregable)) && (
+          {(yaEntregada || (puedeRecepcion && esEntregable && mostrandoEntrega)) && (
             <section aria-label="Entrega" className="history">
               <h2 className="client-form-title">Entrega</h2>
               {yaEntregada ? (
@@ -1429,24 +1734,31 @@ export function OrdenDetalle({ id }: { id: string }) {
                 </dl>
               ) : (
                 <>
+                  {esDevolucion && (
+                    <p className="client-meta">
+                      Se devuelve sin reparar: no lleva garantía y el cobro es opcional (por ejemplo, la revisión).
+                    </p>
+                  )}
+                  {!esDevolucion && (
+                    <div className="field">
+                      <label htmlFor="entrega-garantia">Garantía</label>
+                      <select
+                        id="entrega-garantia"
+                        value={garantiaEntrega}
+                        disabled={entregando}
+                        onChange={(e) => setGarantiaEntrega(e.target.value)}
+                      >
+                        <option value="">Elegí la garantía</option>
+                        {OPCIONES_DE_GARANTIA.map((g) => (
+                          <option key={g.codigo} value={g.codigo}>
+                            {g.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <div className="field">
-                    <label htmlFor="entrega-garantia">Garantía</label>
-                    <select
-                      id="entrega-garantia"
-                      value={garantiaEntrega}
-                      disabled={entregando}
-                      onChange={(e) => setGarantiaEntrega(e.target.value)}
-                    >
-                      <option value="">Elegí la garantía</option>
-                      {OPCIONES_DE_GARANTIA.map((g) => (
-                        <option key={g.codigo} value={g.codigo}>
-                          {g.nombre}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="field">
-                    <label htmlFor="entrega-monto">Monto cobrado</label>
+                    <label htmlFor="entrega-monto">{esDevolucion ? "Monto cobrado (opcional)" : "Monto cobrado"}</label>
                     <input
                       id="entrega-monto"
                       type="number"
@@ -1477,6 +1789,17 @@ export function OrdenDetalle({ id }: { id: string }) {
                   <div className="form-actions">
                     <button type="button" className="btn" disabled={!puedeEnviarEntrega} onClick={() => void entregar()}>
                       {entregando ? "Entregando…" : "Entregar equipo"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      disabled={entregando}
+                      onClick={() => {
+                        setMostrandoEntrega(false);
+                        setErrorEntrega(null);
+                      }}
+                    >
+                      Cancelar
                     </button>
                   </div>
                   {errorEntrega && (

@@ -263,6 +263,14 @@ describe("textoDeEstadoParaCliente", () => {
     expect(textoDeEstadoParaCliente("esperando_aprobacion")).toBe("Te enviamos el presupuesto: esperamos tu respuesta");
     expect(textoDeEstadoParaCliente("entregado")).toBe("Entregado");
     expect(textoDeEstadoParaCliente("cancelado")).toBe("Cancelada");
+    expect(textoDeEstadoParaCliente("diagnosticando")).toBe("Estamos revisando tu equipo para encontrar la falla");
+    expect(textoDeEstadoParaCliente("devolucion_sin_reparar")).toBe(
+      "Tu equipo no se va a reparar. Escribinos para coordinar el retiro",
+    );
+  });
+
+  it("un estado del flujo anterior se muestra con su nombre de antes", () => {
+    expect(textoDeEstadoParaCliente("irreparable")).toBe("Irreparable");
   });
 
   it("con un estado desconocido devuelve algo (el código tal cual, como nombreDeEstado)", () => {

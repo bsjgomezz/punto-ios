@@ -126,8 +126,29 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
             .OrderByDescending(v => v.Numero)
             .FirstOrDefaultAsync(ct);
 
-    public async Task<IReadOnlyList<VersionDePresupuesto>> ObtenerVersionesVigentesPresupuestoAsync(
-        IEnumerable<Guid> ordenIds, CancellationToken ct)
+    public Task<IReadOnlyList<VersionDePresupuesto>> ObtenerVersionesVigentesPresupuestoAsync(
+        IEnumerable<Guid> ordenIds, CancellationToken ct) =>
+        VigentesAsync(ordenIds, VersionDePresupuesto.NoEliminada, ct);
+
+    /// <summary>Enviada vigente = la de número más alto entre las no eliminadas y enviadas (<see cref="VersionDePresupuesto.NoEliminadaYEnviada"/>).</summary>
+    public Task<VersionDePresupuesto?> ObtenerVersionEnviadaVigenteAsync(Guid ordenId, CancellationToken ct) =>
+        db.VersionesPresupuesto
+            .Where(v => v.OrdenId == ordenId)
+            .Where(VersionDePresupuesto.NoEliminadaYEnviada)
+            .OrderByDescending(v => v.Numero)
+            .FirstOrDefaultAsync(ct);
+
+    public Task<IReadOnlyList<VersionDePresupuesto>> ObtenerVersionesEnviadasVigentesAsync(
+        IEnumerable<Guid> ordenIds, CancellationToken ct) =>
+        VigentesAsync(ordenIds, VersionDePresupuesto.NoEliminadaYEnviada, ct);
+
+    /// <summary>
+    /// La de número más alto de cada orden entre las que cumplen <paramref name="candidata"/>: cumple y no hay otra de la
+    /// misma orden que también cumpla con número mayor (las que no cumplen no cuentan: si se elimina la última, vuelve a
+    /// ser vigente la anterior; un borrador no tapa a la enviada anterior).
+    /// </summary>
+    private async Task<IReadOnlyList<VersionDePresupuesto>> VigentesAsync(
+        IEnumerable<Guid> ordenIds, System.Linq.Expressions.Expression<Func<VersionDePresupuesto, bool>> candidata, CancellationToken ct)
     {
         var ids = ordenIds.Distinct().ToList();
         if (ids.Count == 0)
@@ -135,12 +156,10 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
             return [];
         }
 
-        // Vigente = no eliminada y sin otra versión NO eliminada de la misma orden con número mayor (las eliminadas no
-        // cuentan: si se elimina la última, vuelve a ser vigente la anterior).
-        var noEliminadas = db.VersionesPresupuesto.Where(VersionDePresupuesto.NoEliminada);
-        return await noEliminadas
+        var candidatas = db.VersionesPresupuesto.Where(candidata);
+        return await candidatas
             .Where(v => ids.Contains(v.OrdenId)
-                && !noEliminadas.Any(otra => otra.OrdenId == v.OrdenId && otra.Numero > v.Numero))
+                && !candidatas.Any(otra => otra.OrdenId == v.OrdenId && otra.Numero > v.Numero))
             .ToListAsync(ct);
     }
 

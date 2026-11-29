@@ -142,6 +142,62 @@ public class RegistrarEntregaTests
     }
 
     [Fact]
+    public void Reparado_el_monto_es_obligatorio()
+    {
+        var orden = Orden();
+
+        var ex = Assert.Throws<ArgumentException>(() => orden.RegistrarEntrega(OpcionesDeGarantia.Dias30, null, MetodosDePago.Efectivo, Ahora));
+
+        Assert.Equal("montoCobrado", ex.ParamName);
+        AssertSinEntrega(orden);
+    }
+
+    private static OrdenReparacion OrdenEnDevolucion() =>
+        OrdenesDePrueba.En(Orden(), EstadosDeReparacion.DevolucionSinReparar, Ahora);
+
+    [Fact]
+    public void En_una_devolucion_sin_reparar_no_hace_falta_garantia_ni_cobro()
+    {
+        var orden = OrdenEnDevolucion();
+
+        orden.RegistrarEntrega(null, null, null, Ahora);
+
+        Assert.Equal(OpcionesDeGarantia.SinGarantia, orden.GarantiaCodigo);
+        Assert.Null(orden.GarantiaDias);
+        Assert.Null(orden.GarantiaVenceEn);
+        Assert.Null(orden.MontoCobrado);
+        Assert.Null(orden.MetodoPago);
+        Assert.Equal(Ahora, orden.EntregadoEn);
+    }
+
+    [Fact]
+    public void En_una_devolucion_sin_reparar_se_puede_cobrar_la_revision_con_su_metodo()
+    {
+        var orden = OrdenEnDevolucion();
+
+        orden.RegistrarEntrega(OpcionesDeGarantia.SinGarantia, 5000m, MetodosDePago.Efectivo, Ahora);
+
+        Assert.Equal((5000m, MetodosDePago.Efectivo), (orden.MontoCobrado, orden.MetodoPago));
+    }
+
+    [Theory]
+    [InlineData("30_dias", null, null, "garantiaCodigo")]
+    [InlineData(null, null, "efectivo", "metodoPago")]
+    [InlineData(null, "5000", null, "metodoPago")]
+    [InlineData(null, "-1", "efectivo", "montoCobrado")]
+    public void En_una_devolucion_sin_reparar_se_rechaza_garantia_o_un_cobro_incompleto(
+        string? garantia, string? monto, string? metodo, string parametro)
+    {
+        var orden = OrdenEnDevolucion();
+        decimal? valor = monto is null ? null : decimal.Parse(monto, CultureInfo.InvariantCulture);
+
+        var ex = Assert.Throws<ArgumentException>(() => orden.RegistrarEntrega(garantia, valor, metodo, Ahora));
+
+        Assert.Equal(parametro, ex.ParamName);
+        AssertSinEntrega(orden);
+    }
+
+    [Fact]
     public void Los_catalogos_de_garantia_tienen_las_mismas_opciones()
     {
         Assert.Equal(OpcionesDeGarantia.Catalogo.Keys.Order(), OpcionesDeGarantia.Duraciones.Keys.Order());
@@ -153,24 +209,6 @@ public class EntregarOrdenHandlerTests
     private static readonly DateTimeOffset Ahora = new(2026, 11, 12, 15, 30, 0, TimeSpan.Zero);
     private static readonly Guid LocalId = Guid.NewGuid();
     private static readonly Guid UsuarioId = Guid.NewGuid();
-
-    private static readonly string[] HastaListoParaRetirar =
-    [
-        EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-        EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.Aprobado,
-        EstadosDeReparacion.EnReparacion, EstadosDeReparacion.ReparacionCompletada, EstadosDeReparacion.ListoParaRetirar,
-    ];
-
-    private static readonly string[] HastaPresupuestoRechazado =
-    [
-        EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-        EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.PresupuestoRechazado,
-    ];
-
-    private static readonly string[] HastaIrreparable =
-    [
-        EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.Irreparable,
-    ];
 
     private readonly ClienteRepoEnMemoria _clientes = new();
     private readonly DispositivoRepoEnMemoria _dispositivos = new();
@@ -196,13 +234,7 @@ public class EntregarOrdenHandlerTests
             Notificadores.SinDestinatarios(_clientes, _dispositivos));
 
     /// <summary>Mueve la orden directo en el dominio (sin pasar por ningún handler ni dejar auditoría).</summary>
-    private void Llevar(params string[] estados)
-    {
-        foreach (var estado in estados)
-        {
-            _orden.CambiarEstado(estado);
-        }
-    }
+    private void Llevar(string estado) => OrdenesDePrueba.En(_orden, estado, Ahora.AddDays(-2));
 
     private void AssertSinCambios(string estado)
     {
@@ -224,7 +256,7 @@ public class EntregarOrdenHandlerTests
             new EntregarOrdenCommand(Guid.NewGuid(), OpcionesDeGarantia.Dias30, 1000m, MetodosDePago.Efectivo), default);
         Assert.Equal(1, _ordenes.EjecucionesBloqueadas);
 
-        Llevar(HastaListoParaRetirar);
+        Llevar(EstadosDeReparacion.ListoParaRetirar);
         var resultado = await Crear().HandleAsync(
             new EntregarOrdenCommand(_orden.Id, OpcionesDeGarantia.Dias30, 1000m, MetodosDePago.Efectivo), default);
 
@@ -247,20 +279,12 @@ public class EntregarOrdenHandlerTests
 
     [Theory]
     [InlineData(EstadosDeReparacion.Recibido)]
-    [InlineData(EstadosDeReparacion.EnReparacion)]
+    [InlineData(EstadosDeReparacion.Diagnosticando)]
     [InlineData(EstadosDeReparacion.EsperandoAprobacion)]
+    [InlineData(EstadosDeReparacion.Aprobado)]
     public async Task Una_orden_en_un_estado_no_entregable_devuelve_conflicto(string estado)
     {
-        var camino = new[]
-        {
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.Aprobado,
-            EstadosDeReparacion.EnReparacion,
-        };
-        if (estado != EstadosDeReparacion.Recibido)
-        {
-            Llevar(camino[..(Array.IndexOf(camino, estado) + 1)]);
-        }
+        Llevar(estado);
 
         var resultado = await Crear().HandleAsync(
             new EntregarOrdenCommand(_orden.Id, OpcionesDeGarantia.Dias30, 1000m, MetodosDePago.Efectivo), default);
@@ -273,7 +297,7 @@ public class EntregarOrdenHandlerTests
     [Fact]
     public async Task Una_orden_ya_entregada_devuelve_conflicto()
     {
-        Llevar(HastaIrreparable);
+        Llevar(EstadosDeReparacion.DevolucionSinReparar);
         await Crear().HandleAsync(new EntregarOrdenCommand(_orden.Id, OpcionesDeGarantia.SinGarantia, 0m, MetodosDePago.Efectivo), default);
         var guardados = _ordenes.Guardados;
         var registros = _auditoria.Registros.Count;
@@ -288,25 +312,11 @@ public class EntregarOrdenHandlerTests
         Assert.Equal(registros, _auditoria.Registros.Count);
     }
 
-    public static TheoryData<string> OrigenesEntregables => new()
+    [Fact]
+    public async Task Entregar_registra_cobro_y_garantia_pasa_a_entregado_y_audita_ambas_cosas()
     {
-        EstadosDeReparacion.ListoParaRetirar, EstadosDeReparacion.PresupuestoRechazado, EstadosDeReparacion.Irreparable,
-    };
-
-    private void LlevarA(string origen) =>
-        Llevar(origen switch
-        {
-            EstadosDeReparacion.ListoParaRetirar => HastaListoParaRetirar,
-            EstadosDeReparacion.PresupuestoRechazado => HastaPresupuestoRechazado,
-            _ => HastaIrreparable,
-        });
-
-    [Theory]
-    [MemberData(nameof(OrigenesEntregables))]
-    public async Task Entregar_registra_cobro_y_garantia_pasa_a_entregado_y_audita_ambas_cosas(string origen)
-    {
-        LlevarA(origen);
-        Assert.Equal(origen, _orden.Estado);
+        Llevar(EstadosDeReparacion.ListoParaRetirar);
+        Assert.NotNull(_orden.PlazoRetiroDesde);
 
         var resultado = await Crear().HandleAsync(
             new EntregarOrdenCommand(_orden.Id, OpcionesDeGarantia.Dias30, 25000.50m, MetodosDePago.TarjetaDebito), default);
@@ -314,11 +324,11 @@ public class EntregarOrdenHandlerTests
         Assert.True(resultado.EsExitoso);
         Assert.Equal(EstadosDeReparacion.Entregado, _orden.Estado);
         Assert.False(_orden.TieneDesbloqueo);
+        Assert.Null(_orden.PlazoRetiroDesde);
         Assert.Equal(1, _ordenes.Guardados);
 
         var dto = resultado.Valor!;
         Assert.Equal(EstadosDeReparacion.Entregado, dto.Estado);
-        Assert.Empty(dto.EstadosDisponibles);
         Assert.Equal(OpcionesDeGarantia.Dias30, dto.GarantiaCodigo);
         Assert.Equal(30, dto.GarantiaDias);
         Assert.Equal(new DateOnly(2026, 12, 12), dto.GarantiaVenceEn);
@@ -326,6 +336,7 @@ public class EntregarOrdenHandlerTests
         Assert.Equal(MetodosDePago.TarjetaDebito, dto.MetodoPago);
         Assert.Equal(Ahora, dto.EntregadoEn);
         Assert.Null(dto.DesbloqueoTipo);
+        Assert.Null(dto.PlazoRetiroDesde);
 
         Assert.Equal(2, _auditoria.Registros.Count);
         var entrega = _auditoria.Registros[0];
@@ -346,13 +357,53 @@ public class EntregarOrdenHandlerTests
         Assert.Equal(
             (EntidadesAuditadas.Reparacion, _orden.Id, UsuarioId, Ahora),
             (estado.Entidad, estado.EntidadId, estado.UsuarioId, estado.Fecha));
-        Assert.Equal([new CambioDeCampo("estado", origen, EstadosDeReparacion.Entregado)], estado.Cambios);
+        Assert.Equal(
+            [new CambioDeCampo("estado", EstadosDeReparacion.ListoParaRetirar, EstadosDeReparacion.Entregado)], estado.Cambios);
+    }
+
+    [Fact]
+    public async Task Una_devolucion_sin_reparar_se_entrega_sin_cobro_ni_garantia()
+    {
+        Llevar(EstadosDeReparacion.DevolucionSinReparar);
+
+        var resultado = await Crear().HandleAsync(new EntregarOrdenCommand(_orden.Id, null, null, null), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(EstadosDeReparacion.Entregado, resultado.Valor!.Estado);
+        Assert.Equal(OpcionesDeGarantia.SinGarantia, resultado.Valor.GarantiaCodigo);
+        Assert.Null(resultado.Valor.MontoCobrado);
+        Assert.Null(resultado.Valor.MetodoPago);
+        Assert.Null(resultado.Valor.PlazoRetiroDesde);
+        Assert.False(_orden.TieneDesbloqueo);
+        Assert.Equal(
+            [
+                new CambioDeCampo("garantia", null, "Sin garantía"),
+                new CambioDeCampo("monto_cobrado", null, null),
+                new CambioDeCampo("metodo_pago", null, null),
+            ],
+            _auditoria.Registros[0].Cambios);
+        Assert.Equal(
+            [new CambioDeCampo("estado", EstadosDeReparacion.DevolucionSinReparar, EstadosDeReparacion.Entregado)],
+            _auditoria.Registros[1].Cambios);
+    }
+
+    [Fact]
+    public async Task Una_devolucion_sin_reparar_no_acepta_garantia()
+    {
+        Llevar(EstadosDeReparacion.DevolucionSinReparar);
+
+        var resultado = await Crear().HandleAsync(
+            new EntregarOrdenCommand(_orden.Id, OpcionesDeGarantia.Dias30, 0m, MetodosDePago.Efectivo), default);
+
+        Assert.Equal("entrega_invalida", resultado.Error!.Codigo);
+        Assert.Equal("Un equipo devuelto sin reparar no lleva garantía.", resultado.Error.Mensaje);
+        AssertSinCambios(EstadosDeReparacion.DevolucionSinReparar);
     }
 
     [Fact]
     public async Task Entregar_sin_garantia_deja_dias_y_vencimiento_en_null()
     {
-        Llevar(HastaIrreparable);
+        Llevar(EstadosDeReparacion.ListoParaRetirar);
 
         var resultado = await Crear().HandleAsync(
             new EntregarOrdenCommand(_orden.Id, OpcionesDeGarantia.SinGarantia, 0m, MetodosDePago.Efectivo), default);
@@ -371,16 +422,18 @@ public class EntregarOrdenHandlerTests
     }
 
     [Theory]
-    [InlineData("90_dias", 1000, "efectivo", "La garantía elegida no existe.")]
-    [InlineData((string?)null, 1000, "efectivo", "La garantía elegida no existe.")]
-    [InlineData("30_dias", 1000, "cheque", "El método de pago no existe.")]
-    [InlineData("30_dias", -1, "efectivo", "El monto cobrado no es válido.")]
+    [InlineData("90_dias", "1000", "efectivo", "La garantía elegida no existe.")]
+    [InlineData((string?)null, "1000", "efectivo", "La garantía elegida no existe.")]
+    [InlineData("30_dias", "1000", "cheque", "El método de pago no existe.")]
+    [InlineData("30_dias", "-1", "efectivo", "El monto cobrado no es válido.")]
+    [InlineData("30_dias", null, "efectivo", "El monto cobrado es obligatorio.")]
     public async Task Datos_de_entrega_invalidos_devuelven_validacion_sin_tocar_nada(
-        string? garantia, int monto, string metodo, string mensaje)
+        string? garantia, string? monto, string metodo, string mensaje)
     {
-        Llevar(HastaListoParaRetirar);
+        Llevar(EstadosDeReparacion.ListoParaRetirar);
+        decimal? valor = monto is null ? null : decimal.Parse(monto, CultureInfo.InvariantCulture);
 
-        var resultado = await Crear().HandleAsync(new EntregarOrdenCommand(_orden.Id, garantia, monto, metodo), default);
+        var resultado = await Crear().HandleAsync(new EntregarOrdenCommand(_orden.Id, garantia, valor, metodo), default);
 
         Assert.Equal(TipoError.Validacion, resultado.Error!.Tipo);
         Assert.Equal("entrega_invalida", resultado.Error.Codigo);
@@ -391,7 +444,7 @@ public class EntregarOrdenHandlerTests
     [Fact]
     public async Task Un_monto_con_mas_de_dos_decimales_devuelve_validacion()
     {
-        Llevar(HastaListoParaRetirar);
+        Llevar(EstadosDeReparacion.ListoParaRetirar);
 
         var resultado = await Crear().HandleAsync(
             new EntregarOrdenCommand(_orden.Id, OpcionesDeGarantia.Dias15, 10.005m, MetodosDePago.Efectivo), default);

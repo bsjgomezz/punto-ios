@@ -18,6 +18,8 @@ namespace PuntoIOS.Application.Features.Notificaciones;
 /// activos, y cada usuario recibe a lo sumo UN aviso por acción aunque cumpla más de una condición (p. ej. un
 /// administrador que además es el técnico asignado). "Recepción" son los usuarios cuyo rol tiene
 /// <see cref="PermisoRecepcion"/> (hoy Administrador, Admin2, Gestión y Recepción/Ventas; el Técnico no).
+/// Los títulos de los cambios de estado cuentan qué pasó con las palabras del flujo simplificado (SDD §6), p. ej.
+/// "Orden 7: reparación terminada, lista para retirar".
 /// </para>
 /// <para>
 /// Los datos del cliente y del equipo para los textos se leen con una consulta por tipo, y solo si hay a quién avisar.
@@ -29,8 +31,8 @@ public sealed class NotificadorDeReparaciones(
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos)
 {
-    /// <summary>Permiso que identifica a "Recepción y Administración": quienes entregan los equipos y cobran.</summary>
-    public const string PermisoRecepcion = Permisos.ReparacionesEntregar;
+    /// <summary>Permiso que identifica a "Recepción y Administración": quienes reciben y entregan los equipos y cobran.</summary>
+    public const string PermisoRecepcion = Permisos.ReparacionesRecepcion;
 
     /// <summary>Hasta cuántos caracteres del problema informado se copian en el aviso de equipo recibido.</summary>
     public const int LargoMaximoProblemaEnTexto = 200;
@@ -101,11 +103,12 @@ public sealed class NotificadorDeReparaciones(
     }
 
     /// <summary>
-    /// Evento "presupuesto creado": a Recepción (menos quien lo creó). Si además la orden cambió de estado
-    /// (<paramref name="estadoAnterior"/> es el de ANTES de la acción, aunque se hayan encadenado varias transiciones), el
-    /// técnico asignado recibe UN aviso de cambio de estado con el estado final, salvo que ya reciba el del presupuesto.
+    /// Evento "presupuesto enviado al cliente" (un borrador no avisa a nadie): a Recepción (menos quien lo envió), para que
+    /// sepan que el cliente tiene algo para responder. Si además la orden cambió de estado (<paramref name="estadoAnterior"/>
+    /// es el de ANTES de la acción), el técnico asignado recibe UN aviso de cambio de estado, salvo que ya reciba el del
+    /// presupuesto.
     /// </summary>
-    public async Task PresupuestoCreadoAsync(
+    public async Task PresupuestoEnviadoAsync(
         OrdenReparacion orden,
         VersionDePresupuesto version,
         string estadoAnterior,
@@ -131,9 +134,7 @@ public sealed class NotificadorDeReparaciones(
                 orden,
                 recepcion,
                 TiposDeNotificacion.PresupuestoCreado,
-                version.Numero == 1
-                    ? $"Orden {Numero(orden)}: presupuesto listo para enviar"
-                    : $"Orden {Numero(orden)}: nueva versión del presupuesto",
+                $"Orden {Numero(orden)}: presupuesto enviado al cliente",
                 TextoPresupuesto(equipo, cliente, version),
                 ahora);
         }
@@ -145,8 +146,8 @@ public sealed class NotificadorDeReparaciones(
     }
 
     /// <summary>
-    /// Evento "cambio de estado": al técnico asignado y, si el estado final es "listo para retirar" o "irreparable", también
-    /// a Recepción. <paramref name="estadoAnterior"/> es el de ANTES de la acción: una acción, un aviso por destinatario.
+    /// Evento "cambio de estado": al técnico asignado y, si el estado final es "listo para retirar" o "devolución sin
+    /// reparar" (Recepción tiene que entregar el equipo), también a Recepción. <paramref name="estadoAnterior"/> es el de ANTES de la acción: una acción, un aviso por destinatario.
     /// Si el estado no cambió no hace nada.
     /// </summary>
     public async Task EstadoCambiadoAsync(
@@ -157,7 +158,7 @@ public sealed class NotificadorDeReparaciones(
             return;
         }
 
-        var avisarRecepcion = orden.Estado is EstadosDeReparacion.ListoParaRetirar or EstadosDeReparacion.Irreparable;
+        var avisarRecepcion = EstadosDeReparacion.ConPlazoDeRetiro.Contains(orden.Estado);
         var ids = await DestinatariosAsync(orden.TecnicoUsuarioId, avisarRecepcion, actorId, ct);
         if (ids.Count == 0)
         {
@@ -210,7 +211,7 @@ public sealed class NotificadorDeReparaciones(
             orden,
             ids,
             TiposDeNotificacion.EstadoCambiado,
-            $"Orden {Numero(orden)}: {NombreEstado(orden.Estado)}",
+            $"Orden {Numero(orden)}: {QuePaso(orden.Estado)}",
             $"{equipo} de {cliente}. Pasó de \"{NombreEstado(estadoAnterior)}\" a \"{NombreEstado(orden.Estado)}\".",
             ahora);
 
@@ -229,7 +230,21 @@ public sealed class NotificadorDeReparaciones(
 
     private static string Numero(OrdenReparacion orden) => orden.Numero.ToString(CultureInfo.InvariantCulture);
 
-    private static string NombreEstado(string estado) => EstadosDeReparacion.Catalogo.GetValueOrDefault(estado, estado);
+    private static string NombreEstado(string estado) => EstadosDeReparacion.Nombre(estado);
+
+    /// <summary>Qué pasó con la orden al llegar a <paramref name="estado"/>, para el título del aviso.</summary>
+    public static string QuePaso(string estado) => estado switch
+    {
+        EstadosDeReparacion.Recibido => "el equipo llegó al local",
+        EstadosDeReparacion.Diagnosticando => "empezó el diagnóstico",
+        EstadosDeReparacion.EsperandoAprobacion => "presupuesto enviado, esperando la respuesta del cliente",
+        EstadosDeReparacion.Aprobado => "presupuesto aprobado, a reparar",
+        EstadosDeReparacion.ListoParaRetirar => "reparación terminada, lista para retirar",
+        EstadosDeReparacion.DevolucionSinReparar => "devolución sin reparar, lista para retirar",
+        EstadosDeReparacion.Entregado => "equipo entregado",
+        EstadosDeReparacion.Cancelado => "orden cancelada",
+        _ => NombreEstado(estado),
+    };
 
     /// <summary>"Apple iPhone 13". Si el equipo no se encontrara (no debería pasar), "Equipo".</summary>
     private static string NombreEquipo(Dispositivo? equipo) =>

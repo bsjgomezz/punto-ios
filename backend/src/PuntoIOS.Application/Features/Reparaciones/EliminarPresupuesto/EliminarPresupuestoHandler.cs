@@ -18,16 +18,17 @@ namespace PuntoIOS.Application.Features.Reparaciones.EliminarPresupuesto;
 /// cuándo la eliminó (el personal la sigue viendo como "Eliminada"; el portal del cliente no) y su número no se reutiliza.
 /// La vigente pasa a ser la versión anterior no eliminada, si hay.
 /// <para>
-/// No se puede eliminar un presupuesto aprobado (para cambiarlo se crea una versión nueva) ni el de una orden entregada
-/// o cancelada.
+/// No se puede eliminar un presupuesto aprobado (para cambiarlo se crea una versión nueva) ni tocar el presupuesto fuera
+/// de los estados en que se presupuesta (<see cref="OrdenReparacion.PresupuestoEditable"/>: diagnosticando, esperando
+/// aprobación o aprobado); si no, 409 <c>presupuesto_no_editable</c>.
 /// </para>
 /// <para>
-/// Estado: si la orden está en presupuesto enviado, esperando aprobación o presupuesto rechazado, vuelve al que
-/// corresponde a la nueva vigente (ninguna → esperando presupuesto; aprobada → aprobado; rechazada → presupuesto
-/// rechazado; sin respuesta → queda como está). Ver <see cref="OrdenReparacion.AjustarEstadoTrasEliminarPresupuesto"/>:
-/// algunas de esas vueltas atrás no están en la tabla de transiciones y se aplican como transición del sistema. En
-/// cualquier otro estado no se toca. El cambio de estado se registra igual que en
-/// <see cref="CambiarEstado.CambiarEstadoOrdenHandler"/> y avisa al técnico igual que un cambio de estado.
+/// Estado: eliminar un borrador nunca lo cambia. Eliminar la versión enviada con la orden esperando aprobación la lleva
+/// a lo que corresponde según la enviada que queda vigente (ninguna o rechazada → diagnosticando; aprobada → aprobado;
+/// sin respuesta → queda esperando aprobación). Ver <see cref="OrdenReparacion.AjustarEstadoTrasEliminarPresupuesto"/>:
+/// esas vueltas atrás no están en la tabla de transiciones y se aplican como transición del sistema. El cambio de estado
+/// se registra igual que en <see cref="CambiarEstado.CambiarEstadoOrdenHandler"/> y avisa al técnico igual que un cambio
+/// de estado.
 /// </para>
 /// <para>
 /// Concurrencia: igual que <see cref="CrearVersionPresupuesto.CrearVersionPresupuestoHandler"/>, todo corre con la orden
@@ -47,7 +48,7 @@ public sealed class EliminarPresupuestoHandler(
 {
     public const string SinPresupuestoVigente = "sin_presupuesto_vigente";
     public const string PresupuestoAprobado = "presupuesto_aprobado";
-    public const string OrdenFinalizada = "orden_finalizada";
+    public const string PresupuestoNoEditable = CrearVersionPresupuesto.CrearVersionPresupuestoHandler.PresupuestoNoEditable;
 
     public async Task<Resultado<OrdenReparacionDto>> HandleAsync(Guid ordenId, CancellationToken ct)
     {
@@ -75,10 +76,10 @@ public sealed class EliminarPresupuestoHandler(
             return Resultado<OrdenReparacion>.Falla(TipoError.NoEncontrado, "orden_inexistente", "La orden no existe.");
         }
 
-        if (orden.Estado is EstadosDeReparacion.Entregado or EstadosDeReparacion.Cancelado)
+        if (!orden.PresupuestoEditable)
         {
             return Resultado<OrdenReparacion>.Falla(
-                TipoError.Conflicto, OrdenFinalizada, "No se puede eliminar el presupuesto de una orden entregada o cancelada.");
+                TipoError.Conflicto, PresupuestoNoEditable, CrearVersionPresupuesto.CrearVersionPresupuestoHandler.MensajeNoEditable);
         }
 
         var versiones = await ordenes.ListarVersionesPresupuestoAsync(orden.Id, ct);
@@ -102,6 +103,7 @@ public sealed class EliminarPresupuestoHandler(
 
         vigente.Eliminar(usuarioId, ahora);
         var nuevaVigente = VersionDePresupuesto.VigenteEntre(versiones);
+        var nuevaEnviadaVigente = VersionDePresupuesto.EnviadaVigenteEntre(versiones);
 
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId,
@@ -118,7 +120,7 @@ public sealed class EliminarPresupuestoHandler(
             ]));
 
         var estadoAnterior = orden.Estado;
-        if (orden.AjustarEstadoTrasEliminarPresupuesto(nuevaVigente))
+        if (orden.AjustarEstadoTrasEliminarPresupuesto(vigente, nuevaEnviadaVigente, ahora))
         {
             // Registrado exactamente como CambiarEstadoOrdenHandler (y como CrearVersionPresupuestoHandler.Avanzar).
             auditoria.Agregar(RegistroAuditoria.Registrar(

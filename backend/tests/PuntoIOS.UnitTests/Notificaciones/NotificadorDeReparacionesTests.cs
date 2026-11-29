@@ -4,6 +4,7 @@ using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Notificaciones;
 using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.UnitTests.Clientes;
+using PuntoIOS.UnitTests.Reparaciones;
 
 namespace PuntoIOS.UnitTests.Notificaciones;
 
@@ -19,8 +20,8 @@ public class NotificadorDeReparacionesTests
     private static readonly Guid TecnicoDeBaja = Guid.NewGuid();
     private static readonly Guid RecepcionDeBaja = Guid.NewGuid();
 
-    private static readonly string[] PermisosTecnico = [Permisos.ReparacionesReparar, Permisos.ReparacionesCambiarEstado];
-    private static readonly string[] PermisosRecepcion = [Permisos.ReparacionesEntregar, Permisos.ReparacionesCambiarEstado];
+    private static readonly string[] PermisosTecnico = [Permisos.ReparacionesReparar, Permisos.ReparacionesTrabajoTecnico];
+    private static readonly string[] PermisosRecepcion = [Permisos.ReparacionesRecepcion, Permisos.PresupuestosGestionar];
 
     private readonly NotificacionRepoEnMemoria _notificaciones = new();
     private readonly DestinatariosEnMemoria _destinatarios = new();
@@ -45,18 +46,13 @@ public class NotificadorDeReparacionesTests
 
     private NotificadorDeReparaciones Notificador() => new(_notificaciones, _destinatarios, _clientes, _dispositivos);
 
-    /// <summary>Orden 42 de Ana, con el técnico indicado, llevada por la máquina de estados por <paramref name="camino"/>.</summary>
-    private OrdenReparacion Orden(Guid? tecnico, string problema = "Pantalla rota", params string[] camino)
+    /// <summary>Orden 42 de Ana, con el técnico indicado, llevada por la máquina de estados hasta <paramref name="estado"/>.</summary>
+    private OrdenReparacion Orden(Guid? tecnico, string problema = "Pantalla rota", string estado = EstadosDeReparacion.Recibido)
     {
         var orden = OrdenReparacion.Recibir(
             LocalId, _ana.Id, _iphone.Id, problema, [TiposDeReparacion.Pantalla], null, tecnico, null, null, null, null, Ahora);
         typeof(OrdenReparacion).GetProperty(nameof(OrdenReparacion.Numero))!.SetValue(orden, 42L);
-        foreach (var estado in camino)
-        {
-            orden.CambiarEstado(estado);
-        }
-
-        return orden;
+        return OrdenesDePrueba.En(orden, estado, Ahora);
     }
 
     private static VersionDePresupuesto Version(OrdenReparacion orden, int numero) =>
@@ -70,18 +66,6 @@ public class NotificadorDeReparacionesTests
             ],
             Recepcion,
             Ahora);
-
-    private static readonly string[] HastaEsperandoPresupuesto =
-        [EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto];
-
-    private static readonly string[] HastaEsperandoAprobacion =
-        [.. HastaEsperandoPresupuesto, EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion];
-
-    private static readonly string[] HastaReparacionCompletada =
-    [
-        .. HastaEsperandoAprobacion, EstadosDeReparacion.Aprobado, EstadosDeReparacion.EnReparacion,
-        EstadosDeReparacion.ReparacionCompletada,
-    ];
 
     // ---- Equipo recibido ----
 
@@ -137,7 +121,7 @@ public class NotificadorDeReparacionesTests
     [InlineData(false, "Orden 42: el cliente rechazó el presupuesto")]
     public async Task Respuesta_del_portal_avisa_al_tecnico_y_a_recepcion_activos(bool aprobado, string titulo)
     {
-        var orden = Orden(Tecnico, camino: HastaEsperandoAprobacion);
+        var orden = Orden(Tecnico, estado: EstadosDeReparacion.EsperandoAprobacion);
 
         await Notificador().PresupuestoRespondidoPorPortalAsync(orden, Version(orden, 1), aprobado, Ahora, default);
 
@@ -154,7 +138,7 @@ public class NotificadorDeReparacionesTests
     [Fact]
     public async Task Respuesta_del_portal_sin_tecnico_avisa_solo_a_recepcion()
     {
-        var orden = Orden(null, camino: HastaEsperandoAprobacion);
+        var orden = Orden(null, estado: EstadosDeReparacion.EsperandoAprobacion);
 
         await Notificador().PresupuestoRespondidoPorPortalAsync(orden, Version(orden, 2), true, Ahora, default);
 
@@ -165,62 +149,43 @@ public class NotificadorDeReparacionesTests
     [Fact]
     public async Task Quien_es_tecnico_asignado_y_tambien_recepcion_recibe_un_solo_aviso()
     {
-        var orden = Orden(Admin, camino: HastaEsperandoAprobacion);
+        var orden = Orden(Admin, estado: EstadosDeReparacion.EsperandoAprobacion);
 
         await Notificador().PresupuestoRespondidoPorPortalAsync(orden, Version(orden, 1), true, Ahora, default);
 
         Assert.Equal([Admin, Recepcion], _notificaciones.Para(TiposDeNotificacion.PresupuestoRespondidoPortal));
     }
 
-    // ---- Presupuesto creado ----
+    // ---- Presupuesto enviado ----
 
     [Fact]
-    public async Task Presupuesto_creado_avisa_a_recepcion_salvo_a_quien_lo_creo_y_al_tecnico_el_cambio_de_estado()
+    public async Task Presupuesto_enviado_avisa_a_recepcion_salvo_a_quien_lo_envio_y_al_tecnico_el_cambio_de_estado()
     {
-        var orden = Orden(Tecnico, camino: HastaEsperandoPresupuesto);
-        orden.CambiarEstado(EstadosDeReparacion.PresupuestoEnviado);
+        var orden = Orden(Tecnico, estado: EstadosDeReparacion.EsperandoAprobacion);
 
-        await Notificador().PresupuestoCreadoAsync(
-            orden, Version(orden, 1), EstadosDeReparacion.EsperandoPresupuesto, Recepcion, Ahora, default);
+        await Notificador().PresupuestoEnviadoAsync(
+            orden, Version(orden, 1), EstadosDeReparacion.Diagnosticando, Recepcion, Ahora, default);
 
         var presupuesto = Assert.Single(_notificaciones.Notificaciones, n => n.Tipo == TiposDeNotificacion.PresupuestoCreado);
         Assert.Equal(Admin, presupuesto.UsuarioId);
-        Assert.Equal("Orden 42: presupuesto listo para enviar", presupuesto.Titulo);
+        Assert.Equal("Orden 42: presupuesto enviado al cliente", presupuesto.Titulo);
         Assert.Equal("Apple iPhone 13 de Ana Pérez. Versión 1, total $ 17.500,50.", presupuesto.Texto);
 
         var estado = Assert.Single(_notificaciones.Notificaciones, n => n.Tipo == TiposDeNotificacion.EstadoCambiado);
         Assert.Equal(Tecnico, estado.UsuarioId);
-        Assert.Equal("Orden 42: Presupuesto enviado", estado.Titulo);
+        Assert.Equal("Orden 42: presupuesto enviado, esperando la respuesta del cliente", estado.Titulo);
         Assert.Equal(
-            "Apple iPhone 13 de Ana Pérez. Pasó de \"Esperando presupuesto\" a \"Presupuesto enviado\".", estado.Texto);
+            "Apple iPhone 13 de Ana Pérez. Pasó de \"Diagnosticando\" a \"Esperando aprobación\".", estado.Texto);
         Assert.Equal(2, _notificaciones.Notificaciones.Count);
     }
 
     [Fact]
-    public async Task Presupuesto_creado_tras_un_rechazo_manda_un_solo_cambio_de_estado_con_el_estado_final()
+    public async Task Presupuesto_enviado_sin_cambio_de_estado_no_avisa_al_tecnico()
     {
-        var orden = Orden(Tecnico, camino: [.. HastaEsperandoAprobacion, EstadosDeReparacion.PresupuestoRechazado]);
-        orden.CambiarEstado(EstadosDeReparacion.EsperandoPresupuesto);
-        orden.CambiarEstado(EstadosDeReparacion.PresupuestoEnviado);
+        var orden = Orden(Tecnico, estado: EstadosDeReparacion.EsperandoAprobacion);
 
-        await Notificador().PresupuestoCreadoAsync(
-            orden, Version(orden, 2), EstadosDeReparacion.PresupuestoRechazado, Recepcion, Ahora, default);
-
-        var estado = Assert.Single(_notificaciones.Notificaciones, n => n.Tipo == TiposDeNotificacion.EstadoCambiado);
-        Assert.Equal(Tecnico, estado.UsuarioId);
-        Assert.Equal(
-            "Apple iPhone 13 de Ana Pérez. Pasó de \"Presupuesto rechazado\" a \"Presupuesto enviado\".", estado.Texto);
-        var presupuesto = Assert.Single(_notificaciones.Notificaciones, n => n.Tipo == TiposDeNotificacion.PresupuestoCreado);
-        Assert.Equal("Orden 42: nueva versión del presupuesto", presupuesto.Titulo);
-    }
-
-    [Fact]
-    public async Task Presupuesto_creado_sin_cambio_de_estado_no_avisa_al_tecnico()
-    {
-        var orden = Orden(Tecnico, camino: [.. HastaEsperandoPresupuesto, EstadosDeReparacion.PresupuestoEnviado]);
-
-        await Notificador().PresupuestoCreadoAsync(
-            orden, Version(orden, 2), EstadosDeReparacion.PresupuestoEnviado, Admin, Ahora, default);
+        await Notificador().PresupuestoEnviadoAsync(
+            orden, Version(orden, 2), EstadosDeReparacion.EsperandoAprobacion, Admin, Ahora, default);
 
         Assert.Equal([Recepcion], _notificaciones.Para(TiposDeNotificacion.PresupuestoCreado));
         Assert.Single(_notificaciones.Notificaciones);
@@ -230,24 +195,22 @@ public class NotificadorDeReparacionesTests
     public async Task Quien_recibe_el_aviso_del_presupuesto_no_recibe_ademas_el_del_cambio_de_estado()
     {
         // El administrador es el técnico asignado: tiene el permiso de Recepción, así que recibe solo el del presupuesto.
-        var orden = Orden(Admin, camino: HastaEsperandoPresupuesto);
-        orden.CambiarEstado(EstadosDeReparacion.PresupuestoEnviado);
+        var orden = Orden(Admin, estado: EstadosDeReparacion.EsperandoAprobacion);
 
-        await Notificador().PresupuestoCreadoAsync(
-            orden, Version(orden, 1), EstadosDeReparacion.EsperandoPresupuesto, Recepcion, Ahora, default);
+        await Notificador().PresupuestoEnviadoAsync(
+            orden, Version(orden, 1), EstadosDeReparacion.Diagnosticando, Recepcion, Ahora, default);
 
         Assert.Equal([Admin], _notificaciones.Para(TiposDeNotificacion.PresupuestoCreado));
         Assert.Empty(_notificaciones.Para(TiposDeNotificacion.EstadoCambiado));
     }
 
     [Fact]
-    public async Task Presupuesto_creado_por_el_tecnico_no_le_avisa_a_el()
+    public async Task Presupuesto_enviado_por_el_tecnico_no_le_avisa_a_el()
     {
-        var orden = Orden(Tecnico, camino: HastaEsperandoPresupuesto);
-        orden.CambiarEstado(EstadosDeReparacion.PresupuestoEnviado);
+        var orden = Orden(Tecnico, estado: EstadosDeReparacion.EsperandoAprobacion);
 
-        await Notificador().PresupuestoCreadoAsync(
-            orden, Version(orden, 1), EstadosDeReparacion.EsperandoPresupuesto, Tecnico, Ahora, default);
+        await Notificador().PresupuestoEnviadoAsync(
+            orden, Version(orden, 1), EstadosDeReparacion.Diagnosticando, Tecnico, Ahora, default);
 
         Assert.Equal([Recepcion, Admin], _notificaciones.Para(TiposDeNotificacion.PresupuestoCreado));
         Assert.DoesNotContain(_notificaciones.Notificaciones, n => n.UsuarioId == Tecnico);
@@ -258,37 +221,50 @@ public class NotificadorDeReparacionesTests
     [Fact]
     public async Task Un_cambio_de_estado_comun_avisa_solo_al_tecnico()
     {
-        var orden = Orden(Tecnico, camino: [EstadosDeReparacion.EnPruebas]);
+        var orden = Orden(Tecnico, estado: EstadosDeReparacion.Diagnosticando);
 
         await Notificador().EstadoCambiadoAsync(orden, EstadosDeReparacion.Recibido, Recepcion, Ahora, default);
 
         var aviso = Assert.Single(_notificaciones.Notificaciones);
         Assert.Equal(Tecnico, aviso.UsuarioId);
         Assert.Equal(TiposDeNotificacion.EstadoCambiado, aviso.Tipo);
-        Assert.Equal("Orden 42: En pruebas", aviso.Titulo);
-        Assert.Equal("Apple iPhone 13 de Ana Pérez. Pasó de \"Recibido\" a \"En pruebas\".", aviso.Texto);
+        Assert.Equal("Orden 42: empezó el diagnóstico", aviso.Titulo);
+        Assert.Equal("Apple iPhone 13 de Ana Pérez. Pasó de \"Recibido\" a \"Diagnosticando\".", aviso.Texto);
     }
 
     [Fact]
     public async Task Listo_para_retirar_avisa_tambien_a_recepcion_menos_a_quien_lo_hizo()
     {
-        var orden = Orden(Tecnico, camino: [.. HastaReparacionCompletada, EstadosDeReparacion.ListoParaRetirar]);
+        var orden = Orden(Tecnico, estado: EstadosDeReparacion.ListoParaRetirar);
 
-        await Notificador().EstadoCambiadoAsync(orden, EstadosDeReparacion.ReparacionCompletada, Recepcion, Ahora, default);
+        await Notificador().EstadoCambiadoAsync(orden, EstadosDeReparacion.Aprobado, Recepcion, Ahora, default);
 
         Assert.Equal([Tecnico, Admin], _notificaciones.Para(TiposDeNotificacion.EstadoCambiado));
-        Assert.All(_notificaciones.Notificaciones, n => Assert.Equal("Orden 42: Listo para retirar", n.Titulo));
+        Assert.All(
+            _notificaciones.Notificaciones, n => Assert.Equal("Orden 42: reparación terminada, lista para retirar", n.Titulo));
     }
 
     [Fact]
-    public async Task Irreparable_hecho_por_el_tecnico_avisa_solo_a_recepcion()
+    public async Task No_realizarlo_hecho_por_el_tecnico_avisa_solo_a_recepcion()
     {
-        var orden = Orden(Tecnico, camino: [EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.Irreparable]);
+        var orden = Orden(Tecnico, estado: EstadosDeReparacion.Diagnosticando);
+        orden.NoRealizar("No tiene arreglo: la placa está quemada.", Ahora);
 
-        await Notificador().EstadoCambiadoAsync(orden, EstadosDeReparacion.EnDiagnostico, Tecnico, Ahora, default);
+        await Notificador().EstadoCambiadoAsync(orden, EstadosDeReparacion.Diagnosticando, Tecnico, Ahora, default);
 
         Assert.Equal([Recepcion, Admin], _notificaciones.Para(TiposDeNotificacion.EstadoCambiado));
+        Assert.All(
+            _notificaciones.Notificaciones, n => Assert.Equal("Orden 42: devolución sin reparar, lista para retirar", n.Titulo));
     }
+
+    [Theory]
+    [InlineData(EstadosDeReparacion.Recibido, "el equipo llegó al local")]
+    [InlineData(EstadosDeReparacion.Aprobado, "presupuesto aprobado, a reparar")]
+    [InlineData(EstadosDeReparacion.Entregado, "equipo entregado")]
+    [InlineData(EstadosDeReparacion.Cancelado, "orden cancelada")]
+    [InlineData("en_reparacion", "En reparación")]
+    public void Cada_estado_tiene_su_titulo(string estado, string titulo) =>
+        Assert.Equal(titulo, NotificadorDeReparaciones.QuePaso(estado));
 
     [Fact]
     public async Task Sin_cambio_real_sin_tecnico_o_hecho_por_el_tecnico_no_hay_aviso()
@@ -296,13 +272,13 @@ public class NotificadorDeReparacionesTests
         var notificador = Notificador();
 
         await notificador.EstadoCambiadoAsync(
-            Orden(Tecnico, camino: [EstadosDeReparacion.EnPruebas]), EstadosDeReparacion.EnPruebas, Recepcion, Ahora, default);
+            Orden(Tecnico, estado: EstadosDeReparacion.Diagnosticando), EstadosDeReparacion.Diagnosticando, Recepcion, Ahora, default);
         await notificador.EstadoCambiadoAsync(
-            Orden(null, camino: [EstadosDeReparacion.EnPruebas]), EstadosDeReparacion.Recibido, Recepcion, Ahora, default);
+            Orden(null, estado: EstadosDeReparacion.Diagnosticando), EstadosDeReparacion.Recibido, Recepcion, Ahora, default);
         await notificador.EstadoCambiadoAsync(
-            Orden(Tecnico, camino: [EstadosDeReparacion.EnPruebas]), EstadosDeReparacion.Recibido, Tecnico, Ahora, default);
+            Orden(Tecnico, estado: EstadosDeReparacion.Diagnosticando), EstadosDeReparacion.Recibido, Tecnico, Ahora, default);
         await notificador.EstadoCambiadoAsync(
-            Orden(TecnicoDeBaja, camino: [EstadosDeReparacion.EnPruebas]), EstadosDeReparacion.Recibido, Recepcion, Ahora, default);
+            Orden(TecnicoDeBaja, estado: EstadosDeReparacion.Diagnosticando), EstadosDeReparacion.Recibido, Recepcion, Ahora, default);
 
         Assert.Empty(_notificaciones.Notificaciones);
     }

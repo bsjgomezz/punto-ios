@@ -13,9 +13,13 @@ public class RespuestaDePresupuestoTests
 {
     private static readonly DateTimeOffset Ahora = new(2026, 11, 10, 12, 0, 0, TimeSpan.Zero);
 
-    private static VersionDePresupuesto Version() =>
-        VersionDePresupuesto.Crear(
+    private static VersionDePresupuesto Version()
+    {
+        var version = VersionDePresupuesto.Crear(
             Guid.NewGuid(), Guid.NewGuid(), 1, [new ItemDePresupuesto("Pantalla", TiposDeItemPresupuesto.Repuesto, 100m)], Guid.NewGuid(), Ahora);
+        version.Enviar(null, Ahora);
+        return version;
+    }
 
     [Fact]
     public void Una_version_nueva_no_tiene_respuesta()
@@ -67,12 +71,6 @@ public class ResponderPresupuestoHandlerTests
     private static readonly Guid LocalId = Guid.NewGuid();
     private static readonly Guid UsuarioId = Guid.NewGuid();
 
-    private static readonly string[] HastaEsperandoAprobacion =
-    [
-        EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-        EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion,
-    ];
-
     private readonly ClienteRepoEnMemoria _clientes = new();
     private readonly DispositivoRepoEnMemoria _dispositivos = new();
     private readonly AuditoriaRepoEnMemoria _auditoria = new();
@@ -96,19 +94,18 @@ public class ResponderPresupuestoHandlerTests
             new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
             Notificadores.SinDestinatarios(_clientes, _dispositivos));
 
-    private void LlevarAEsperandoAprobacion()
-    {
-        foreach (var paso in HastaEsperandoAprobacion)
-        {
-            _orden.CambiarEstado(paso);
-        }
-    }
+    private void LlevarAEsperandoAprobacion() => OrdenesDePrueba.En(_orden, EstadosDeReparacion.EsperandoAprobacion, Ahora.AddDays(-1));
 
-    private VersionDePresupuesto AgregarVersion(int numero)
+    private VersionDePresupuesto AgregarVersion(int numero, bool enviada = true)
     {
         var version = VersionDePresupuesto.Crear(
             LocalId, _orden.Id, numero, [new ItemDePresupuesto("Pantalla OLED", TiposDeItemPresupuesto.Repuesto, 15000m)], UsuarioId,
             Ahora.AddDays(-1));
+        if (enviada)
+        {
+            version.Enviar(UsuarioId, Ahora.AddDays(-1));
+        }
+
         _ordenes.VersionesPresupuesto.Add(version);
         return version;
     }
@@ -157,10 +154,7 @@ public class ResponderPresupuestoHandlerTests
     [Fact]
     public async Task Una_orden_que_no_esta_esperando_aprobacion_devuelve_conflicto_sin_tocar_la_version()
     {
-        _orden.CambiarEstado(EstadosDeReparacion.EnPruebas);
-        _orden.CambiarEstado(EstadosDeReparacion.EnDiagnostico);
-        _orden.CambiarEstado(EstadosDeReparacion.EsperandoPresupuesto);
-        _orden.CambiarEstado(EstadosDeReparacion.PresupuestoEnviado);
+        OrdenesDePrueba.En(_orden, EstadosDeReparacion.Diagnosticando, Ahora);
         var version = AgregarVersion(1);
 
         var resultado = await Crear().HandleAsync(new ResponderPresupuestoCommand(_orden.Id, true), default);
@@ -168,7 +162,7 @@ public class ResponderPresupuestoHandlerTests
         Assert.Equal(TipoError.Conflicto, resultado.Error!.Tipo);
         Assert.Equal("fuera_de_esperando_aprobacion", resultado.Error.Codigo);
         Assert.Null(version.RespuestaAprobada);
-        AssertSinCambios(EstadosDeReparacion.PresupuestoEnviado);
+        AssertSinCambios(EstadosDeReparacion.Diagnosticando);
     }
 
     [Fact]
@@ -184,7 +178,7 @@ public class ResponderPresupuestoHandlerTests
     [Fact]
     public async Task Sin_presupuesto_vigente_devuelve_conflicto()
     {
-        // Se llegó a "esperando aprobación" con cambios de estado sueltos, sin crear ninguna versión.
+        // Se llegó a "esperando aprobación" directo en el dominio, sin crear ninguna versión.
         LlevarAEsperandoAprobacion();
 
         var resultado = await Crear().HandleAsync(new ResponderPresupuestoCommand(_orden.Id, true), default);
@@ -255,7 +249,7 @@ public class ResponderPresupuestoHandlerTests
     }
 
     [Fact]
-    public async Task Rechazar_registra_la_respuesta_y_pasa_a_presupuesto_rechazado()
+    public async Task Rechazar_registra_la_respuesta_y_pasa_a_devolucion_sin_reparar_con_plazo()
     {
         LlevarAEsperandoAprobacion();
         var vigente = AgregarVersion(1);
@@ -263,7 +257,8 @@ public class ResponderPresupuestoHandlerTests
         var resultado = await Crear().HandleAsync(new ResponderPresupuestoCommand(_orden.Id, false), default);
 
         Assert.True(resultado.EsExitoso);
-        Assert.Equal(EstadosDeReparacion.PresupuestoRechazado, resultado.Valor!.Estado);
+        Assert.Equal(EstadosDeReparacion.DevolucionSinReparar, resultado.Valor!.Estado);
+        Assert.Equal(Ahora, resultado.Valor.PlazoRetiroDesde);
         AssertRespuesta(vigente, false, Ahora, UsuarioId);
         Assert.False(resultado.Valor.PresupuestoVigente!.RespuestaAprobada);
         Assert.Equal(1, _ordenes.Guardados);
@@ -275,7 +270,7 @@ public class ResponderPresupuestoHandlerTests
             [new CambioDeCampo("version_presupuesto", null, "1"), new CambioDeCampo("respuesta", null, "rechazado")],
             _auditoria.Registros[0].Cambios);
         Assert.Equal(
-            [new CambioDeCampo("estado", EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.PresupuestoRechazado)],
+            [new CambioDeCampo("estado", EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.DevolucionSinReparar)],
             _auditoria.Registros[1].Cambios);
     }
 
@@ -291,5 +286,35 @@ public class ResponderPresupuestoHandlerTests
         Assert.True(resultado.EsExitoso);
         Assert.True(nueva.RespuestaAprobada);
         Assert.Equal(EstadosDeReparacion.Aprobado, _orden.Estado);
+    }
+
+    [Fact]
+    public async Task Un_borrador_encima_de_la_enviada_no_se_responde_se_responde_la_enviada()
+    {
+        LlevarAEsperandoAprobacion();
+        var enviada = AgregarVersion(1);
+        var borrador = AgregarVersion(2, enviada: false);
+
+        var resultado = await Crear().HandleAsync(new ResponderPresupuestoCommand(_orden.Id, true), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.True(enviada.RespuestaAprobada);
+        Assert.Null(borrador.RespuestaAprobada);
+        Assert.Equal(
+            [new CambioDeCampo("version_presupuesto", null, "1"), new CambioDeCampo("respuesta", null, "aprobado")],
+            _auditoria.Registros[0].Cambios);
+    }
+
+    [Fact]
+    public async Task Con_solo_un_borrador_no_hay_nada_para_responder()
+    {
+        LlevarAEsperandoAprobacion();
+        var borrador = AgregarVersion(1, enviada: false);
+
+        var resultado = await Crear().HandleAsync(new ResponderPresupuestoCommand(_orden.Id, true), default);
+
+        Assert.Equal("sin_presupuesto_vigente", resultado.Error!.Codigo);
+        Assert.Null(borrador.RespuestaAprobada);
+        AssertSinCambios(EstadosDeReparacion.EsperandoAprobacion);
     }
 }

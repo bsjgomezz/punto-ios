@@ -33,8 +33,8 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(esperados.Order(StringComparer.Ordinal), roles.Select(r => r.Nombre).Order(StringComparer.Ordinal));
         Assert.All(roles, r => Assert.True(r.EsDeSistema));
         Assert.Equal(Permisos.Catalogo.Count, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
-        Assert.Equal(22, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
-        Assert.Equal(22, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
+        Assert.Equal(23, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
+        Assert.Equal(23, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
 
         // Admin2: exactamente el catálogo completo, igual que el Administrador.
         var todos = Permisos.Catalogo.Keys.Order(StringComparer.Ordinal).ToList();
@@ -47,11 +47,21 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
             todos.Except(new[] { Permisos.UsuariosVer, Permisos.UsuariosGestionar, Permisos.RolesVer }),
             gestion.Permisos);
         Assert.Equal(Permisos.Catalogo.Count - 3, gestion.Permisos.Count);
-        Assert.Equal(19, gestion.Permisos.Count);
+        Assert.Equal(20, gestion.Permisos.Count);
         Assert.DoesNotContain(Permisos.UsuariosVer, gestion.Permisos);
         Assert.DoesNotContain(Permisos.UsuariosGestionar, gestion.Permisos);
         Assert.DoesNotContain(Permisos.RolesVer, gestion.Permisos);
-        Assert.Contains(Permisos.ReparacionesEntregar, gestion.Permisos);
+        // Flujo simplificado (Fase 8b): los tres roles de administración tienen las tres acciones de la orden.
+        foreach (var rolId in new[] { RolesDeSistema.AdministradorId, RolesDeSistema.Admin2Id, RolesDeSistema.GestionId })
+        {
+            var permisos = roles.Single(r => r.Id == rolId).Permisos;
+            Assert.Contains(Permisos.ReparacionesRecepcion, permisos);
+            Assert.Contains(Permisos.ReparacionesTrabajoTecnico, permisos);
+            Assert.Contains(Permisos.ReparacionesCancelar, permisos);
+        }
+
+        Assert.DoesNotContain("reparaciones.cambiar_estado", Permisos.Catalogo.Keys);
+        Assert.DoesNotContain("reparaciones.entregar", Permisos.Catalogo.Keys);
         Assert.Contains(Permisos.ReparacionesReparar, gestion.Permisos);
         Assert.Contains(Permisos.PresupuestosGestionar, gestion.Permisos);
         Assert.Contains(Permisos.CelularesVer, gestion.Permisos);
@@ -61,12 +71,13 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Contains(Permisos.CelularesVerCostos, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos);
         Assert.Contains(Permisos.CelularesVerCostos, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos);
 
-        // Técnico (9) y Recepción/Ventas (14) no ven costos de celulares: sus listas exactas no incluyen celulares.ver_costos.
+        // Técnico (9) y Recepción/Ventas (13) no ven costos de celulares: sus listas exactas no incluyen celulares.ver_costos.
+        // Ninguno de los dos cancela órdenes; el técnico no recibe ni entrega y Recepción no hace el trabajo técnico.
         Assert.Equal(
             [
                 Permisos.CelularesVer, Permisos.ClientesVer, Permisos.DispositivosVer, Permisos.DispositivosVerImei,
                 Permisos.PresupuestosGestionar,
-                Permisos.ReparacionesCambiarEstado, Permisos.ReparacionesReparar, Permisos.ReparacionesVer,
+                Permisos.ReparacionesReparar, Permisos.ReparacionesTrabajoTecnico, Permisos.ReparacionesVer,
                 Permisos.ReparacionesVerDesbloqueo,
             ],
             roles.Single(r => r.Id == RolesDeSistema.TecnicoId).Permisos);
@@ -75,8 +86,8 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
                 Permisos.CelularesVer, Permisos.ClientesCrear, Permisos.ClientesEditar, Permisos.ClientesSeguimiento,
                 Permisos.ClientesVer,
                 Permisos.DispositivosCrear, Permisos.DispositivosEditar, Permisos.DispositivosVer, Permisos.DispositivosVerImei,
-                Permisos.PresupuestosGestionar, Permisos.ReparacionesCambiarEstado, Permisos.ReparacionesCrear,
-                Permisos.ReparacionesEntregar, Permisos.ReparacionesVer,
+                Permisos.PresupuestosGestionar, Permisos.ReparacionesCrear, Permisos.ReparacionesRecepcion,
+                Permisos.ReparacionesVer,
             ],
             roles.Single(r => r.Id == RolesDeSistema.RecepcionVentasId).Permisos);
     }

@@ -10,14 +10,16 @@ namespace PuntoIOS.Application.Features.Reparaciones;
 
 /// <summary>
 /// Orden completa para el personal. El desbloqueo nunca viaja acá: solo si existe y de qué tipo es.
-/// <c>EstadosDisponibles</c>: estados a los que se puede pasar desde el actual con el cambio de estado genérico
-/// (no incluye "aprobado" ni "presupuesto_rechazado", que solo se alcanzan respondiendo el presupuesto, ni
-/// "entregado", que solo se alcanza con el endpoint de entrega).
+/// No hay "estados disponibles": cada cambio de estado es una acción con su endpoint y su permiso (SDD §6); el frontend
+/// muestra los botones según el estado y los permisos del usuario.
 /// Es la vista interna del taller: incluye <c>NotasInternas</c>, que son privadas. Un futuro DTO público para el
 /// cliente (portal de seguimiento, S18) NO debe reutilizar este record ni copiar <c>NotasInternas</c>.
-/// <c>PresupuestoVigente</c>: la versión de presupuesto de número más alto entre las no eliminadas, o null si todavía no se
+/// <c>PresupuestoVigente</c>: la versión de presupuesto de número más alto entre las no eliminadas (puede ser un borrador:
+/// ver <c>EnviadaEn</c>), o null si todavía no se
 /// presupuestó (o se eliminaron todas).
 /// Garantía y cobro (<c>GarantiaCodigo</c> a <c>EntregadoEn</c>): se graban al entregar; null hasta entonces.
+/// <c>InformeNoRealizado</c>: el informe de "No realizarlo" (lo ve también el cliente). <c>PlazoRetiroDesde</c>: desde
+/// cuándo corre el plazo de retiro de 30 días (listo para retirar o devolución sin reparar); null en otro estado.
 /// </summary>
 public sealed record OrdenReparacionDto(
     Guid Id,
@@ -35,7 +37,6 @@ public sealed record OrdenReparacionDto(
     DateTimeOffset CreadoEn,
     ChecklistDto Checklist,
     bool NoEnciende,
-    IReadOnlyList<string> EstadosDisponibles,
     string? Pruebas,
     string? Diagnostico,
     string? Mediciones,
@@ -48,7 +49,9 @@ public sealed record OrdenReparacionDto(
     decimal? MontoCobrado,
     string? MetodoPago,
     DateTimeOffset? EntregadoEn,
-    VersionDePresupuestoDto? PresupuestoVigente);
+    VersionDePresupuestoDto? PresupuestoVigente,
+    string? InformeNoRealizado,
+    DateTimeOffset? PlazoRetiroDesde);
 
 /// <summary>Checklist de ingreso. <c>Items</c>: código → resultado (solo los revisados).</summary>
 public sealed record ChecklistDto(IReadOnlyDictionary<string, bool> Items, int? SaludBateria, string? Notas);
@@ -81,6 +84,7 @@ public sealed record ItemPresupuestoDto(
 /// usuario del personal la registró), para que el taller lo vea como "respondido por el cliente desde el portal".
 /// <c>EliminadaEn</c> y <c>EliminadaPor</c>: cuándo y quién la eliminó (null si no está eliminada). Las eliminadas solo
 /// aparecen en el listado de versiones del personal; nunca son la vigente ni llegan al portal del cliente.
+/// <c>EnviadaEn</c> y <c>EnviadaPor</c>: cuándo y quién la envió al cliente; null = borrador (el cliente no lo ve).
 /// </summary>
 public sealed record VersionDePresupuestoDto(
     Guid Id,
@@ -94,7 +98,9 @@ public sealed record VersionDePresupuestoDto(
     string? RespondidoPor,
     bool RespondidoDesdePortal,
     DateTimeOffset? EliminadaEn,
-    string? EliminadaPor)
+    string? EliminadaPor,
+    DateTimeOffset? EnviadaEn,
+    string? EnviadaPor)
 {
     public static VersionDePresupuestoDto Desde(VersionDePresupuesto version, IReadOnlyDictionary<Guid, string> nombres) =>
         new(
@@ -109,14 +115,16 @@ public sealed record VersionDePresupuestoDto(
             version.RespondidoPorUsuarioId is { } r ? nombres.GetValueOrDefault(r) : null,
             version.RespuestaAprobada is not null && version.RespondidoPorUsuarioId is null,
             version.EliminadaEn,
-            version.EliminadaPorUsuarioId is { } e ? nombres.GetValueOrDefault(e) : null);
+            version.EliminadaPorUsuarioId is { } e ? nombres.GetValueOrDefault(e) : null,
+            version.EnviadaEn,
+            version.EnviadaPorUsuarioId is { } en ? nombres.GetValueOrDefault(en) : null);
 
     /// <summary>
-    /// Usuarios cuyos nombres hacen falta para armar el DTO de esta versión (quién la creó, quién registró la respuesta y
-    /// quién la eliminó).
+    /// Usuarios cuyos nombres hacen falta para armar el DTO de esta versión (quién la creó, quién la envió, quién registró
+    /// la respuesta y quién la eliminó).
     /// </summary>
     public static IEnumerable<Guid?> UsuariosDe(VersionDePresupuesto version) =>
-        [version.CreadoPorUsuarioId, version.RespondidoPorUsuarioId, version.EliminadaPorUsuarioId];
+        [version.CreadoPorUsuarioId, version.EnviadaPorUsuarioId, version.RespondidoPorUsuarioId, version.EliminadaPorUsuarioId];
 }
 
 /// <summary>Fila de los listados de órdenes.</summary>
@@ -162,12 +170,6 @@ internal sealed class ArmadorDeOrdenes(
                 o.CreadoEn,
                 new ChecklistDto(o.ChecklistItems.ToDictionary(i => i.Codigo, i => i.Valor), o.SaludBateria, o.NotasChecklist),
                 o.NoEnciende,
-                // Sin "aprobado" ni "presupuesto_rechazado": a esos estados solo se llega respondiendo el presupuesto
-                // (POST .../presupuestos/respuesta). Sin "entregado": solo se llega entregando (POST .../entrega).
-                // El cambio de estado genérico rechaza los tres.
-                MaquinaDeEstados.SiguientesEstados(o.Estado)
-                    .Where(e => e is not (EstadosDeReparacion.Aprobado or EstadosDeReparacion.PresupuestoRechazado or EstadosDeReparacion.Entregado))
-                    .ToList(),
                 o.Pruebas,
                 o.Diagnostico,
                 o.Mediciones,
@@ -180,7 +182,9 @@ internal sealed class ArmadorDeOrdenes(
                 o.MontoCobrado,
                 o.MetodoPago,
                 o.EntregadoEn,
-                vigentes.TryGetValue(o.Id, out var vigente) ? VersionDePresupuestoDto.Desde(vigente, nombres) : null))
+                vigentes.TryGetValue(o.Id, out var vigente) ? VersionDePresupuestoDto.Desde(vigente, nombres) : null,
+                o.InformeNoRealizado,
+                o.PlazoRetiroDesde))
             .ToList();
     }
 

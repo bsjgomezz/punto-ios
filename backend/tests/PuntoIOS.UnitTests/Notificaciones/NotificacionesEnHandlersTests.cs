@@ -16,6 +16,7 @@ using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
 using PuntoIOS.UnitTests.Portal;
 using PuntoIOS.UnitTests.Proveedores;
+using PuntoIOS.UnitTests.Reparaciones;
 
 namespace PuntoIOS.UnitTests.Notificaciones;
 
@@ -33,12 +34,6 @@ public class NotificacionesEnHandlersTests
     private static readonly Guid Recepcion = Guid.NewGuid();
     private static readonly Guid Admin = Guid.NewGuid();
 
-    private static readonly string[] HastaEsperandoPresupuesto =
-        [EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto];
-
-    private static readonly string[] HastaEsperandoAprobacion =
-        [.. HastaEsperandoPresupuesto, EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion];
-
     private readonly NotificacionRepoEnMemoria _notificaciones = new();
     private readonly DestinatariosEnMemoria _destinatarios = new();
     private readonly ClienteRepoEnMemoria _clientes = new();
@@ -52,7 +47,7 @@ public class NotificacionesEnHandlersTests
     {
         _destinatarios
             .Con(Tecnico, true, Permisos.ReparacionesReparar)
-            .Con(Recepcion, true, Permisos.ReparacionesEntregar)
+            .Con(Recepcion, true, Permisos.ReparacionesRecepcion)
             .Con(Admin, true, [.. Permisos.Catalogo.Keys]);
         _ana = Cliente.Registrar(LocalId, "Ana", "Pérez", "3498 111111", null, null, null, null, Ahora);
         _clientes.Clientes.Add(_ana);
@@ -62,17 +57,13 @@ public class NotificacionesEnHandlersTests
 
     private NotificadorDeReparaciones Notificador() => new(_notificaciones, _destinatarios, _clientes, _dispositivos);
 
-    /// <summary>Orden de Ana asignada al técnico, llevada directo en el dominio por <paramref name="camino"/>.</summary>
-    private OrdenReparacion Orden(params string[] camino)
+    /// <summary>Orden de Ana asignada al técnico, llevada directo en el dominio hasta <paramref name="estado"/>.</summary>
+    private OrdenReparacion Orden(string estado = EstadosDeReparacion.Recibido)
     {
         var orden = OrdenReparacion.Recibir(
             LocalId, _ana.Id, _iphone.Id, "Pantalla rota", [TiposDeReparacion.Pantalla], null, Tecnico, null, null, null, null,
             Ahora.AddDays(-1));
-        foreach (var estado in camino)
-        {
-            orden.CambiarEstado(estado);
-        }
-
+        OrdenesDePrueba.En(orden, estado, Ahora.AddDays(-1));
         _ordenes.Ordenes.Add(orden);
         return orden;
     }
@@ -82,6 +73,7 @@ public class NotificacionesEnHandlersTests
         var version = VersionDePresupuesto.Crear(
             LocalId, orden.Id, numero, [new ItemDePresupuesto("Pantalla OLED", TiposDeItemPresupuesto.Repuesto, 15000m)],
             Recepcion, Ahora.AddHours(-2));
+        version.Enviar(Recepcion, Ahora.AddHours(-2));
         _ordenes.VersionesPresupuesto.Add(version);
         return version;
     }
@@ -110,24 +102,24 @@ public class NotificacionesEnHandlersTests
     private RecibirEquipoCommand Recepcionar(string? problema = "No carga") =>
         new(_ana.Id, _iphone.Id, null, problema, [TiposDeReparacion.ConectorDeCarga], null, Tecnico, null, null, null);
 
-    // ---- Cambio de estado ----
+    // ---- Acciones de estado ----
 
     [Fact]
-    public async Task Cambiar_estado_avisa_al_tecnico_y_una_transicion_invalida_no_avisa_nada()
+    public async Task Una_accion_avisa_al_tecnico_y_una_accion_rechazada_no_avisa_nada()
     {
         var orden = Orden();
 
         var invalida = await CambiarEstado(Recepcion).HandleAsync(
-            new CambiarEstadoOrdenCommand(orden.Id, EstadosDeReparacion.ListoParaRetirar), default);
-        var inexistente = await CambiarEstado(Recepcion).HandleAsync(
-            new CambiarEstadoOrdenCommand(orden.Id, "teletransportado"), default);
+            new CambiarEstadoOrdenCommand(orden.Id, AccionDeEstado.Terminar, ConfirmaTesteo: true), default);
+        var sinInforme = await CambiarEstado(Recepcion).HandleAsync(
+            new CambiarEstadoOrdenCommand(Orden(EstadosDeReparacion.Diagnosticando).Id, AccionDeEstado.NoRealizar, "corto"), default);
 
         Assert.Equal("transicion_invalida", invalida.Error!.Codigo);
-        Assert.Equal("estado_invalido", inexistente.Error!.Codigo);
+        Assert.Equal("informe_invalido", sinInforme.Error!.Codigo);
         Assert.Empty(_notificaciones.Notificaciones);
 
         var valida = await CambiarEstado(Recepcion).HandleAsync(
-            new CambiarEstadoOrdenCommand(orden.Id, EstadosDeReparacion.EnPruebas), default);
+            new CambiarEstadoOrdenCommand(orden.Id, AccionDeEstado.EmpezarDiagnostico), default);
 
         Assert.True(valida.EsExitoso);
         Assert.Equal([Tecnico], _notificaciones.Para(TiposDeNotificacion.EstadoCambiado));
@@ -135,13 +127,25 @@ public class NotificacionesEnHandlersTests
     }
 
     [Fact]
-    public async Task Cambiar_estado_hecho_por_el_propio_tecnico_no_le_avisa()
+    public async Task Una_accion_hecha_por_el_propio_tecnico_no_le_avisa()
     {
         var orden = Orden();
 
-        await CambiarEstado(Tecnico).HandleAsync(new CambiarEstadoOrdenCommand(orden.Id, EstadosDeReparacion.EnPruebas), default);
+        await CambiarEstado(Tecnico).HandleAsync(new CambiarEstadoOrdenCommand(orden.Id, AccionDeEstado.EmpezarDiagnostico), default);
 
         Assert.Empty(_notificaciones.Notificaciones);
+    }
+
+    [Fact]
+    public async Task No_realizarlo_avisa_a_recepcion_para_que_devuelva_el_equipo()
+    {
+        var orden = Orden(EstadosDeReparacion.Diagnosticando);
+
+        var resultado = await CambiarEstado(Tecnico).HandleAsync(
+            new CambiarEstadoOrdenCommand(orden.Id, AccionDeEstado.NoRealizar, "La placa está quemada, no tiene arreglo."), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal([Recepcion, Admin], _notificaciones.Para(TiposDeNotificacion.EstadoCambiado));
     }
 
     // ---- Entrega ----
@@ -152,9 +156,7 @@ public class NotificacionesEnHandlersTests
         var noEntregable = Orden();
         var fuera = await Entregar().HandleAsync(
             new EntregarOrdenCommand(noEntregable.Id, OpcionesDeGarantia.Dias30, 1000m, MetodosDePago.Efectivo), default);
-        var lista = Orden(
-            [.. HastaEsperandoAprobacion, EstadosDeReparacion.Aprobado, EstadosDeReparacion.EnReparacion,
-             EstadosDeReparacion.ReparacionCompletada, EstadosDeReparacion.ListoParaRetirar]);
+        var lista = Orden(EstadosDeReparacion.ListoParaRetirar);
         var invalida = await Entregar().HandleAsync(
             new EntregarOrdenCommand(lista.Id, "garantia_inventada", 1000m, MetodosDePago.Efectivo), default);
 
@@ -169,7 +171,7 @@ public class NotificacionesEnHandlersTests
         var aviso = Assert.Single(_notificaciones.Notificaciones);
         Assert.Equal(Tecnico, aviso.UsuarioId);
         Assert.Equal(TiposDeNotificacion.EstadoCambiado, aviso.Tipo);
-        Assert.EndsWith(": Entregado", aviso.Titulo);
+        Assert.EndsWith(": equipo entregado", aviso.Titulo);
     }
 
     // ---- Respuesta del personal ----
@@ -177,9 +179,9 @@ public class NotificacionesEnHandlersTests
     [Fact]
     public async Task Responder_el_presupuesto_avisa_solo_al_tecnico_y_un_rechazo_no_avisa_nada()
     {
-        var sinPresupuesto = Orden(HastaEsperandoPresupuesto);
+        var sinPresupuesto = Orden(EstadosDeReparacion.Diagnosticando);
         var fuera = await Responder().HandleAsync(new ResponderPresupuestoCommand(sinPresupuesto.Id, true), default);
-        var orden = Orden(HastaEsperandoAprobacion);
+        var orden = Orden(EstadosDeReparacion.EsperandoAprobacion);
         var vigente = Version(orden, 1);
         vigente.RegistrarRespuesta(true, Recepcion, Ahora);
         var yaRespondido = await Responder().HandleAsync(new ResponderPresupuestoCommand(orden.Id, true), default);
@@ -188,55 +190,49 @@ public class NotificacionesEnHandlersTests
         Assert.Equal("presupuesto_ya_respondido", yaRespondido.Error!.Codigo);
         Assert.Empty(_notificaciones.Notificaciones);
 
-        var otra = Orden(HastaEsperandoAprobacion);
+        var otra = Orden(EstadosDeReparacion.EsperandoAprobacion);
         Version(otra, 1);
         var aprobada = await Responder().HandleAsync(new ResponderPresupuestoCommand(otra.Id, true), default);
 
         Assert.True(aprobada.EsExitoso);
         var aviso = Assert.Single(_notificaciones.Notificaciones);
         Assert.Equal(Tecnico, aviso.UsuarioId);
-        Assert.EndsWith(": Aprobado", aviso.Titulo);
+        Assert.EndsWith(": presupuesto aprobado, a reparar", aviso.Titulo);
     }
 
     // ---- Presupuesto ----
 
     [Fact]
-    public async Task Crear_presupuesto_avisa_a_recepcion_y_al_tecnico_y_uno_invalido_no_avisa_nada()
+    public async Task Guardar_y_enviar_avisa_a_recepcion_y_al_tecnico_y_uno_invalido_o_un_borrador_no_avisan()
     {
-        var orden = Orden(HastaEsperandoPresupuesto);
+        var orden = Orden(EstadosDeReparacion.Diagnosticando);
 
-        var invalido = await CrearPresupuesto().HandleAsync(new CrearVersionPresupuestoCommand(orden.Id, []), default);
-        var entregada = Orden(
-            [.. HastaEsperandoAprobacion, EstadosDeReparacion.PresupuestoRechazado, EstadosDeReparacion.Entregado]);
+        var invalido = await CrearPresupuesto().HandleAsync(new CrearVersionPresupuestoCommand(orden.Id, [], Enviar: true), default);
+        var entregada = Orden(EstadosDeReparacion.Entregado);
         var finalizada = await CrearPresupuesto().HandleAsync(
-            new CrearVersionPresupuestoCommand(entregada.Id, [new("Cambio de pantalla", TiposDeItemPresupuesto.ManoDeObra, 100m)]), default);
-
-        Assert.Equal("presupuesto_invalido", invalido.Error!.Codigo);
-        Assert.Equal("orden_finalizada", finalizada.Error!.Codigo);
-        Assert.Empty(_notificaciones.Notificaciones);
-
-        var creado = await CrearPresupuesto().HandleAsync(
+            new CrearVersionPresupuestoCommand(
+                entregada.Id, [new("Cambio de pantalla", TiposDeItemPresupuesto.ManoDeObra, 100m)], Enviar: true),
+            default);
+        var borrador = await CrearPresupuesto().HandleAsync(
             new CrearVersionPresupuestoCommand(orden.Id, [new("Cambio de pantalla", TiposDeItemPresupuesto.ManoDeObra, 100m)]), default);
 
-        Assert.True(creado.EsExitoso);
+        Assert.Equal("presupuesto_invalido", invalido.Error!.Codigo);
+        Assert.Equal("presupuesto_no_editable", finalizada.Error!.Codigo);
+        Assert.True(borrador.EsExitoso);
+        Assert.Empty(_notificaciones.Notificaciones);
+
+        var enviado = await CrearPresupuesto().HandleAsync(
+            new CrearVersionPresupuestoCommand(
+                orden.Id, [new("Cambio de pantalla", TiposDeItemPresupuesto.ManoDeObra, 100m)], Enviar: true),
+            default);
+
+        Assert.True(enviado.EsExitoso);
         Assert.Equal([Admin], _notificaciones.Para(TiposDeNotificacion.PresupuestoCreado));
         Assert.Equal([Tecnico], _notificaciones.Para(TiposDeNotificacion.EstadoCambiado));
         Assert.Equal(2, _notificaciones.Notificaciones.Count);
-    }
-
-    [Fact]
-    public async Task Un_presupuesto_tras_un_rechazo_manda_un_solo_aviso_de_estado_al_tecnico()
-    {
-        var orden = Orden([.. HastaEsperandoAprobacion, EstadosDeReparacion.PresupuestoRechazado]);
-        Version(orden, 1);
-
-        await CrearPresupuesto().HandleAsync(
-            new CrearVersionPresupuestoCommand(orden.Id, [new("Cambio de pantalla", TiposDeItemPresupuesto.ManoDeObra, 100m)]), default);
-
-        Assert.Equal(EstadosDeReparacion.PresupuestoEnviado, orden.Estado);
-        var aviso = Assert.Single(_notificaciones.Notificaciones, n => n.Tipo == TiposDeNotificacion.EstadoCambiado);
-        Assert.Equal(Tecnico, aviso.UsuarioId);
-        Assert.Contains("Pasó de \"Presupuesto rechazado\" a \"Presupuesto enviado\"", aviso.Texto);
+        Assert.Contains(
+            "Pasó de \"Diagnosticando\" a \"Esperando aprobación\"",
+            Assert.Single(_notificaciones.Notificaciones, n => n.Tipo == TiposDeNotificacion.EstadoCambiado).Texto);
     }
 
     // ---- Recepción del equipo ----
@@ -281,7 +277,7 @@ public class NotificacionesEnHandlersTests
             new PortalOptions { ConsultasPorMinutoPorIp = 1000, ConsultasPorMinutoPorCodigo = 1000 }, reloj);
         var codigo = CodigoSeguimiento.Generar();
         _ana.AsignarCodigoSeguimiento(CodigoSeguimiento.Huella(codigo), "cifrado", Ahora);
-        var orden = Orden(HastaEsperandoAprobacion);
+        var orden = Orden(EstadosDeReparacion.EsperandoAprobacion);
         typeof(OrdenReparacion).GetProperty(nameof(OrdenReparacion.Numero))!.SetValue(orden, 7L);
         Version(orden, 1);
         var portal = new ResponderPresupuestoPortalHandler(

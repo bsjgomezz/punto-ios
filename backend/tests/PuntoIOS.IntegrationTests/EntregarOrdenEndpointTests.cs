@@ -40,73 +40,39 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
         return (await creada.Content.ReadFromJsonAsync<OrdenReparacionDto>())!;
     }
 
-    private static async Task LlevarAsync(HttpClient cliente, Guid ordenId, params string[] estados)
-    {
-        foreach (var estado in estados)
-        {
-            var respuesta = await cliente.PostAsJsonAsync($"{Ruta}/{ordenId}/estado", new CambiarEstadoRequest(estado));
-            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        }
-    }
-
-    private static async Task ResponderPresupuestoAsync(HttpClient admin, Guid ordenId, bool aprobado)
-    {
-        var respuesta = await admin.PostAsJsonAsync($"{Ruta}/{ordenId}/presupuestos/respuesta", new ResponderPresupuestoRequest(aprobado));
-        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-    }
-
     /// <summary>
-    /// Lleva la orden por el flujo real hasta "esperando_aprobacion": cambio genérico hasta esperando presupuesto →
-    /// se crea la versión 1 (queda en presupuesto enviado) → cambio genérico a esperando aprobación.
+    /// Orden nueva llevada por el flujo real hasta uno de los dos estados desde los que se puede entregar
+    /// ("listo_para_retirar" o "devolucion_sin_reparar", esta por "No realizarlo"), o "rechazada": el cliente rechazó el
+    /// presupuesto (también queda en "devolucion_sin_reparar").
     /// </summary>
-    private static async Task LlevarAEsperandoAprobacionAsync(HttpClient admin, Guid ordenId)
-    {
-        await LlevarAsync(admin, ordenId, "en_pruebas", "en_diagnostico", "esperando_presupuesto");
-        var presupuesto = await admin.PostAsJsonAsync(
-            $"{Ruta}/{ordenId}/presupuestos",
-            new CrearVersionPresupuestoRequest([await AyudasProveedores.RepuestoAsync(admin, "Conector de carga", 8000m)]));
-        Assert.Equal(HttpStatusCode.OK, presupuesto.StatusCode);
-        await LlevarAsync(admin, ordenId, "esperando_aprobacion");
-    }
-
-    /// <summary>Orden nueva llevada por el flujo real hasta uno de los tres estados desde los que se puede entregar.</summary>
     private static async Task<OrdenReparacionDto> OrdenEnAsync(HttpClient admin, string origen)
     {
         var orden = await OrdenAsync(admin);
-        switch (origen)
+        if (origen == "rechazada")
         {
-            case "listo_para_retirar":
-                await LlevarAEsperandoAprobacionAsync(admin, orden.Id);
-                await ResponderPresupuestoAsync(admin, orden.Id, aprobado: true);
-                await LlevarAsync(admin, orden.Id, "en_reparacion", "reparacion_completada", "listo_para_retirar");
-                break;
-            case "presupuesto_rechazado":
-                await LlevarAEsperandoAprobacionAsync(admin, orden.Id);
-                await ResponderPresupuestoAsync(admin, orden.Id, aprobado: false);
-                break;
-            case "irreparable":
-                await LlevarAsync(admin, orden.Id, "en_pruebas", "en_diagnostico", "irreparable");
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(origen), origen, null);
+            await AyudasOrdenes.LlevarAsync(admin, orden.Id, "esperando_aprobacion");
+            Assert.Equal(HttpStatusCode.OK, (await AyudasOrdenes.ResponderAsync(admin, orden.Id, false)).StatusCode);
+        }
+        else
+        {
+            await AyudasOrdenes.LlevarAsync(admin, orden.Id, origen);
         }
 
-        Assert.Equal(origen, (await admin.GetFromJsonAsync<OrdenReparacionDto>($"{Ruta}/{orden.Id}"))!.Estado);
         return orden;
     }
 
     private static Task<HttpResponseMessage> EntregarAsync(
-        HttpClient cliente, Guid ordenId, string? garantiaCodigo = "sin_garantia", decimal montoCobrado = 0m, string? metodoPago = "efectivo") =>
+        HttpClient cliente, Guid ordenId, string? garantiaCodigo = "sin_garantia", decimal? montoCobrado = 0m, string? metodoPago = "efectivo") =>
         cliente.PostAsJsonAsync($"{Ruta}/{ordenId}/entrega", new EntregarOrdenRequest(garantiaCodigo, montoCobrado, metodoPago));
 
     private static async Task<string?> CodigoAsync(HttpResponseMessage respuesta) =>
         (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("codigo").GetString();
 
-    private static void AssertEntrega(OrdenReparacionDto orden, string garantia, int? dias, decimal monto, string metodo)
+    private static void AssertEntrega(OrdenReparacionDto orden, string garantia, int? dias, decimal? monto, string? metodo)
     {
         Assert.Equal("entregado", orden.Estado);
-        Assert.Empty(orden.EstadosDisponibles);
         Assert.Null(orden.DesbloqueoTipo);
+        Assert.Null(orden.PlazoRetiroDesde);
         Assert.Equal(garantia, orden.GarantiaCodigo);
         Assert.Equal(dias, orden.GarantiaDias);
         Assert.NotNull(orden.EntregadoEn);
@@ -117,15 +83,12 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(metodo, orden.MetodoPago);
     }
 
-    [Theory]
-    [InlineData("listo_para_retirar")]
-    [InlineData("presupuesto_rechazado")]
-    [InlineData("irreparable")]
-    public async Task Entregar_registra_cobro_y_garantia_pasa_a_entregado_y_queda_en_el_historial(string origen)
+    [Fact]
+    public async Task Entregar_un_equipo_reparado_registra_cobro_y_garantia_pasa_a_entregado_y_queda_en_el_historial()
     {
         using var api = await TestApi.CrearAsync(postgres);
         var admin = api.ClienteAdministrador();
-        var orden = await OrdenEnAsync(admin, origen);
+        var orden = await OrdenEnAsync(admin, "listo_para_retirar");
 
         var respuesta = await EntregarAsync(admin, orden.Id, "30_dias", 18500.75m, "tarjeta_debito");
 
@@ -156,21 +119,54 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
         Assert.Contains(
             historial.Items,
             h => h.Accion == AccionesAuditadas.EstadoCambiado
-                && h.Cambios.SequenceEqual(new[] { new CambioDeCampo("estado", origen, "entregado") }));
+                && h.Cambios.SequenceEqual(new[] { new CambioDeCampo("estado", "listo_para_retirar", "entregado") }));
     }
 
-    [Fact]
-    public async Task Entregar_sin_garantia_deja_dias_y_vencimiento_vacios()
+    [Theory]
+    [InlineData("devolucion_sin_reparar")]
+    [InlineData("rechazada")]
+    public async Task Una_devolucion_sin_reparar_se_entrega_sin_cobro_ni_garantia(string origen)
     {
         using var api = await TestApi.CrearAsync(postgres);
         var admin = api.ClienteAdministrador();
-        var orden = await OrdenEnAsync(admin, "irreparable");
+        var orden = await OrdenEnAsync(admin, origen);
+        Assert.Equal("devolucion_sin_reparar", (await admin.GetFromJsonAsync<OrdenReparacionDto>($"{Ruta}/{orden.Id}"))!.Estado);
 
-        var respuesta = await EntregarAsync(admin, orden.Id, "sin_garantia", 0m, "efectivo");
+        var respuesta = await EntregarAsync(admin, orden.Id, null, null, null);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        AssertEntrega((await respuesta.Content.ReadFromJsonAsync<OrdenReparacionDto>())!, "sin_garantia", null, 0m, "efectivo");
-        AssertEntrega((await admin.GetFromJsonAsync<OrdenReparacionDto>($"{Ruta}/{orden.Id}"))!, "sin_garantia", null, 0m, "efectivo");
+        AssertEntrega((await respuesta.Content.ReadFromJsonAsync<OrdenReparacionDto>())!, "sin_garantia", null, null, null);
+        var historial = (await admin.GetFromJsonAsync<PagedResult<RegistroHistorialDto>>($"{Ruta}/{orden.Id}/historial"))!;
+        Assert.Contains(
+            historial.Items,
+            h => h.Accion == AccionesAuditadas.EstadoCambiado
+                && h.Cambios.SequenceEqual(new[] { new CambioDeCampo("estado", "devolucion_sin_reparar", "entregado") }));
+    }
+
+    [Fact]
+    public async Task Una_devolucion_sin_reparar_puede_cobrar_la_revision_pero_no_lleva_garantia()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        var orden = await OrdenEnAsync(admin, "devolucion_sin_reparar");
+
+        foreach (var (garantia, monto, metodo) in new (string?, decimal?, string?)[]
+                 {
+                     ("30_dias", null, null),
+                     (null, 5000m, null),
+                     (null, null, "efectivo"),
+                     (null, -1m, "efectivo"),
+                 })
+        {
+            var invalida = await EntregarAsync(admin, orden.Id, garantia, monto, metodo);
+            Assert.Equal(HttpStatusCode.BadRequest, invalida.StatusCode);
+            Assert.Equal("entrega_invalida", await CodigoAsync(invalida));
+        }
+
+        var respuesta = await EntregarAsync(admin, orden.Id, "sin_garantia", 5000m, "efectivo");
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        AssertEntrega((await respuesta.Content.ReadFromJsonAsync<OrdenReparacionDto>())!, "sin_garantia", null, 5000m, "efectivo");
     }
 
     [Fact]
@@ -180,12 +176,13 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
         var admin = api.ClienteAdministrador();
         var orden = await OrdenEnAsync(admin, "listo_para_retirar");
 
-        foreach (var (garantia, monto, metodo) in new (string?, decimal, string?)[]
+        foreach (var (garantia, monto, metodo) in new (string?, decimal?, string?)[]
                  {
                      ("90_dias", 1000m, "efectivo"),
                      (null, 1000m, "efectivo"),
                      ("30_dias", 1000m, "cheque"),
                      ("30_dias", 1000m, null),
+                     ("30_dias", null, "efectivo"),
                      ("30_dias", -1m, "efectivo"),
                      ("30_dias", 10.001m, "efectivo"),
                      ("30_dias", 100_000_000m, "efectivo"),
@@ -198,6 +195,7 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
 
         var sinCambios = (await admin.GetFromJsonAsync<OrdenReparacionDto>($"{Ruta}/{orden.Id}"))!;
         Assert.Equal("listo_para_retirar", sinCambios.Estado);
+        Assert.NotNull(sinCambios.PlazoRetiroDesde);
         Assert.Equal("pin", sinCambios.DesbloqueoTipo);
         Assert.Null(sinCambios.GarantiaCodigo);
         Assert.Null(sinCambios.GarantiaDias);
@@ -216,16 +214,20 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
         using var api = await TestApi.CrearAsync(postgres);
         var admin = api.ClienteAdministrador();
         var recibida = await OrdenAsync(admin);
+        var aprobada = await OrdenEnAsync(admin, "aprobado");
 
-        var fueraDeTurno = await EntregarAsync(admin, recibida.Id);
-        Assert.Equal(HttpStatusCode.Conflict, fueraDeTurno.StatusCode);
-        Assert.Equal("fuera_de_estado_entregable", await CodigoAsync(fueraDeTurno));
-        var sinCambios = (await admin.GetFromJsonAsync<OrdenReparacionDto>($"{Ruta}/{recibida.Id}"))!;
-        Assert.Equal("recibido", sinCambios.Estado);
-        Assert.Null(sinCambios.EntregadoEn);
+        foreach (var (orden, estado) in new[] { (recibida, "recibido"), (aprobada, "aprobado") })
+        {
+            var fueraDeTurno = await EntregarAsync(admin, orden.Id);
+            Assert.Equal(HttpStatusCode.Conflict, fueraDeTurno.StatusCode);
+            Assert.Equal("fuera_de_estado_entregable", await CodigoAsync(fueraDeTurno));
+            var sinCambios = (await admin.GetFromJsonAsync<OrdenReparacionDto>($"{Ruta}/{orden.Id}"))!;
+            Assert.Equal(estado, sinCambios.Estado);
+            Assert.Null(sinCambios.EntregadoEn);
+        }
 
         // Una orden ya entregada tampoco se vuelve a entregar.
-        var entregada = await OrdenEnAsync(admin, "irreparable");
+        var entregada = await OrdenEnAsync(admin, "listo_para_retirar");
         Assert.Equal(HttpStatusCode.OK, (await EntregarAsync(admin, entregada.Id, "15_dias", 500m, "efectivo")).StatusCode);
         var otraVez = await EntregarAsync(admin, entregada.Id, "60_dias", 9000m, "tarjeta_credito");
         Assert.Equal(HttpStatusCode.Conflict, otraVez.StatusCode);
@@ -238,27 +240,6 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
     }
 
     [Fact]
-    public async Task El_cambio_de_estado_generico_a_entregado_se_rechaza_desde_cualquier_estado()
-    {
-        using var api = await TestApi.CrearAsync(postgres);
-        var admin = api.ClienteAdministrador();
-
-        // Desde "recibido" la tabla ni siquiera lo permitiría; desde "irreparable" sí. En los dos casos: usar la entrega.
-        var recibida = await OrdenAsync(admin);
-        var irreparable = await OrdenEnAsync(admin, "irreparable");
-        // Ni el detalle lo ofrece: desde "irreparable" la tabla solo lleva a "entregado", que va por la entrega.
-        Assert.Empty((await admin.GetFromJsonAsync<OrdenReparacionDto>($"{Ruta}/{irreparable.Id}"))!.EstadosDisponibles);
-
-        foreach (var (orden, estado) in new[] { (recibida, "recibido"), (irreparable, "irreparable") })
-        {
-            var respuesta = await admin.PostAsJsonAsync($"{Ruta}/{orden.Id}/estado", new CambiarEstadoRequest("entregado"));
-            Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
-            Assert.Equal("usar_entrega", await CodigoAsync(respuesta));
-            Assert.Equal(estado, (await admin.GetFromJsonAsync<OrdenReparacionDto>($"{Ruta}/{orden.Id}"))!.Estado);
-        }
-    }
-
-    [Fact]
     public async Task Matriz_de_autorizacion_para_entregar()
     {
         using var api = await TestApi.CrearAsync(postgres);
@@ -266,6 +247,7 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
         var recepcion = api.Cliente(await api.RegistrarUsuarioAsync("recepcion@x.com", RolesDeSistema.RecepcionVentasId));
         var tecnico = api.Cliente(await api.RegistrarUsuarioAsync("tecnico@x.com", RolesDeSistema.TecnicoId));
         var gestion = api.Cliente(await api.RegistrarUsuarioAsync("gestion@x.com", RolesDeSistema.GestionId));
+        var admin2 = api.Cliente(await api.RegistrarUsuarioAsync("admin2@x.com", RolesDeSistema.Admin2Id));
         var anonimo = api.Cliente();
 
         var soloConsultaId = Guid.NewGuid();
@@ -280,17 +262,16 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
 
         var soloConsulta = api.Cliente(await api.RegistrarUsuarioAsync("consulta@x.com", soloConsultaId));
 
-        // Cobrar al entregar es de Recepción/Ventas (y del administrador): el técnico NO tiene el permiso.
-        var orden = await OrdenEnAsync(admin, "irreparable");
-        Assert.Equal(HttpStatusCode.Forbidden, (await EntregarAsync(tecnico, orden.Id)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await EntregarAsync(soloConsulta, orden.Id)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await EntregarAsync(anonimo, orden.Id)).StatusCode);
-        Assert.Equal("irreparable", (await admin.GetFromJsonAsync<OrdenReparacionDto>($"{Ruta}/{orden.Id}"))!.Estado);
+        // "Dispositivo entregado" (y cobrar) es de Recepción/Ventas y de administración: el técnico NO tiene el permiso.
+        var orden = await OrdenEnAsync(admin, "devolucion_sin_reparar");
+        Assert.Equal(HttpStatusCode.Forbidden, (await EntregarAsync(tecnico, orden.Id, null, null, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await EntregarAsync(soloConsulta, orden.Id, null, null, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await EntregarAsync(anonimo, orden.Id, null, null, null)).StatusCode);
+        Assert.Equal("devolucion_sin_reparar", (await admin.GetFromJsonAsync<OrdenReparacionDto>($"{Ruta}/{orden.Id}"))!.Estado);
 
-        // Gestión también entrega y cobra (tiene todo menos la administración de usuarios).
-        foreach (var cliente in new[] { recepcion, gestion, admin })
+        foreach (var cliente in new[] { recepcion, gestion, admin2, admin })
         {
-            var otra = await OrdenEnAsync(admin, "irreparable");
+            var otra = await OrdenEnAsync(admin, "listo_para_retirar");
             var respuesta = await EntregarAsync(cliente, otra.Id, "45_dias", 12000m, "transferencia_bancaria");
             Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
             AssertEntrega((await respuesta.Content.ReadFromJsonAsync<OrdenReparacionDto>())!, "45_dias", 45, 12000m, "transferencia_bancaria");

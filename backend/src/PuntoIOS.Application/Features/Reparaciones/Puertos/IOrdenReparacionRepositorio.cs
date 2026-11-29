@@ -62,7 +62,7 @@ public interface IOrdenReparacionRepositorio
 
     /// <summary>
     /// La versión vigente (número más alto entre las no eliminadas, ver <see cref="VersionDePresupuesto.VigenteEntre"/>),
-    /// o null si la orden no tiene ninguna sin eliminar.
+    /// o null si la orden no tiene ninguna sin eliminar. Puede ser un borrador: es la vista del personal.
     /// </summary>
     Task<VersionDePresupuesto?> ObtenerVersionVigentePresupuestoAsync(Guid ordenId, CancellationToken ct);
 
@@ -71,6 +71,16 @@ public interface IOrdenReparacionRepositorio
     /// consulta. Las órdenes sin presupuesto, o con todas sus versiones eliminadas, no figuran.
     /// </summary>
     Task<IReadOnlyList<VersionDePresupuesto>> ObtenerVersionesVigentesPresupuestoAsync(IEnumerable<Guid> ordenIds, CancellationToken ct);
+
+    /// <summary>
+    /// La versión enviada vigente (número más alto entre las no eliminadas y enviadas, ver
+    /// <see cref="VersionDePresupuesto.EnviadaVigenteEntre"/>): la que ve y responde el cliente. Null si no hay ninguna
+    /// enviada sin eliminar (los borradores nunca cuentan).
+    /// </summary>
+    Task<VersionDePresupuesto?> ObtenerVersionEnviadaVigenteAsync(Guid ordenId, CancellationToken ct);
+
+    /// <summary>La enviada vigente de cada orden indicada, en una sola consulta (para el portal). Sin enviadas, no figura.</summary>
+    Task<IReadOnlyList<VersionDePresupuesto>> ObtenerVersionesEnviadasVigentesAsync(IEnumerable<Guid> ordenIds, CancellationToken ct);
 
     /// <summary>Guarda los cambios. Al guardar una orden nueva, la base le asigna el número.</summary>
     Task GuardarCambiosAsync(CancellationToken ct);

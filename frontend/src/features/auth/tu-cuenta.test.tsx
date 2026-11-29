@@ -46,7 +46,7 @@ describe("TuCuenta", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual([
-      "Crear, editar y eliminar presupuestos y registrar su aprobación o rechazo",
+      "Armar, enviar y eliminar presupuestos y registrar su aprobación o rechazo",
       "Ver las órdenes de reparación",
       // Un permiso que la UI todavía no conoce se muestra con su código.
       "permiso.nuevo",

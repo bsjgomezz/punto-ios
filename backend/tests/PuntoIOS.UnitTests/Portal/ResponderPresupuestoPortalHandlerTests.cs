@@ -11,6 +11,7 @@ using PuntoIOS.Infrastructure.Portal;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
 using PuntoIOS.UnitTests.Notificaciones;
+using PuntoIOS.UnitTests.Reparaciones;
 
 namespace PuntoIOS.UnitTests.Portal;
 
@@ -74,25 +75,21 @@ public class ResponderPresupuestoPortalHandlerTests
             LocalId, cliente.Id, equipo.Id, "Pantalla rota", [TiposDeReparacion.Pantalla], null, null, null, null, null, null,
             Ahora.AddDays(-1));
         AsignarNumero(orden, numero);
-        string[] camino =
-        [
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion,
-        ];
-        foreach (var estado in camino.Take(Array.IndexOf(camino, hasta) + 1))
-        {
-            orden.CambiarEstado(estado);
-        }
-
+        OrdenesDePrueba.En(orden, hasta, Ahora.AddDays(-1));
         _ordenes.Ordenes.Add(orden);
         return orden;
     }
 
-    private VersionDePresupuesto Presupuesto(OrdenReparacion orden, int numero, decimal monto = 15000m)
+    private VersionDePresupuesto Presupuesto(OrdenReparacion orden, int numero, decimal monto = 15000m, bool enviada = true)
     {
         var version = VersionDePresupuesto.Crear(
             LocalId, orden.Id, numero, [new ItemDePresupuesto("Pantalla OLED", TiposDeItemPresupuesto.Repuesto, monto)],
             Guid.NewGuid(), Ahora.AddHours(-2));
+        if (enviada)
+        {
+            version.Enviar(null, Ahora.AddHours(-2));
+        }
+
         _ordenes.VersionesPresupuesto.Add(version);
         return version;
     }
@@ -193,14 +190,15 @@ public class ResponderPresupuestoPortalHandlerTests
     }
 
     [Fact]
-    public async Task Rechazar_pasa_la_orden_a_presupuesto_rechazado()
+    public async Task Rechazar_pasa_la_orden_a_devolucion_sin_reparar_con_plazo_de_retiro()
     {
         var (orden, version) = EsperandoAprobacion();
 
         var resultado = await ResponderAsync(_codigo, 7, 1, false);
 
         Assert.True(resultado.EsExitoso);
-        Assert.Equal(EstadosDeReparacion.PresupuestoRechazado, orden.Estado);
+        Assert.Equal(EstadosDeReparacion.DevolucionSinReparar, orden.Estado);
+        Assert.Equal(Ahora, orden.PlazoRetiroDesde);
         Assert.False(version.RespuestaAprobada);
         Assert.Equal(Ahora, version.RespondidoEn);
         Assert.Null(version.RespondidoPorUsuarioId);
@@ -209,7 +207,7 @@ public class ResponderPresupuestoPortalHandlerTests
             new CambioDeCampo("respuesta", null, "rechazado"),
             Assert.Single(_auditoria.Registros, r => r.Accion == AccionesAuditadas.PresupuestoRespondido).Cambios);
         Assert.Contains(
-            new CambioDeCampo("estado", "esperando_aprobacion", "presupuesto_rechazado"),
+            new CambioDeCampo("estado", "esperando_aprobacion", "devolucion_sin_reparar"),
             Assert.Single(_auditoria.Registros, r => r.Accion == AccionesAuditadas.EstadoCambiado).Cambios);
         Assert.Equal(EstadosDePresupuestoPortal.Rechazado, Assert.Single(resultado.Valor!.Reparaciones).Presupuesto!.Estado);
     }
@@ -255,16 +253,16 @@ public class ResponderPresupuestoPortalHandlerTests
         var personalId = Guid.NewGuid();
         var respondidoEn = Ahora.AddHours(-1);
         version.RegistrarRespuesta(true, personalId, respondidoEn);
-        orden.CambiarEstado(EstadosDeReparacion.Aprobado);
-        orden.CambiarEstado(EstadosDeReparacion.EnReparacion);
+        orden.Ejecutar(AccionDeEstado.AprobarPresupuesto, respondidoEn);
+        orden.Ejecutar(AccionDeEstado.Terminar, respondidoEn);
 
         var misma = await ResponderAsync(_codigo, 7, 1, true);
         var contraria = await ResponderAsync(_codigo, 7, 1, false);
 
         Assert.True(misma.EsExitoso);
-        Assert.Equal(EstadosDeReparacion.EnReparacion, Assert.Single(misma.Valor!.Reparaciones).Estado);
+        Assert.Equal(EstadosDeReparacion.ListoParaRetirar, Assert.Single(misma.Valor!.Reparaciones).Estado);
         AssertError(contraria, TipoError.Conflicto, "presupuesto_ya_respondido");
-        Assert.Equal(EstadosDeReparacion.EnReparacion, orden.Estado);
+        Assert.Equal(EstadosDeReparacion.ListoParaRetirar, orden.Estado);
         Assert.Equal(personalId, version.RespondidoPorUsuarioId);
         Assert.Equal(respondidoEn, version.RespondidoEn);
         Assert.Equal(0, _ordenes.Guardados);
@@ -363,27 +361,59 @@ public class ResponderPresupuestoPortalHandlerTests
     [Fact]
     public async Task Sin_respuesta_previa_y_fuera_de_esperando_aprobacion_da_conflicto()
     {
-        var orden = Orden(_ana, 7, EstadosDeReparacion.PresupuestoEnviado);
+        var orden = Orden(_ana, 7, EstadosDeReparacion.Diagnosticando);
         var version = Presupuesto(orden, 1);
 
         var resultado = await ResponderAsync(_codigo, 7, 1, true);
 
         AssertError(resultado, TipoError.Conflicto, "fuera_de_esperando_aprobacion");
         Assert.Null(version.RespuestaAprobada);
-        Assert.Equal(EstadosDeReparacion.PresupuestoEnviado, orden.Estado);
+        Assert.Equal(EstadosDeReparacion.Diagnosticando, orden.Estado);
         Assert.Empty(_auditoria.Registros);
     }
 
     [Fact]
     public async Task Una_orden_sin_presupuesto_da_sin_presupuesto_vigente()
     {
-        var orden = Orden(_ana, 7, EstadosDeReparacion.EnDiagnostico);
+        var orden = Orden(_ana, 7, EstadosDeReparacion.Diagnosticando);
 
         var resultado = await ResponderAsync(_codigo, 7, 1, true);
 
         AssertError(resultado, TipoError.Conflicto, "sin_presupuesto_vigente");
-        Assert.Equal(EstadosDeReparacion.EnDiagnostico, orden.Estado);
+        Assert.Equal(EstadosDeReparacion.Diagnosticando, orden.Estado);
         Assert.Empty(_auditoria.Registros);
+    }
+
+    [Fact]
+    public async Task Un_borrador_no_se_puede_responder_desde_el_portal_ni_se_revela()
+    {
+        var orden = Orden(_ana, 7, EstadosDeReparacion.EsperandoAprobacion);
+        var borrador = Presupuesto(orden, 1, enviada: false);
+
+        var resultado = await ResponderAsync(_codigo, 7, 1, true);
+
+        // Mismo error que si no hubiera ningún presupuesto: el número de un borrador no existe para el cliente.
+        AssertError(resultado, TipoError.Conflicto, "sin_presupuesto_vigente");
+        Assert.Null(borrador.RespuestaAprobada);
+        Assert.Equal(EstadosDeReparacion.EsperandoAprobacion, orden.Estado);
+        Assert.Empty(_auditoria.Registros);
+    }
+
+    [Fact]
+    public async Task Con_un_borrador_encima_el_cliente_sigue_respondiendo_la_enviada()
+    {
+        var (orden, enviada) = EsperandoAprobacion();
+        var borrador = Presupuesto(orden, 2, enviada: false);
+
+        var aBorrador = await ResponderAsync(_codigo, 7, 2, true);
+        var aEnviada = await ResponderAsync(_codigo, 7, 1, true);
+
+        AssertError(aBorrador, TipoError.Conflicto, "presupuesto_desactualizado");
+        Assert.True(aEnviada.EsExitoso);
+        Assert.True(enviada.RespuestaAprobada);
+        Assert.Null(borrador.RespuestaAprobada);
+        Assert.Equal(EstadosDeReparacion.Aprobado, orden.Estado);
+        Assert.Equal(1, Assert.Single(aEnviada.Valor!.Reparaciones).Presupuesto!.Numero);
     }
 
     [Fact]
@@ -498,18 +528,12 @@ public class ResponderPresupuestoPortalHandlerTests
         orden.ActualizarDatosTecnicos(
             "PruebasMarcador", "DiagnosticoMarcador", "MedicionesMarcador", ["ComponenteMarcador"], "TrabajoMarcador",
             "NotasInternasMarcador");
-        foreach (var estado in new[]
-        {
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion,
-        })
-        {
-            orden.CambiarEstado(estado);
-        }
+        OrdenesDePrueba.En(orden, EstadosDeReparacion.EsperandoAprobacion, Ahora);
 
         _ordenes.Ordenes.Add(orden);
         var version = VersionDePresupuesto.Crear(
             LocalId, orden.Id, 1, [new ItemDePresupuesto("Conector", TiposDeItemPresupuesto.Repuesto, 8000m)], creadorId, Ahora);
+        version.Enviar(creadorId, Ahora);
         _ordenes.VersionesPresupuesto.Add(version);
 
         var respuesta = await ResponderAsync(codigo, 31, 1, true);
@@ -538,7 +562,7 @@ public class ResponderPresupuestoPortalHandlerTests
             "nombre", "equipos", "reparaciones", "marca", "modelo", "almacenamiento", "color", "imeiUltimosDigitos", "numero",
             "estado", "activa", "equipo", "problemaInformado", "tiposReparacion", "otroTipoDescripcion",
             "fechaEstimadaEntrega", "ingresoEn", "entregadoEn", "presupuesto", "items", "total", "respondidoEn",
-            "descripcion", "tipo", "monto",
+            "descripcion", "tipo", "monto", "informeNoRealizado",
         };
         Assert.Subset(permitidos, NombresDePropiedades(json));
         Assert.Equal(EstadosDePresupuestoPortal.Aprobado, Assert.Single(respuesta.Valor!.Reparaciones).Presupuesto!.Estado);

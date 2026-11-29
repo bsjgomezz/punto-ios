@@ -1,13 +1,13 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { OrdenResumen } from "./api";
+import { ESTADOS, type OrdenResumen } from "./api";
 import { ListaOrdenes } from "./lista-ordenes";
 
 const ordenes: OrdenResumen[] = [
   {
     id: "o1",
     numero: 25,
-    estado: "en_diagnostico",
+    estado: "diagnosticando",
     clienteId: "c1",
     cliente: "Gomez, Leonardo",
     equipo: "Apple iPhone 14 Plus",
@@ -45,7 +45,7 @@ describe("ListaOrdenes", () => {
     const enlace = screen.getByRole("link", { name: /^Orden 25 Apple iPhone 14 Plus · Gomez, Leonardo/ });
     expect(enlace).toHaveAttribute("href", "/reparaciones/o1");
     expect(within(enlace).getByText("25")).toBeInTheDocument();
-    expect(within(enlace).getByText("En diagnóstico")).toBeInTheDocument();
+    expect(within(enlace).getByText("Diagnosticando")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Orden 26 Apple iPhone 13 · Pérez, Ana/ })).toHaveAttribute("href", "/reparaciones/o2");
   });
 
@@ -55,5 +55,25 @@ describe("ListaOrdenes", () => {
     const enlace = screen.getByRole("link", { name: /^Orden 25 Apple iPhone 14 Plus/ });
     expect(enlace).not.toHaveTextContent("Gomez, Leonardo");
     expect(enlace).toHaveTextContent("Técnico 1");
+  });
+
+  it("muestra la insignia de cada uno de los nueve estados con su nombre y su código", () => {
+    const todas = ESTADOS.map((e, i) => ({ ...ordenes[0], id: `o${i}`, numero: i + 1, estado: e.codigo }));
+    render(<ListaOrdenes ordenes={todas} />);
+
+    expect(ESTADOS.map((e) => e.nombre)).toEqual([
+      "A la espera de recibir",
+      "Recibido",
+      "Diagnosticando",
+      "Esperando aprobación",
+      "Aprobado",
+      "Listo para retirar",
+      "Devolución sin reparar",
+      "Entregado",
+      "Cancelado",
+    ]);
+    for (const estado of ESTADOS) {
+      expect(screen.getByText(estado.nombre, { selector: ".estado-chip" })).toHaveAttribute("data-estado", estado.codigo);
+    }
   });
 });

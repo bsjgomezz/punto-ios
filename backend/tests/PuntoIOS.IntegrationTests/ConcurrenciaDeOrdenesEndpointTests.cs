@@ -37,10 +37,10 @@ public class ConcurrenciaDeOrdenesEndpointTests(PostgresFixture postgres) : ICla
     private static Task<HttpResponseMessage> CrearVersionAsync(HttpClient admin, Guid ordenId, decimal monto) =>
         admin.PostAsJsonAsync(
             $"{Reparaciones}/{ordenId}/presupuestos",
-            new CrearVersionPresupuestoRequest([new("Cambio de pantalla", "mano_obra", monto)]));
+            new CrearVersionPresupuestoRequest([new("Cambio de pantalla", "mano_obra", monto)], Enviar: true));
 
-    private static Task<HttpResponseMessage> CambiarEstadoAsync(HttpClient admin, Guid ordenId, string estado) =>
-        admin.PostAsJsonAsync($"{Reparaciones}/{ordenId}/estado", new CambiarEstadoRequest(estado));
+    private static Task<HttpResponseMessage> IniciarDiagnosticoAsync(HttpClient admin, Guid ordenId) =>
+        AyudasOrdenes.IniciarDiagnosticoAsync(admin, ordenId);
 
     private static Task<HttpResponseMessage> EntregarAsync(HttpClient admin, Guid ordenId) =>
         admin.PostAsJsonAsync($"{Reparaciones}/{ordenId}/entrega", new EntregarOrdenRequest("30_dias", 18500.75m, "tarjeta_debito"));
@@ -64,7 +64,7 @@ public class ConcurrenciaDeOrdenesEndpointTests(PostgresFixture postgres) : ICla
         var orden = await AyudasRespuestaPortal.OrdenEsperandoAprobacionAsync(admin, clienteId);
         var aprobada = await ResponderComoPersonalAsync(admin, orden.Id, aprobado: true);
         Assert.Equal(HttpStatusCode.OK, aprobada.StatusCode);
-        await AyudasRespuestaPortal.LlevarAsync(admin, orden.Id, "en_reparacion", "reparacion_completada", "listo_para_retirar");
+        Assert.Equal(HttpStatusCode.OK, (await AyudasOrdenes.TerminarAsync(admin, orden.Id)).StatusCode);
         return orden;
     }
 
@@ -114,7 +114,7 @@ public class ConcurrenciaDeOrdenesEndpointTests(PostgresFixture postgres) : ICla
             Assert.NotNull(ganadora);
             var ganoElPortal = vigente.RespondidoDesdePortal;
             Assert.Equal(ganoElPortal ? apruebaElPortal : apruebaElTaller, ganadora.Value);
-            Assert.Equal(ganadora.Value ? "aprobado" : "presupuesto_rechazado", leida.Estado);
+            Assert.Equal(ganadora.Value ? "aprobado" : "devolucion_sin_reparar", leida.Estado);
 
             var exitosasDelTaller = 0;
             var exitosasDelPortal = 0;
@@ -285,7 +285,7 @@ public class ConcurrenciaDeOrdenesEndpointTests(PostgresFixture postgres) : ICla
     public async Task Entregas_simultaneas_registran_una_sola_entrega()
     {
         using var api = await CrearApiAsync();
-        // El administrador tiene el permiso reparaciones.entregar (lo exige el endpoint).
+        // El administrador tiene el permiso reparaciones.recepcion (lo exige el endpoint).
         var admin = api.ClienteAdministrador();
         var ana = await AyudasPortal.CrearClienteAsync(admin);
         var ordenes = new List<OrdenReparacionDto>();
@@ -323,11 +323,11 @@ public class ConcurrenciaDeOrdenesEndpointTests(PostgresFixture postgres) : ICla
     }
 
     /// <summary>
-    /// (e) Varios cambios simultáneos al mismo estado de destino: uno gana, los demás ven la orden ya en ese estado y
-    /// reciben 409 <c>transicion_invalida</c>. Un solo registro de esa transición.
+    /// (e) La misma acción enviada varias veces a la vez ("Empezar a diagnosticar" con doble clic o dos personas): una gana,
+    /// las demás ven la orden ya en ese estado y reciben 409 <c>ya_en_estado</c>. Un solo registro de esa transición.
     /// </summary>
     [Fact]
-    public async Task Cambios_de_estado_simultaneos_al_mismo_destino_aplican_uno_solo()
+    public async Task Acciones_simultaneas_al_mismo_destino_aplican_una_sola()
     {
         using var api = await CrearApiAsync();
         var admin = api.ClienteAdministrador();
@@ -340,22 +340,22 @@ public class ConcurrenciaDeOrdenesEndpointTests(PostgresFixture postgres) : ICla
 
         foreach (var orden in ordenes)
         {
-            var respuestas = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => CambiarEstadoAsync(admin, orden.Id, "en_pruebas")));
+            var respuestas = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => IniciarDiagnosticoAsync(admin, orden.Id)));
 
             AssertSinErroresInternos(respuestas);
             var ganadora = Assert.Single(respuestas, r => r.StatusCode == HttpStatusCode.OK);
-            Assert.Equal("en_pruebas", (await ganadora.Content.ReadFromJsonAsync<OrdenReparacionDto>())!.Estado);
+            Assert.Equal("diagnosticando", (await ganadora.Content.ReadFromJsonAsync<OrdenReparacionDto>())!.Estado);
             foreach (var perdedora in respuestas.Where(r => r != ganadora))
             {
                 Assert.Equal(HttpStatusCode.Conflict, perdedora.StatusCode);
-                Assert.Equal("transicion_invalida", await AyudasPortal.CodigoDeErrorAsync(perdedora));
+                Assert.Equal("ya_en_estado", await AyudasPortal.CodigoDeErrorAsync(perdedora));
             }
 
-            Assert.Equal("en_pruebas", (await AyudasRespuestaPortal.OrdenAsync(admin, orden.Id)).Estado);
+            Assert.Equal("diagnosticando", (await AyudasRespuestaPortal.OrdenAsync(admin, orden.Id)).Estado);
             Assert.Single(
                 await AyudasRespuestaPortal.HistorialAsync(admin, orden.Id),
                 h => h.Accion == AccionesAuditadas.EstadoCambiado
-                    && h.Cambios.SequenceEqual(new[] { new CambioDeCampo("estado", "recibido", "en_pruebas") }));
+                    && h.Cambios.SequenceEqual(new[] { new CambioDeCampo("estado", "recibido", "diagnosticando") }));
         }
     }
 }

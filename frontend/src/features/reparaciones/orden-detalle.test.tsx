@@ -71,18 +71,28 @@ function stubApi(permisos: string[], ordenPersonalizada: unknown = orden, fotos:
   return fetchMock;
 }
 
-const PERMISOS_ESTADO = ["reparaciones.ver", "reparaciones.cambiar_estado"];
+/** Todas las acciones de estado (como un administrador): recepción, trabajo técnico, cancelar y presupuestos. */
+const PERMISOS_ESTADO = [
+  "reparaciones.ver",
+  "reparaciones.recepcion",
+  "reparaciones.trabajo_tecnico",
+  "reparaciones.cancelar",
+  "presupuestos.gestionar",
+];
 
-/** Orden en "recibido" con transiciones disponibles; el POST de cambio de estado responde `respuestaPost`. */
+/** Endpoints de las acciones de estado (SDD §6). */
+const RUTA_DE_ACCION = /\/reparaciones\/o1\/(recibir|diagnostico\/iniciar|no-realizar|terminar|cancelar)$/;
+
+/** Orden (por defecto "recibido"); el POST de cualquier acción de estado responde `respuestaPost`. */
 function stubCambioDeEstado(
   respuestaPost: () => Response,
-  ordenInicial: unknown = { ...orden, estadosDisponibles: ["en_pruebas", "en_diagnostico", "cancelado"] },
+  ordenInicial: unknown = orden,
   historial: unknown[] = [],
   permisos: string[] = PERMISOS_ESTADO,
 ) {
   const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url, init) => {
     if (url.includes("/api/v1/me")) return Promise.resolve(json(me(permisos)));
-    if (init?.method === "POST" && url.endsWith("/estado")) return Promise.resolve(respuestaPost());
+    if (init?.method === "POST" && RUTA_DE_ACCION.test(url)) return Promise.resolve(respuestaPost());
     if (url.includes("/historial")) return Promise.resolve(json({ items: historial }));
     if (url.endsWith("/fotos")) return Promise.resolve(json([]));
     return Promise.resolve(json(ordenInicial));
@@ -148,82 +158,245 @@ describe("OrdenDetalle", () => {
     expect(await screen.findByRole("img", { name: "Foto del equipo" }, { timeout: 3000 })).toBeInTheDocument();
   });
 
-  describe("cambio de estado", () => {
-    it("no muestra el control si la orden está en un estado final", async () => {
+  describe("acciones de estado", () => {
+    const TECNICO = ["reparaciones.ver", "reparaciones.reparar", "reparaciones.trabajo_tecnico", "presupuestos.gestionar"];
+    const RECEPCION = ["reparaciones.ver", "reparaciones.crear", "reparaciones.recepcion", "presupuestos.gestionar"];
+    const SOLO_VER = ["reparaciones.ver"];
+
+    /** Botones de acción que muestra la sección Estado, en orden. */
+    async function botonesDeAccion() {
+      const seccion = within(await screen.findByRole("region", { name: "Estado de la orden" }));
+      const lista = seccion.queryByRole("list", { name: "Acciones de la orden" });
+      return lista ? within(lista).getAllByRole("button").map((b) => b.textContent) : [];
+    }
+
+    it.each([
+      { estado: "esperando_recepcion", permisos: PERMISOS_ESTADO, botones: ["Dispositivo recibido", "Cancelar pedido"] },
+      { estado: "esperando_recepcion", permisos: RECEPCION, botones: ["Dispositivo recibido"] },
+      { estado: "esperando_recepcion", permisos: TECNICO, botones: [] },
+      { estado: "recibido", permisos: PERMISOS_ESTADO, botones: ["Empezar a diagnosticar", "Cancelar"] },
+      { estado: "recibido", permisos: TECNICO, botones: ["Empezar a diagnosticar"] },
+      { estado: "recibido", permisos: RECEPCION, botones: [] },
+      { estado: "diagnosticando", permisos: TECNICO, botones: ["Presupuestar reparación", "No realizarlo"] },
+      { estado: "diagnosticando", permisos: RECEPCION, botones: ["Presupuestar reparación"] },
+      { estado: "diagnosticando", permisos: SOLO_VER, botones: [] },
+      { estado: "esperando_aprobacion", permisos: PERMISOS_ESTADO, botones: [] },
+      { estado: "aprobado", permisos: TECNICO, botones: ["Reparación terminada"] },
+      { estado: "aprobado", permisos: RECEPCION, botones: [] },
+      { estado: "listo_para_retirar", permisos: RECEPCION, botones: ["Dispositivo entregado"] },
+      { estado: "listo_para_retirar", permisos: TECNICO, botones: [] },
+      { estado: "devolucion_sin_reparar", permisos: RECEPCION, botones: ["Dispositivo entregado"] },
+      { estado: "devolucion_sin_reparar", permisos: TECNICO, botones: [] },
+      { estado: "entregado", permisos: PERMISOS_ESTADO, botones: [] },
+      { estado: "cancelado", permisos: PERMISOS_ESTADO, botones: [] },
+    ])("en $estado con permisos [$permisos] ofrece $botones", async (caso) => {
       mocks.getIdToken.mockResolvedValue("t");
-      stubCambioDeEstado(() => json({}), { ...orden, estado: "entregado", estadosDisponibles: [] });
+      stubCambioDeEstado(() => json({}), { ...orden, estado: caso.estado, presupuestoVigente: null }, [], caso.permisos);
 
       render(<OrdenDetalle id="o1" />);
 
-      expect(await screen.findByText(/es un estado final/)).toBeInTheDocument();
+      expect(await botonesDeAccion()).toEqual(caso.botones);
+    });
+
+    it("cada acción lleva su descripción breve", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubCambioDeEstado(() => json({}), { ...orden, estado: "diagnosticando", presupuestoVigente: null });
+
+      render(<OrdenDetalle id="o1" />);
+
+      expect(await screen.findByRole("button", { name: "Presupuestar reparación" })).toHaveAccessibleDescription(
+        "Armá el presupuesto para que el cliente lo apruebe.",
+      );
+      expect(screen.getByRole("button", { name: "No realizarlo" })).toHaveAccessibleDescription(
+        "No hay solución: el cliente verá tu informe y una disculpa.",
+      );
+    });
+
+    it("en un estado final no ofrece acciones y lo dice", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubCambioDeEstado(() => json({}), { ...orden, estado: "entregado" });
+
+      render(<OrdenDetalle id="o1" />);
+
+      expect(await screen.findByText(/Entregado es un estado final/)).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Acciones de la orden" })).not.toBeInTheDocument();
+    });
+
+    it("sin acciones para el rol lo dice, sin un selector de estado", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubCambioDeEstado(() => json({}), orden, [], SOLO_VER);
+
+      render(<OrdenDetalle id="o1" />);
+
+      const seccion = within(await screen.findByRole("region", { name: "Estado de la orden" }));
+      expect(seccion.getByText("No hay otros cambios de estado disponibles.")).toBeInTheDocument();
       expect(screen.queryByRole("combobox", { name: "Pasar a" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Cambiar estado" })).not.toBeInTheDocument();
     });
 
-    it("sin el permiso no muestra el control", async () => {
+    it("Empezar a diagnosticar llama a su endpoint y muestra la orden que devuelve el backend", async () => {
       mocks.getIdToken.mockResolvedValue("t");
-      stubApi(["reparaciones.ver"], { ...orden, estadosDisponibles: ["en_pruebas"] });
+      const fetchMock = stubCambioDeEstado(() => json({ ...orden, estado: "diagnosticando", presupuestoVigente: null }));
 
       render(<OrdenDetalle id="o1" />);
 
-      await screen.findByRole("heading", { name: "Orden 25" });
-      expect(screen.queryByRole("region", { name: "Estado de la orden" })).not.toBeInTheDocument();
+      fireEvent.click(await screen.findByRole("button", { name: "Empezar a diagnosticar" }));
+
+      expect(await screen.findByText("Diagnosticando", { selector: ".estado-chip" })).toBeInTheDocument();
+      expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/diagnostico/iniciar"))).toBe(
+        true,
+      );
+      expect(await screen.findByRole("button", { name: "No realizarlo" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Empezar a diagnosticar" })).not.toBeInTheDocument();
     });
 
-    it("ofrece solo los estados disponibles, con su nombre", async () => {
+    it("Dispositivo recibido llama a su endpoint", async () => {
       mocks.getIdToken.mockResolvedValue("t");
-      stubCambioDeEstado(() => json({}));
+      const fetchMock = stubCambioDeEstado(() => json(orden), { ...orden, estado: "esperando_recepcion" }, [], RECEPCION);
 
       render(<OrdenDetalle id="o1" />);
 
-      const select = await screen.findByRole("combobox", { name: "Pasar a" });
-      const opciones = within(select)
-        .getAllByRole("option")
-        .map((o) => [(o as HTMLOptionElement).value, o.textContent]);
-      expect(opciones).toEqual([
-        ["", "Elegí un estado"],
-        ["en_pruebas", "En pruebas"],
-        ["en_diagnostico", "En diagnóstico"],
-        ["cancelado", "Cancelado"],
-      ]);
-      expect(screen.getByRole("button", { name: "Cambiar estado" })).toBeDisabled();
+      fireEvent.click(await screen.findByRole("button", { name: "Dispositivo recibido" }));
+
+      expect(await screen.findByText("Recibido", { selector: ".estado-chip" })).toBeInTheDocument();
+      expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/recibir"))).toBe(true);
     });
 
-    it("envía el nuevo estado y muestra la orden que devuelve el backend", async () => {
-      mocks.getIdToken.mockResolvedValue("t");
-      const actualizada = { ...orden, estado: "en_pruebas", estadosDisponibles: ["en_diagnostico", "cancelado"] };
-      const fetchMock = stubCambioDeEstado(() => json(actualizada));
-
-      render(<OrdenDetalle id="o1" />);
-
-      fireEvent.change(await screen.findByRole("combobox", { name: "Pasar a" }), { target: { value: "en_pruebas" } });
-      fireEvent.click(screen.getByRole("button", { name: "Cambiar estado" }));
-
-      expect(await screen.findByText("En pruebas", { selector: ".estado-chip" })).toBeInTheDocument();
-      const post = fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/estado"));
-      expect(post).toBeDefined();
-      expect(JSON.parse(String(post![1]!.body))).toEqual({ nuevoEstado: "en_pruebas" });
-      const opciones = within(screen.getByRole("combobox", { name: "Pasar a" }))
-        .getAllByRole("option")
-        .map((o) => (o as HTMLOptionElement).value);
-      expect(opciones).toEqual(["", "en_diagnostico", "cancelado"]);
-    });
-
-    it("muestra el error del backend si la transición no está permitida", async () => {
+    it("muestra el error del backend si la acción ya no corresponde", async () => {
       mocks.getIdToken.mockResolvedValue("t");
       stubCambioDeEstado(() =>
-        json({ title: "No se puede pasar de Recibido a En pruebas.", codigo: "transicion_invalida", status: 409 }, 409),
+        json({ title: 'La orden ya está en "Diagnosticando".', codigo: "ya_en_estado", status: 409 }, 409),
       );
 
       render(<OrdenDetalle id="o1" />);
 
-      fireEvent.change(await screen.findByRole("combobox", { name: "Pasar a" }), { target: { value: "en_pruebas" } });
-      fireEvent.click(screen.getByRole("button", { name: "Cambiar estado" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Empezar a diagnosticar" }));
 
-      expect(await screen.findByRole("alert")).toHaveTextContent("No se puede pasar de Recibido a En pruebas.");
-      expect(screen.getByRole("heading", { name: "Orden 25" })).toBeInTheDocument();
+      expect(await screen.findByRole("alert")).toHaveTextContent('La orden ya está en "Diagnosticando".');
       expect(screen.getByText("Recibido", { selector: ".estado-chip" })).toBeInTheDocument();
-      expect(screen.getByRole("combobox", { name: "Pasar a" })).toBeInTheDocument();
+    });
+
+    it("No realizarlo pide un informe de al menos 10 caracteres y lo manda", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const devuelta = {
+        ...orden,
+        estado: "devolucion_sin_reparar",
+        presupuestoVigente: null,
+        informeNoRealizado: "La placa tiene un corto y no tiene arreglo.",
+      };
+      const fetchMock = stubCambioDeEstado(() => json(devuelta), { ...orden, estado: "diagnosticando", presupuestoVigente: null });
+
+      render(<OrdenDetalle id="o1" />);
+
+      fireEvent.click(await screen.findByRole("button", { name: "No realizarlo" }));
+      const dialogo = within(screen.getByRole("dialog", { name: "No realizar la reparación" }));
+      const confirmar = dialogo.getByRole("button", { name: "Confirmar" });
+      const informe = dialogo.getByLabelText("Informe para el cliente");
+      expect(informe).toBeRequired();
+      expect(confirmar).toBeDisabled();
+      // Mientras el diálogo está abierto no se ofrece otra acción.
+      expect(screen.getByRole("button", { name: "Presupuestar reparación" })).toBeDisabled();
+
+      fireEvent.change(informe, { target: { value: "  corto   " } });
+      expect(confirmar).toBeDisabled();
+      fireEvent.change(informe, { target: { value: "  La placa tiene un corto y no tiene arreglo.  " } });
+      expect(confirmar).toBeEnabled();
+      fireEvent.click(confirmar);
+
+      expect(await screen.findByText("Devolución sin reparar", { selector: ".estado-chip" })).toBeInTheDocument();
+      const post = fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/no-realizar"));
+      expect(JSON.parse(String(post![1]!.body))).toEqual({ informe: "La placa tiene un corto y no tiene arreglo." });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByText("La placa tiene un corto y no tiene arreglo.")).toBeInTheDocument();
+    });
+
+    it("No realizarlo se puede cerrar sin mandar nada", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubCambioDeEstado(() => json({}), { ...orden, estado: "diagnosticando", presupuestoVigente: null });
+
+      render(<OrdenDetalle id="o1" />);
+
+      fireEvent.click(await screen.findByRole("button", { name: "No realizarlo" }));
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Volver" }));
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "POST" && RUTA_DE_ACCION.test(url))).toBe(false);
+    });
+
+    it("Reparación terminada exige marcar que se volvió a testear", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubCambioDeEstado(
+        () => json({ ...orden, estado: "listo_para_retirar", presupuestoVigente: null }),
+        { ...orden, estado: "aprobado", presupuestoVigente: null },
+        [],
+        TECNICO,
+      );
+
+      render(<OrdenDetalle id="o1" />);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Reparación terminada" }));
+      const dialogo = within(screen.getByRole("dialog", { name: "Reparación terminada" }));
+      const casilla = dialogo.getByRole("checkbox", {
+        name: "Confirmo que la reparación está terminada y que el equipo se volvió a testear",
+      });
+      expect(casilla).toBeRequired();
+      expect(casilla).not.toBeChecked();
+      expect(dialogo.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+
+      fireEvent.click(casilla);
+      fireEvent.click(dialogo.getByRole("button", { name: "Confirmar" }));
+
+      expect(await screen.findByText("Listo para retirar", { selector: ".estado-chip" })).toBeInTheDocument();
+      const post = fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/terminar"));
+      expect(JSON.parse(String(post![1]!.body))).toEqual({ confirmaTesteo: true });
+    });
+
+    it("Cancelar pide confirmación antes de cancelar la orden", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubCambioDeEstado(() => json({ ...orden, estado: "cancelado" }));
+
+      render(<OrdenDetalle id="o1" />);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+      const dialogo = within(screen.getByRole("dialog", { name: "Cancelar la orden" }));
+      expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "POST" && url.endsWith("/cancelar"))).toBe(false);
+      fireEvent.click(dialogo.getByRole("button", { name: "Sí, cancelar la orden" }));
+
+      expect(await screen.findByText("Cancelado", { selector: ".estado-chip" })).toBeInTheDocument();
+      expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/cancelar"))).toBe(true);
+      expect(screen.getByText(/Cancelado es un estado final/)).toBeInTheDocument();
+    });
+
+    it("Presupuestar reparación abre el formulario del presupuesto", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubCambioDeEstado(() => json({}), { ...orden, estado: "diagnosticando", presupuestoVigente: null }, [], TECNICO);
+
+      render(<OrdenDetalle id="o1" />);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Presupuestar reparación" }));
+
+      expect(screen.getByRole("group", { name: "Crear presupuesto" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Presupuestar reparación" })).not.toBeInTheDocument();
+    });
+
+    it("esperando aprobación explica que responde el cliente desde su código", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubCambioDeEstado(() => json({}), { ...orden, estado: "esperando_aprobacion", presupuestoVigente: null });
+
+      render(<OrdenDetalle id="o1" />);
+
+      const seccion = within(await screen.findByRole("region", { name: "Estado de la orden" }));
+      expect(seccion.getByText("Esperando que el cliente responda desde su código de seguimiento.")).toBeInTheDocument();
+      expect(seccion.queryByText(/es un estado final/)).not.toBeInTheDocument();
+      expect(seccion.queryByText("No hay otros cambios de estado disponibles.")).not.toBeInTheDocument();
+    });
+
+    it("un estado del flujo anterior se muestra con su nombre de antes", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubCambioDeEstado(() => json({}), { ...orden, estado: "en_reparacion" }, [], SOLO_VER);
+
+      render(<OrdenDetalle id="o1" />);
+
+      expect(await screen.findByText("En reparación", { selector: ".estado-chip" })).toBeInTheDocument();
     });
   });
 
@@ -231,7 +404,6 @@ describe("OrdenDetalle", () => {
     const PERMISOS_TECNICO = ["reparaciones.ver", "reparaciones.reparar"];
     const ordenConDatos = {
       ...orden,
-      estadosDisponibles: [],
       pruebas: "Probé el cargador original",
       diagnostico: "Conector sulfatado",
       mediciones: null,
@@ -272,7 +444,7 @@ describe("OrdenDetalle", () => {
 
     it("sin el permiso no muestra la sección", async () => {
       mocks.getIdToken.mockResolvedValue("t");
-      stubDatosTecnicos(() => json({}), ["reparaciones.ver", "reparaciones.cambiar_estado"]);
+      stubDatosTecnicos(() => json({}), ["reparaciones.ver", "reparaciones.trabajo_tecnico"]);
 
       render(<OrdenDetalle id="o1" />);
 
@@ -439,7 +611,7 @@ describe("OrdenDetalle", () => {
       respondidoEn: null,
       respondidoPor: null,
     };
-    const ordenSinPresupuesto = { ...orden, estado: "esperando_presupuesto", estadosDisponibles: [], presupuestoVigente: null };
+    const ordenSinPresupuesto = { ...orden, estado: "diagnosticando", presupuestoVigente: null };
     const PROVEEDORES = [
       { id: "p1", nombre: "Repuestos Ñandú" },
       { id: "p2", nombre: "Celulares Güemes" },
@@ -494,7 +666,7 @@ describe("OrdenDetalle", () => {
       const seccion = within(await screen.findByRole("region", { name: "Presupuesto" }));
       expect(seccion.getByText("Todavía no se presupuestó esta orden.")).toBeInTheDocument();
       expect(seccion.queryByRole("button", { name: "Crear presupuesto" })).not.toBeInTheDocument();
-      expect(seccion.queryByRole("button", { name: "Guardar presupuesto" })).not.toBeInTheDocument();
+      expect(seccion.queryByRole("button", { name: "Guardar y enviar" })).not.toBeInTheDocument();
     });
 
     it("sin el permiso no ofrece editar ni eliminar el presupuesto vigente", async () => {
@@ -595,7 +767,7 @@ describe("OrdenDetalle", () => {
       expect(within(fila).getByText("Eliminada")).toHaveClass("version-eliminada");
     });
 
-    const actualizada = { ...ordenSinPresupuesto, estado: "presupuesto_enviado", presupuestoVigente: { ...vigente, numero: 1, id: "v1" } };
+    const actualizada = { ...ordenSinPresupuesto, estado: "esperando_aprobacion", presupuestoVigente: { ...vigente, numero: 1, id: "v1" } };
 
     const postDePresupuesto = (fetchMock: ReturnType<typeof stubPresupuesto>) =>
       fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/presupuestos"));
@@ -624,7 +796,7 @@ describe("OrdenDetalle", () => {
       render(<OrdenDetalle id="o1" />);
 
       const form = await abrirCrear();
-      expect(form.getByRole("button", { name: "Guardar presupuesto" })).toBeDisabled();
+      expect(form.getByRole("button", { name: "Guardar y enviar" })).toBeDisabled();
 
       const item1 = within(form.getByRole("group", { name: "Ítem 1" }));
       completarRepuesto(item1);
@@ -636,9 +808,9 @@ describe("OrdenDetalle", () => {
       fireEvent.change(item2.getByRole("spinbutton", { name: "Monto" }), { target: { value: "2500.50" } });
 
       expect(form.getByText(montoEnPantalla(17500.5), { selector: "strong" })).toBeInTheDocument();
-      fireEvent.click(form.getByRole("button", { name: "Guardar presupuesto" }));
+      fireEvent.click(form.getByRole("button", { name: "Guardar y enviar" }));
 
-      expect(await screen.findByText("Presupuesto enviado", { selector: ".estado-chip" })).toBeInTheDocument();
+      expect(await screen.findByText("Esperando aprobación", { selector: ".estado-chip" })).toBeInTheDocument();
       const post = fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/presupuestos"));
       expect(post).toBeDefined();
       expect(JSON.parse(String(post![1]!.body))).toEqual({
@@ -646,6 +818,7 @@ describe("OrdenDetalle", () => {
           { tipo: "repuesto", descripcion: "Cambio de módulo", monto: 15000, marca: "Samsung", calidad: "OLED", proveedorId: "p1" },
           { tipo: "mano_obra", monto: 2500.5 },
         ],
+        enviar: true,
       });
       expect(screen.getByText("Versión 1")).toBeInTheDocument();
       // Guardado, el formulario se cierra y quedan las acciones sobre la vigente.
@@ -665,7 +838,7 @@ describe("OrdenDetalle", () => {
       await abrirCrear();
       const item1 = within(await screen.findByRole("group", { name: "Ítem 1" }));
       fireEvent.change(item1.getByRole("spinbutton", { name: "Monto" }), { target: { value: "100" } });
-      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+      fireEvent.click(screen.getByRole("button", { name: "Guardar y enviar" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent("La descripción de un ítem no puede superar los 200 caracteres.");
       expect(item1.getByRole("spinbutton", { name: "Monto" })).toHaveValue(100);
@@ -680,7 +853,7 @@ describe("OrdenDetalle", () => {
       await abrirCrear();
       const item1 = within(await screen.findByRole("group", { name: "Ítem 1" }));
       fireEvent.change(item1.getByRole("spinbutton", { name: "Monto" }), { target: { value: "100" } });
-      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+      fireEvent.click(screen.getByRole("button", { name: "Guardar y enviar" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent("Tu rol no permite crear presupuestos de la orden.");
       expect(screen.getByRole("heading", { name: "Orden 25" })).toBeInTheDocument();
@@ -701,10 +874,10 @@ describe("OrdenDetalle", () => {
       const monto = item1.getByRole("spinbutton", { name: "Monto" });
       expect(monto).toHaveClass("presupuesto-monto-input");
       fireEvent.change(monto, { target: { value: "1500" } });
-      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+      fireEvent.click(screen.getByRole("button", { name: "Guardar y enviar" }));
 
-      expect(await screen.findByText("Presupuesto enviado", { selector: ".estado-chip" })).toBeInTheDocument();
-      expect(JSON.parse(String(postDePresupuesto(fetchMock)![1]!.body))).toEqual({ items: [{ tipo: "mano_obra", monto: 1500 }] });
+      expect(await screen.findByText("Esperando aprobación", { selector: ".estado-chip" })).toBeInTheDocument();
+      expect(JSON.parse(String(postDePresupuesto(fetchMock)![1]!.body))).toEqual({ items: [{ tipo: "mano_obra", monto: 1500 }], enviar: true });
       // Los proveedores no se piden si no se usa el campo.
       expect(pedidosDeProveedores(fetchMock)).toHaveLength(0);
     });
@@ -718,7 +891,7 @@ describe("OrdenDetalle", () => {
       await abrirCrear();
       const item1 = within(await screen.findByRole("group", { name: "Ítem 1" }));
       completarRepuesto(item1, "Pantalla", "");
-      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+      fireEvent.click(screen.getByRole("button", { name: "Guardar y enviar" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent("Completá la marca y elegí el proveedor de cada repuesto.");
       expect(item1.getByText("Falta la marca y elegir el proveedor de la lista (o agregarlo con +).")).toBeInTheDocument();
@@ -730,7 +903,7 @@ describe("OrdenDetalle", () => {
       fireEvent.change(item1.getByRole("combobox", { name: "Proveedor" }), { target: { value: "Repuestos Ñandú" } });
       expect(item1.getByText("Falta elegir el proveedor de la lista (o agregarlo con +).")).toBeInTheDocument();
       expect(item1.getByRole("textbox", { name: "Marca" })).not.toHaveAttribute("aria-invalid");
-      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+      fireEvent.click(screen.getByRole("button", { name: "Guardar y enviar" }));
 
       expect(postDePresupuesto(fetchMock)).toBeUndefined();
     });
@@ -767,14 +940,14 @@ describe("OrdenDetalle", () => {
       expect(item1.queryByRole("listbox")).not.toBeInTheDocument();
 
       // Escribir de nuevo borró la elección: no se puede guardar hasta volver a elegir.
-      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+      fireEvent.click(screen.getByRole("button", { name: "Guardar y enviar" }));
       expect(item1.getByText("Falta elegir el proveedor de la lista (o agregarlo con +).")).toBeInTheDocument();
       expect(postDePresupuesto(fetchMock)).toBeUndefined();
 
       await elegirProveedor(item1, "repuestos", "Repuestos Ñandú");
-      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+      fireEvent.click(screen.getByRole("button", { name: "Guardar y enviar" }));
 
-      expect(await screen.findByText("Presupuesto enviado", { selector: ".estado-chip" })).toBeInTheDocument();
+      expect(await screen.findByText("Esperando aprobación", { selector: ".estado-chip" })).toBeInTheDocument();
       expect(JSON.parse(String(postDePresupuesto(fetchMock)![1]!.body)).items[0]).toEqual({
         tipo: "repuesto",
         descripcion: "Cambio de módulo",
@@ -810,8 +983,8 @@ describe("OrdenDetalle", () => {
       expect(JSON.parse(String(alta![1]!.body))).toEqual({ nombre: "Distribuidora Norte" });
       expect(agregar).toBeDisabled();
 
-      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
-      expect(await screen.findByText("Presupuesto enviado", { selector: ".estado-chip" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Guardar y enviar" }));
+      expect(await screen.findByText("Esperando aprobación", { selector: ".estado-chip" })).toBeInTheDocument();
       expect(JSON.parse(String(postDePresupuesto(fetchMock)![1]!.body)).items[0].proveedorId).toBe("p9");
     });
 
@@ -842,8 +1015,8 @@ describe("OrdenDetalle", () => {
       await waitFor(() => expect(proveedor).toHaveValue("Repuestos Ñandú"));
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
-      expect(await screen.findByText("Presupuesto enviado", { selector: ".estado-chip" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Guardar y enviar" }));
+      expect(await screen.findByText("Esperando aprobación", { selector: ".estado-chip" })).toBeInTheDocument();
       expect(JSON.parse(String(postDePresupuesto(fetchMock)![1]!.body)).items[0].proveedorId).toBe("p1");
     });
 
@@ -874,6 +1047,123 @@ describe("OrdenDetalle", () => {
       expect(items[1].textContent).toBe(`Mano de obra — ${formatearMonto(2500.5)}`);
     });
 
+    describe("borrador y envío", () => {
+      const borrador = { ...vigente, enviadaEn: null, enviadaPor: null };
+      const enviada = { ...vigente, enviadaEn: "2026-11-08T13:00:00Z", enviadaPor: "Técnico 1" };
+
+      it("Guardar borrador manda enviar: false y la orden no cambia de estado", async () => {
+        mocks.getIdToken.mockResolvedValue("t");
+        const conBorrador = { ...ordenSinPresupuesto, presupuestoVigente: { ...borrador, id: "v1", numero: 1 } };
+        const fetchMock = stubPresupuesto(() => json(conBorrador));
+
+        render(<OrdenDetalle id="o1" />);
+
+        const form = await abrirCrear();
+        const guardarBorrador = form.getByRole("button", { name: "Guardar borrador" });
+        const guardarYEnviar = form.getByRole("button", { name: "Guardar y enviar" });
+        expect(guardarBorrador).toHaveClass("btn-quiet");
+        expect(guardarYEnviar).toHaveClass("btn-enviar");
+        expect(guardarBorrador).toBeDisabled();
+
+        fireEvent.change(within(form.getByRole("group", { name: "Ítem 1" })).getByRole("spinbutton", { name: "Monto" }), {
+          target: { value: "1500" },
+        });
+        fireEvent.click(guardarBorrador);
+
+        const seccion = within(screen.getByRole("region", { name: "Presupuesto" }));
+        expect(await seccion.findByText("Borrador")).toHaveClass("version-borrador");
+        expect(seccion.getByText("El cliente todavía no lo ve: falta enviarlo.")).toBeInTheDocument();
+        expect(JSON.parse(String(postDePresupuesto(fetchMock)![1]!.body))).toEqual({
+          items: [{ tipo: "mano_obra", monto: 1500 }],
+          enviar: false,
+        });
+        expect(screen.getByText("Diagnosticando", { selector: ".estado-chip" })).toBeInTheDocument();
+        expect(seccion.getByRole("button", { name: "Enviar presupuesto" })).toHaveClass("btn-enviar");
+      });
+
+      it("Enviar presupuesto manda el borrador vigente y muestra la orden esperando aprobación", async () => {
+        mocks.getIdToken.mockResolvedValue("t");
+        const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url, init) => {
+          if (url.includes("/api/v1/me")) return Promise.resolve(json(me(PERMISOS_PRESUPUESTO)));
+          if (init?.method === "POST" && url.endsWith("/presupuestos/vigente/enviar")) {
+            return Promise.resolve(json({ ...ordenSinPresupuesto, estado: "esperando_aprobacion", presupuestoVigente: enviada }));
+          }
+          if (url.endsWith("/presupuestos")) return Promise.resolve(json([borrador]));
+          if (url.includes("/historial")) return Promise.resolve(json({ items: [] }));
+          if (url.endsWith("/fotos")) return Promise.resolve(json([]));
+          return Promise.resolve(json({ ...ordenSinPresupuesto, presupuestoVigente: borrador }));
+        });
+        vi.stubGlobal("fetch", fetchMock);
+
+        render(<OrdenDetalle id="o1" />);
+
+        const seccion = within(await screen.findByRole("region", { name: "Presupuesto" }));
+        // Un borrador no se aprueba ni se rechaza.
+        expect(seccion.queryByRole("button", { name: "Aprobar" })).not.toBeInTheDocument();
+        fireEvent.click(await seccion.findByRole("button", { name: "Enviar presupuesto" }));
+
+        expect(await screen.findByText("Esperando aprobación", { selector: ".estado-chip" })).toBeInTheDocument();
+        expect(
+          fetchMock.mock.calls.some(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/presupuestos/vigente/enviar")),
+        ).toBe(true);
+        expect(seccion.queryByText("Borrador")).not.toBeInTheDocument();
+        expect(seccion.queryByRole("button", { name: "Enviar presupuesto" })).not.toBeInTheDocument();
+        expect(seccion.getByRole("button", { name: "Aprobar" })).toBeInTheDocument();
+      });
+
+      it("con un borrador esperando aprobación no ofrece aprobarlo ni rechazarlo", async () => {
+        mocks.getIdToken.mockResolvedValue("t");
+        stubPresupuesto(() => json({}), PERMISOS_PRESUPUESTO, { ...ordenSinPresupuesto, estado: "esperando_aprobacion", presupuestoVigente: borrador });
+
+        render(<OrdenDetalle id="o1" />);
+
+        const seccion = within(await screen.findByRole("region", { name: "Presupuesto" }));
+        expect(await seccion.findByRole("button", { name: "Enviar presupuesto" })).toBeInTheDocument();
+        expect(seccion.queryByRole("button", { name: "Aprobar" })).not.toBeInTheDocument();
+        expect(seccion.queryByRole("button", { name: "Rechazar" })).not.toBeInTheDocument();
+      });
+
+      it.each(["listo_para_retirar", "devolucion_sin_reparar", "entregado", "cancelado", "recibido"])(
+        "en %s no ofrece ningún botón del presupuesto",
+        async (estado) => {
+          mocks.getIdToken.mockResolvedValue("t");
+          stubPresupuesto(() => json({}), PERMISOS_PRESUPUESTO, { ...ordenSinPresupuesto, estado, presupuestoVigente: borrador });
+
+          render(<OrdenDetalle id="o1" />);
+
+          const seccion = within(await screen.findByRole("region", { name: "Presupuesto" }));
+          expect(seccion.getByText("Versión 2")).toBeInTheDocument();
+          for (const nombre of ["Editar presupuesto", "Eliminar presupuesto", "Enviar presupuesto", "Aprobar", "Rechazar"]) {
+            expect(seccion.queryByRole("button", { name: nombre })).not.toBeInTheDocument();
+          }
+        },
+      );
+
+      it.each(["entregado", "cancelado"])("sin presupuesto en %s no ofrece crearlo", async (estado) => {
+        mocks.getIdToken.mockResolvedValue("t");
+        stubPresupuesto(() => json({}), PERMISOS_PRESUPUESTO, { ...ordenSinPresupuesto, estado });
+
+        render(<OrdenDetalle id="o1" />);
+
+        const seccion = within(await screen.findByRole("region", { name: "Presupuesto" }));
+        expect(seccion.getByText("Todavía no se presupuestó esta orden.")).toBeInTheDocument();
+        expect(seccion.queryByRole("button", { name: "Crear presupuesto" })).not.toBeInTheDocument();
+      });
+
+      it("una versión anterior en borrador se marca como Borrador", async () => {
+        mocks.getIdToken.mockResolvedValue("t");
+        stubPresupuesto(() => json({}), ["reparaciones.ver"], { ...ordenSinPresupuesto, presupuestoVigente: enviada }, undefined, undefined, [
+          enviada,
+          { ...anterior, enviadaEn: null },
+        ]);
+
+        render(<OrdenDetalle id="o1" />);
+
+        const versiones = within(await screen.findByRole("list", { name: "Versiones anteriores del presupuesto" }));
+        expect(versiones.getByText("Borrador")).toHaveClass("version-borrador");
+      });
+    });
+
     describe("editar y eliminar", () => {
       /** Vigente con un repuesto completo y una mano de obra con descripción propia. */
       const vigenteCompleta = {
@@ -896,7 +1186,7 @@ describe("OrdenDetalle", () => {
       const pedidoDelete = (fetchMock: ReturnType<typeof stubPresupuesto>) =>
         fetchMock.mock.calls.find(([url, init]) => init?.method === "DELETE" && url.endsWith("/reparaciones/o1/presupuestos/vigente"));
 
-      it("Editar abre el formulario con los ítems de la vigente y Guardar cambios crea una versión nueva", async () => {
+      it("Editar abre el formulario con los ítems de la vigente y Guardar y enviar crea una versión nueva", async () => {
         mocks.getIdToken.mockResolvedValue("t");
         const conV3 = { ...ordenConVigente, presupuestoVigente: { ...vigenteCompleta, id: "v3", numero: 3, total: 18000 } };
         const fetchMock = stubPresupuesto(() => json(conV3), PERMISOS_PRESUPUESTO, ordenConVigente);
@@ -905,7 +1195,7 @@ describe("OrdenDetalle", () => {
 
         fireEvent.click(await screen.findByRole("button", { name: "Editar presupuesto" }));
         const form = within(screen.getByRole("group", { name: "Editar presupuesto" }));
-        expect(form.queryByText("Al guardar, el cliente va a tener que aprobarlo de nuevo.")).not.toBeInTheDocument();
+        expect(form.queryByText("Al enviarlo, el cliente va a tener que aprobarlo de nuevo.")).not.toBeInTheDocument();
         // Mientras se edita no se ofrecen las acciones sobre la vigente.
         expect(screen.queryByRole("button", { name: "Editar presupuesto" })).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Eliminar presupuesto" })).not.toBeInTheDocument();
@@ -922,7 +1212,7 @@ describe("OrdenDetalle", () => {
         expect(item2.getByRole("spinbutton", { name: "Monto" })).toHaveValue(2500.5);
 
         fireEvent.change(item2.getByRole("spinbutton", { name: "Monto" }), { target: { value: "3000" } });
-        fireEvent.click(form.getByRole("button", { name: "Guardar cambios" }));
+        fireEvent.click(form.getByRole("button", { name: "Guardar y enviar" }));
 
         expect(await screen.findByText("Versión 3")).toBeInTheDocument();
         const post = fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/presupuestos"));
@@ -932,6 +1222,7 @@ describe("OrdenDetalle", () => {
             // La descripción propia de la mano de obra se conserva en la versión nueva.
             { tipo: "mano_obra", descripcion: "Colocación", monto: 3000 },
           ],
+          enviar: true,
         });
         expect(screen.queryByRole("group", { name: "Editar presupuesto" })).not.toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Editar presupuesto" })).toBeInTheDocument();
@@ -951,7 +1242,7 @@ describe("OrdenDetalle", () => {
         fireEvent.click(await screen.findByRole("button", { name: "Editar presupuesto" }));
         expect(screen.queryByRole("button", { name: "Eliminar presupuesto" })).not.toBeInTheDocument();
         const form = within(screen.getByRole("group", { name: "Editar presupuesto" }));
-        expect(form.getByText("Al guardar, el cliente va a tener que aprobarlo de nuevo.")).toBeInTheDocument();
+        expect(form.getByText("Al enviarlo, el cliente va a tener que aprobarlo de nuevo.")).toBeInTheDocument();
 
         fireEvent.change(within(form.getByRole("group", { name: "Ítem 2" })).getByRole("spinbutton", { name: "Monto" }), {
           target: { value: "1" },
@@ -970,7 +1261,7 @@ describe("OrdenDetalle", () => {
 
       it("Eliminar pide confirmación, llama al DELETE y muestra la orden que devuelve el backend", async () => {
         mocks.getIdToken.mockResolvedValue("t");
-        const sinVigente = { ...ordenConVigente, estado: "esperando_presupuesto", presupuestoVigente: null };
+        const sinVigente = { ...ordenConVigente, estado: "diagnosticando", presupuestoVigente: null };
         const fetchMock = stubPresupuesto(() => json({}), PERMISOS_PRESUPUESTO, ordenConVigente, undefined, () => json(sinVigente));
 
         render(<OrdenDetalle id="o1" />);
@@ -990,7 +1281,7 @@ describe("OrdenDetalle", () => {
 
         expect(await seccion.findByText("Todavía no se presupuestó esta orden.")).toBeInTheDocument();
         expect(pedidoDelete(fetchMock)).toBeDefined();
-        expect(screen.getByText("Esperando presupuesto", { selector: ".estado-chip" })).toBeInTheDocument();
+        expect(screen.getByText("Diagnosticando", { selector: ".estado-chip" })).toBeInTheDocument();
         expect(seccion.getByRole("button", { name: "Crear presupuesto" })).toBeInTheDocument();
         expect(seccion.queryByText(/Versiones anteriores/)).not.toBeInTheDocument();
         expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -1034,7 +1325,7 @@ describe("OrdenDetalle", () => {
     });
 
     describe("aprobación o rechazo", () => {
-      const ordenEsperando = { ...orden, estado: "esperando_aprobacion", estadosDisponibles: [], presupuestoVigente: vigente };
+      const ordenEsperando = { ...orden, estado: "esperando_aprobacion", presupuestoVigente: vigente };
 
       /** Orden esperando aprobación; el POST de respuesta responde `respuestaPost`. */
       function stubRespuesta(
@@ -1061,8 +1352,8 @@ describe("OrdenDetalle", () => {
         {
           boton: "Rechazar",
           aprobado: false,
-          estadoNuevo: "presupuesto_rechazado",
-          nombreEstado: "Presupuesto rechazado",
+          estadoNuevo: "devolucion_sin_reparar",
+          nombreEstado: "Devolución sin reparar",
           texto: /^Rechazado por Recepción 1 el/,
         },
       ])("con el permiso, al tocar $boton manda la respuesta y muestra la orden que devuelve el backend", async (caso) => {
@@ -1111,7 +1402,7 @@ describe("OrdenDetalle", () => {
 
       it("no muestra los botones si la orden no está esperando aprobación", async () => {
         mocks.getIdToken.mockResolvedValue("t");
-        stubRespuesta(() => json({}), PERMISOS_PRESUPUESTO, { ...ordenEsperando, estado: "presupuesto_enviado" });
+        stubRespuesta(() => json({}), PERMISOS_PRESUPUESTO, { ...ordenEsperando, estado: "diagnosticando" });
 
         render(<OrdenDetalle id="o1" />);
 
@@ -1177,7 +1468,7 @@ describe("OrdenDetalle", () => {
         mocks.getIdToken.mockResolvedValue("t");
         stubRespuesta(() => json({}), PERMISOS_PRESUPUESTO, {
           ...ordenEsperando,
-          estado: caso.respuestaAprobada ? "aprobado" : "presupuesto_rechazado",
+          estado: caso.respuestaAprobada ? "aprobado" : "devolucion_sin_reparar",
           presupuestoVigente: {
             ...vigente,
             respuestaAprobada: caso.respuestaAprobada,
@@ -1197,7 +1488,7 @@ describe("OrdenDetalle", () => {
   });
 
   describe("entrega", () => {
-    const PERMISOS_ENTREGA = ["reparaciones.ver", "reparaciones.entregar"];
+    const PERMISOS_ENTREGA = ["reparaciones.ver", "reparaciones.recepcion"];
     const aprobado = {
       id: "v1",
       numero: 1,
@@ -1217,7 +1508,7 @@ describe("OrdenDetalle", () => {
       metodoPago: null,
       entregadoEn: null,
     };
-    const ordenLista = { ...orden, ...sinEntregar, estado: "listo_para_retirar", estadosDisponibles: [], presupuestoVigente: aprobado };
+    const ordenLista = { ...orden, ...sinEntregar, estado: "listo_para_retirar", presupuestoVigente: aprobado };
     const ordenEntregada = {
       ...ordenLista,
       estado: "entregado",
@@ -1250,6 +1541,12 @@ describe("OrdenDetalle", () => {
     const postDeEntrega = (fetchMock: ReturnType<typeof stubEntrega>) =>
       fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/entrega"));
 
+    /** "Dispositivo entregado" abre el formulario de la entrega; devuelve la sección. */
+    async function abrirEntrega() {
+      fireEvent.click(await screen.findByRole("button", { name: "Dispositivo entregado" }));
+      return within(screen.getByRole("region", { name: "Entrega" }));
+    }
+
     it("sin el permiso no muestra el formulario aunque la orden esté lista para retirar", async () => {
       mocks.getIdToken.mockResolvedValue("t");
       stubEntrega(() => json({}), ["reparaciones.ver"]);
@@ -1263,7 +1560,7 @@ describe("OrdenDetalle", () => {
 
     it("con el permiso pero en un estado no entregable no muestra el formulario", async () => {
       mocks.getIdToken.mockResolvedValue("t");
-      stubEntrega(() => json({}), PERMISOS_ENTREGA, { ...ordenLista, estado: "en_reparacion" });
+      stubEntrega(() => json({}), PERMISOS_ENTREGA, { ...ordenLista, estado: "aprobado" });
 
       render(<OrdenDetalle id="o1" />);
 
@@ -1277,7 +1574,7 @@ describe("OrdenDetalle", () => {
 
       render(<OrdenDetalle id="o1" />);
 
-      const seccion = within(await screen.findByRole("region", { name: "Entrega" }));
+      const seccion = await abrirEntrega();
       expect(seccion.getByLabelText("Monto cobrado")).toHaveValue(17500.5);
       expect(seccion.getByLabelText("Garantía")).toHaveValue("");
       expect(seccion.getByLabelText("Método de pago")).toHaveValue("");
@@ -1299,7 +1596,7 @@ describe("OrdenDetalle", () => {
 
       render(<OrdenDetalle id="o1" />);
 
-      const seccion = within(await screen.findByRole("region", { name: "Entrega" }));
+      const seccion = await abrirEntrega();
       fireEvent.change(seccion.getByLabelText("Garantía"), { target: { value: "30_dias" } });
       fireEvent.change(seccion.getByLabelText("Método de pago"), { target: { value: "transferencia_bancaria" } });
       fireEvent.click(seccion.getByRole("button", { name: "Entregar equipo" }));
@@ -1321,17 +1618,16 @@ describe("OrdenDetalle", () => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
-    it("acepta un monto de 0 (irreparable, sin presupuesto)", async () => {
+    it("acepta un monto de 0 con garantía y método", async () => {
       mocks.getIdToken.mockResolvedValue("t");
       const fetchMock = stubEntrega(() => json({ ...ordenEntregada, montoCobrado: 0 }), PERMISOS_ENTREGA, {
         ...ordenLista,
-        estado: "irreparable",
         presupuestoVigente: null,
       });
 
       render(<OrdenDetalle id="o1" />);
 
-      const seccion = within(await screen.findByRole("region", { name: "Entrega" }));
+      const seccion = await abrirEntrega();
       expect(seccion.getByLabelText("Monto cobrado")).toHaveValue(null);
       fireEvent.change(seccion.getByLabelText("Garantía"), { target: { value: "sin_garantia" } });
       fireEvent.change(seccion.getByLabelText("Método de pago"), { target: { value: "efectivo" } });
@@ -1350,13 +1646,65 @@ describe("OrdenDetalle", () => {
       });
     });
 
+    it("una devolución sin reparar se entrega sin garantía y sin cobro", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const devuelta = { ...ordenLista, estado: "devolucion_sin_reparar", presupuestoVigente: null };
+      const fetchMock = stubEntrega(
+        () => json({ ...ordenEntregada, garantiaCodigo: "sin_garantia", garantiaDias: null, garantiaVenceEn: null, montoCobrado: null, metodoPago: null }),
+        PERMISOS_ENTREGA,
+        devuelta,
+      );
+
+      render(<OrdenDetalle id="o1" />);
+
+      const seccion = await abrirEntrega();
+      expect(seccion.queryByLabelText("Garantía")).not.toBeInTheDocument();
+      expect(seccion.getByLabelText("Monto cobrado (opcional)")).toHaveValue(null);
+      const boton = seccion.getByRole("button", { name: "Entregar equipo" });
+      expect(boton).toBeEnabled();
+      fireEvent.click(boton);
+
+      expect(await screen.findByText("Entregado", { selector: ".estado-chip" })).toBeInTheDocument();
+      expect(JSON.parse(String(postDeEntrega(fetchMock)![1]!.body))).toEqual({
+        garantiaCodigo: null,
+        montoCobrado: null,
+        metodoPago: null,
+      });
+    });
+
+    it("en una devolución sin reparar con cobro pide el método de pago", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubEntrega(() => json(ordenEntregada), PERMISOS_ENTREGA, {
+        ...ordenLista,
+        estado: "devolucion_sin_reparar",
+        presupuestoVigente: null,
+      });
+
+      render(<OrdenDetalle id="o1" />);
+
+      const seccion = await abrirEntrega();
+      fireEvent.change(seccion.getByLabelText("Monto cobrado (opcional)"), { target: { value: "5000" } });
+      const boton = seccion.getByRole("button", { name: "Entregar equipo" });
+      expect(boton).toBeDisabled();
+      fireEvent.change(seccion.getByLabelText("Método de pago"), { target: { value: "efectivo" } });
+      expect(boton).toBeEnabled();
+      fireEvent.click(boton);
+
+      await screen.findByText("Entregado", { selector: ".estado-chip" });
+      expect(JSON.parse(String(postDeEntrega(fetchMock)![1]!.body))).toEqual({
+        garantiaCodigo: null,
+        montoCobrado: 5000,
+        metodoPago: "efectivo",
+      });
+    });
+
     it("muestra un mensaje de permiso si el rol no puede entregar", async () => {
       mocks.getIdToken.mockResolvedValue("t");
       stubEntrega(() => json({ title: "Forbidden", status: 403 }, 403));
 
       render(<OrdenDetalle id="o1" />);
 
-      const seccion = within(await screen.findByRole("region", { name: "Entrega" }));
+      const seccion = await abrirEntrega();
       fireEvent.change(seccion.getByLabelText("Garantía"), { target: { value: "15_dias" } });
       fireEvent.change(seccion.getByLabelText("Método de pago"), { target: { value: "efectivo" } });
       fireEvent.click(seccion.getByRole("button", { name: "Entregar equipo" }));
@@ -1367,7 +1715,7 @@ describe("OrdenDetalle", () => {
     });
 
     it.each([
-      { status: 409, codigo: "fuera_de_estado_entregable", title: 'No se puede entregar una orden en estado "en_reparacion".' },
+      { status: 409, codigo: "fuera_de_estado_entregable", title: 'No se puede entregar una orden en estado "Aprobado".' },
       { status: 400, codigo: "entrega_invalida", title: "El monto cobrado no puede tener más de dos decimales." },
     ])("muestra tal cual el error $status que informa el backend", async (caso) => {
       mocks.getIdToken.mockResolvedValue("t");
@@ -1375,7 +1723,7 @@ describe("OrdenDetalle", () => {
 
       render(<OrdenDetalle id="o1" />);
 
-      const seccion = within(await screen.findByRole("region", { name: "Entrega" }));
+      const seccion = await abrirEntrega();
       fireEvent.change(seccion.getByLabelText("Garantía"), { target: { value: "15_dias" } });
       fireEvent.change(seccion.getByLabelText("Método de pago"), { target: { value: "efectivo" } });
       fireEvent.click(seccion.getByRole("button", { name: "Entregar equipo" }));
@@ -1419,42 +1767,24 @@ describe("OrdenDetalle", () => {
       expect(seccion.getByText("Efectivo")).toBeInTheDocument();
     });
 
-    it("lista para retirar sin otros estados disponibles, la sección Estado remite a la entrega en vez de decir que es un estado final", async () => {
+    it("el formulario de entrega se abre con Dispositivo entregado y Cancelar lo cierra sin mandar nada", async () => {
       mocks.getIdToken.mockResolvedValue("t");
-      stubCambioDeEstado(() => json({}), { ...ordenLista, estadosDisponibles: [] }, [], [...PERMISOS_ESTADO, "reparaciones.entregar"]);
+      const fetchMock = stubEntrega(() => json({}));
 
       render(<OrdenDetalle id="o1" />);
 
-      const seccion = within(await screen.findByRole("region", { name: "Estado de la orden" }));
-      expect(seccion.getByText('Para entregar el equipo, usá la sección "Entrega" más abajo.')).toBeInTheDocument();
-      expect(seccion.queryByText(/es un estado final/)).not.toBeInTheDocument();
-      expect(seccion.queryByRole("combobox", { name: "Pasar a" })).not.toBeInTheDocument();
-    });
+      expect(await screen.findByRole("button", { name: "Dispositivo entregado" })).toHaveAccessibleDescription(
+        "El cliente retiró el equipo.",
+      );
+      expect(screen.queryByRole("region", { name: "Entrega" })).not.toBeInTheDocument();
 
-    it("sin el permiso de entregar, la sección Estado no remite a una sección que no existe", async () => {
-      mocks.getIdToken.mockResolvedValue("t");
-      stubCambioDeEstado(() => json({}), { ...ordenLista, estadosDisponibles: [] });
+      const seccion = await abrirEntrega();
+      expect(screen.queryByRole("button", { name: "Dispositivo entregado" })).not.toBeInTheDocument();
+      fireEvent.click(seccion.getByRole("button", { name: "Cancelar" }));
 
-      render(<OrdenDetalle id="o1" />);
-
-      const seccion = within(await screen.findByRole("region", { name: "Estado de la orden" }));
-      expect(seccion.queryByText(/usá la sección "Entrega"/)).not.toBeInTheDocument();
-      expect(seccion.queryByText(/es un estado final/)).not.toBeInTheDocument();
-      expect(seccion.getByText("No hay otros cambios de estado disponibles.")).toBeInTheDocument();
-    });
-
-    it("en un estado entregable con otros estados disponibles remite a la entrega y además ofrece el combo", async () => {
-      mocks.getIdToken.mockResolvedValue("t");
-      stubCambioDeEstado(() => json({}), { ...ordenLista, estadosDisponibles: ["cancelado"] }, [], [...PERMISOS_ESTADO, "reparaciones.entregar"]);
-
-      render(<OrdenDetalle id="o1" />);
-
-      const seccion = within(await screen.findByRole("region", { name: "Estado de la orden" }));
-      expect(seccion.getByText('Para entregar el equipo, usá la sección "Entrega" más abajo.')).toBeInTheDocument();
-      const opciones = within(seccion.getByRole("combobox", { name: "Pasar a" }))
-        .getAllByRole("option")
-        .map((o) => (o as HTMLOptionElement).value);
-      expect(opciones).toEqual(["", "cancelado"]);
+      expect(screen.queryByRole("region", { name: "Entrega" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Dispositivo entregado" })).toBeInTheDocument();
+      expect(postDeEntrega(fetchMock)).toBeUndefined();
     });
 
     it("muestra en el historial el registro de la entrega con nombres legibles", async () => {
@@ -1481,24 +1811,12 @@ describe("OrdenDetalle", () => {
     });
   });
 
-  it("esperando aprobación, la sección Estado remite al presupuesto en vez de decir que es un estado final", async () => {
-    mocks.getIdToken.mockResolvedValue("t");
-    stubCambioDeEstado(() => json({}), { ...orden, estado: "esperando_aprobacion", estadosDisponibles: [] });
-
-    render(<OrdenDetalle id="o1" />);
-
-    const seccion = within(await screen.findByRole("region", { name: "Estado de la orden" }));
-    expect(seccion.getByText('Para aprobar o rechazar, usá la sección "Presupuesto" más abajo.')).toBeInTheDocument();
-    expect(seccion.queryByText(/es un estado final/)).not.toBeInTheDocument();
-    expect(seccion.queryByRole("combobox", { name: "Pasar a" })).not.toBeInTheDocument();
-  });
-
   it.each([
     { respuesta: "aprobado", texto: "Aprobó la versión 3 del presupuesto" },
     { respuesta: "rechazado", texto: "Rechazó la versión 3 del presupuesto" },
   ])("muestra en el historial la respuesta al presupuesto ($respuesta)", async (caso) => {
     mocks.getIdToken.mockResolvedValue("t");
-    stubCambioDeEstado(() => json({}), { ...orden, estadosDisponibles: [] }, [
+    stubCambioDeEstado(() => json({}), { ...orden }, [
       {
         id: "r1",
         accion: "presupuesto_respondido",
@@ -1519,7 +1837,7 @@ describe("OrdenDetalle", () => {
 
   it("muestra en el historial una respuesta al presupuesto hecha por el cliente desde el portal (sin usuario)", async () => {
     mocks.getIdToken.mockResolvedValue("t");
-    stubCambioDeEstado(() => json({}), { ...orden, estadosDisponibles: [] }, [
+    stubCambioDeEstado(() => json({}), { ...orden }, [
       {
         id: "r1",
         accion: "presupuesto_respondido",
@@ -1545,7 +1863,7 @@ describe("OrdenDetalle", () => {
 
   it("muestra en el historial la creación de una versión del presupuesto", async () => {
     mocks.getIdToken.mockResolvedValue("t");
-    stubCambioDeEstado(() => json({}), { ...orden, estadosDisponibles: [] }, [
+    stubCambioDeEstado(() => json({}), { ...orden }, [
       {
         id: "r1",
         accion: "presupuesto_creado",
@@ -1570,7 +1888,7 @@ describe("OrdenDetalle", () => {
 
   it("muestra en el historial la eliminación de una versión del presupuesto", async () => {
     mocks.getIdToken.mockResolvedValue("t");
-    stubCambioDeEstado(() => json({}), { ...orden, estadosDisponibles: [] }, [
+    stubCambioDeEstado(() => json({}), { ...orden }, [
       {
         id: "r1",
         accion: "presupuesto_eliminado",
@@ -1591,7 +1909,7 @@ describe("OrdenDetalle", () => {
 
   it("muestra en el historial los cambios de estado con el nombre de cada estado", async () => {
     mocks.getIdToken.mockResolvedValue("t");
-    stubCambioDeEstado(() => json({}), { ...orden, estadosDisponibles: [] }, [
+    stubCambioDeEstado(() => json({}), { ...orden }, [
       {
         id: "r1",
         accion: "estado_cambiado",
@@ -1607,6 +1925,41 @@ describe("OrdenDetalle", () => {
     expect(
       historial.getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Cambió el estado de Recibido a En diagnóstico"),
     ).toBeInTheDocument();
+  });
+
+  it("muestra en el historial el envío del presupuesto y los estados nuevos y viejos con su nombre", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubCambioDeEstado(() => json({}), orden, [
+      {
+        id: "r3",
+        accion: "estado_cambiado",
+        usuario: "Técnico 1",
+        fecha: "2026-11-29T12:00:00Z",
+        cambios: [{ campo: "estado", anterior: "diagnosticando", nuevo: "devolucion_sin_reparar" }],
+      },
+      {
+        id: "r2",
+        accion: "presupuesto_enviado",
+        usuario: "Técnico 1",
+        fecha: "2026-11-29T11:00:00Z",
+        cambios: [{ campo: "version_presupuesto", anterior: null, nuevo: "2" }],
+      },
+      {
+        id: "r1",
+        accion: "estado_cambiado",
+        usuario: "Técnico 1",
+        fecha: "2026-11-20T12:00:00Z",
+        cambios: [{ campo: "estado", anterior: "irreparable", nuevo: "presupuesto_rechazado" }],
+      },
+    ]);
+
+    render(<OrdenDetalle id="o1" />);
+
+    const historial = within(await screen.findByRole("region", { name: "Historial de la orden" }));
+    const textoDe = (texto: string) => historial.getByText((_, el) => el?.tagName === "SPAN" && el.textContent === texto);
+    expect(textoDe("Cambió el estado de Diagnosticando a Devolución sin reparar")).toBeInTheDocument();
+    expect(textoDe("Envió al cliente la versión 2 del presupuesto")).toBeInTheDocument();
+    expect(textoDe("Cambió el estado de Irreparable a Presupuesto rechazado")).toBeInTheDocument();
   });
 
   describe("quitar fotos", () => {
@@ -1677,7 +2030,7 @@ describe("OrdenDetalle", () => {
 
     it.each(["entregado", "cancelado"])("con la orden %s no ofrece quitar fotos", async (estadoFinal) => {
       mocks.getIdToken.mockResolvedValue("t");
-      stubFotos(["reparaciones.ver", "reparaciones.crear"], { ...orden, estado: estadoFinal, estadosDisponibles: [] }, () =>
+      stubFotos(["reparaciones.ver", "reparaciones.crear"], { ...orden, estado: estadoFinal }, () =>
         new Response(null, { status: 204 }),
       );
       render(<OrdenDetalle id="o1" />);

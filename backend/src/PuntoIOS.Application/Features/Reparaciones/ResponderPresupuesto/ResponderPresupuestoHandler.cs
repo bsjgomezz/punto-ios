@@ -16,9 +16,10 @@ namespace PuntoIOS.Application.Features.Reparaciones.ResponderPresupuesto;
 public sealed record ResponderPresupuestoCommand(Guid OrdenId, bool Aprobado);
 
 /// <summary>
-/// Registra la respuesta (aprobado o rechazado) a la versión vigente del presupuesto y mueve el estado de la
-/// orden (a "aprobado" o "presupuesto_rechazado"). Solo se puede responder mientras la orden está
-/// "esperando_aprobacion", y solo una vez por versión. Todo se valida antes de tocar nada, igual que
+/// Registra la respuesta (aprobado o rechazado) a la versión ENVIADA vigente del presupuesto (la que ve el cliente; los
+/// borradores no se responden) y mueve el estado de la orden: aprobado → "aprobado"; rechazado → "devolución sin
+/// reparar" (corre el plazo de retiro). Solo se puede responder mientras la orden está "esperando_aprobacion", y solo
+/// una vez por versión. Todo se valida antes de tocar nada, igual que
 /// <see cref="CambiarEstado.CambiarEstadoOrdenHandler"/>; el cambio de estado se registra igual que ahí.
 /// <para>
 /// Concurrencia: la lectura, las validaciones y la escritura corren con la orden bloqueada
@@ -76,11 +77,11 @@ public sealed class ResponderPresupuestoHandler(
                 "Solo se puede responder el presupuesto mientras la orden está esperando aprobación.");
         }
 
-        var vigente = await ordenes.ObtenerVersionVigentePresupuestoAsync(orden.Id, ct);
+        var vigente = await ordenes.ObtenerVersionEnviadaVigenteAsync(orden.Id, ct);
         if (vigente is null)
         {
             return Resultado<OrdenReparacion>.Falla(
-                TipoError.Conflicto, "sin_presupuesto_vigente", "La orden no tiene ningún presupuesto para responder.");
+                TipoError.Conflicto, "sin_presupuesto_vigente", "La orden no tiene ningún presupuesto enviado para responder.");
         }
 
         if (vigente.RespuestaAprobada is not null)
@@ -89,13 +90,14 @@ public sealed class ResponderPresupuestoHandler(
                 TipoError.Conflicto, "presupuesto_ya_respondido", "Esta versión del presupuesto ya tiene una respuesta registrada.");
         }
 
-        var nuevoEstado = comando.Aprobado ? EstadosDeReparacion.Aprobado : EstadosDeReparacion.PresupuestoRechazado;
+        var accion = comando.Aprobado ? AccionDeEstado.AprobarPresupuesto : AccionDeEstado.RechazarPresupuesto;
+        var nuevoEstado = MaquinaDeEstados.Destino(accion);
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         var ahora = reloj.GetUtcNow();
         var estadoAnterior = orden.Estado;
 
         vigente.RegistrarRespuesta(comando.Aprobado, usuarioId, ahora);
-        orden.CambiarEstado(nuevoEstado);
+        orden.Ejecutar(accion, ahora);
 
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId,

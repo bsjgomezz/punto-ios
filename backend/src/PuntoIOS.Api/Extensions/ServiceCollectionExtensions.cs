@@ -42,6 +42,7 @@ using PuntoIOS.Application.Features.Reparaciones.ConsultarOrdenes;
 using PuntoIOS.Application.Features.Reparaciones.CrearVersionPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.EliminarPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.EntregarOrden;
+using PuntoIOS.Application.Features.Reparaciones.EnviarPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.Fotos;
 using PuntoIOS.Application.Features.Reparaciones.ListarVersionesPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.RecibirEquipo;
@@ -105,6 +106,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ResponderPresupuestoHandler>();
         services.AddScoped<EliminarPresupuestoHandler>();
         services.AddScoped<EntregarOrdenHandler>();
+        services.AddScoped<EnviarPresupuestoHandler>();
         services.AddScoped<BuscarProveedoresHandler>();
         services.AddScoped<CrearProveedorHandler>();
 

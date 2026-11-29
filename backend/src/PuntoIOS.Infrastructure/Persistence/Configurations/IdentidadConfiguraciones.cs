@@ -56,13 +56,16 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         builder.HasOne<Permiso>().WithMany().HasForeignKey(rp => rp.PermisoCodigo).OnDelete(DeleteBehavior.Restrict);
 
         // Permisos iniciales por rol (editables luego). El Administrador tiene todo el catálogo.
-        // Entregar el equipo registra el cobro: es de Recepción/Ventas (SDD), no del técnico.
+        // Flujo simplificado (Fase 8b, SDD §6): Recepción marca el equipo recibido y lo entrega (eso registra el cobro:
+        // es de Recepción/Ventas, no del técnico); el técnico diagnostica, no realiza y termina; cancelar es solo de
+        // los roles de administración (Administrador, Admin2 y Gestión, que reciben todo el catálogo). Presupuestar
+        // (presupuestos.gestionar) lo siguen teniendo Recepción y Técnico, como antes.
         var recepcion = new[]
         {
             Permisos.ClientesVer, Permisos.ClientesCrear, Permisos.ClientesEditar, Permisos.ClientesSeguimiento,
             Permisos.DispositivosVer, Permisos.DispositivosCrear, Permisos.DispositivosEditar, Permisos.DispositivosVerImei,
-            Permisos.ReparacionesVer, Permisos.ReparacionesCrear, Permisos.ReparacionesCambiarEstado,
-            Permisos.PresupuestosGestionar, Permisos.ReparacionesEntregar,
+            Permisos.ReparacionesVer, Permisos.ReparacionesCrear, Permisos.ReparacionesRecepcion,
+            Permisos.PresupuestosGestionar,
             Permisos.CelularesVer,
         };
 
@@ -72,7 +75,7 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         {
             Permisos.ClientesVer, Permisos.DispositivosVer, Permisos.DispositivosVerImei,
             Permisos.ReparacionesVer, Permisos.ReparacionesReparar, Permisos.ReparacionesVerDesbloqueo,
-            Permisos.ReparacionesCambiarEstado, Permisos.PresupuestosGestionar,
+            Permisos.ReparacionesTrabajoTecnico, Permisos.PresupuestosGestionar,
             Permisos.CelularesVer,
         };
 

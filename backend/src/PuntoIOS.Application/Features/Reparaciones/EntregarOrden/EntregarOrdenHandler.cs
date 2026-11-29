@@ -13,13 +13,17 @@ using PuntoIOS.Domain.Reparaciones;
 
 namespace PuntoIOS.Application.Features.Reparaciones.EntregarOrden;
 
-public sealed record EntregarOrdenCommand(Guid OrdenId, string? GarantiaCodigo, decimal MontoCobrado, string? MetodoPago);
+/// <summary>
+/// <paramref name="MontoCobrado"/> null = sin cobro (solo válido en una devolución sin reparar).
+/// </summary>
+public sealed record EntregarOrdenCommand(Guid OrdenId, string? GarantiaCodigo, decimal? MontoCobrado, string? MetodoPago);
 
 /// <summary>
-/// Entrega el equipo: registra la garantía elegida y el cobro, y mueve el estado a "entregado". Solo desde
-/// "listo_para_retirar", "presupuesto_rechazado" o "irreparable" — las únicas tres que la máquina de estados
-/// deja llegar a "entregado". El cambio de estado genérico rechaza llegar directo a "entregado" (igual razón que
-/// rechaza "aprobado"/"presupuesto_rechazado" desde S14): así nunca queda una entrega sin su cobro y garantía.
+/// "Dispositivo entregado": registra la garantía y el cobro, y mueve el estado a "entregado". Solo desde
+/// "listo_para_retirar" (reparado: garantía, monto y método obligatorios) o "devolucion_sin_reparar" (sin garantía y
+/// cobro opcional), las únicas que la máquina de estados deja llegar a "entregado". Ver
+/// <see cref="OrdenReparacion.RegistrarEntrega"/>. Es la única forma de llegar a "entregado": así nunca queda una entrega
+/// sin su registro.
 /// <para>
 /// Concurrencia: la lectura, las validaciones y la escritura corren con la orden bloqueada
 /// (<see cref="IOrdenReparacionRepositorio.EjecutarConOrdenBloqueadaAsync{T}"/>), porque dos usuarios del personal (o
@@ -67,12 +71,12 @@ public sealed class EntregarOrdenHandler(
             return Resultado<OrdenReparacion>.Falla(TipoError.NoEncontrado, "orden_inexistente", "La orden no existe.");
         }
 
-        if (!MaquinaDeEstados.PuedeTransicionar(orden.Estado, EstadosDeReparacion.Entregado))
+        if (!MaquinaDeEstados.PuedeEjecutar(AccionDeEstado.Entregar, orden.Estado))
         {
             return Resultado<OrdenReparacion>.Falla(
                 TipoError.Conflicto,
                 "fuera_de_estado_entregable",
-                $"No se puede entregar una orden en estado \"{orden.Estado}\".");
+                $"No se puede entregar una orden en estado \"{EstadosDeReparacion.Nombre(orden.Estado)}\".");
         }
 
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
@@ -88,7 +92,7 @@ public sealed class EntregarOrdenHandler(
             return Resultado<OrdenReparacion>.Falla(TipoError.Validacion, "entrega_invalida", MensajeSinParametro(ex));
         }
 
-        orden.CambiarEstado(EstadosDeReparacion.Entregado);
+        orden.Ejecutar(AccionDeEstado.Entregar, ahora);
 
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId,
@@ -99,8 +103,8 @@ public sealed class EntregarOrdenHandler(
             ahora,
             [
                 new CambioDeCampo("garantia", null, OpcionesDeGarantia.Catalogo[orden.GarantiaCodigo!]),
-                new CambioDeCampo("monto_cobrado", null, orden.MontoCobrado!.Value.ToString(CultureInfo.InvariantCulture)),
-                new CambioDeCampo("metodo_pago", null, MetodosDePago.Catalogo[orden.MetodoPago!]),
+                new CambioDeCampo("monto_cobrado", null, orden.MontoCobrado?.ToString(CultureInfo.InvariantCulture)),
+                new CambioDeCampo("metodo_pago", null, orden.MetodoPago is { } metodo ? MetodosDePago.Catalogo[metodo] : null),
             ]));
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId,

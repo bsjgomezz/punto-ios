@@ -28,40 +28,41 @@ public class EliminarPresupuestoEndpointTests(PostgresFixture postgres) : IClass
     private static Task<HttpResponseMessage> EliminarAsync(HttpClient cliente, Guid ordenId) =>
         cliente.DeleteAsync($"{Ruta}/{ordenId}/presupuestos/vigente");
 
-    private static async Task<HttpResponseMessage> PresupuestarAsync(HttpClient admin, Guid ordenId, string descripcion, decimal monto) =>
+    private static async Task<HttpResponseMessage> PresupuestarAsync(
+        HttpClient admin, Guid ordenId, string descripcion, decimal monto, bool enviar = true) =>
         await admin.PostAsJsonAsync(
             $"{Ruta}/{ordenId}/presupuestos",
-            new CrearVersionPresupuestoRequest([await AyudasProveedores.RepuestoAsync(admin, descripcion, monto)]));
+            new CrearVersionPresupuestoRequest([await AyudasProveedores.RepuestoAsync(admin, descripcion, monto)], enviar));
 
-    /// <summary>Orden nueva (de un cliente nuevo) llevada hasta "esperando_presupuesto", sin presupuesto.</summary>
-    private static async Task<OrdenReparacionDto> OrdenEsperandoPresupuestoAsync(HttpClient admin)
+    /// <summary>Orden nueva (de un cliente nuevo) llevada hasta "diagnosticando", sin presupuesto.</summary>
+    private static async Task<OrdenReparacionDto> OrdenDiagnosticandoAsync(HttpClient admin)
     {
         var cliente = await AyudasPortal.CrearClienteAsync(admin);
         var equipo = await AyudasPortal.CrearEquipoAsync(admin, cliente.Id);
         var creada = await admin.PostAsJsonAsync(Ruta, new RecibirEquipoRequest(cliente.Id, equipo.Id, null, "Pantalla rota", ["pantalla"]));
         Assert.Equal(HttpStatusCode.Created, creada.StatusCode);
         var orden = (await creada.Content.ReadFromJsonAsync<OrdenReparacionDto>())!;
-        await AyudasRespuestaPortal.LlevarAsync(admin, orden.Id, "en_pruebas", "en_diagnostico", "esperando_presupuesto");
+        await AyudasOrdenes.LlevarAsync(admin, orden.Id, "diagnosticando");
         return orden;
     }
 
     [Fact]
-    public async Task Eliminar_la_unica_version_la_deja_marcada_y_la_orden_vuelve_a_esperando_presupuesto()
+    public async Task Eliminar_la_unica_version_enviada_la_deja_marcada_y_la_orden_vuelve_a_diagnosticando()
     {
         using var api = await CrearApiAsync();
         var admin = api.ClienteAdministrador();
-        var orden = await OrdenEsperandoPresupuestoAsync(admin);
+        var orden = await OrdenDiagnosticandoAsync(admin);
         Assert.Equal(HttpStatusCode.OK, (await PresupuestarAsync(admin, orden.Id, "Pantalla OLED", 15000m)).StatusCode);
-        Assert.Equal("presupuesto_enviado", (await AyudasRespuestaPortal.OrdenAsync(admin, orden.Id)).Estado);
+        Assert.Equal("esperando_aprobacion", (await AyudasRespuestaPortal.OrdenAsync(admin, orden.Id)).Estado);
 
         var respuesta = await EliminarAsync(admin, orden.Id);
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         var actualizada = (await respuesta.Content.ReadFromJsonAsync<OrdenReparacionDto>())!;
-        Assert.Equal("esperando_presupuesto", actualizada.Estado);
+        Assert.Equal("diagnosticando", actualizada.Estado);
         Assert.Null(actualizada.PresupuestoVigente);
         var leida = await AyudasRespuestaPortal.OrdenAsync(admin, orden.Id);
-        Assert.Equal("esperando_presupuesto", leida.Estado);
+        Assert.Equal("diagnosticando", leida.Estado);
         Assert.Null(leida.PresupuestoVigente);
 
         // No se borra: el personal la sigue viendo en el listado de versiones, marcada como eliminada.
@@ -77,7 +78,7 @@ public class EliminarPresupuestoEndpointTests(PostgresFixture postgres) : IClass
         Assert.Contains(
             historial,
             h => h.Accion == AccionesAuditadas.EstadoCambiado
-                && h.Cambios.SequenceEqual(new[] { new CambioDeCampo("estado", "presupuesto_enviado", "esperando_presupuesto") }));
+                && h.Cambios.SequenceEqual(new[] { new CambioDeCampo("estado", "esperando_aprobacion", "diagnosticando") }));
 
         // Ya no queda vigente: eliminar de nuevo da conflicto.
         var otraVez = await EliminarAsync(admin, orden.Id);
@@ -89,14 +90,31 @@ public class EliminarPresupuestoEndpointTests(PostgresFixture postgres) : IClass
         var respuestaPortal = await AyudasRespuestaPortal.ResponderAsync(api.Cliente(), codigo, orden.Numero, 1, true);
         Assert.Equal(HttpStatusCode.Conflict, respuestaPortal.StatusCode);
         Assert.Equal("presupuesto_desactualizado", await AyudasPortal.CodigoDeErrorAsync(respuestaPortal));
-        Assert.Equal("esperando_presupuesto", (await AyudasRespuestaPortal.OrdenAsync(admin, orden.Id)).Estado);
+        Assert.Equal("diagnosticando", (await AyudasRespuestaPortal.OrdenAsync(admin, orden.Id)).Estado);
 
         // La versión nueva no reutiliza el número de la eliminada y la orden vuelve a avanzar.
         var nueva = await PresupuestarAsync(admin, orden.Id, "Pantalla genérica", 9000m);
         Assert.Equal(HttpStatusCode.OK, nueva.StatusCode);
         var conNueva = (await nueva.Content.ReadFromJsonAsync<OrdenReparacionDto>())!;
         Assert.Equal(2, conNueva.PresupuestoVigente!.Numero);
-        Assert.Equal("presupuesto_enviado", conNueva.Estado);
+        Assert.Equal("esperando_aprobacion", conNueva.Estado);
+    }
+
+    [Fact]
+    public async Task Eliminar_un_borrador_no_cambia_el_estado()
+    {
+        using var api = await CrearApiAsync();
+        var admin = api.ClienteAdministrador();
+        var orden = await OrdenDiagnosticandoAsync(admin);
+        Assert.Equal(HttpStatusCode.OK, (await PresupuestarAsync(admin, orden.Id, "Pantalla OLED", 15000m, enviar: false)).StatusCode);
+
+        var respuesta = await EliminarAsync(admin, orden.Id);
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        Assert.Equal("diagnosticando", (await respuesta.Content.ReadFromJsonAsync<OrdenReparacionDto>())!.Estado);
+        Assert.DoesNotContain(
+            await AyudasRespuestaPortal.HistorialAsync(admin, orden.Id), h => h.Accion == AccionesAuditadas.EstadoCambiado
+                && h.Cambios.Any(c => c.Anterior == "diagnosticando"));
     }
 
     [Fact]
@@ -131,7 +149,7 @@ public class EliminarPresupuestoEndpointTests(PostgresFixture postgres) : IClass
         var codigo = await AyudasPortal.GenerarCodigoAsync(admin, ana.Id);
         var anonimo = api.Cliente();
 
-        // Versión 2 con la orden esperando aprobación (el estado no cambia): el portal muestra la 2.
+        // Versión 2 enviada con la orden esperando aprobación (el estado no cambia): el portal muestra la 2.
         Assert.Equal(HttpStatusCode.OK, (await PresupuestarAsync(admin, orden.Id, "RepuestoEliminadoMarcador", 9000m)).StatusCode);
         var antes = await PortalAsync(anonimo, codigo);
         Assert.Equal(2, Assert.Single(antes.Reparaciones).Presupuesto!.Numero);
@@ -164,7 +182,7 @@ public class EliminarPresupuestoEndpointTests(PostgresFixture postgres) : IClass
     }
 
     [Fact]
-    public async Task Rechazado_con_una_anterior_aprobada_vuelve_a_aprobado()
+    public async Task Eliminar_la_nueva_enviada_con_una_anterior_aprobada_vuelve_a_aprobado()
     {
         using var api = await CrearApiAsync();
         var admin = api.ClienteAdministrador();
@@ -173,10 +191,9 @@ public class EliminarPresupuestoEndpointTests(PostgresFixture postgres) : IClass
         var responder = $"{Ruta}/{orden.Id}/presupuestos/respuesta";
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync(responder, new ResponderPresupuestoRequest(true))).StatusCode);
 
-        // Aprobada la 1, se crea la 2 (vuelve a esperando aprobación) y el cliente la rechaza.
+        // Aprobada la 1, se envía la 2 (vuelve a esperando aprobación) y el taller se arrepiente y la elimina.
         Assert.Equal(HttpStatusCode.OK, (await PresupuestarAsync(admin, orden.Id, "Pantalla original", 30000m)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync(responder, new ResponderPresupuestoRequest(false))).StatusCode);
-        Assert.Equal("presupuesto_rechazado", (await AyudasRespuestaPortal.OrdenAsync(admin, orden.Id)).Estado);
+        Assert.Equal("esperando_aprobacion", (await AyudasRespuestaPortal.OrdenAsync(admin, orden.Id)).Estado);
 
         var respuesta = await EliminarAsync(admin, orden.Id);
 
@@ -186,20 +203,20 @@ public class EliminarPresupuestoEndpointTests(PostgresFixture postgres) : IClass
         Assert.Equal(1, actualizada.PresupuestoVigente!.Numero);
         Assert.True(actualizada.PresupuestoVigente.RespuestaAprobada);
 
-        // La vuelta atrás (rechazado → aprobado) no se ofrece en el cambio de estado manual.
+        // La vuelta atrás (esperando aprobación → aprobado por eliminación) queda en el historial.
         Assert.Contains(
             await AyudasRespuestaPortal.HistorialAsync(admin, orden.Id),
             h => h.Accion == AccionesAuditadas.EstadoCambiado
-                && h.Cambios.SequenceEqual(new[] { new CambioDeCampo("estado", "presupuesto_rechazado", "aprobado") }));
+                && h.Cambios.SequenceEqual(new[] { new CambioDeCampo("estado", "esperando_aprobacion", "aprobado") }));
     }
 
     [Fact]
-    public async Task Autorizacion_orden_inexistente_y_orden_finalizada()
+    public async Task Autorizacion_orden_inexistente_y_orden_no_editable()
     {
         using var api = await CrearApiAsync();
         var admin = api.ClienteAdministrador();
-        var orden = await OrdenEsperandoPresupuestoAsync(admin);
-        Assert.Equal(HttpStatusCode.OK, (await PresupuestarAsync(admin, orden.Id, "Pantalla OLED", 15000m)).StatusCode);
+        var orden = await OrdenDiagnosticandoAsync(admin);
+        Assert.Equal(HttpStatusCode.OK, (await PresupuestarAsync(admin, orden.Id, "Pantalla OLED", 15000m, enviar: false)).StatusCode);
 
         // Los roles de sistema tienen el permiso de presupuestos: para el 403 hace falta un rol que solo vea reparaciones.
         var soloConsultaId = Guid.NewGuid();
@@ -226,11 +243,13 @@ public class EliminarPresupuestoEndpointTests(PostgresFixture postgres) : IClass
         var tecnico = api.Cliente(await api.RegistrarUsuarioAsync("tecnico@x.com", RolesDeSistema.TecnicoId));
         Assert.Equal(HttpStatusCode.OK, (await EliminarAsync(tecnico, orden.Id)).StatusCode);
 
-        // Una orden cancelada no se toca (volvió a esperando presupuesto, desde donde se puede cancelar).
-        await AyudasRespuestaPortal.LlevarAsync(admin, orden.Id, "cancelado");
-        var cancelada = await EliminarAsync(admin, orden.Id);
-        Assert.Equal(HttpStatusCode.Conflict, cancelada.StatusCode);
-        Assert.Equal("orden_finalizada", await AyudasPortal.CodigoDeErrorAsync(cancelada));
+        // Una orden devuelta sin reparar ya no se presupuesta: su presupuesto no se toca.
+        var devuelta = await OrdenDiagnosticandoAsync(admin);
+        Assert.Equal(HttpStatusCode.OK, (await PresupuestarAsync(admin, devuelta.Id, "Pantalla OLED", 15000m, enviar: false)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await AyudasOrdenes.NoRealizarAsync(admin, devuelta.Id)).StatusCode);
+        var noEditable = await EliminarAsync(admin, devuelta.Id);
+        Assert.Equal(HttpStatusCode.Conflict, noEditable.StatusCode);
+        Assert.Equal("presupuesto_no_editable", await AyudasPortal.CodigoDeErrorAsync(noEditable));
     }
 
     private static async Task<PortalDto> PortalAsync(HttpClient anonimo, string codigo)

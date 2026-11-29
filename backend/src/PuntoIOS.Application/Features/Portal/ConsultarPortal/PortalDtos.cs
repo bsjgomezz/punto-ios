@@ -43,7 +43,8 @@ public sealed record EquipoPortalDto(
 /// <summary>
 /// Una reparación del cliente. <c>Estado</c> es el código tal cual (el frontend lo traduce). <c>Activa</c>: todavía no
 /// se entregó ni se canceló. <c>IngresoEn</c>: cuándo entró el equipo al taller. <c>Presupuesto</c>: solo la versión
-/// vigente, o null si todavía no se presupuestó.
+/// enviada vigente (nunca un borrador), o null si todavía no se le envió ninguno. <c>InformeNoRealizado</c>: el informe del
+/// técnico cuando la reparación no se pudo realizar (es para el cliente, no es una nota interna); null si no hay.
 /// </summary>
 public sealed record ReparacionPortalDto(
     long Numero,
@@ -56,10 +57,11 @@ public sealed record ReparacionPortalDto(
     DateOnly? FechaEstimadaEntrega,
     DateTimeOffset IngresoEn,
     DateTimeOffset? EntregadoEn,
-    PresupuestoPortalDto? Presupuesto);
+    PresupuestoPortalDto? Presupuesto,
+    string? InformeNoRealizado = null);
 
 /// <summary>
-/// Versión vigente del presupuesto. <c>Estado</c>: "pendiente", "aprobado" o "rechazado" (ver
+/// Versión enviada vigente del presupuesto. <c>Estado</c>: "pendiente", "aprobado" o "rechazado" (ver
 /// <see cref="EstadosDePresupuestoPortal"/>). No dice quién lo creó ni quién registró la respuesta.
 /// </summary>
 public sealed record PresupuestoPortalDto(

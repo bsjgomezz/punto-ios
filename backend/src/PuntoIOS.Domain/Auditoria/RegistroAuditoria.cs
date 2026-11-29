@@ -46,6 +46,12 @@ public static class AccionesAuditadas
     /// <summary>Se creó una versión nueva del presupuesto (el cambio guarda versión y total, anteriores y nuevos).</summary>
     public const string PresupuestoCreado = "presupuesto_creado";
 
+    /// <summary>
+    /// Se envió al cliente una versión del presupuesto que era borrador (el cambio "version_presupuesto" guarda el número
+    /// en "nuevo"). Desde ahí el cliente la ve en el portal y la puede responder.
+    /// </summary>
+    public const string PresupuestoEnviado = "presupuesto_enviado";
+
     /// <summary>Se registró la respuesta (aprobado o rechazado) a la versión vigente del presupuesto.</summary>
     public const string PresupuestoRespondido = "presupuesto_respondido";
 

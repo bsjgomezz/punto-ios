@@ -140,20 +140,21 @@ describe("PortalSeguimiento", () => {
     const aprobada: ReparacionPortal = {
       ...activa,
       numero: 201,
-      estado: "en_reparacion",
+      estado: "aprobado",
       presupuesto: { ...activa.presupuesto!, estado: "aprobado", respondidoEn: "2026-11-11T14:00:00Z" },
     };
     const rechazada: ReparacionPortal = {
       ...activa,
       numero: 202,
-      estado: "presupuesto_rechazado",
+      estado: "devolucion_sin_reparar",
       presupuesto: { ...activa.presupuesto!, estado: "rechazado", respondidoEn: "2026-11-11T14:00:00Z" },
     };
     stubFetch(ok({ ...datos, reparaciones: [aprobada, rechazada] }));
     render(<PortalSeguimiento codigo="PRESU-2" />);
 
     const tarjetaAprobada = await screen.findByRole("article", { name: "Orden 201" });
-    expect(within(tarjetaAprobada).getByText(/^Aprobado/)).toBeInTheDocument();
+    // El chip del estado de la orden también dice "Aprobado": se busca el estado del presupuesto.
+    expect(within(tarjetaAprobada).getByText(/^Aprobado/, { selector: ".portal-presupuesto-estado" })).toBeInTheDocument();
     expect(within(tarjetaAprobada).queryByText("Pendiente de tu respuesta")).not.toBeInTheDocument();
 
     const tarjetaRechazada = screen.getByRole("article", { name: "Orden 202" });
@@ -297,7 +298,7 @@ describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
       grupo: "Confirmar rechazo",
       pregunta: `¿Confirmás que rechazás el presupuesto de ${monto(100000)}? Vamos a avisarle al taller que no querés avanzar con la reparación.`,
       aprobado: false,
-      estadoOrden: "presupuesto_rechazado",
+      estadoOrden: "devolucion_sin_reparar",
       estadoPresupuesto: "rechazado" as const,
       exito: "Registramos que rechazaste el presupuesto.",
       textoEstado: /^Rechazado/,
@@ -336,7 +337,7 @@ describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
       "data-estado",
       caso.estadoPresupuesto,
     );
-    expect(within(tarjeta).getByText(caso.estadoOrden === "aprobado" ? "Aprobado" : "Presupuesto rechazado", { selector: ".estado-chip" })).toBeInTheDocument();
+    expect(within(tarjeta).getByText(caso.estadoOrden === "aprobado" ? "Aprobado" : "Devolución sin reparar", { selector: ".estado-chip" })).toBeInTheDocument();
     expect(within(tarjeta).queryByRole("button", { name: caso.boton })).not.toBeInTheDocument();
     expect(within(tarjeta).queryByRole("group")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

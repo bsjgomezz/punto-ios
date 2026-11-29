@@ -19,10 +19,15 @@ public class EliminarVersionDePresupuestoTests
     private static readonly DateTimeOffset Ahora = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
     private static readonly Guid OrdenId = Guid.NewGuid();
 
-    private static VersionDePresupuesto Version(int numero, bool? respuesta = null, bool eliminada = false)
+    private static VersionDePresupuesto Version(int numero, bool? respuesta = null, bool eliminada = false, bool enviada = true)
     {
         var version = VersionDePresupuesto.Crear(
             Guid.NewGuid(), OrdenId, numero, [new("Mano de obra", TiposDeItemPresupuesto.ManoDeObra, 1000m)], null, Ahora);
+        if (enviada)
+        {
+            version.Enviar(null, Ahora);
+        }
+
         if (respuesta is { } aprobado)
         {
             version.RegistrarRespuesta(aprobado, null, Ahora);
@@ -52,10 +57,14 @@ public class EliminarVersionDePresupuestoTests
     }
 
     [Fact]
-    public void Una_version_aprobada_o_ya_eliminada_no_se_puede_eliminar()
+    public void Una_version_aprobada_o_ya_eliminada_no_se_puede_eliminar_y_un_borrador_si()
     {
         Assert.Throws<InvalidOperationException>(() => Version(1, respuesta: true).Eliminar(null, Ahora));
         Assert.Throws<InvalidOperationException>(() => Version(1, eliminada: true).Eliminar(null, Ahora));
+
+        var borrador = Version(1, enviada: false);
+        borrador.Eliminar(null, Ahora);
+        Assert.True(borrador.EstaEliminada);
     }
 
     [Fact]
@@ -70,29 +79,23 @@ public class EliminarVersionDePresupuestoTests
         Assert.Null(VersionDePresupuesto.VigenteEntre([]));
     }
 
-    /// <summary>nuevaVigente: "ninguna", "aprobada", "rechazada" o "pendiente". Esperado null = el estado no cambia.</summary>
+    /// <summary>
+    /// nuevaEnviada: la enviada que queda vigente ("ninguna", "aprobada", "rechazada" o "pendiente"). Esperado null = el
+    /// estado no cambia.
+    /// </summary>
     [Theory]
-    [InlineData(EstadosDeReparacion.PresupuestoEnviado, "ninguna", EstadosDeReparacion.EsperandoPresupuesto)]
-    [InlineData(EstadosDeReparacion.EsperandoAprobacion, "ninguna", EstadosDeReparacion.EsperandoPresupuesto)]
-    [InlineData(EstadosDeReparacion.PresupuestoRechazado, "ninguna", EstadosDeReparacion.EsperandoPresupuesto)]
-    [InlineData(EstadosDeReparacion.PresupuestoEnviado, "aprobada", EstadosDeReparacion.Aprobado)]
+    [InlineData(EstadosDeReparacion.EsperandoAprobacion, "ninguna", EstadosDeReparacion.Diagnosticando)]
     [InlineData(EstadosDeReparacion.EsperandoAprobacion, "aprobada", EstadosDeReparacion.Aprobado)]
-    [InlineData(EstadosDeReparacion.PresupuestoRechazado, "aprobada", EstadosDeReparacion.Aprobado)]
-    [InlineData(EstadosDeReparacion.PresupuestoEnviado, "rechazada", EstadosDeReparacion.PresupuestoRechazado)]
-    [InlineData(EstadosDeReparacion.EsperandoAprobacion, "rechazada", EstadosDeReparacion.PresupuestoRechazado)]
-    [InlineData(EstadosDeReparacion.PresupuestoRechazado, "rechazada", null)]
-    [InlineData(EstadosDeReparacion.PresupuestoEnviado, "pendiente", null)]
+    [InlineData(EstadosDeReparacion.EsperandoAprobacion, "rechazada", EstadosDeReparacion.Diagnosticando)]
     [InlineData(EstadosDeReparacion.EsperandoAprobacion, "pendiente", null)]
-    [InlineData(EstadosDeReparacion.PresupuestoRechazado, "pendiente", null)]
-    [InlineData(EstadosDeReparacion.EnDiagnostico, "ninguna", null)]
-    [InlineData(EstadosDeReparacion.EsperandoPresupuesto, "ninguna", null)]
-    [InlineData(EstadosDeReparacion.Aprobado, "rechazada", null)]
-    [InlineData(EstadosDeReparacion.EnReparacion, "ninguna", null)]
-    public void El_estado_tras_eliminar_sigue_a_la_nueva_vigente_solo_en_los_estados_del_presupuesto(
-        string estado, string nuevaVigente, string? esperado)
+    [InlineData(EstadosDeReparacion.Diagnosticando, "ninguna", null)]
+    [InlineData(EstadosDeReparacion.Diagnosticando, "rechazada", null)]
+    [InlineData(EstadosDeReparacion.Aprobado, "aprobada", null)]
+    public void Eliminar_una_enviada_solo_mueve_la_orden_si_esperaba_aprobacion(string estado, string nuevaEnviada, string? esperado)
     {
         var orden = EliminarPresupuestoHandlerTests.OrdenEn(estado);
-        var vigente = nuevaVigente switch
+        var eliminada = Version(2, eliminada: true);
+        var vigente = nuevaEnviada switch
         {
             "ninguna" => null,
             "aprobada" => Version(1, respuesta: true),
@@ -100,18 +103,31 @@ public class EliminarVersionDePresupuestoTests
             _ => Version(1),
         };
 
-        Assert.Equal(esperado, orden.EstadoTrasEliminarPresupuesto(vigente));
-        Assert.Equal(esperado is not null, orden.AjustarEstadoTrasEliminarPresupuesto(vigente));
+        Assert.Equal(esperado, orden.EstadoTrasEliminarPresupuesto(eliminada, vigente));
+        Assert.Equal(esperado is not null, orden.AjustarEstadoTrasEliminarPresupuesto(eliminada, vigente, Ahora));
         Assert.Equal(esperado ?? estado, orden.Estado);
     }
 
     [Fact]
-    public void Las_vueltas_atras_por_eliminar_no_se_agregan_al_cambio_de_estado_manual()
+    public void Eliminar_un_borrador_nunca_cambia_el_estado()
     {
-        // Se aplican como transición del sistema: la tabla (y con ella el combo "Pasar a") no las ofrece.
-        Assert.False(MaquinaDeEstados.PuedeTransicionar(EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoPresupuesto));
-        Assert.False(MaquinaDeEstados.PuedeTransicionar(EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.EsperandoPresupuesto));
-        Assert.False(MaquinaDeEstados.PuedeTransicionar(EstadosDeReparacion.PresupuestoRechazado, EstadosDeReparacion.Aprobado));
+        var orden = EliminarPresupuestoHandlerTests.OrdenEn(EstadosDeReparacion.EsperandoAprobacion);
+        var borrador = Version(2, enviada: false, eliminada: true);
+
+        Assert.Null(orden.EstadoTrasEliminarPresupuesto(borrador, null));
+        Assert.False(orden.AjustarEstadoTrasEliminarPresupuesto(borrador, null, Ahora));
+        Assert.Equal(EstadosDeReparacion.EsperandoAprobacion, orden.Estado);
+    }
+
+    [Fact]
+    public void Las_vueltas_atras_por_eliminar_no_estan_en_la_tabla_de_transiciones()
+    {
+        // Se aplican como transición del sistema: no son acciones que alguien pueda elegir.
+        Assert.False(MaquinaDeEstados.PuedeTransicionar(EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.Diagnosticando));
+        Assert.True(MaquinaDeEstados.PuedeTransicionar(EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.Aprobado));
+        Assert.DoesNotContain(
+            MaquinaDeEstados.Acciones.Values,
+            a => a.Hacia == EstadosDeReparacion.Diagnosticando && a.Desde.Contains(EstadosDeReparacion.EsperandoAprobacion));
     }
 }
 
@@ -121,48 +137,6 @@ public class EliminarPresupuestoHandlerTests
     private static readonly Guid LocalId = Guid.NewGuid();
     private static readonly Guid UsuarioId = Guid.NewGuid();
     private static readonly Guid TecnicoId = Guid.NewGuid();
-
-    /// <summary>Camino válido desde "recibido" hasta cada estado que usan los tests.</summary>
-    private static readonly Dictionary<string, string[]> Caminos = new()
-    {
-        [EstadosDeReparacion.Recibido] = [],
-        [EstadosDeReparacion.EnDiagnostico] = [EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico],
-        [EstadosDeReparacion.EsperandoPresupuesto] =
-            [EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto],
-        [EstadosDeReparacion.PresupuestoEnviado] =
-        [
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado,
-        ],
-        [EstadosDeReparacion.EsperandoAprobacion] =
-        [
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion,
-        ],
-        [EstadosDeReparacion.PresupuestoRechazado] =
-        [
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.PresupuestoRechazado,
-        ],
-        [EstadosDeReparacion.Aprobado] =
-        [
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.Aprobado,
-        ],
-        [EstadosDeReparacion.EnReparacion] =
-        [
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.Aprobado,
-            EstadosDeReparacion.EnReparacion,
-        ],
-        [EstadosDeReparacion.Entregado] =
-        [
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.PresupuestoRechazado,
-            EstadosDeReparacion.Entregado,
-        ],
-        [EstadosDeReparacion.Cancelado] = [EstadosDeReparacion.Cancelado],
-    };
 
     private readonly ClienteRepoEnMemoria _clientes = new();
     private readonly DispositivoRepoEnMemoria _dispositivos = new();
@@ -184,18 +158,13 @@ public class EliminarPresupuestoHandlerTests
     }
 
     /// <summary>Una orden (sin guardar en ningún repositorio) llevada por un camino válido hasta <paramref name="estado"/>.</summary>
-    internal static OrdenReparacion OrdenEn(string estado)
-    {
-        var orden = OrdenReparacion.Recibir(
-            LocalId, Guid.NewGuid(), Guid.NewGuid(), "Pantalla rota", [TiposDeReparacion.Pantalla], null, null, null,
-            null, null, null, Ahora);
-        foreach (var paso in Caminos[estado])
-        {
-            orden.CambiarEstado(paso);
-        }
-
-        return orden;
-    }
+    internal static OrdenReparacion OrdenEn(string estado) =>
+        OrdenesDePrueba.En(
+            OrdenReparacion.Recibir(
+                LocalId, Guid.NewGuid(), Guid.NewGuid(), "Pantalla rota", [TiposDeReparacion.Pantalla], null, null, null,
+                null, null, null, Ahora),
+            estado,
+            Ahora);
 
     private EliminarPresupuestoHandler Crear() =>
         new(_ordenes, _clientes, _dispositivos, _auditoria,
@@ -207,20 +176,17 @@ public class EliminarPresupuestoHandlerTests
                 _clientes,
                 _dispositivos));
 
-    private void Llevar(string estado)
-    {
-        foreach (var paso in Caminos[estado])
-        {
-            _orden.CambiarEstado(paso);
-        }
+    private void Llevar(string estado) => OrdenesDePrueba.En(_orden, estado, Ahora);
 
-        Assert.Equal(estado, _orden.Estado);
-    }
-
-    private VersionDePresupuesto AgregarVersion(int numero, bool? respuesta = null)
+    private VersionDePresupuesto AgregarVersion(int numero, bool? respuesta = null, bool enviada = true)
     {
         var version = VersionDePresupuesto.Crear(
             LocalId, _orden.Id, numero, [new("Mano de obra", TiposDeItemPresupuesto.ManoDeObra, 1000m * numero)], UsuarioId, Ahora);
+        if (enviada)
+        {
+            version.Enviar(UsuarioId, Ahora);
+        }
+
         if (respuesta is { } aprobado)
         {
             version.RegistrarRespuesta(aprobado, UsuarioId, Ahora);
@@ -244,7 +210,9 @@ public class EliminarPresupuestoHandlerTests
     [Theory]
     [InlineData(EstadosDeReparacion.Entregado)]
     [InlineData(EstadosDeReparacion.Cancelado)]
-    public async Task En_una_orden_entregada_o_cancelada_no_se_elimina(string estado)
+    [InlineData(EstadosDeReparacion.ListoParaRetirar)]
+    [InlineData(EstadosDeReparacion.DevolucionSinReparar)]
+    public async Task Fuera_de_los_estados_de_presupuesto_no_se_elimina(string estado)
     {
         var version = AgregarVersion(1, respuesta: false);
         Llevar(estado);
@@ -252,7 +220,7 @@ public class EliminarPresupuestoHandlerTests
         var resultado = await Crear().HandleAsync(_orden.Id, default);
 
         Assert.Equal(TipoError.Conflicto, resultado.Error!.Tipo);
-        Assert.Equal(EliminarPresupuestoHandler.OrdenFinalizada, resultado.Error.Codigo);
+        Assert.Equal(EliminarPresupuestoHandler.PresupuestoNoEditable, resultado.Error.Codigo);
         Assert.False(version.EstaEliminada);
         Assert.Empty(_auditoria.Registros);
         Assert.Equal(0, _ordenes.Guardados);
@@ -261,7 +229,7 @@ public class EliminarPresupuestoHandlerTests
     [Fact]
     public async Task Sin_presupuesto_vigente_devuelve_conflicto_aunque_haya_versiones_eliminadas()
     {
-        Llevar(EstadosDeReparacion.EsperandoPresupuesto);
+        Llevar(EstadosDeReparacion.Diagnosticando);
         var resultado = await Crear().HandleAsync(_orden.Id, default);
         Assert.Equal(EliminarPresupuestoHandler.SinPresupuestoVigente, resultado.Error!.Codigo);
 
@@ -293,16 +261,16 @@ public class EliminarPresupuestoHandlerTests
     }
 
     [Fact]
-    public async Task La_unica_version_se_elimina_y_la_orden_vuelve_a_esperando_presupuesto()
+    public async Task La_unica_version_enviada_se_elimina_y_la_orden_vuelve_a_diagnosticando()
     {
-        Llevar(EstadosDeReparacion.PresupuestoEnviado);
+        Llevar(EstadosDeReparacion.EsperandoAprobacion);
         var version = AgregarVersion(1);
 
         var resultado = await Crear().HandleAsync(_orden.Id, default);
 
         Assert.True(resultado.EsExitoso);
         Assert.Null(resultado.Valor!.PresupuestoVigente);
-        Assert.Equal(EstadosDeReparacion.EsperandoPresupuesto, resultado.Valor.Estado);
+        Assert.Equal(EstadosDeReparacion.Diagnosticando, resultado.Valor.Estado);
         Assert.True(version.EstaEliminada);
         Assert.Equal(UsuarioId, version.EliminadaPorUsuarioId);
         Assert.Equal(Ahora, version.EliminadaEn);
@@ -322,7 +290,7 @@ public class EliminarPresupuestoHandlerTests
             {
                 Assert.Equal(AccionesAuditadas.EstadoCambiado, r.Accion);
                 Assert.Equal(
-                    [new CambioDeCampo("estado", EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoPresupuesto)],
+                    [new CambioDeCampo("estado", EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.Diagnosticando)],
                     r.Cambios);
             });
 
@@ -331,7 +299,24 @@ public class EliminarPresupuestoHandlerTests
     }
 
     [Fact]
-    public async Task Si_la_anterior_estaba_aprobada_vuelve_a_ser_la_vigente_y_la_orden_vuelve_a_aprobado()
+    public async Task Eliminar_un_borrador_no_cambia_el_estado_ni_avisa()
+    {
+        Llevar(EstadosDeReparacion.EsperandoAprobacion);
+        AgregarVersion(1);
+        var borrador = AgregarVersion(2, enviada: false);
+
+        var resultado = await Crear().HandleAsync(_orden.Id, default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.True(borrador.EstaEliminada);
+        Assert.Equal(1, resultado.Valor!.PresupuestoVigente!.Numero);
+        Assert.Equal(EstadosDeReparacion.EsperandoAprobacion, resultado.Valor.Estado);
+        Assert.Equal(AccionesAuditadas.PresupuestoEliminado, Assert.Single(_auditoria.Registros).Accion);
+        Assert.Empty(_notificaciones.Notificaciones);
+    }
+
+    [Fact]
+    public async Task Si_la_anterior_enviada_estaba_aprobada_vuelve_a_ser_la_vigente_y_la_orden_vuelve_a_aprobado()
     {
         Llevar(EstadosDeReparacion.EsperandoAprobacion);
         var v1 = AgregarVersion(1, respuesta: true);
@@ -353,11 +338,11 @@ public class EliminarPresupuestoHandlerTests
     }
 
     [Fact]
-    public async Task Si_la_nueva_vigente_esta_pendiente_el_estado_no_cambia()
+    public async Task Si_la_anterior_enviada_esta_pendiente_el_estado_no_cambia()
     {
         Llevar(EstadosDeReparacion.EsperandoAprobacion);
         AgregarVersion(1);
-        AgregarVersion(2, respuesta: false);
+        AgregarVersion(2);
 
         var resultado = await Crear().HandleAsync(_orden.Id, default);
 
@@ -368,26 +353,10 @@ public class EliminarPresupuestoHandlerTests
         Assert.Empty(_notificaciones.Notificaciones);
     }
 
-    [Theory]
-    [InlineData(EstadosDeReparacion.EnDiagnostico)]
-    [InlineData(EstadosDeReparacion.EsperandoPresupuesto)]
-    public async Task En_otro_estado_se_elimina_sin_tocar_el_estado(string estado)
-    {
-        Llevar(estado);
-        AgregarVersion(1);
-
-        var resultado = await Crear().HandleAsync(_orden.Id, default);
-
-        Assert.True(resultado.EsExitoso);
-        Assert.Equal(estado, resultado.Valor!.Estado);
-        Assert.Null(resultado.Valor.PresupuestoVigente);
-        Assert.Equal(AccionesAuditadas.PresupuestoEliminado, Assert.Single(_auditoria.Registros).Accion);
-    }
-
     [Fact]
     public async Task Despues_de_eliminar_la_version_nueva_no_reutiliza_el_numero_de_la_eliminada()
     {
-        Llevar(EstadosDeReparacion.PresupuestoEnviado);
+        Llevar(EstadosDeReparacion.EsperandoAprobacion);
         AgregarVersion(1);
         AgregarVersion(2);
         await Crear().HandleAsync(_orden.Id, default);

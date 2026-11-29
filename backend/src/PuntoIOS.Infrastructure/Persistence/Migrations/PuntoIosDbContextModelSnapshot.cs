@@ -512,18 +512,23 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
-                            Codigo = "reparaciones.cambiar_estado",
-                            Descripcion = "Cambiar el estado de una orden de reparación (queda registrado)"
+                            Codigo = "reparaciones.recepcion",
+                            Descripcion = "Marcar el equipo recibido y entregarlo, con el cobro y la garantía (queda registrado)"
                         },
                         new
                         {
-                            Codigo = "reparaciones.entregar",
-                            Descripcion = "Entregar el equipo, registrar el cobro y la garantía (queda registrado)"
+                            Codigo = "reparaciones.trabajo_tecnico",
+                            Descripcion = "Empezar a diagnosticar, no realizar la reparación (con informe) y marcarla terminada (queda registrado)"
+                        },
+                        new
+                        {
+                            Codigo = "reparaciones.cancelar",
+                            Descripcion = "Cancelar una orden a la espera de recibir o recibida (queda registrado)"
                         },
                         new
                         {
                             Codigo = "presupuestos.gestionar",
-                            Descripcion = "Crear versiones del presupuesto y registrar su aprobación o rechazo (queda registrado)"
+                            Descripcion = "Armar, enviar y eliminar versiones del presupuesto y registrar su aprobación o rechazo (queda registrado)"
                         },
                         new
                         {
@@ -710,12 +715,17 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
-                            PermisoCodigo = "reparaciones.cambiar_estado"
+                            PermisoCodigo = "reparaciones.recepcion"
                         },
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
-                            PermisoCodigo = "reparaciones.entregar"
+                            PermisoCodigo = "reparaciones.trabajo_tecnico"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "reparaciones.cancelar"
                         },
                         new
                         {
@@ -795,17 +805,12 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
-                            PermisoCodigo = "reparaciones.cambiar_estado"
+                            PermisoCodigo = "reparaciones.recepcion"
                         },
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
                             PermisoCodigo = "presupuestos.gestionar"
-                        },
-                        new
-                        {
-                            RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
-                            PermisoCodigo = "reparaciones.entregar"
                         },
                         new
                         {
@@ -845,7 +850,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000003"),
-                            PermisoCodigo = "reparaciones.cambiar_estado"
+                            PermisoCodigo = "reparaciones.trabajo_tecnico"
                         },
                         new
                         {
@@ -920,12 +925,17 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
-                            PermisoCodigo = "reparaciones.cambiar_estado"
+                            PermisoCodigo = "reparaciones.recepcion"
                         },
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
-                            PermisoCodigo = "reparaciones.entregar"
+                            PermisoCodigo = "reparaciones.trabajo_tecnico"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "reparaciones.cancelar"
                         },
                         new
                         {
@@ -1030,12 +1040,17 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
-                            PermisoCodigo = "reparaciones.cambiar_estado"
+                            PermisoCodigo = "reparaciones.recepcion"
                         },
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
-                            PermisoCodigo = "reparaciones.entregar"
+                            PermisoCodigo = "reparaciones.trabajo_tecnico"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "reparaciones.cancelar"
                         },
                         new
                         {
@@ -1407,6 +1422,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("garantia_vence_en");
 
+                    b.Property<string>("InformeNoRealizado")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("informe_no_realizado");
+
                     b.Property<Guid>("LocalId")
                         .HasColumnType("uuid")
                         .HasColumnName("local_id");
@@ -1446,6 +1466,10 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("otro_tipo_descripcion");
+
+                    b.Property<DateTimeOffset?>("PlazoRetiroDesde")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("plazo_retiro_desde");
 
                     b.Property<string>("ProblemaInformado")
                         .IsRequired()
@@ -1517,6 +1541,14 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("EliminadaPorUsuarioId")
                         .HasColumnType("uuid")
                         .HasColumnName("eliminada_por_usuario_id");
+
+                    b.Property<DateTimeOffset?>("EnviadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("enviada_en");
+
+                    b.Property<Guid?>("EnviadaPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("enviada_por_usuario_id");
 
                     b.Property<Guid>("LocalId")
                         .HasColumnType("uuid")

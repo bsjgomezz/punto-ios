@@ -29,7 +29,8 @@ internal sealed class ArmadorDelPortal(IDispositivoRepositorio dispositivos, IOr
             }
         }
 
-        var vigentes = (await ordenes.ObtenerVersionesVigentesPresupuestoAsync(lista.Select(o => o.Id), ct))
+        // Solo versiones enviadas: un borrador del taller nunca llega al cliente.
+        var vigentes = (await ordenes.ObtenerVersionesEnviadasVigentesAsync(lista.Select(o => o.Id), ct))
             .ToDictionary(v => v.OrdenId);
 
         var reparaciones = lista
@@ -48,7 +49,8 @@ internal sealed class ArmadorDelPortal(IDispositivoRepositorio dispositivos, IOr
                 o.FechaEstimadaEntrega,
                 o.CreadoEn,
                 o.EntregadoEn,
-                vigentes.TryGetValue(o.Id, out var vigente) ? PresupuestoPortalDto.Desde(vigente) : null))
+                vigentes.TryGetValue(o.Id, out var vigente) ? PresupuestoPortalDto.Desde(vigente) : null,
+                o.InformeNoRealizado))
             .ToList();
 
         var listaDeEquipos = equipos

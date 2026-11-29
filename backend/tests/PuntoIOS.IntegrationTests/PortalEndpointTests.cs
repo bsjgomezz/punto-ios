@@ -246,16 +246,7 @@ public class PortalEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
                 "NotasInternasMarcador"));
         Assert.Equal(HttpStatusCode.OK, datos.StatusCode);
 
-        async Task LlevarAsync(params string[] estados)
-        {
-            foreach (var estado in estados)
-            {
-                Assert.Equal(
-                    HttpStatusCode.OK, (await admin.PostAsJsonAsync($"{ruta}/estado", new CambiarEstadoRequest(estado))).StatusCode);
-            }
-        }
-
-        await LlevarAsync("en_pruebas", "en_diagnostico", "esperando_presupuesto");
+        await AyudasOrdenes.LlevarAsync(admin, orden.Id, "diagnosticando");
         Assert.Equal(
             HttpStatusCode.OK,
             (await admin.PostAsJsonAsync(
@@ -263,12 +254,12 @@ public class PortalEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
                 new CrearVersionPresupuestoRequest(
                 [
                     await AyudasProveedores.RepuestoAsync(admin, "Conector de carga", 8000m, "MarcaMarcador", "CalidadMarcador"),
-                ]))).StatusCode);
-        await LlevarAsync("esperando_aprobacion");
+                ],
+                Enviar: true))).StatusCode);
         Assert.Equal(
             HttpStatusCode.OK,
             (await admin.PostAsJsonAsync($"{ruta}/presupuestos/respuesta", new ResponderPresupuestoRequest(true))).StatusCode);
-        await LlevarAsync("en_reparacion", "reparacion_completada", "listo_para_retirar");
+        Assert.Equal(HttpStatusCode.OK, (await AyudasOrdenes.TerminarAsync(admin, orden.Id)).StatusCode);
         Assert.Equal(
             HttpStatusCode.OK,
             (await admin.PostAsJsonAsync($"{ruta}/entrega", new EntregarOrdenRequest("45_dias", 12345.67m, "tarjeta_credito")))

@@ -66,6 +66,11 @@ export function apiDelete<T = void>(path: string, token: string, signal?: AbortS
   return request<T>("DELETE", path, token, undefined, signal);
 }
 
+/** GET anónimo (catálogo público): no manda el header Authorization. */
+export function apiGetPublico<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return request<T>("GET", path, null, undefined, signal);
+}
+
 /** POST anónimo con cuerpo JSON (portal público): no manda el header Authorization. */
 export function apiPostPublico<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   return request<T>("POST", path, null, body, signal);

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using PuntoIOS.Api.Authentication;
+using PuntoIOS.Api.CatalogoPublico;
 using PuntoIOS.Api.Configuration;
 using PuntoIOS.Api.Extensions;
 using PuntoIOS.Api.Health;
@@ -79,6 +80,7 @@ builder.Services.AddInfrastructure(
     sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("Default"),
     sp => sp.GetRequiredService<IConfiguration>()["Archivos:Carpeta"]);
 builder.Services.AddCasosDeUso();
+builder.Services.AddLimitesDelCatalogoPublico();
 
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresReadyCheck>("postgres", tags: ["ready"]);
@@ -136,6 +138,10 @@ if (app.Configuration.GetValue<bool>("Https:Redirect"))
 }
 
 app.UseCors();
+
+// Límites por IP de los endpoints que los piden (catálogo público). Después de CORS, así un 429 también lleva sus
+// encabezados y el navegador puede leerlo.
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

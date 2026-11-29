@@ -17,8 +17,9 @@ public sealed record ConsultaPortalRequest(string? Codigo);
 public sealed record RespuestaPresupuestoPortalRequest(string? Codigo, long? NumeroOrden, int? VersionPresupuesto, bool? Aprobado);
 
 /// <summary>
-/// Portal público de seguimiento (SDD §7): el cliente consulta con su código, sin cuenta. Es el único controlador
-/// anónimo; los límites y el bloqueo los aplica el caso de uso (ver <see cref="ConsultarPortalHandler"/>).
+/// Portal público de seguimiento (SDD §7): el cliente consulta con su código, sin cuenta. Es anónimo, igual que el
+/// catálogo público (<see cref="CatalogoPublicoController"/>); los límites y el bloqueo los aplica el caso de uso (ver
+/// <see cref="ConsultarPortalHandler"/>).
 /// </summary>
 [ApiController]
 [Route("api/v1/portal")]

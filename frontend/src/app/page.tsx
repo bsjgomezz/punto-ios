@@ -1,29 +1,23 @@
-import Link from "next/link";
-import { StatusBoard } from "@/features/sistema/status-board";
+import type { Metadata } from "next";
+import { CatalogoPublico } from "@/features/catalogo/catalogo-publico";
+import { EncabezadoPublico } from "@/features/catalogo/encabezado-publico";
+import { PiePublico } from "@/features/catalogo/pie-publico";
+import "@/features/catalogo/catalogo.css";
 
-export default function Home() {
+export const metadata: Metadata = {
+  title: "Punto iOS — iPhones revisados en San Justo",
+  description: "Celulares revisados en nuestro taller de San Justo, Santa Fe. Consultá por WhatsApp.",
+};
+
+/** Página inicial: catálogo público de celulares (S23), sin cuenta. El sistema sigue en /ingresar y /panel. */
+export default function CatalogoPage() {
   return (
-    <main className="shell">
-      <p className="brand">
-        <span className="brand-mark" aria-hidden="true" />
-        Taller y local de iPhone
-      </p>
-      <h1 className="hero-title">Punto iOS</h1>
-      <p className="hero-lead">
-        Reparaciones, ventas, stock y caja del local, en un solo lugar.
-      </p>
-      <p className="hero-actions">
-        <Link className="btn" href="/ingresar">
-          Ingresar
-        </Link>
-      </p>
-
-      <StatusBoard />
-
-      <p className="footnote">
-        Versión de desarrollo. Esta pantalla confirma que la base del sistema
-        funciona antes de sumar clientes y reparaciones.
-      </p>
-    </main>
+    <div className="cat-pagina cat-pagina-amplia">
+      <EncabezadoPublico />
+      <main className="cat-principal">
+        <CatalogoPublico />
+      </main>
+      <PiePublico />
+    </div>
   );
 }

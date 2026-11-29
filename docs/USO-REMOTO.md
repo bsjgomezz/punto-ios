@@ -27,7 +27,8 @@ Para apagar: Ctrl+C en las dos ventanas. Con la PC apagada no funciona nada, tam
 - **CORS:** `Cors__AllowedOrigins` debe incluir `https://punto-ios.vercel.app`. En Development el backend carga el `.env`
   de la raíz del repositorio y ese valor **pisa** a `appsettings.Development.json`, así que hay que cambiarlo en los dos.
 - **Vercel (Production):** `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`,
-  `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_PORTAL_URL=https://punto-ios.vercel.app`. Se graban al publicar:
+  `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_PORTAL_URL=https://punto-ios.vercel.app`,
+  `NEXT_PUBLIC_WHATSAPP_NUMERO=5493498522613` (catálogo público). Se graban al publicar:
   si cambian, hacer Redeploy sin la caché de compilación.
 - **Firebase:** `punto-ios.vercel.app` en Authentication → Settings → Dominios autorizados.
 
@@ -37,4 +38,8 @@ Para apagar: Ctrl+C en las dos ventanas. Con la PC apagada no funciona nada, tam
   navegadores bloquean que una página pública la llame. Desde otros dispositivos funciona normal.
 - El portal limita intentos por IP. Detrás del túnel todas las consultas llegan desde 127.0.0.1, así que el límite es
   compartido entre todos los clientes. Revisarlo antes de publicar el portal para uso masivo.
+- El catálogo público (`/`) también limita por IP (60 consultas y 300 fotos por minuto, sección `CatalogoPublico`): detrás
+  del túnel ese cupo es compartido por todas las visitas. Si el catálogo empieza a responder 429, subir los valores
+  (`CatalogoPublico__ConsultasPorMinutoPorIp`, `CatalogoPublico__FotosPorMinutoPorIp`) o activar
+  `Proxy:ConfiarEnEncabezadosReenviados`.
 - Plan a futuro (Fase 13): backend y base en un servidor (Azure o Railway) para que funcione con la PC apagada.

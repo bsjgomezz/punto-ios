@@ -1,0 +1,1099 @@
+/*
+ * Catálogo público (S23): "/" y "/equipos/[id]". Usa los tokens de globals.css (fondo, superficie, líneas, violeta) y
+ * suma solo dos colores semánticos: el verde de WhatsApp (únicamente en el botón de contacto) y el ámbar de "Reservado".
+ * Todo con prefijo cat- para no chocar con el panel.
+ */
+.cat-pagina {
+  --whatsapp: #25d366;
+  --whatsapp-hover: #3ee07a;
+  --whatsapp-texto: #062b12;
+  --reservado: #e8b04a;
+  --foto-fondo: #241f30;
+  --ancho-publico: min(100% - 2rem, 76rem);
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* El catálogo usa más ancho para que entren 5 o 6 equipos por fila en escritorio; la ficha sigue en 76rem. */
+.cat-pagina-amplia {
+  --ancho-publico: min(100% - 2rem, 102.5rem);
+}
+
+/*
+ * Fondo de banco de trabajo: los equipos "apoyados" sobre la alfombra de corte/antiestática del taller. Solo CSS, quieto
+ * y debajo del contenido (z-index -1 dentro de .cat-pagina, que aísla su propio apilamiento): las tarjetas, con su fondo
+ * opaco, quedan limpias.
+ * ::before → una sola luz violeta (la lámpara del banco) detrás del titular y la cuadrícula de la alfombra: líneas finas
+ *            cada 24 px y, cada 5 celdas (120 px), una segunda capa encima que suma ~7 % en total. La máscara la deja
+ *            fuerte arriba, detrás del titular, y la disuelve hacia la grilla de equipos y los bordes.
+ * ::after  → grano fino de película (feTurbulence en un SVG embebido) sobre toda la página, al 5 %.
+ * Sin background-attachment: fixed ni animaciones: el scroll no repinta nada.
+ */
+.cat-pagina::before,
+.cat-pagina::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+}
+
+.cat-pagina::before {
+  --linea-alfombra: rgb(201 184 255 / 0.035);
+  bottom: auto;
+  height: min(100%, 64rem);
+  background:
+    linear-gradient(to right, var(--linea-alfombra) 1px, transparent 1px) 50% 0 / 120px 120px,
+    linear-gradient(to bottom, var(--linea-alfombra) 1px, transparent 1px) 50% 0 / 120px 120px,
+    linear-gradient(to right, var(--linea-alfombra) 1px, transparent 1px) 50% 0 / 24px 24px,
+    linear-gradient(to bottom, var(--linea-alfombra) 1px, transparent 1px) 50% 0 / 24px 24px,
+    radial-gradient(
+        min(44rem, 95vw) min(30rem, 80vw) at 22% 11rem,
+        rgb(124 77 255 / 0.17),
+        rgb(124 77 255 / 0.06) 50%,
+        transparent 100%
+      )
+      no-repeat;
+  -webkit-mask-image: radial-gradient(130% 75% at 30% 0%, #000 0%, rgb(0 0 0 / 0.55) 40%, transparent 78%);
+  mask-image: radial-gradient(130% 75% at 30% 0%, #000 0%, rgb(0 0 0 / 0.55) 40%, transparent 78%);
+}
+
+.cat-pagina::after {
+  opacity: 0.05;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.6 0 0 0 -.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E")
+    0 0 / 180px 180px;
+}
+
+/* Más contraste, menos transparencia o colores forzados: fondo liso, sin textura. */
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .cat-pagina::before,
+  .cat-pagina::after {
+    display: none;
+  }
+}
+
+.cat-principal {
+  width: var(--ancho-publico);
+  margin-inline: auto;
+  flex: 1;
+}
+
+/* ---------- Encabezado y pie ---------- */
+.cat-encabezado {
+  width: var(--ancho-publico);
+  margin-inline: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 1.1rem 0;
+}
+
+.cat-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--text);
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.cat-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem 1.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.95rem;
+}
+
+.cat-nav a {
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.cat-nav a:hover {
+  color: var(--text);
+}
+
+.cat-nav .cat-nav-acceso {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.cat-nav .cat-nav-acceso:hover {
+  border-color: var(--violet);
+}
+
+.cat-pie {
+  width: var(--ancho-publico);
+  margin: 5rem auto 0;
+  padding: 1.75rem 0 2.5rem;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.cat-pie p {
+  margin: 0;
+}
+
+.cat-pie a {
+  color: var(--violet);
+}
+
+/* ---------- Titular ---------- */
+.cat-cabecera {
+  margin: clamp(1.5rem, 5vw, 3.5rem) 0 0;
+}
+
+.cat-titular {
+  max-width: 17ch;
+  margin: 0;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: clamp(2.5rem, 6vw, 4.75rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.cat-titular-numero {
+  color: var(--violet);
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-bajada {
+  max-width: 46ch;
+  margin: 0.85rem 0 0;
+  color: var(--muted);
+  font-size: clamp(1rem, 2vw, 1.15rem);
+}
+
+/* ---------- Filtros (fijos arriba al hacer scroll) ---------- */
+.cat-filtros {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  gap: 0.75rem;
+  margin: 1.75rem -1rem 0;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid rgb(56 47 74 / 0.6);
+  background: rgb(21 18 28 / 0.82);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+
+.cat-chips {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 -1rem;
+  padding: 0.15rem 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding-inline: 1rem;
+}
+
+.cat-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.cat-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.35rem;
+  padding: 0.3rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.93rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.cat-chip:hover {
+  border-color: var(--violet);
+}
+
+.cat-chip[aria-pressed="true"] {
+  border-color: var(--violet-strong);
+  background: var(--violet-strong);
+  color: #fff;
+}
+
+.cat-chip-cantidad {
+  min-width: 1.35rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.cat-chip[aria-pressed="true"] .cat-chip-cantidad {
+  background: rgb(255 255 255 / 0.2);
+  color: #fff;
+}
+
+.cat-filtros-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.cat-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.cat-select select {
+  min-height: 2.25rem;
+  padding: 0.3rem 2rem 0.3rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m6 8 4 4 4-4' stroke='%23aaa2c0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 0.55rem center / 1rem;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.93rem;
+  appearance: none;
+  cursor: pointer;
+}
+
+.cat-cantidad {
+  margin: 0 0 0 auto;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-limpiar {
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: var(--violet);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cat-limpiar:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Grilla y tarjetas ---------- */
+/*
+ * Columnas: 1 debajo de 360 px, 2 en celulares (≥ 360 px), 3 desde 768 px, 4 desde 1024 px, 5 desde 1280 px y 6 desde
+ * 1680 px (con la página amplia de 102.5rem, las tarjetas quedan entre ~230 y ~310 px). Las tarjetas se acomodan a su
+ * propio ancho con container queries (ver .cat-tarjeta).
+ */
+.cat-grilla {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 22.5rem) {
+  .cat-grilla {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 48rem) {
+  .cat-grilla {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .cat-grilla {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 80rem) {
+  .cat-grilla {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 1.25rem;
+  }
+}
+
+@media (min-width: 105rem) {
+  .cat-grilla {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.cat-grilla > li {
+  display: flex;
+}
+
+.cat-tarjeta {
+  container: tarjeta / inline-size;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.375rem;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  transition: border-color 0.15s ease;
+}
+
+.cat-tarjeta:hover {
+  border-color: var(--violet);
+}
+
+.cat-tarjeta:has(.cat-tarjeta-enlace:focus-visible) {
+  border-color: var(--violet);
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.cat-tarjeta-foto {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--foto-fondo);
+}
+
+/* Borde interior tenue: fotos con fondos distintos quedan todas igual de enmarcadas. */
+.cat-tarjeta-foto::after,
+.cat-galeria-marco::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  pointer-events: none;
+}
+
+.cat-tarjeta-foto img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+
+.cat-tarjeta:hover .cat-tarjeta-foto img,
+.cat-tarjeta:has(.cat-tarjeta-enlace:focus-visible) .cat-tarjeta-foto img {
+  transform: scale(1.02);
+}
+
+.cat-tarjeta[data-estado="reservado"] .cat-tarjeta-foto img {
+  filter: saturate(0.35) brightness(0.85);
+}
+
+.cat-foto-vacia {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.cat-pill-reservado {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 1;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--reservado);
+  color: #2b1c02;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.cat-pill-en-linea {
+  position: static;
+  display: inline-block;
+  margin: 0 0 0.75rem;
+}
+
+.cat-tarjeta-cuerpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 0.65rem 0.3rem 0.25rem;
+}
+
+/* Hasta 2 líneas y después "…". El link estirado (::after) no se recorta: su bloque contenedor es la tarjeta. */
+.cat-tarjeta-nombre {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: clamp(1.05rem, 0.85rem + 1.6cqi, 1.15rem);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.cat-tarjeta-enlace {
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* El link del nombre se estira sobre toda la tarjeta: toda la tarjeta lleva a la ficha. */
+.cat-tarjeta-enlace::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 20px;
+}
+
+.cat-tarjeta-enlace:focus-visible {
+  outline: none;
+}
+
+.cat-tarjeta-detalle {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* Escala de estado y batería: lado a lado si entran; si no, cada una en su renglón. */
+.cat-tarjeta-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.85rem;
+  margin-top: 0.55rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+/* Tarjeta angosta: precio arriba y "Consultar" a todo el ancho abajo. Desde 19rem de tarjeta, lado a lado. */
+.cat-tarjeta-pie {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.75rem;
+}
+
+@container tarjeta (min-width: 19rem) {
+  .cat-tarjeta-pie {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+/* Nunca se corta: baja un poco en tarjetas muy angostas para que entre un precio de 8 cifras. */
+.cat-precio {
+  margin: 0;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: clamp(1.1rem, 0.7rem + 3.2cqi, 1.3rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cat-tarjeta .cat-whatsapp {
+  min-height: 2.5rem;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.9rem;
+}
+
+.cat-nota-reservado {
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+/* ---------- Botón de WhatsApp (único uso del verde) ---------- */
+.cat-whatsapp {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  background: var(--whatsapp);
+  color: var(--whatsapp-texto);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.cat-whatsapp:hover {
+  background: var(--whatsapp-hover);
+}
+
+.cat-whatsapp[data-grande] {
+  min-height: 3rem;
+  padding: 0.7rem 1.35rem;
+  font-size: 1.02rem;
+}
+
+/* ---------- Indicadores: batería y estado físico ---------- */
+.cat-bateria-dato {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-bateria {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 1.5px;
+}
+
+.cat-bateria-cuerpo {
+  display: flex;
+  width: 1.6rem;
+  height: 0.82rem;
+  padding: 1.5px;
+  border: 1.5px solid rgb(239 234 248 / 0.5);
+  border-radius: 0.27rem;
+}
+
+.cat-bateria-relleno {
+  width: var(--relleno);
+  height: 100%;
+  border-radius: 1.5px;
+  background: var(--violet);
+}
+
+.cat-bateria[data-nivel="media"] .cat-bateria-relleno {
+  background: var(--reservado);
+}
+
+.cat-bateria[data-nivel="baja"] .cat-bateria-relleno {
+  background: var(--bad);
+}
+
+.cat-bateria-borne {
+  width: 2px;
+  height: 0.3rem;
+  border-radius: 0 1px 1px 0;
+  background: rgb(239 234 248 / 0.5);
+}
+
+/* El único movimiento de la página: al cargar, cada batería se llena desde 0. */
+.cat-bateria-relleno[data-animar] {
+  animation: cat-llenar 700ms cubic-bezier(0.22, 0.61, 0.36, 1) var(--retraso, 0ms) both;
+}
+
+@keyframes cat-llenar {
+  from {
+    width: 0;
+  }
+}
+
+.cat-escala {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cat-escala-pasos {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.cat-escala-paso {
+  display: block;
+  width: 0.55rem;
+  height: 0.45rem;
+  border-radius: 1.5px;
+  background: rgb(239 234 248 / 0.14);
+}
+
+.cat-escala-paso[data-lleno],
+.cat-escala-completa-paso[data-lleno] .cat-escala-paso {
+  background: var(--violet);
+}
+
+.cat-escala-completa {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cat-escala-completa-paso {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.cat-escala-completa .cat-escala-paso {
+  width: 100%;
+  height: 0.4rem;
+}
+
+.cat-escala-completa-nombre {
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.2;
+}
+
+.cat-escala-completa-paso[aria-current] .cat-escala-completa-nombre {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* ---------- Estados de carga, error y vacío ---------- */
+.cat-aviso {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  margin-top: 2rem;
+  padding: 2rem 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.cat-aviso p {
+  margin: 0;
+}
+
+.cat-aviso-titulo {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: clamp(1.6rem, 4vw, 2.2rem);
+  line-height: 1.1;
+}
+
+.cat-esqueleto .cat-tarjeta-foto {
+  background: rgb(239 234 248 / 0.05);
+}
+
+.cat-esqueleto-linea {
+  display: block;
+  width: 60%;
+  height: 0.85rem;
+  margin-top: 0.65rem;
+  border-radius: 0.3rem;
+  background: rgb(239 234 248 / 0.07);
+}
+
+.cat-esqueleto-linea[data-ancho="40"] {
+  width: 40%;
+}
+
+.cat-esqueleto-linea[data-ancho="50"] {
+  width: 50%;
+}
+
+.cat-esqueleto-linea[data-ancho="75"] {
+  width: 75%;
+}
+
+.cat-esqueleto-linea[data-ancho="55"] {
+  width: 55%;
+}
+
+.cat-esqueleto-linea[data-ancho="70"] {
+  width: 70%;
+}
+
+.cat-esqueleto-linea[data-ancho="80"] {
+  width: 80%;
+}
+
+.cat-esqueleto-linea[data-alto="nombre"] {
+  height: 1.05rem;
+  margin-top: 0;
+}
+
+.cat-tarjeta-pie .cat-esqueleto-linea {
+  margin-top: 0;
+}
+
+/* En tarjetas angostas la batería baja a su propio renglón: el esqueleto también. */
+@container tarjeta (min-width: 12rem) {
+  .cat-esqueleto-linea[data-solo-angosta] {
+    display: none;
+  }
+}
+
+.cat-esqueleto-linea[data-alto="precio"] {
+  height: 1.3rem;
+}
+
+/* Lugar del botón "Consultar": a todo el ancho en tarjetas angostas, como el botón real. */
+.cat-esqueleto-linea[data-alto="boton"] {
+  width: auto;
+  height: 2.5rem;
+  border-radius: 999px;
+}
+
+@container tarjeta (min-width: 19rem) {
+  .cat-esqueleto-linea[data-alto="boton"] {
+    width: 7.5rem;
+  }
+}
+
+/* Se dibujan 12 lugares: filas completas con 2, 3, 4 o 6 columnas. Con 5 columnas se muestran 10; con 1, 4. */
+@media (min-width: 80rem) and (max-width: 104.98rem) {
+  .cat-grilla > .cat-esqueleto:nth-of-type(n + 11) {
+    display: none;
+  }
+}
+
+@media (max-width: 22.48rem) {
+  .cat-grilla > .cat-esqueleto:nth-of-type(n + 5) {
+    display: none;
+  }
+}
+
+/* ---------- Ficha ---------- */
+.cat-detalle {
+  display: grid;
+  gap: 1.75rem;
+  margin-top: 1.5rem;
+}
+
+.cat-galeria-marco {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--foto-fondo);
+}
+
+.cat-galeria-pista {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.cat-galeria-pista::-webkit-scrollbar {
+  display: none;
+}
+
+.cat-galeria-pista:focus-visible {
+  outline-offset: -3px;
+}
+
+.cat-galeria-foto {
+  flex: 0 0 100%;
+  aspect-ratio: 4 / 5;
+  scroll-snap-align: start;
+}
+
+.cat-galeria-foto img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cat-galeria-contador {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  margin: 0;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: rgb(21 18 28 / 0.72);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-galeria-miniaturas {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.cat-galeria-miniatura {
+  display: block;
+  width: 3.6rem;
+  aspect-ratio: 4 / 5;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: var(--foto-fondo);
+  opacity: 0.6;
+  cursor: pointer;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.cat-galeria-miniatura:hover {
+  opacity: 0.9;
+}
+
+.cat-galeria-miniatura[aria-current] {
+  border-color: var(--violet);
+  opacity: 1;
+}
+
+.cat-galeria-miniatura img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cat-detalle-nombre {
+  margin: 0;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: clamp(2.1rem, 4.5vw, 3.1rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+}
+
+.cat-detalle-sub {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  font-size: 1.05rem;
+}
+
+.cat-detalle-precio {
+  margin: 1.1rem 0 1rem;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 2.3rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-seccion {
+  margin-top: 1.75rem;
+}
+
+/* Lista agrupada al estilo de Ajustes de iOS: contenedor redondeado y separadores finos entre filas. */
+.cat-grupo-titulo {
+  margin: 0 0 0.45rem 1rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.cat-grupo {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.cat-grupo-fila {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.8rem 1rem;
+}
+
+.cat-grupo-fila + .cat-grupo-fila::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 1rem;
+  height: 1px;
+  background: var(--line);
+}
+
+.cat-grupo-fila dt,
+.cat-grupo-fila dd {
+  margin: 0;
+}
+
+.cat-grupo-valor {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-grupo-ancho {
+  flex-basis: 100%;
+}
+
+.cat-grupo-nota {
+  margin: 0;
+  padding: 0 1rem 0.9rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.cat-grupo-texto {
+  padding: 0.9rem 1rem;
+  color: var(--text);
+  white-space: pre-line;
+}
+
+.cat-barra-movil {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: rgb(21 18 28 / 0.88);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.cat-barra-precio {
+  margin: 0;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 55.98rem) {
+  /* Celular: galería a todo el ancho, botón en la barra inferior. */
+  .cat-detalle-galeria {
+    margin-inline: -1rem;
+  }
+
+  .cat-detalle-galeria .cat-galeria-marco {
+    border-radius: 0;
+  }
+
+  .cat-galeria-miniaturas {
+    padding-inline: 1rem;
+  }
+
+  .cat-detalle-cta {
+    display: none;
+  }
+
+  /* Que la barra fija no tape el final de la página. */
+  .cat-pagina:has(.cat-barra-movil) .cat-pie {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 56rem) {
+  .cat-detalle {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    align-items: start;
+    gap: 3rem;
+  }
+
+  .cat-detalle-info {
+    position: sticky;
+    top: 1.5rem;
+  }
+
+  .cat-barra-movil {
+    display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .cat-nav {
+    gap: 0.25rem 0.75rem;
+    font-size: 0.88rem;
+  }
+
+  .cat-whatsapp {
+    padding-inline: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cat-bateria-relleno[data-animar] {
+    animation: none;
+  }
+
+  .cat-tarjeta,
+  .cat-tarjeta-foto img,
+  .cat-chip,
+  .cat-whatsapp,
+  .cat-galeria-miniatura {
+    transition: none;
+  }
+
+  .cat-tarjeta:hover .cat-tarjeta-foto img,
+  .cat-tarjeta:has(.cat-tarjeta-enlace:focus-visible) .cat-tarjeta-foto img {
+    transform: none;
+  }
+
+  .cat-galeria-pista {
+    scroll-behavior: auto;
+  }
+}

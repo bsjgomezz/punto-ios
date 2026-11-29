@@ -11,9 +11,9 @@ async function mockApi(page: Page, ready: number) {
   );
 }
 
-test("la página inicial muestra el sistema operativo", async ({ page }) => {
+test("la página de estado muestra el sistema operativo", async ({ page }) => {
   await mockApi(page, 200);
-  await page.goto("/");
+  await page.goto("/estado");
 
   await expect(page.getByRole("heading", { level: 1, name: "Punto iOS" })).toBeVisible();
   const servidor = page.getByRole("listitem").filter({ hasText: "Servidor" });
@@ -24,7 +24,7 @@ test("la página inicial muestra el sistema operativo", async ({ page }) => {
 
 test("si la base falla, explica cómo resolverlo", async ({ page }) => {
   await mockApi(page, 503);
-  await page.goto("/");
+  await page.goto("/estado");
 
   const baseDeDatos = page.getByRole("listitem").filter({ hasText: "Base de datos" });
   await expect(baseDeDatos).toContainText("No disponible");

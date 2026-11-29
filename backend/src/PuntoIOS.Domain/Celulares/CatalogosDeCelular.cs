@@ -39,6 +39,12 @@ public static class EstadosDeCelular
 
     /// <summary>Estados en los que el celular tiene que tener precio de venta (publicado o reservado).</summary>
     public static bool ExigePrecio(string estado) => estado is Disponible or Reservado;
+
+    /// <summary>
+    /// Estados que se muestran en el catálogo público (S23): publicado (disponible) y reservado. Nunca borrador, oculto,
+    /// vendido ni archivado.
+    /// </summary>
+    public static bool EsVisibleEnCatalogo(string estado) => estado is Disponible or Reservado;
 }
 
 /// <summary>Escala fija del estado físico del equipo (obligatorio en la ficha).</summary>

@@ -4,6 +4,7 @@ using PuntoIOS.Api.Authentication;
 using PuntoIOS.Api.Portal;
 using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Application.Common.Security;
+using PuntoIOS.Application.Features.CatalogoPublico;
 using PuntoIOS.Application.Features.Celulares.ActualizarCelular;
 using PuntoIOS.Application.Features.Celulares.CambiarEstado;
 using PuntoIOS.Application.Features.Celulares.ConsultarCelulares;
@@ -137,6 +138,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IBitacoraDelPortal, BitacoraDelPortalConLogger>();
         services.AddScoped<ConsultarPortalHandler>();
         services.AddScoped<ResponderPresupuestoPortalHandler>();
+
+        // Catálogo público (S23): anónimo; los límites por IP los registra AddLimitesDelCatalogoPublico.
+        services.AddScoped<ListarCatalogoPublicoHandler>();
+        services.AddScoped<ObtenerCelularPublicoHandler>();
+        services.AddScoped<ObtenerFotoPublicaHandler>();
         return services;
     }
 

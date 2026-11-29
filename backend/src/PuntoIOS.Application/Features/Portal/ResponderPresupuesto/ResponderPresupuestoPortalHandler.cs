@@ -190,10 +190,15 @@ public sealed class ResponderPresupuestoPortalHandler(
             return Desenlace.OrdenInexistente;
         }
 
+        // Vigente = la de número más alto sin eliminar. Si el cliente responde una versión que el taller eliminó, es un
+        // presupuesto viejo (desactualizado), haya o no otra vigente.
         var vigente = await ordenes.ObtenerVersionVigentePresupuestoAsync(orden.Id, ct);
         if (vigente is null)
         {
-            return Desenlace.SinPresupuestoVigente;
+            var versiones = await ordenes.ListarVersionesPresupuestoAsync(orden.Id, ct);
+            return versiones.Any(v => v.Numero == numeroVersion)
+                ? Desenlace.PresupuestoDesactualizado
+                : Desenlace.SinPresupuestoVigente;
         }
 
         if (vigente.Numero != numeroVersion)

@@ -9,6 +9,7 @@ using PuntoIOS.Application.Features.Reparaciones.ActualizarDatosTecnicos;
 using PuntoIOS.Application.Features.Reparaciones.CambiarEstado;
 using PuntoIOS.Application.Features.Reparaciones.ConsultarOrdenes;
 using PuntoIOS.Application.Features.Reparaciones.CrearVersionPresupuesto;
+using PuntoIOS.Application.Features.Reparaciones.EliminarPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.EntregarOrden;
 using PuntoIOS.Application.Features.Reparaciones.Fotos;
 using PuntoIOS.Application.Features.Reparaciones.ListarVersionesPresupuesto;
@@ -51,8 +52,18 @@ public sealed record ActualizarDatosTecnicosRequest(
     string? TrabajoRealizado,
     string? NotasInternas);
 
-/// <summary>Ítem del presupuesto. <c>Tipo</c>: "mano_obra" o "repuesto".</summary>
-public sealed record ItemPresupuestoRequest(string? Descripcion, string? Tipo, decimal Monto);
+/// <summary>
+/// Ítem del presupuesto. <c>Tipo</c>: "mano_obra" o "repuesto". Mano de obra: solo el monto (la descripción es opcional;
+/// sin ella queda "Mano de obra"), sin marca, calidad ni proveedor. Repuesto: descripción, <c>Marca</c> y
+/// <c>ProveedorId</c> (de GET /api/v1/proveedores) obligatorios; <c>Calidad</c> opcional (p. ej. "OLED").
+/// </summary>
+public sealed record ItemPresupuestoRequest(
+    string? Descripcion,
+    string? Tipo,
+    decimal Monto,
+    string? Marca = null,
+    string? Calidad = null,
+    Guid? ProveedorId = null);
 
 /// <summary>Versión nueva del presupuesto (de 1 a 30 ítems).</summary>
 public sealed record CrearVersionPresupuestoRequest(List<ItemPresupuestoRequest>? Items);
@@ -80,6 +91,7 @@ public sealed class ReparacionesController(
     CrearVersionPresupuestoHandler crearPresupuesto,
     ListarVersionesPresupuestoHandler listarPresupuestos,
     ResponderPresupuestoHandler responderPresupuesto,
+    EliminarPresupuestoHandler eliminarPresupuesto,
     EntregarOrdenHandler entregarOrden) : ControllerBase
 {
     /// <summary>
@@ -198,8 +210,25 @@ public sealed class ReparacionesController(
     {
         var resultado = await crearPresupuesto.HandleAsync(
             new CrearVersionPresupuestoCommand(
-                id, request.Items?.Select(i => new ItemPresupuestoInput(i?.Descripcion, i?.Tipo, i?.Monto ?? 0)).ToList()),
+                id,
+                request.Items?
+                    .Select(i => new ItemPresupuestoInput(i?.Descripcion, i?.Tipo, i?.Monto ?? 0, i?.Marca, i?.Calidad, i?.ProveedorId))
+                    .ToList()),
             ct);
+        return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>
+    /// Elimina la versión vigente del presupuesto (borrado lógico: queda en el historial de versiones como eliminada) y
+    /// vuelve a ser vigente la anterior, si hay. No se puede si está aprobada ni en una orden entregada o cancelada. Si la
+    /// orden estaba en presupuesto enviado, esperando aprobación o rechazado, vuelve al estado que corresponde a la nueva
+    /// vigente (sin ninguna, a esperando presupuesto). Devuelve la orden actualizada.
+    /// </summary>
+    [HttpDelete("{id:guid}/presupuestos/vigente")]
+    [Authorize(Policy = Permisos.PresupuestosGestionar)]
+    public async Task<ActionResult<OrdenReparacionDto>> EliminarPresupuesto(Guid id, CancellationToken ct)
+    {
+        var resultado = await eliminarPresupuesto.HandleAsync(id, ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 

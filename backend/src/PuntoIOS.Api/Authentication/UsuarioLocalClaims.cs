@@ -6,7 +6,7 @@ namespace PuntoIOS.Api.Authentication;
 
 /// <summary>
 /// Se ejecuta cuando el Firebase ID Token ya fue validado: busca al usuario local y le agrega rol y permisos
-/// como claims. Si no está registrado o está desactivado no se agregan, y las políticas responden 403.
+/// (y el nombre que le dio el administrador) como claims. Si no está registrado o está desactivado no se agregan, y las políticas responden 403.
 /// </summary>
 public static class UsuarioLocalClaims
 {
@@ -21,7 +21,8 @@ public static class UsuarioLocalClaims
 
         // Defensa: estos claims solo los puede agregar el backend.
         foreach (var claim in claimsIdentity.Claims
-                     .Where(c => c.Type is FirebaseClaims.UsuarioId or FirebaseClaims.Rol or FirebaseClaims.Permiso)
+                     .Where(c => c.Type is FirebaseClaims.UsuarioId or FirebaseClaims.Rol or FirebaseClaims.Permiso
+                         or FirebaseClaims.NombreUsuario)
                      .ToList())
         {
             claimsIdentity.RemoveClaim(claim);
@@ -41,6 +42,11 @@ public static class UsuarioLocalClaims
         var usuario = resultado.Usuario;
         claimsIdentity.AddClaim(new Claim(FirebaseClaims.UsuarioId, usuario.Id.ToString()));
         claimsIdentity.AddClaim(new Claim(FirebaseClaims.Rol, usuario.Rol));
+        if (!string.IsNullOrWhiteSpace(usuario.Nombre))
+        {
+            claimsIdentity.AddClaim(new Claim(FirebaseClaims.NombreUsuario, usuario.Nombre));
+        }
+
         foreach (var permiso in usuario.Permisos)
         {
             claimsIdentity.AddClaim(new Claim(FirebaseClaims.Permiso, permiso));

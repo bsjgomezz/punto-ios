@@ -5,6 +5,7 @@ using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Notificaciones;
+using PuntoIOS.Domain.Proveedores;
 using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.Infrastructure.Persistence.Configurations;
 
@@ -35,6 +36,8 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<VersionDePresupuesto> VersionesPresupuesto => Set<VersionDePresupuesto>();
 
+    public DbSet<Proveedor> Proveedores => Set<Proveedor>();
+
     public DbSet<RegistroAuditoria> Auditoria => Set<RegistroAuditoria>();
 
     public DbSet<Notificacion> Notificaciones => Set<Notificacion>();
@@ -53,6 +56,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<OrdenReparacion>().HasQueryFilter(o => o.LocalId == LocalActualId);
         modelBuilder.Entity<FotoOrden>().HasQueryFilter(f => f.LocalId == LocalActualId);
         modelBuilder.Entity<VersionDePresupuesto>().HasQueryFilter(v => v.LocalId == LocalActualId);
+        modelBuilder.Entity<Proveedor>().HasQueryFilter(p => p.LocalId == LocalActualId);
         modelBuilder.Entity<RegistroAuditoria>().HasQueryFilter(r => r.LocalId == LocalActualId);
         modelBuilder.Entity<Notificacion>().HasQueryFilter(n => n.LocalId == LocalActualId);
     }

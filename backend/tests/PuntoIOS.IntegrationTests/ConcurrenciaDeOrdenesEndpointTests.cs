@@ -37,7 +37,7 @@ public class ConcurrenciaDeOrdenesEndpointTests(PostgresFixture postgres) : ICla
     private static Task<HttpResponseMessage> CrearVersionAsync(HttpClient admin, Guid ordenId, decimal monto) =>
         admin.PostAsJsonAsync(
             $"{Reparaciones}/{ordenId}/presupuestos",
-            new CrearVersionPresupuestoRequest([new("Pantalla genérica", "repuesto", monto)]));
+            new CrearVersionPresupuestoRequest([new("Cambio de pantalla", "mano_obra", monto)]));
 
     private static Task<HttpResponseMessage> CambiarEstadoAsync(HttpClient admin, Guid ordenId, string estado) =>
         admin.PostAsJsonAsync($"{Reparaciones}/{ordenId}/estado", new CambiarEstadoRequest(estado));

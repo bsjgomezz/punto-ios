@@ -7,13 +7,26 @@ using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Notificaciones;
+using PuntoIOS.Application.Features.Proveedores;
+using PuntoIOS.Application.Features.Proveedores.Puertos;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Domain.Auditoria;
+using PuntoIOS.Domain.Proveedores;
 using PuntoIOS.Domain.Reparaciones;
 
 namespace PuntoIOS.Application.Features.Reparaciones.CrearVersionPresupuesto;
 
-public sealed record ItemPresupuestoInput(string? Descripcion, string? Tipo, decimal Monto);
+/// <summary>
+/// Ítem pedido. Mano de obra: solo el monto (la descripción es opcional; sin ella queda "Mano de obra") y nada de marca,
+/// calidad ni proveedor. Repuesto: descripción, marca y proveedor obligatorios; calidad opcional.
+/// </summary>
+public sealed record ItemPresupuestoInput(
+    string? Descripcion,
+    string? Tipo,
+    decimal Monto,
+    string? Marca = null,
+    string? Calidad = null,
+    Guid? ProveedorId = null);
 
 public sealed record CrearVersionPresupuestoCommand(Guid OrdenId, List<ItemPresupuestoInput>? Items);
 
@@ -23,6 +36,10 @@ public sealed record CrearVersionPresupuestoCommand(Guid OrdenId, List<ItemPresu
 /// esperando presupuesto → presupuesto enviado; presupuesto rechazado → esperando presupuesto → presupuesto enviado;
 /// aprobado o en reparación → esperando aprobación. En otro estado no se toca. Cada cambio de estado se registra
 /// igual que en <see cref="CambiarEstado.CambiarEstadoOrdenHandler"/>. Una orden entregada o cancelada no se presupuesta.
+/// <para>
+/// Cada repuesto necesita marca y proveedor, y el proveedor tiene que existir en el local: su nombre se copia al ítem
+/// (la versión no cambia aunque después se edite el proveedor).
+/// </para>
 /// <para>
 /// Concurrencia: la lectura (orden y versión vigente), las validaciones y la escritura corren con la orden bloqueada
 /// (<see cref="IOrdenReparacionRepositorio.EjecutarConOrdenBloqueadaAsync{T}"/>). Sin eso, dos versiones creadas a la vez
@@ -34,6 +51,7 @@ public sealed class CrearVersionPresupuestoHandler(
     IOrdenReparacionRepositorio ordenes,
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
+    IProveedorRepositorio proveedores,
     IAuditoriaRepositorio auditoria,
     IDirectorioDeUsuarios directorio,
     ILocalActual local,
@@ -76,20 +94,56 @@ public sealed class CrearVersionPresupuestoHandler(
                 TipoError.Conflicto, "orden_finalizada", "No se puede presupuestar una orden entregada o cancelada.");
         }
 
-        var items = (comando.Items ?? [])
-            .Select(i => new ItemDePresupuesto(i?.Descripcion ?? string.Empty, i?.Tipo ?? string.Empty, i?.Monto ?? 0))
+        var entradas = comando.Items ?? [];
+
+        // Lo que exige un repuesto nuevo (las versiones viejas pueden no tenerlo, por eso no lo exige el dominio).
+        if (entradas.Any(i => i?.Tipo == TiposDeItemPresupuesto.Repuesto && (string.IsNullOrWhiteSpace(i.Marca) || i.ProveedorId is null)))
+        {
+            return Resultado<OrdenReparacion>.Falla(
+                TipoError.Validacion, "presupuesto_invalido", "Cada repuesto necesita la marca y el proveedor.");
+        }
+
+        // El proveedor de cada repuesto tiene que existir en el local; su nombre se copia al ítem.
+        var idsDeProveedores = entradas
+            .Where(i => i?.Tipo == TiposDeItemPresupuesto.Repuesto)
+            .Select(i => i!.ProveedorId!.Value)
+            .Distinct()
+            .ToList();
+        var proveedoresPorId = idsDeProveedores.Count == 0
+            ? new Dictionary<Guid, Proveedor>()
+            : (await proveedores.ObtenerPorIdsAsync(idsDeProveedores, ct)).ToDictionary(p => p.Id);
+        if (idsDeProveedores.Any(proveedorId => !proveedoresPorId.ContainsKey(proveedorId)))
+        {
+            return Resultado<OrdenReparacion>.Falla(ErroresDeProveedores.ProveedorInexistente());
+        }
+
+        // Solo los repuestos llevan el nombre copiado: si una mano de obra trae proveedor, el dominio la rechaza.
+        var items = entradas
+            .Select(i => new ItemDePresupuesto(
+                i?.Descripcion ?? string.Empty,
+                i?.Tipo ?? string.Empty,
+                i?.Monto ?? 0,
+                i?.Marca,
+                i?.Calidad,
+                i?.ProveedorId,
+                i?.Tipo == TiposDeItemPresupuesto.Repuesto && i.ProveedorId is { } proveedorId
+                    ? proveedoresPorId[proveedorId].Nombre
+                    : null))
             .ToList();
 
-        var anterior = await ordenes.ObtenerVersionVigentePresupuestoAsync(orden.Id, ct);
-        var numero = (anterior?.Numero ?? 0) + 1;
+        // La anterior es la vigente (sin contar las eliminadas); el número nuevo sigue al más alto CONTANDO las eliminadas,
+        // porque un número de versión nunca se reutiliza (además, el índice único lo impide).
+        var versiones = await ordenes.ListarVersionesPresupuestoAsync(orden.Id, ct);
+        var anterior = VersionDePresupuesto.VigenteEntre(versiones);
+        var numero = versiones.Count == 0 ? 1 : versiones.Max(v => v.Numero) + 1;
         var ahora = reloj.GetUtcNow();
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
 
         VersionDePresupuesto version;
         try
         {
-            // Las reglas (cantidad de ítems, descripción, tipo, monto) viven en el dominio. Se valida todo antes de
-            // tocar la orden: si algo no es válido no se guarda la versión ni cambia el estado.
+            // Las reglas (cantidad de ítems, descripción, tipo, monto, marca, calidad) viven en el dominio. Se valida
+            // todo antes de tocar la orden: si algo no es válido no se guarda la versión ni cambia el estado.
             version = VersionDePresupuesto.Crear(local.LocalId, orden.Id, numero, items, usuarioId, ahora);
         }
         catch (ArgumentException ex)

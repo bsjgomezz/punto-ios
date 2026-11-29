@@ -259,7 +259,11 @@ public class PortalEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.Equal(
             HttpStatusCode.OK,
             (await admin.PostAsJsonAsync(
-                $"{ruta}/presupuestos", new CrearVersionPresupuestoRequest([new("Conector de carga", "repuesto", 8000m)]))).StatusCode);
+                $"{ruta}/presupuestos",
+                new CrearVersionPresupuestoRequest(
+                [
+                    await AyudasProveedores.RepuestoAsync(admin, "Conector de carga", 8000m, "MarcaMarcador", "CalidadMarcador"),
+                ]))).StatusCode);
         await LlevarAsync("esperando_aprobacion");
         Assert.Equal(
             HttpStatusCode.OK,
@@ -280,7 +284,8 @@ public class PortalEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
             "ApellidoMarcador", "778899", "correo.marcador", "DireccionMarcador", "ObservacionMarcador", "490154203237518",
             "PruebasMarcador", "DiagnosticoMarcador", "MedicionesMarcador", "ComponenteMarcador", "TrabajoMarcador",
             "NotasInternasMarcador", "tecnico.marcador", "864213", "12345.67", "45_dias", "tarjeta_credito",
-            TestApi.EmailAdministrador, codigo, CodigoSeguimiento.Huella(codigo),
+            TestApi.EmailAdministrador, codigo, CodigoSeguimiento.Huella(codigo), "MarcaMarcador", "CalidadMarcador",
+            AyudasProveedores.NombrePorDefecto,
             marta.Id.ToString(), equipo.Id.ToString(), orden.Id.ToString(), tecnico.Id.ToString(),
         ];
         foreach (var marcador in marcadores)
@@ -293,7 +298,8 @@ public class PortalEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
             "\"id\"", "\"clienteId\"", "\"apellido\"", "\"telefono\"", "\"email\"", "\"direccion\"", "\"tecnico\"",
             "\"imeiSerie\"", "\"imeiSerieEnmascarado\"", "\"notasInternas\"", "\"diagnostico\":", "\"pruebas\"",
             "\"mediciones\"", "\"trabajoRealizado\"", "\"montoCobrado\"", "\"metodoPago\"", "\"garantiaCodigo\"",
-            "\"creadoPor\"", "\"respondidoPor\"", "\"desbloqueoTipo\"", "\"checklist\"",
+            "\"creadoPor\"", "\"respondidoPor\"", "\"desbloqueoTipo\"", "\"checklist\"", "\"calidad\"", "\"proveedorId\"",
+            "\"proveedorNombre\"",
         ];
         foreach (var campo in camposProhibidos)
         {

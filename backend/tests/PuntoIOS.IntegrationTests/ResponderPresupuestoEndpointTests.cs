@@ -59,7 +59,8 @@ public class ResponderPresupuestoEndpointTests(PostgresFixture postgres) : IClas
         await LlevarAsync(admin, orden.Id, HastaEsperandoPresupuesto);
         var presupuesto = await admin.PostAsJsonAsync(
             $"{Ruta}/{orden.Id}/presupuestos",
-            new CrearVersionPresupuestoRequest([new("Pantalla OLED", "repuesto", 15000m), new("Cambio de pantalla", "mano_obra", 2500.50m)]));
+            new CrearVersionPresupuestoRequest(
+                [await AyudasProveedores.RepuestoAsync(admin, "Pantalla OLED", 15000m), new("Cambio de pantalla", "mano_obra", 2500.50m)]));
         Assert.Equal(HttpStatusCode.OK, presupuesto.StatusCode);
         Assert.Equal("presupuesto_enviado", (await presupuesto.Content.ReadFromJsonAsync<OrdenReparacionDto>())!.Estado);
         await LlevarAsync(admin, orden.Id, "esperando_aprobacion");
@@ -169,7 +170,8 @@ public class ResponderPresupuestoEndpointTests(PostgresFixture postgres) : IClas
 
         // Una versión nueva desde rechazado vuelve a presupuesto enviado; se la responde aprobando.
         var nueva = await admin.PostAsJsonAsync(
-            $"{Ruta}/{orden.Id}/presupuestos", new CrearVersionPresupuestoRequest([new("Pantalla genérica", "repuesto", 9000m)]));
+            $"{Ruta}/{orden.Id}/presupuestos",
+            new CrearVersionPresupuestoRequest([await AyudasProveedores.RepuestoAsync(admin, "Pantalla genérica", 9000m)]));
         Assert.Equal(HttpStatusCode.OK, nueva.StatusCode);
         var sinResponder = (await nueva.Content.ReadFromJsonAsync<OrdenReparacionDto>())!.PresupuestoVigente!;
         Assert.Null(sinResponder.RespuestaAprobada);

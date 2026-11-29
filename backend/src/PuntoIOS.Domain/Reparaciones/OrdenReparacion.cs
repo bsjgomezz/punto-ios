@@ -219,6 +219,66 @@ public sealed class OrdenReparacion
     }
 
     /// <summary>
+    /// Estado al que vuelve la orden cuando se elimina la versión vigente del presupuesto, o null si no cambia. Solo se
+    /// mira si la orden está en un estado que depende de la respuesta al presupuesto (presupuesto enviado, esperando
+    /// aprobación o presupuesto rechazado); en cualquier otro estado no se toca. Según la nueva vigente
+    /// (<paramref name="nuevaVigente"/>, ya sin la eliminada): ninguna → esperando presupuesto; aprobada → aprobado;
+    /// rechazada → presupuesto rechazado; sin respuesta → queda como está.
+    /// </summary>
+    public string? EstadoTrasEliminarPresupuesto(VersionDePresupuesto? nuevaVigente)
+    {
+        if (Estado is not (EstadosDeReparacion.PresupuestoEnviado
+            or EstadosDeReparacion.EsperandoAprobacion
+            or EstadosDeReparacion.PresupuestoRechazado))
+        {
+            return null;
+        }
+
+        string? destino = nuevaVigente is null
+            ? EstadosDeReparacion.EsperandoPresupuesto
+            : nuevaVigente.RespuestaAprobada switch
+            {
+                true => EstadosDeReparacion.Aprobado,
+                false => EstadosDeReparacion.PresupuestoRechazado,
+                null => null,
+            };
+        return destino == Estado ? null : destino;
+    }
+
+    /// <summary>
+    /// Aplica <see cref="EstadoTrasEliminarPresupuesto"/> y devuelve si el estado cambió. Si <see cref="MaquinaDeEstados"/>
+    /// permite la transición se hace con <see cref="CambiarEstado"/>; si no (p. ej. presupuesto enviado → esperando
+    /// presupuesto), se aplica como transición del sistema: es una vuelta atrás que solo puede provocar la eliminación del
+    /// presupuesto y NO se agrega a la tabla de transiciones, para que no aparezca en el cambio de estado manual.
+    /// Los destinos posibles (esperando presupuesto, aprobado, presupuesto rechazado) nunca son "entregado", así que no
+    /// hay nada más que tocar. Quién y cuándo lo registra la auditoría, igual que cualquier cambio de estado.
+    /// </summary>
+    public bool AjustarEstadoTrasEliminarPresupuesto(VersionDePresupuesto? nuevaVigente)
+    {
+        if (nuevaVigente is { EstaEliminada: true })
+        {
+            throw new ArgumentException("La nueva versión vigente no puede estar eliminada.", nameof(nuevaVigente));
+        }
+
+        var destino = EstadoTrasEliminarPresupuesto(nuevaVigente);
+        if (destino is null)
+        {
+            return false;
+        }
+
+        if (MaquinaDeEstados.PuedeTransicionar(Estado, destino))
+        {
+            CambiarEstado(destino);
+        }
+        else
+        {
+            Estado = destino;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Reemplaza los datos técnicos y devuelve únicamente los campos que realmente cambiaron.
     /// Los textos vacíos quedan en null; los componentes se recortan, se descartan los vacíos y se quitan los
     /// repetidos (queda la primera aparición). Valida todo antes de tocar nada: si algo no es válido no cambia ningún campo.

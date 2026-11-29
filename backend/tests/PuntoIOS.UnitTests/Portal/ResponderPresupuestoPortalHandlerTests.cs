@@ -295,6 +295,38 @@ public class ResponderPresupuestoPortalHandlerTests
     }
 
     [Fact]
+    public async Task Responder_una_version_eliminada_da_presupuesto_desactualizado_y_la_anterior_queda_como_vigente()
+    {
+        var (orden, v1) = EsperandoAprobacion();
+        var v2 = Presupuesto(orden, 2, 9000m);
+        v2.Eliminar(Guid.NewGuid(), Ahora);
+
+        var eliminada = await ResponderAsync(_codigo, 7, 2, true);
+
+        AssertError(eliminada, TipoError.Conflicto, "presupuesto_desactualizado");
+        Assert.Null(v2.RespuestaAprobada);
+        Assert.Equal(0, _ordenes.Guardados);
+
+        // El portal muestra la anterior (la vigente) y nada de la eliminada; esa sí se puede responder.
+        var consulta = await ConsultarAsync(_codigo);
+        Assert.Equal(1, Assert.Single(consulta.Valor!.Reparaciones).Presupuesto!.Numero);
+        Assert.True((await ResponderAsync(_codigo, 7, 1, true)).EsExitoso);
+        Assert.True(v1.RespuestaAprobada);
+    }
+
+    [Fact]
+    public async Task Con_todas_las_versiones_eliminadas_responder_una_da_desactualizado_y_otro_numero_sin_presupuesto()
+    {
+        var (_, v1) = EsperandoAprobacion();
+        v1.Eliminar(Guid.NewGuid(), Ahora);
+
+        AssertError(await ResponderAsync(_codigo, 7, 1, true), TipoError.Conflicto, "presupuesto_desactualizado");
+        AssertError(await ResponderAsync(_codigo, 7, 5, true), TipoError.Conflicto, "sin_presupuesto_vigente");
+        Assert.Null(Assert.Single((await ConsultarAsync(_codigo)).Valor!.Reparaciones).Presupuesto);
+        Assert.Equal(0, _ordenes.Guardados);
+    }
+
+    [Fact]
     public async Task Una_orden_de_otro_cliente_responde_exactamente_lo_mismo_que_una_inexistente_y_no_se_toca()
     {
         var beto = Cliente.Registrar(LocalId, "Beto", "Gómez", "3498 222222", null, null, null, null, Ahora);

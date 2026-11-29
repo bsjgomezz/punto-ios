@@ -1,4 +1,4 @@
-import { apiGet, apiGetBlob, apiPost, apiPostForm, apiPut } from "@/lib/api/client";
+import { apiDelete, apiGet, apiGetBlob, apiPost, apiPostForm, apiPut } from "@/lib/api/client";
 import type { Pagina } from "@/features/clientes/api";
 import type { Dispositivo } from "@/features/dispositivos/api";
 
@@ -78,9 +78,49 @@ export const nombreDeMetodoDePago = (codigo: string) => METODOS_DE_PAGO.find((m)
  */
 export const ESTADOS_ENTREGABLES: string[] = ["listo_para_retirar", "presupuesto_rechazado", "irreparable"];
 
-export type ItemPresupuesto = { descripcion: string; tipo: string; monto: number };
+/** Calidades que se sugieren para un repuesto (el campo es texto libre: se guarda lo que se escriba). */
+export const CALIDADES_SUGERIDAS: string[] = [
+  "OLED",
+  "INCELL",
+  "ORIGINAL",
+  "OEM",
+  "SOFT OLED",
+  "HARD OLED",
+  "GENÉRICO",
+  "REACONDICIONADO",
+];
 
-/** Una versión del presupuesto. Nunca se edita: para cambiarlo se crea una versión nueva. */
+/**
+ * Ítem de una versión del presupuesto (vista del personal). Marca, calidad y proveedor son solo de los repuestos y
+ * vienen en null en las versiones creadas antes de que existieran. `proveedorNombre` es el nombre al crear la versión.
+ */
+export type ItemPresupuesto = {
+  descripcion: string;
+  tipo: string;
+  monto: number;
+  marca?: string | null;
+  calidad?: string | null;
+  proveedorId?: string | null;
+  proveedorNombre?: string | null;
+};
+
+/**
+ * Ítem para crear una versión. Mano de obra: solo `tipo` y `monto` (el backend la guarda como "Mano de obra").
+ * Repuesto: además `descripcion`, `marca` y `proveedorId` obligatorios, y `calidad` opcional.
+ */
+export type NuevoItemPresupuesto = {
+  tipo: string;
+  monto: number;
+  descripcion?: string;
+  marca?: string;
+  calidad?: string;
+  proveedorId?: string;
+};
+
+/**
+ * Una versión del presupuesto. Nunca se edita: para cambiarlo se crea una versión nueva. Eliminarla es lógico: sigue
+ * apareciendo en el listado de versiones con `eliminadaEn` (nunca es la vigente).
+ */
 export type VersionDePresupuesto = {
   id: string;
   numero: number;
@@ -95,6 +135,10 @@ export type VersionDePresupuesto = {
   respondidoPor: string | null;
   /** true si la respuesta la registró el cliente desde el portal (entonces `respondidoPor` no aplica). */
   respondidoDesdePortal: boolean;
+  /** Fecha y hora (ISO) en que se eliminó; null (o ausente) si no está eliminada. */
+  eliminadaEn?: string | null;
+  /** Nombre de quién la eliminó. */
+  eliminadaPor?: string | null;
 };
 
 export type TipoDesbloqueo = "pin" | "contrasena" | "patron";
@@ -144,7 +188,7 @@ export type Orden = {
   metodoPago: string | null;
   /** Fecha y hora (ISO) de la entrega; null mientras no se entregó. */
   entregadoEn: string | null;
-  /** La versión de presupuesto de número más alto, o null si todavía no se presupuestó. */
+  /** La versión de presupuesto de número más alto entre las no eliminadas, o null si no hay ninguna. */
   presupuestoVigente: VersionDePresupuesto | null;
 };
 
@@ -220,13 +264,21 @@ export function actualizarDatosTecnicos(token: string, ordenId: string, datos: D
 }
 
 /** Crea una versión nueva del presupuesto (nunca se edita una existente); el backend puede mover el estado de la orden. */
-export function crearVersionPresupuesto(token: string, ordenId: string, items: ItemPresupuesto[]): Promise<Orden> {
+export function crearVersionPresupuesto(token: string, ordenId: string, items: NuevoItemPresupuesto[]): Promise<Orden> {
   return apiPost<Orden>(`/api/v1/reparaciones/${encodeURIComponent(ordenId)}/presupuestos`, token, { items });
 }
 
-/** Todas las versiones de presupuesto de la orden, de la más nueva a la más vieja. */
+/** Todas las versiones de presupuesto de la orden (también las eliminadas), de la más nueva a la más vieja. */
 export function listarVersionesPresupuesto(token: string, ordenId: string, signal?: AbortSignal): Promise<VersionDePresupuesto[]> {
   return apiGet<VersionDePresupuesto[]>(`/api/v1/reparaciones/${encodeURIComponent(ordenId)}/presupuestos`, token, signal);
+}
+
+/**
+ * Elimina la versión vigente del presupuesto (queda registrada como eliminada) y devuelve la orden: la vigente pasa a
+ * ser la anterior, si hay, y la orden puede volver a otro estado. No se puede si está aprobada.
+ */
+export function eliminarPresupuestoVigente(token: string, ordenId: string): Promise<Orden> {
+  return apiDelete<Orden>(`/api/v1/reparaciones/${encodeURIComponent(ordenId)}/presupuestos/vigente`, token);
 }
 
 /** Aprueba o rechaza la versión vigente del presupuesto; la orden puede cambiar de estado. */

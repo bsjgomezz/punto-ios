@@ -50,8 +50,13 @@ internal sealed class UsuarioRepositorio(PuntoIosDbContext db) : IUsuarioReposit
         || await db.Dispositivos.IgnoreQueryFilters().AnyAsync(d => d.CreadoPorUsuarioId == usuarioId, ct)
         || await db.FotosOrden.IgnoreQueryFilters().AnyAsync(f => f.CreadoPorUsuarioId == usuarioId, ct)
         || await db.VersionesPresupuesto.IgnoreQueryFilters()
-            .AnyAsync(v => v.CreadoPorUsuarioId == usuarioId || v.RespondidoPorUsuarioId == usuarioId, ct)
-        || await db.Auditoria.IgnoreQueryFilters().AnyAsync(r => r.UsuarioId == usuarioId, ct);
+            .AnyAsync(
+                v => v.CreadoPorUsuarioId == usuarioId
+                    || v.RespondidoPorUsuarioId == usuarioId
+                    || v.EliminadaPorUsuarioId == usuarioId,
+                ct)
+        || await db.Auditoria.IgnoreQueryFilters().AnyAsync(r => r.UsuarioId == usuarioId, ct)
+        || await db.Proveedores.IgnoreQueryFilters().AnyAsync(p => p.CreadoPorUsuarioId == usuarioId, ct);
 
     public async Task EliminarAsync(Usuario usuario, CancellationToken ct)
     {

@@ -15,7 +15,8 @@ namespace PuntoIOS.Application.Features.Reparaciones;
 /// "entregado", que solo se alcanza con el endpoint de entrega).
 /// Es la vista interna del taller: incluye <c>NotasInternas</c>, que son privadas. Un futuro DTO público para el
 /// cliente (portal de seguimiento, S18) NO debe reutilizar este record ni copiar <c>NotasInternas</c>.
-/// <c>PresupuestoVigente</c>: la versión de presupuesto de número más alto, o null si todavía no se presupuestó.
+/// <c>PresupuestoVigente</c>: la versión de presupuesto de número más alto entre las no eliminadas, o null si todavía no se
+/// presupuestó (o se eliminaron todas).
 /// Garantía y cobro (<c>GarantiaCodigo</c> a <c>EntregadoEn</c>): se graban al entregar; null hasta entonces.
 /// </summary>
 public sealed record OrdenReparacionDto(
@@ -54,7 +55,23 @@ public sealed record ChecklistDto(IReadOnlyDictionary<string, bool> Items, int? 
 
 public sealed record FotoDto(Guid Id, DateTimeOffset CreadoEn);
 
-public sealed record ItemPresupuestoDto(string Descripcion, string Tipo, decimal Monto);
+/// <summary>
+/// Ítem del presupuesto para el personal. <c>Marca</c>, <c>Calidad</c>, <c>ProveedorId</c> y <c>ProveedorNombre</c>
+/// (copia del nombre al crear la versión) son solo de los repuestos, y null en las versiones creadas antes de que
+/// existieran. Son datos internos del taller: el portal del cliente usa su propio record sin ellos.
+/// </summary>
+public sealed record ItemPresupuestoDto(
+    string Descripcion,
+    string Tipo,
+    decimal Monto,
+    string? Marca,
+    string? Calidad,
+    Guid? ProveedorId,
+    string? ProveedorNombre)
+{
+    public static ItemPresupuestoDto Desde(ItemDePresupuesto item) =>
+        new(item.Descripcion, item.Tipo, item.Monto, item.Marca, item.Calidad, item.ProveedorId, item.ProveedorNombre);
+}
 
 /// <summary>
 /// Una versión del presupuesto de una orden. <c>CreadoPor</c>: nombre de quien la creó.
@@ -62,6 +79,8 @@ public sealed record ItemPresupuestoDto(string Descripcion, string Tipo, decimal
 /// <c>RespondidoPor</c>: nombre de quien del staff registró la respuesta.
 /// <c>RespondidoDesdePortal</c>: la respondió el propio cliente desde el portal público (hay respuesta pero ningún
 /// usuario del personal la registró), para que el taller lo vea como "respondido por el cliente desde el portal".
+/// <c>EliminadaEn</c> y <c>EliminadaPor</c>: cuándo y quién la eliminó (null si no está eliminada). Las eliminadas solo
+/// aparecen en el listado de versiones del personal; nunca son la vigente ni llegan al portal del cliente.
 /// </summary>
 public sealed record VersionDePresupuestoDto(
     Guid Id,
@@ -73,24 +92,31 @@ public sealed record VersionDePresupuestoDto(
     bool? RespuestaAprobada,
     DateTimeOffset? RespondidoEn,
     string? RespondidoPor,
-    bool RespondidoDesdePortal)
+    bool RespondidoDesdePortal,
+    DateTimeOffset? EliminadaEn,
+    string? EliminadaPor)
 {
     public static VersionDePresupuestoDto Desde(VersionDePresupuesto version, IReadOnlyDictionary<Guid, string> nombres) =>
         new(
             version.Id,
             version.Numero,
-            version.Items.Select(i => new ItemPresupuestoDto(i.Descripcion, i.Tipo, i.Monto)).ToList(),
+            version.Items.Select(ItemPresupuestoDto.Desde).ToList(),
             version.Total,
             version.CreadoPorUsuarioId is { } c ? nombres.GetValueOrDefault(c) : null,
             version.CreadoEn,
             version.RespuestaAprobada,
             version.RespondidoEn,
             version.RespondidoPorUsuarioId is { } r ? nombres.GetValueOrDefault(r) : null,
-            version.RespuestaAprobada is not null && version.RespondidoPorUsuarioId is null);
+            version.RespuestaAprobada is not null && version.RespondidoPorUsuarioId is null,
+            version.EliminadaEn,
+            version.EliminadaPorUsuarioId is { } e ? nombres.GetValueOrDefault(e) : null);
 
-    /// <summary>Usuarios cuyos nombres hacen falta para armar el DTO de esta versión (quién la creó y quién registró la respuesta).</summary>
+    /// <summary>
+    /// Usuarios cuyos nombres hacen falta para armar el DTO de esta versión (quién la creó, quién registró la respuesta y
+    /// quién la eliminó).
+    /// </summary>
     public static IEnumerable<Guid?> UsuariosDe(VersionDePresupuesto version) =>
-        [version.CreadoPorUsuarioId, version.RespondidoPorUsuarioId];
+        [version.CreadoPorUsuarioId, version.RespondidoPorUsuarioId, version.EliminadaPorUsuarioId];
 }
 
 /// <summary>Fila de los listados de órdenes.</summary>

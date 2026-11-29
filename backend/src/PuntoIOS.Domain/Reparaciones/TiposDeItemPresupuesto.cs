@@ -13,10 +13,24 @@ public static class TiposDeItemPresupuesto
     };
 }
 
-/// <summary>Un ítem de una versión de presupuesto: mano de obra o repuesto, con su monto.</summary>
-public sealed record ItemDePresupuesto(string Descripcion, string Tipo, decimal Monto)
+/// <summary>
+/// Un ítem de una versión de presupuesto: mano de obra o repuesto, con su monto. Un repuesto lleva además la marca, la
+/// calidad (opcional) y el proveedor; <c>ProveedorNombre</c> es una copia del nombre del proveedor al crear la versión
+/// (como el resto de la versión, no cambia después). Una mano de obra no lleva ninguno de esos datos. Las versiones
+/// creadas antes de que existieran esos datos no los tienen (quedan en null).
+/// </summary>
+public sealed record ItemDePresupuesto(
+    string Descripcion,
+    string Tipo,
+    decimal Monto,
+    string? Marca = null,
+    string? Calidad = null,
+    Guid? ProveedorId = null,
+    string? ProveedorNombre = null)
 {
     public const int LargoMaximoDescripcion = 200;
+    public const int LargoMaximoMarca = 100;
+    public const int LargoMaximoCalidad = 50;
 
     /// <summary>Tope por ítem: con <see cref="VersionDePresupuesto.MaximoItems"/> ítems el total entra en numeric(12,2).</summary>
     public const decimal MontoMaximo = 99_999_999.99m;

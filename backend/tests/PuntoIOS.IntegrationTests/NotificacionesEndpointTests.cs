@@ -119,7 +119,8 @@ public class NotificacionesEndpointTests(PostgresFixture postgres) : IClassFixtu
         //    técnico el cambio de estado (esperando presupuesto → presupuesto enviado).
         var presupuesto = await p.Recepcion.PostAsJsonAsync(
             $"{Reparaciones}/{orden.Id}/presupuestos",
-            new CrearVersionPresupuestoRequest([new("Pantalla OLED", "repuesto", 15000m), new("Cambio de pantalla", "mano_obra", 2500.50m)]));
+            new CrearVersionPresupuestoRequest(
+                [await AyudasProveedores.RepuestoAsync(p.Recepcion, "Pantalla OLED", 15000m), new("Cambio de pantalla", "mano_obra", 2500.50m)]));
         Assert.Equal(HttpStatusCode.OK, presupuesto.StatusCode);
 
         Assert.Equal(0, await NoLeidasAsync(p.Recepcion));

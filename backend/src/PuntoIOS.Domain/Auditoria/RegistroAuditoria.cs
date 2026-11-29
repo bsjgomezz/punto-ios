@@ -40,6 +40,12 @@ public static class AccionesAuditadas
     /// <summary>Se registró la respuesta (aprobado o rechazado) a la versión vigente del presupuesto.</summary>
     public const string PresupuestoRespondido = "presupuesto_respondido";
 
+    /// <summary>
+    /// Se eliminó (borrado lógico) la versión vigente del presupuesto. El cambio "version_presupuesto" guarda la versión
+    /// eliminada (anterior) y la que quedó vigente (nuevo; vacío si no queda ninguna).
+    /// </summary>
+    public const string PresupuestoEliminado = "presupuesto_eliminado";
+
     /// <summary>Se registró la entrega del equipo: garantía elegida, monto cobrado y método de pago.</summary>
     public const string EntregaRegistrada = "entrega_registrada";
 }

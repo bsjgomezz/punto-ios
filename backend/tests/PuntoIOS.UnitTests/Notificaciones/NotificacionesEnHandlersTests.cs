@@ -15,6 +15,7 @@ using PuntoIOS.Infrastructure.Portal;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
 using PuntoIOS.UnitTests.Portal;
+using PuntoIOS.UnitTests.Proveedores;
 
 namespace PuntoIOS.UnitTests.Notificaciones;
 
@@ -98,7 +99,7 @@ public class NotificacionesEnHandlersTests
             new UsuarioFijo(Recepcion), new RelojFijo(Ahora), Notificador());
 
     private CrearVersionPresupuestoHandler CrearPresupuesto() =>
-        new(_ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
+        new(_ordenes, _clientes, _dispositivos, new ProveedorRepoEnMemoria(), _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
             new UsuarioFijo(Recepcion), new RelojFijo(Ahora), Notificador());
 
     private RecibirEquipoHandler Recibir(Guid actor) =>
@@ -208,14 +209,14 @@ public class NotificacionesEnHandlersTests
         var entregada = Orden(
             [.. HastaEsperandoAprobacion, EstadosDeReparacion.PresupuestoRechazado, EstadosDeReparacion.Entregado]);
         var finalizada = await CrearPresupuesto().HandleAsync(
-            new CrearVersionPresupuestoCommand(entregada.Id, [new("Pantalla", TiposDeItemPresupuesto.Repuesto, 100m)]), default);
+            new CrearVersionPresupuestoCommand(entregada.Id, [new("Cambio de pantalla", TiposDeItemPresupuesto.ManoDeObra, 100m)]), default);
 
         Assert.Equal("presupuesto_invalido", invalido.Error!.Codigo);
         Assert.Equal("orden_finalizada", finalizada.Error!.Codigo);
         Assert.Empty(_notificaciones.Notificaciones);
 
         var creado = await CrearPresupuesto().HandleAsync(
-            new CrearVersionPresupuestoCommand(orden.Id, [new("Pantalla", TiposDeItemPresupuesto.Repuesto, 100m)]), default);
+            new CrearVersionPresupuestoCommand(orden.Id, [new("Cambio de pantalla", TiposDeItemPresupuesto.ManoDeObra, 100m)]), default);
 
         Assert.True(creado.EsExitoso);
         Assert.Equal([Admin], _notificaciones.Para(TiposDeNotificacion.PresupuestoCreado));
@@ -230,7 +231,7 @@ public class NotificacionesEnHandlersTests
         Version(orden, 1);
 
         await CrearPresupuesto().HandleAsync(
-            new CrearVersionPresupuestoCommand(orden.Id, [new("Pantalla", TiposDeItemPresupuesto.Repuesto, 100m)]), default);
+            new CrearVersionPresupuestoCommand(orden.Id, [new("Cambio de pantalla", TiposDeItemPresupuesto.ManoDeObra, 100m)]), default);
 
         Assert.Equal(EstadosDeReparacion.PresupuestoEnviado, orden.Estado);
         var aviso = Assert.Single(_notificaciones.Notificaciones, n => n.Tipo == TiposDeNotificacion.EstadoCambiado);

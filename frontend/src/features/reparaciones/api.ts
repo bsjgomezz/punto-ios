@@ -21,26 +21,64 @@ export const TIPOS_DE_REPARACION: { codigo: string; nombre: string }[] = [
 
 export const nombreDeTipo = (codigo: string) => TIPOS_DE_REPARACION.find((t) => t.codigo === codigo)?.nombre ?? codigo;
 
-/** Mismo catálogo que el backend (`GET /reparaciones/estados`), en el orden del ciclo de la orden. */
+/**
+ * Mismo catálogo que el backend (`GET /reparaciones/estados`), en el orden del ciclo de la orden: el flujo simplificado
+ * de la Fase 8b (SDD §6).
+ */
 export const ESTADOS: { codigo: string; nombre: string }[] = [
+  { codigo: "esperando_recepcion", nombre: "A la espera de recibir" },
   { codigo: "recibido", nombre: "Recibido" },
-  { codigo: "en_pruebas", nombre: "En pruebas" },
-  { codigo: "en_diagnostico", nombre: "En diagnóstico" },
-  { codigo: "esperando_presupuesto", nombre: "Esperando presupuesto" },
-  { codigo: "presupuesto_enviado", nombre: "Presupuesto enviado" },
+  { codigo: "diagnosticando", nombre: "Diagnosticando" },
   { codigo: "esperando_aprobacion", nombre: "Esperando aprobación" },
-  { codigo: "presupuesto_rechazado", nombre: "Presupuesto rechazado" },
   { codigo: "aprobado", nombre: "Aprobado" },
-  { codigo: "en_reparacion", nombre: "En reparación" },
-  { codigo: "esperando_repuesto", nombre: "Esperando repuesto" },
-  { codigo: "reparacion_completada", nombre: "Reparación completada" },
   { codigo: "listo_para_retirar", nombre: "Listo para retirar" },
+  { codigo: "devolucion_sin_reparar", nombre: "Devolución sin reparar" },
   { codigo: "entregado", nombre: "Entregado" },
   { codigo: "cancelado", nombre: "Cancelado" },
-  { codigo: "irreparable", nombre: "Irreparable" },
 ];
 
-export const nombreDeEstado = (codigo: string) => ESTADOS.find((e) => e.codigo === codigo)?.nombre ?? codigo;
+/**
+ * Estados del flujo anterior (15 estados). Ninguna orden queda en ellos después de la migración, pero el historial los
+ * conserva tal cual: este mapa es SOLO para mostrarlos con su nombre de antes (mismo mapa que el backend,
+ * `EstadosDeReparacion.NombresHeredados`).
+ */
+export const NOMBRES_DE_ESTADOS_HEREDADOS = new Map<string, string>(
+  Object.entries({
+    en_pruebas: "En pruebas",
+    en_diagnostico: "En diagnóstico",
+    esperando_presupuesto: "Esperando presupuesto",
+    presupuesto_enviado: "Presupuesto enviado",
+    presupuesto_rechazado: "Presupuesto rechazado",
+    en_reparacion: "En reparación",
+    esperando_repuesto: "Esperando repuesto",
+    reparacion_completada: "Reparación completada",
+    irreparable: "Irreparable",
+  }),
+);
+
+/** Nombre de un estado vigente o del flujo anterior (historial); si no se conoce, el código tal cual. */
+export const nombreDeEstado = (codigo: string) =>
+  ESTADOS.find((e) => e.codigo === codigo)?.nombre ?? NOMBRES_DE_ESTADOS_HEREDADOS.get(codigo) ?? codigo;
+
+/** Estados finales: "Solo activas" los excluye y la orden ya no cambia de estado. */
+export const ESTADOS_FINALES: string[] = ["entregado", "cancelado"];
+
+/**
+ * Estados en los que se arma, envía o elimina el presupuesto (mismo criterio que el backend,
+ * `OrdenReparacion.PresupuestoEditable`). En listo para retirar, devolución sin reparar, entregado y cancelado no se
+ * ofrece ningún botón de presupuesto.
+ */
+export const ESTADOS_CON_PRESUPUESTO_EDITABLE: string[] = ["diagnosticando", "esperando_aprobacion", "aprobado"];
+
+/** Permisos de las acciones de la orden (mismos códigos que el backend). */
+export const PERMISO_RECEPCION = "reparaciones.recepcion";
+export const PERMISO_TRABAJO_TECNICO = "reparaciones.trabajo_tecnico";
+export const PERMISO_CANCELAR = "reparaciones.cancelar";
+export const PERMISO_PRESUPUESTOS = "presupuestos.gestionar";
+
+/** Largo del informe de "No realizarlo" (mismos límites que el backend). */
+export const LARGO_MINIMO_INFORME = 10;
+export const LARGO_MAXIMO_INFORME = 2000;
 
 /** Mismo catálogo que el backend (TiposDeItemPresupuesto). */
 export const TIPOS_DE_ITEM_PRESUPUESTO: { codigo: string; nombre: string }[] = [
@@ -74,9 +112,9 @@ export const nombreDeMetodoDePago = (codigo: string) => METODOS_DE_PAGO.find((m)
 
 /**
  * Estados desde los que se puede entregar el equipo: espeja a MaquinaDeEstados del backend (las únicas
- * transiciones a "entregado"). La entrega se hace con su propio endpoint, no con el cambio de estado genérico.
+ * transiciones a "entregado"). En "devolucion_sin_reparar" no hay garantía y el cobro es opcional.
  */
-export const ESTADOS_ENTREGABLES: string[] = ["listo_para_retirar", "presupuesto_rechazado", "irreparable"];
+export const ESTADOS_ENTREGABLES: string[] = ["listo_para_retirar", "devolucion_sin_reparar"];
 
 /** Calidades que se sugieren para un repuesto (el campo es texto libre: se guarda lo que se escriba). */
 export const CALIDADES_SUGERIDAS: string[] = [
@@ -139,6 +177,10 @@ export type VersionDePresupuesto = {
   eliminadaEn?: string | null;
   /** Nombre de quién la eliminó. */
   eliminadaPor?: string | null;
+  /** Fecha y hora (ISO) en que se envió al cliente; null (o ausente) = borrador, que el cliente no ve. */
+  enviadaEn?: string | null;
+  /** Nombre de quién la envió. */
+  enviadaPor?: string | null;
 };
 
 export type TipoDesbloqueo = "pin" | "contrasena" | "patron";
@@ -167,8 +209,6 @@ export type Orden = {
   creadoEn: string;
   checklist: Checklist;
   noEnciende: boolean;
-  /** Códigos de estado a los que se puede pasar desde el actual (vacío si es un estado final). */
-  estadosDisponibles: string[];
   pruebas: string | null;
   diagnostico: string | null;
   mediciones: string | null;
@@ -188,8 +228,12 @@ export type Orden = {
   metodoPago: string | null;
   /** Fecha y hora (ISO) de la entrega; null mientras no se entregó. */
   entregadoEn: string | null;
-  /** La versión de presupuesto de número más alto entre las no eliminadas, o null si no hay ninguna. */
+  /** La versión de presupuesto de número más alto entre las no eliminadas (puede ser un borrador), o null. */
   presupuestoVigente: VersionDePresupuesto | null;
+  /** Informe de "No realizarlo" (lo ve también el cliente); null si no hay. */
+  informeNoRealizado?: string | null;
+  /** Desde cuándo (ISO) corre el plazo de retiro de 30 días; null fuera de listo para retirar o devolución sin reparar. */
+  plazoRetiroDesde?: string | null;
 };
 
 /** Datos técnicos que carga el técnico. El backend los reemplaza todos juntos: un campo en `null` se borra. */
@@ -253,9 +297,31 @@ export function recibirEquipo(token: string, datos: NuevaOrden): Promise<Orden> 
   return apiPost<Orden>("/api/v1/reparaciones", token, datos);
 }
 
-/** Pasa la orden a otro estado; el backend valida que la transición esté permitida y la deja en el historial. */
-export function cambiarEstadoDeOrden(token: string, ordenId: string, nuevoEstado: string): Promise<Orden> {
-  return apiPost<Orden>(`/api/v1/reparaciones/${encodeURIComponent(ordenId)}/estado`, token, { nuevoEstado });
+const rutaDeOrden = (ordenId: string) => `/api/v1/reparaciones/${encodeURIComponent(ordenId)}`;
+
+/** "Dispositivo recibido": a la espera de recibir → recibido. */
+export function marcarRecibido(token: string, ordenId: string): Promise<Orden> {
+  return apiPost<Orden>(`${rutaDeOrden(ordenId)}/recibir`, token, {});
+}
+
+/** "Empezar a diagnosticar": recibido → diagnosticando. */
+export function iniciarDiagnostico(token: string, ordenId: string): Promise<Orden> {
+  return apiPost<Orden>(`${rutaDeOrden(ordenId)}/diagnostico/iniciar`, token, {});
+}
+
+/** "No realizarlo": diagnosticando → devolución sin reparar, con el informe que verá el cliente. */
+export function noRealizar(token: string, ordenId: string, informe: string): Promise<Orden> {
+  return apiPost<Orden>(`${rutaDeOrden(ordenId)}/no-realizar`, token, { informe });
+}
+
+/** "Reparación terminada": aprobado → listo para retirar, confirmando que se volvió a testear. */
+export function terminarReparacion(token: string, ordenId: string): Promise<Orden> {
+  return apiPost<Orden>(`${rutaDeOrden(ordenId)}/terminar`, token, { confirmaTesteo: true });
+}
+
+/** Cancelar: a la espera de recibir o recibido → cancelado. Solo administración. */
+export function cancelarOrden(token: string, ordenId: string): Promise<Orden> {
+  return apiPost<Orden>(`${rutaDeOrden(ordenId)}/cancelar`, token, {});
 }
 
 /** Reemplaza los datos técnicos de la orden: hay que mandar siempre los seis campos (lo que no se manda se borra). */
@@ -263,9 +329,22 @@ export function actualizarDatosTecnicos(token: string, ordenId: string, datos: D
   return apiPut<Orden>(`/api/v1/reparaciones/${encodeURIComponent(ordenId)}/datos-tecnicos`, token, datos);
 }
 
-/** Crea una versión nueva del presupuesto (nunca se edita una existente); el backend puede mover el estado de la orden. */
-export function crearVersionPresupuesto(token: string, ordenId: string, items: NuevoItemPresupuesto[]): Promise<Orden> {
-  return apiPost<Orden>(`/api/v1/reparaciones/${encodeURIComponent(ordenId)}/presupuestos`, token, { items });
+/**
+ * Crea una versión nueva del presupuesto (nunca se edita una existente): borrador (`enviar` false, el cliente no lo ve)
+ * o "Guardar y enviar" (pasa a esperar la aprobación del cliente).
+ */
+export function crearVersionPresupuesto(
+  token: string,
+  ordenId: string,
+  items: NuevoItemPresupuesto[],
+  enviar: boolean,
+): Promise<Orden> {
+  return apiPost<Orden>(`${rutaDeOrden(ordenId)}/presupuestos`, token, { items, enviar });
+}
+
+/** Envía al cliente la versión vigente, que es un borrador; la orden pasa a esperar su aprobación. */
+export function enviarPresupuesto(token: string, ordenId: string): Promise<Orden> {
+  return apiPost<Orden>(`${rutaDeOrden(ordenId)}/presupuestos/vigente/enviar`, token, {});
 }
 
 /** Todas las versiones de presupuesto de la orden (también las eliminadas), de la más nueva a la más vieja. */
@@ -286,11 +365,14 @@ export function responderPresupuesto(token: string, ordenId: string, aprobado: b
   return apiPost<Orden>(`/api/v1/reparaciones/${encodeURIComponent(ordenId)}/presupuestos/respuesta`, token, { aprobado });
 }
 
-/** Entrega el equipo: registra garantía y cobro, y pasa la orden a "entregado" (solo desde ESTADOS_ENTREGABLES). */
+/**
+ * "Dispositivo entregado": registra garantía y cobro, y pasa la orden a "entregado" (solo desde ESTADOS_ENTREGABLES).
+ * En una devolución sin reparar va sin garantía (null) y el cobro es opcional (monto y método en null).
+ */
 export function entregarOrden(
   token: string,
   ordenId: string,
-  datos: { garantiaCodigo: string; montoCobrado: number; metodoPago: string },
+  datos: { garantiaCodigo: string | null; montoCobrado: number | null; metodoPago: string | null },
 ): Promise<Orden> {
   return apiPost<Orden>(`/api/v1/reparaciones/${encodeURIComponent(ordenId)}/entrega`, token, datos);
 }

@@ -42,19 +42,13 @@ public class ListarOrdenesHandlerTests
 
         _activaDeA = Nueva(TecnicoA);
         _entregadaDeA = Nueva(TecnicoA);
-        foreach (var estado in new[]
-        {
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico,
-            EstadosDeReparacion.Irreparable, EstadosDeReparacion.Entregado,
-        })
-        {
-            _entregadaDeA.CambiarEstado(estado);
-        }
+        OrdenesDePrueba.En(_entregadaDeA, EstadosDeReparacion.Entregado, Ahora);
 
         _canceladaDeA = Nueva(TecnicoA);
-        _canceladaDeA.CambiarEstado(EstadosDeReparacion.Cancelado);
+        OrdenesDePrueba.En(_canceladaDeA, EstadosDeReparacion.Cancelado, Ahora);
         _activaDeB = Nueva(TecnicoB);
-        _activaDeB.CambiarEstado(EstadosDeReparacion.EnPruebas);
+        // Devolución sin reparar sigue activa: el equipo todavía no se retiró.
+        OrdenesDePrueba.En(_activaDeB, EstadosDeReparacion.DevolucionSinReparar, Ahora);
         _activaSinTecnico = Nueva(null);
     }
 

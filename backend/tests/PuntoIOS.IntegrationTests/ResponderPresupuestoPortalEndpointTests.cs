@@ -24,15 +24,6 @@ internal static class AyudasRespuestaPortal
         HttpClient anonimo, string? codigo, long? numeroOrden, int? version, bool? aprobado) =>
         anonimo.PostAsJsonAsync(Ruta, new RespuestaPresupuestoPortalRequest(codigo, numeroOrden, version, aprobado));
 
-    public static async Task LlevarAsync(HttpClient admin, Guid ordenId, params string[] estados)
-    {
-        foreach (var estado in estados)
-        {
-            var respuesta = await admin.PostAsJsonAsync($"{Reparaciones}/{ordenId}/estado", new CambiarEstadoRequest(estado));
-            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        }
-    }
-
     /// <summary>
     /// Orden nueva del cliente llevada por la API del personal hasta "esperando_aprobacion" con la versión 1 del
     /// presupuesto sin responder. No genera código: hacerlo una sola vez por cliente (generar otro invalida el anterior).
@@ -44,13 +35,14 @@ internal static class AyudasRespuestaPortal
             Reparaciones, new RecibirEquipoRequest(clienteId, equipo.Id, null, "Pantalla rota", ["pantalla"]));
         Assert.Equal(HttpStatusCode.Created, creada.StatusCode);
         var orden = (await creada.Content.ReadFromJsonAsync<OrdenReparacionDto>())!;
-        await LlevarAsync(admin, orden.Id, "en_pruebas", "en_diagnostico", "esperando_presupuesto");
+        Assert.Equal(HttpStatusCode.OK, (await AyudasOrdenes.IniciarDiagnosticoAsync(admin, orden.Id)).StatusCode);
         var presupuesto = await admin.PostAsJsonAsync(
             $"{Reparaciones}/{orden.Id}/presupuestos",
             new CrearVersionPresupuestoRequest(
-                [await AyudasProveedores.RepuestoAsync(admin, "Pantalla OLED", 15000m), new("Cambio de pantalla", "mano_obra", 2500.50m)]));
+                [await AyudasProveedores.RepuestoAsync(admin, "Pantalla OLED", 15000m), new("Cambio de pantalla", "mano_obra", 2500.50m)],
+                Enviar: true));
         Assert.Equal(HttpStatusCode.OK, presupuesto.StatusCode);
-        await LlevarAsync(admin, orden.Id, "esperando_aprobacion");
+        Assert.Equal("esperando_aprobacion", (await presupuesto.Content.ReadFromJsonAsync<OrdenReparacionDto>())!.Estado);
         return orden;
     }
 
@@ -155,7 +147,7 @@ public class ResponderPresupuestoPortalEndpointTests(PostgresFixture postgres) :
     }
 
     [Fact]
-    public async Task Rechazar_pasa_la_orden_a_presupuesto_rechazado()
+    public async Task Rechazar_pasa_la_orden_a_devolucion_sin_reparar()
     {
         using var api = await CrearApiAsync();
         var admin = api.ClienteAdministrador();
@@ -169,13 +161,14 @@ public class ResponderPresupuestoPortalEndpointTests(PostgresFixture postgres) :
         var portal = (await respuesta.Content.ReadFromJsonAsync<PortalDto>())!;
         Assert.Equal("rechazado", Assert.Single(portal.Reparaciones).Presupuesto!.Estado);
         var leida = await AyudasRespuestaPortal.OrdenAsync(admin, orden.Id);
-        Assert.Equal("presupuesto_rechazado", leida.Estado);
+        Assert.Equal("devolucion_sin_reparar", leida.Estado);
+        Assert.NotNull(leida.PlazoRetiroDesde);
         Assert.False(leida.PresupuestoVigente!.RespuestaAprobada);
         Assert.True(leida.PresupuestoVigente.RespondidoDesdePortal);
         Assert.Contains(
             await AyudasRespuestaPortal.HistorialAsync(admin, orden.Id),
             h => h.Accion == AccionesAuditadas.EstadoCambiado
-                && h.Cambios.SequenceEqual(new[] { new CambioDeCampo("estado", "esperando_aprobacion", "presupuesto_rechazado") }));
+                && h.Cambios.SequenceEqual(new[] { new CambioDeCampo("estado", "esperando_aprobacion", "devolucion_sin_reparar") }));
     }
 
     [Fact]
@@ -220,13 +213,13 @@ public class ResponderPresupuestoPortalEndpointTests(PostgresFixture postgres) :
             $"{AyudasRespuestaPortal.Reparaciones}/{orden.Id}/presupuestos/respuesta", new ResponderPresupuestoRequest(true));
         Assert.Equal(HttpStatusCode.OK, personal.StatusCode);
         Assert.False((await personal.Content.ReadFromJsonAsync<OrdenReparacionDto>())!.PresupuestoVigente!.RespondidoDesdePortal);
-        await AyudasRespuestaPortal.LlevarAsync(admin, orden.Id, "en_reparacion");
+        Assert.Equal(HttpStatusCode.OK, (await AyudasOrdenes.TerminarAsync(admin, orden.Id)).StatusCode);
         var historial = await AyudasRespuestaPortal.HistorialAsync(admin, orden.Id);
 
         var misma = await AyudasRespuestaPortal.ResponderAsync(api.Cliente(), codigo, orden.Numero, 1, true);
 
         Assert.Equal(HttpStatusCode.OK, misma.StatusCode);
-        Assert.Equal("en_reparacion", Assert.Single((await misma.Content.ReadFromJsonAsync<PortalDto>())!.Reparaciones).Estado);
+        Assert.Equal("listo_para_retirar", Assert.Single((await misma.Content.ReadFromJsonAsync<PortalDto>())!.Reparaciones).Estado);
         Assert.Equal(historial.Count, (await AyudasRespuestaPortal.HistorialAsync(admin, orden.Id)).Count);
         var leida = await AyudasRespuestaPortal.OrdenAsync(admin, orden.Id);
         Assert.NotNull(leida.PresupuestoVigente!.RespondidoPor);
@@ -243,11 +236,16 @@ public class ResponderPresupuestoPortalEndpointTests(PostgresFixture postgres) :
         var codigo = await AyudasPortal.GenerarCodigoAsync(admin, ana.Id);
         var anonimo = api.Cliente();
 
-        // El cliente mira la versión 1 mientras el taller crea la 2 (la orden sigue esperando aprobación).
+        // El cliente mira la versión 1 mientras el taller crea y envía la 2 (la orden sigue esperando aprobación). Un
+        // borrador no la desactualiza: recién al enviarse el cliente pasa a responder la nueva.
         var nueva = await admin.PostAsJsonAsync(
             $"{AyudasRespuestaPortal.Reparaciones}/{orden.Id}/presupuestos",
             new CrearVersionPresupuestoRequest([await AyudasProveedores.RepuestoAsync(admin, "Pantalla genérica", 9000m)]));
         Assert.Equal(HttpStatusCode.OK, nueva.StatusCode);
+        var portalConBorrador = await AyudasPortal.ConsultarAsync(anonimo, codigo);
+        Assert.Equal(
+            1, Assert.Single((await portalConBorrador.Content.ReadFromJsonAsync<PortalDto>())!.Reparaciones).Presupuesto!.Numero);
+        Assert.Equal(HttpStatusCode.OK, (await AyudasOrdenes.EnviarPresupuestoAsync(admin, orden.Id)).StatusCode);
 
         var vieja = await AyudasRespuestaPortal.ResponderAsync(anonimo, codigo, orden.Numero, 1, true);
 
@@ -376,7 +374,7 @@ public class ResponderPresupuestoPortalEndpointTests(PostgresFixture postgres) :
             var ganadora = leida.PresupuestoVigente!.RespuestaAprobada;
             Assert.NotNull(ganadora);
             Assert.True(leida.PresupuestoVigente.RespondidoDesdePortal);
-            Assert.Equal(ganadora.Value ? "aprobado" : "presupuesto_rechazado", leida.Estado);
+            Assert.Equal(ganadora.Value ? "aprobado" : "devolucion_sin_reparar", leida.Estado);
 
             for (var i = 0; i < pedidos.Count; i++)
             {

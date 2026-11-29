@@ -37,21 +37,32 @@ public static class TiposDeReparacion
     };
 }
 
-/// <summary>Estados de una orden. Toda orden nace "recibido"; las transiciones permitidas están en <see cref="MaquinaDeEstados"/>.</summary>
+/// <summary>
+/// Estados de una orden (SDD §6, flujo simplificado de la Fase 8b). Una orden cargada en el local nace "recibido"; un
+/// pedido hecho desde la web (S23.4) nace "esperando_recepcion". Las transiciones permitidas están en
+/// <see cref="MaquinaDeEstados"/>.
+/// </summary>
 public static class EstadosDeReparacion
 {
+    /// <summary>Pedido hecho desde la web: el equipo todavía no llegó al local.</summary>
+    public const string EsperandoRecepcion = "esperando_recepcion";
+
     public const string Recibido = "recibido";
-    public const string EnPruebas = "en_pruebas";
-    public const string EnDiagnostico = "en_diagnostico";
-    public const string EsperandoPresupuesto = "esperando_presupuesto";
-    public const string PresupuestoEnviado = "presupuesto_enviado";
+    public const string Diagnosticando = "diagnosticando";
+
+    /// <summary>Hay un presupuesto enviado al cliente y se espera que lo acepte o lo rechace desde el portal.</summary>
     public const string EsperandoAprobacion = "esperando_aprobacion";
-    public const string PresupuestoRechazado = "presupuesto_rechazado";
+
     public const string Aprobado = "aprobado";
-    public const string EnReparacion = "en_reparacion";
-    public const string EsperandoRepuesto = "esperando_repuesto";
-    public const string ReparacionCompletada = "reparacion_completada";
+
+    /// <summary>Reparado y re-testeado. Corre el plazo de retiro (<see cref="OrdenReparacion.PlazoRetiroDesde"/>).</summary>
     public const string ListoParaRetirar = "listo_para_retirar";
+
+    /// <summary>
+    /// No se repara (el técnico no encontró solución o el cliente rechazó el presupuesto): el equipo se devuelve. Corre el
+    /// plazo de retiro (<see cref="OrdenReparacion.PlazoRetiroDesde"/>).
+    /// </summary>
+    public const string DevolucionSinReparar = "devolucion_sin_reparar";
 
     /// <summary>Terminal. Al entregar el equipo se borra el código de desbloqueo.</summary>
     public const string Entregado = "entregado";
@@ -59,26 +70,49 @@ public static class EstadosDeReparacion
     /// <summary>Terminal.</summary>
     public const string Cancelado = "cancelado";
 
-    public const string Irreparable = "irreparable";
-
+    /// <summary>Los nueve estados vigentes, en el orden del ciclo de la orden, con su nombre para mostrar.</summary>
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
     {
+        [EsperandoRecepcion] = "A la espera de recibir",
         [Recibido] = "Recibido",
-        [EnPruebas] = "En pruebas",
-        [EnDiagnostico] = "En diagnóstico",
-        [EsperandoPresupuesto] = "Esperando presupuesto",
-        [PresupuestoEnviado] = "Presupuesto enviado",
+        [Diagnosticando] = "Diagnosticando",
         [EsperandoAprobacion] = "Esperando aprobación",
-        [PresupuestoRechazado] = "Presupuesto rechazado",
         [Aprobado] = "Aprobado",
-        [EnReparacion] = "En reparación",
-        [EsperandoRepuesto] = "Esperando repuesto",
-        [ReparacionCompletada] = "Reparación completada",
         [ListoParaRetirar] = "Listo para retirar",
+        [DevolucionSinReparar] = "Devolución sin reparar",
         [Entregado] = "Entregado",
         [Cancelado] = "Cancelado",
-        [Irreparable] = "Irreparable",
     };
+
+    /// <summary>
+    /// Estados del flujo anterior (15 estados, reemplazados en la Fase 8b). Ninguna orden queda en ellos (la migración
+    /// FlujoSimplificadoDeReparaciones los convierte), pero el historial de auditoría los conserva tal cual: este mapa es
+    /// SOLO para mostrarlos con su nombre. No son estados válidos para ninguna transición.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> NombresHeredados = new Dictionary<string, string>
+    {
+        ["en_pruebas"] = "En pruebas",
+        ["en_diagnostico"] = "En diagnóstico",
+        ["esperando_presupuesto"] = "Esperando presupuesto",
+        ["presupuesto_enviado"] = "Presupuesto enviado",
+        ["presupuesto_rechazado"] = "Presupuesto rechazado",
+        ["en_reparacion"] = "En reparación",
+        ["esperando_repuesto"] = "Esperando repuesto",
+        ["reparacion_completada"] = "Reparación completada",
+        ["irreparable"] = "Irreparable",
+    };
+
+    /// <summary>Estados en los que corre el plazo de retiro de 30 días (SDD §6).</summary>
+    public static readonly IReadOnlySet<string> ConPlazoDeRetiro = new HashSet<string> { ListoParaRetirar, DevolucionSinReparar };
+
+    /// <summary>Nombre para mostrar de un estado vigente o heredado; si no se conoce, el código tal cual.</summary>
+    public static string Nombre(string estado) =>
+        Catalogo.TryGetValue(estado, out var nombre) ? nombre
+        : NombresHeredados.TryGetValue(estado, out var heredado) ? heredado
+        : estado;
+
+    /// <summary>Activa = todavía no se entregó ni se canceló.</summary>
+    public static bool EstaActivo(string estado) => estado is not (Entregado or Cancelado);
 }
 
 /// <summary>Cómo se desbloquea el equipo.</summary>

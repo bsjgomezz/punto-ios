@@ -21,8 +21,21 @@ public static class Permisos
     public const string ReparacionesCrear = "reparaciones.crear";
     public const string ReparacionesReparar = "reparaciones.reparar";
     public const string ReparacionesVerDesbloqueo = "reparaciones.ver_desbloqueo";
-    public const string ReparacionesCambiarEstado = "reparaciones.cambiar_estado";
-    public const string ReparacionesEntregar = "reparaciones.entregar";
+
+    /// <summary>
+    /// Acciones de Recepción sobre la orden (Fase 8b): "Dispositivo recibido" y "Dispositivo entregado" (con el cobro y la
+    /// garantía). Reemplaza a los retirados <c>reparaciones.cambiar_estado</c> y <c>reparaciones.entregar</c>.
+    /// </summary>
+    public const string ReparacionesRecepcion = "reparaciones.recepcion";
+
+    /// <summary>
+    /// Acciones del técnico sobre la orden (Fase 8b): empezar a diagnosticar, "No realizarlo" y "Reparación terminada".
+    /// Enviar el presupuesto sigue con <see cref="PresupuestosGestionar"/>.
+    /// </summary>
+    public const string ReparacionesTrabajoTecnico = "reparaciones.trabajo_tecnico";
+
+    /// <summary>Cancelar una orden a la espera de recibir o recibida. Solo roles de administración.</summary>
+    public const string ReparacionesCancelar = "reparaciones.cancelar";
     public const string PresupuestosGestionar = "presupuestos.gestionar";
     public const string CelularesVer = "celulares.ver";
     public const string CelularesGestionar = "celulares.gestionar";
@@ -47,9 +60,10 @@ public static class Permisos
         [ReparacionesCrear] = "Recibir equipos y crear órdenes de reparación",
         [ReparacionesReparar] = "Trabajar en reparaciones (se le pueden asignar órdenes)",
         [ReparacionesVerDesbloqueo] = "Ver el código o patrón de desbloqueo del equipo (queda registrado)",
-        [ReparacionesCambiarEstado] = "Cambiar el estado de una orden de reparación (queda registrado)",
-        [ReparacionesEntregar] = "Entregar el equipo, registrar el cobro y la garantía (queda registrado)",
-        [PresupuestosGestionar] = "Crear versiones del presupuesto y registrar su aprobación o rechazo (queda registrado)",
+        [ReparacionesRecepcion] = "Marcar el equipo recibido y entregarlo, con el cobro y la garantía (queda registrado)",
+        [ReparacionesTrabajoTecnico] = "Empezar a diagnosticar, no realizar la reparación (con informe) y marcarla terminada (queda registrado)",
+        [ReparacionesCancelar] = "Cancelar una orden a la espera de recibir o recibida (queda registrado)",
+        [PresupuestosGestionar] = "Armar, enviar y eliminar versiones del presupuesto y registrar su aprobación o rechazo (queda registrado)",
         [CelularesVer] = "Ver celulares en venta",
         [CelularesGestionar] = "Cargar y editar celulares en venta",
         [CelularesVerImei] = "Ver el IMEI completo de los celulares en venta (queda registrado)",

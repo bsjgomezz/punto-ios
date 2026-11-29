@@ -37,6 +37,8 @@ export type ReparacionPortal = {
   /** ISO */
   entregadoEn: string | null;
   presupuesto: PresupuestoPortal | null;
+  /** Informe del técnico cuando la reparación no se pudo realizar (S23.3 lo muestra); null si no hay. */
+  informeNoRealizado?: string | null;
 };
 
 /** Lo que devuelve el portal: solo el nombre del cliente, sus equipos y sus reparaciones (activas primero). */
@@ -189,23 +191,20 @@ export function mensajeDeErrorDeRespuesta(error: unknown): string {
   return "No pudimos registrar tu respuesta. Verificá tu conexión e intentá de nuevo.";
 }
 
-/** Frases para el cliente; para los estados técnicos son neutras y no prometen plazos. */
+/**
+ * Frases para el cliente, una por estado del flujo simplificado (SDD §6); para los estados técnicos son neutras y no
+ * prometen plazos. Los avisos del plazo de retiro y el informe de "No realizarlo" llegan con S23.3.
+ */
 const TEXTOS_POR_ESTADO = new Map<string, string>(Object.entries({
+  esperando_recepcion: "Esperamos tu equipo en el local",
   recibido: "Recibimos tu equipo",
-  en_pruebas: "Estamos revisando tu equipo",
-  en_diagnostico: "Estamos revisando tu equipo para encontrar la falla",
-  esperando_presupuesto: "Estamos preparando el presupuesto",
-  presupuesto_enviado: "Te enviamos el presupuesto",
+  diagnosticando: "Estamos revisando tu equipo para encontrar la falla",
   esperando_aprobacion: "Te enviamos el presupuesto: esperamos tu respuesta",
-  presupuesto_rechazado: "No aprobaste el presupuesto. Escribinos para coordinar el retiro del equipo",
-  aprobado: "Recibimos tu aprobación del presupuesto",
-  en_reparacion: "Estamos reparando tu equipo",
-  esperando_repuesto: "Estamos esperando un repuesto para tu equipo",
-  reparacion_completada: "Terminamos la reparación. Te avisamos cuando esté listo para retirar",
+  aprobado: "Recibimos tu aprobación del presupuesto: estamos reparando tu equipo",
   listo_para_retirar: "¡Tu equipo está listo para retirar!",
+  devolucion_sin_reparar: "Tu equipo no se va a reparar. Escribinos para coordinar el retiro",
   entregado: "Entregado",
   cancelado: "Cancelada",
-  irreparable: "No pudimos reparar tu equipo. Escribinos para coordinar el retiro",
 }));
 
 export function textoDeEstadoParaCliente(estado: string): string {

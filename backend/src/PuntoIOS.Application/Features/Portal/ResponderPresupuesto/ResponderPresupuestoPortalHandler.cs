@@ -190,13 +190,14 @@ public sealed class ResponderPresupuestoPortalHandler(
             return Desenlace.OrdenInexistente;
         }
 
-        // Vigente = la de número más alto sin eliminar. Si el cliente responde una versión que el taller eliminó, es un
-        // presupuesto viejo (desactualizado), haya o no otra vigente.
-        var vigente = await ordenes.ObtenerVersionVigentePresupuestoAsync(orden.Id, ct);
+        // Vigente = la enviada de número más alto sin eliminar: los borradores no existen para el cliente. Si responde una
+        // versión enviada que el taller eliminó, es un presupuesto viejo (desactualizado), haya o no otra vigente; el
+        // número de un borrador se trata como uno que no existe.
+        var vigente = await ordenes.ObtenerVersionEnviadaVigenteAsync(orden.Id, ct);
         if (vigente is null)
         {
             var versiones = await ordenes.ListarVersionesPresupuestoAsync(orden.Id, ct);
-            return versiones.Any(v => v.Numero == numeroVersion)
+            return versiones.Any(v => v.Numero == numeroVersion && v.EstaEnviada)
                 ? Desenlace.PresupuestoDesactualizado
                 : Desenlace.SinPresupuestoVigente;
         }
@@ -224,11 +225,13 @@ public sealed class ResponderPresupuestoPortalHandler(
         var hora = reloj.GetUtcNow();
         var ahora = hora.AddTicks(-(hora.Ticks % TicksPorMicrosegundo));
         var estadoAnterior = orden.Estado;
-        var nuevoEstado = aprobado ? EstadosDeReparacion.Aprobado : EstadosDeReparacion.PresupuestoRechazado;
+        // Aceptar → aprobado; rechazar → devolución sin reparar (corre el plazo de retiro).
+        var accion = aprobado ? AccionDeEstado.AprobarPresupuesto : AccionDeEstado.RechazarPresupuesto;
+        var nuevoEstado = MaquinaDeEstados.Destino(accion);
 
         // Mismo patrón que ResponderPresupuestoHandler (respuesta + cambio de estado + dos auditorías), sin usuario.
         vigente.RegistrarRespuesta(aprobado, usuarioId: null, ahora);
-        orden.CambiarEstado(nuevoEstado);
+        orden.Ejecutar(accion, ahora);
 
         // El local es el de la orden: en el portal no hay usuario del personal del que tomarlo.
         auditoria.Agregar(RegistroAuditoria.Registrar(

@@ -47,9 +47,13 @@ internal sealed class OrdenReparacionConfiguration : IEntityTypeConfiguration<Or
         builder.Property(o => o.MontoCobrado).HasColumnName("monto_cobrado").HasPrecision(12, 2);
         builder.Property(o => o.MetodoPago).HasColumnName("metodo_pago").HasMaxLength(30);
         builder.Property(o => o.EntregadoEn).HasColumnName("entregado_en");
+        builder.Property(o => o.InformeNoRealizado).HasColumnName("informe_no_realizado")
+            .HasMaxLength(OrdenReparacion.LargoMaximoInformeNoRealizado);
+        builder.Property(o => o.PlazoRetiroDesde).HasColumnName("plazo_retiro_desde");
         builder.OwnsMany(o => o.ChecklistItems, items => items.ToJson("checklist_ingreso"));
         builder.Ignore(o => o.TieneDesbloqueo);
         builder.Ignore(o => o.NoEnciende);
+        builder.Ignore(o => o.PresupuestoEditable);
 
         builder.HasIndex(o => o.Numero).IsUnique();
         builder.HasIndex(o => new { o.LocalId, o.CreadoEn });
@@ -105,7 +109,10 @@ internal sealed class VersionDePresupuestoConfiguration : IEntityTypeConfigurati
         builder.Property(v => v.RespondidoPorUsuarioId).HasColumnName("respondido_por_usuario_id");
         builder.Property(v => v.EliminadaEn).HasColumnName("eliminada_en");
         builder.Property(v => v.EliminadaPorUsuarioId).HasColumnName("eliminada_por_usuario_id");
+        builder.Property(v => v.EnviadaEn).HasColumnName("enviada_en");
+        builder.Property(v => v.EnviadaPorUsuarioId).HasColumnName("enviada_por_usuario_id");
         builder.Ignore(v => v.EstaEliminada);
+        builder.Ignore(v => v.EstaEnviada);
         builder.OwnsMany(v => v.Items, items => items.ToJson("items"));
 
         // Dos versiones de la misma orden nunca comparten número (también frena altas simultáneas).

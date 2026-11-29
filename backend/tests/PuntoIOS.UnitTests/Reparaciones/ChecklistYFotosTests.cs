@@ -156,7 +156,8 @@ public class ChecklistYFotosTests
 
     [Theory]
     [InlineData(EstadosDeReparacion.Recibido, true)]
-    [InlineData(EstadosDeReparacion.Irreparable, true)]
+    [InlineData(EstadosDeReparacion.DevolucionSinReparar, true)]
+    [InlineData(EstadosDeReparacion.ListoParaRetirar, true)]
     [InlineData(EstadosDeReparacion.Entregado, false)]
     [InlineData(EstadosDeReparacion.Cancelado, false)]
     public async Task Las_fotos_solo_se_pueden_quitar_si_la_orden_no_esta_terminada(string estado, bool editables)
@@ -218,24 +219,5 @@ public class ChecklistYFotosTests
     }
 
     /// <summary>Lleva la orden al estado pedido por un camino permitido de la máquina de estados.</summary>
-    private static void LlevarA(OrdenReparacion orden, string estado)
-    {
-        string[] camino = estado switch
-        {
-            EstadosDeReparacion.Recibido => [],
-            EstadosDeReparacion.Cancelado => [EstadosDeReparacion.Cancelado],
-            EstadosDeReparacion.Irreparable =>
-                [EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.Irreparable],
-            EstadosDeReparacion.Entregado =>
-            [
-                EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.Irreparable,
-                EstadosDeReparacion.Entregado,
-            ],
-            _ => throw new ArgumentOutOfRangeException(nameof(estado)),
-        };
-        foreach (var paso in camino)
-        {
-            orden.CambiarEstado(paso);
-        }
-    }
+    private static void LlevarA(OrdenReparacion orden, string estado) => OrdenesDePrueba.En(orden, estado, Ahora);
 }

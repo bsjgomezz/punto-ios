@@ -12,19 +12,33 @@ using PuntoIOS.Domain.Reparaciones;
 
 namespace PuntoIOS.Application.Features.Reparaciones.CambiarEstado;
 
-public sealed record CambiarEstadoOrdenCommand(Guid OrdenId, string? NuevoEstado);
+/// <summary>
+/// Una acción de estado sin cobro ni presupuesto: recibir, empezar a diagnosticar, no realizar (con
+/// <paramref name="Informe"/>), terminar (con <paramref name="ConfirmaTesteo"/>) o cancelar. Enviar y responder el
+/// presupuesto y entregar el equipo tienen sus propios casos de uso.
+/// </summary>
+public sealed record CambiarEstadoOrdenCommand(
+    Guid OrdenId, AccionDeEstado Accion, string? Informe = null, bool ConfirmaTesteo = false);
 
 /// <summary>
-/// Pasa la orden a otro estado si la transición está permitida y deja registrado el cambio (anterior y nuevo).
-/// A "aprobado" y "presupuesto_rechazado" no se pasa por acá: solo con
-/// <see cref="ResponderPresupuesto.ResponderPresupuestoHandler"/>. A "entregado" tampoco: solo con
-/// <see cref="EntregarOrden.EntregarOrdenHandler"/>, que registra el cobro y la garantía (y borra el desbloqueo).
+/// Ejecuta una acción de estado de la orden (SDD §6, flujo simplificado) y deja registrado el cambio (anterior y nuevo,
+/// quién y cuándo). Cada acción tiene su endpoint y su permiso (ver el controlador); no hay un cambio de estado genérico.
+/// <list type="bullet">
+/// <item>Recibir: a la espera de recibir → recibido.</item>
+/// <item>Empezar a diagnosticar: recibido → diagnosticando.</item>
+/// <item>No realizarlo: diagnosticando → devolución sin reparar, con informe obligatorio (lo ve el cliente).</item>
+/// <item>Reparación terminada: aprobado → listo para retirar, confirmando que se volvió a testear.</item>
+/// <item>Cancelar: a la espera de recibir o recibido → cancelado.</item>
+/// </list>
+/// Orden de los controles: la orden existe (404) → la acción se puede hacer en el estado actual (409: <see cref="YaEnEstado"/>
+/// si la orden ya está en el destino, p. ej. un doble clic; si no, <see cref="TransicionInvalida"/>) → los datos de la
+/// acción (400). Si algo no da, no se modifica nada.
 /// <para>
 /// Concurrencia: la lectura, las validaciones y la escritura corren con la orden bloqueada
 /// (<see cref="IOrdenReparacionRepositorio.EjecutarConOrdenBloqueadaAsync{T}"/>), porque otro usuario del personal (o el
 /// cliente desde el portal, o una versión nueva del presupuesto) puede estar moviendo la misma orden a la vez. Así la
-/// transición se valida contra el estado ya confirmado: de dos cambios simultáneos al mismo destino gana uno y el otro
-/// recibe 409 <c>transicion_invalida</c>, sin registros duplicados.
+/// acción se valida contra el estado ya confirmado: de dos acciones simultáneas gana una y la otra recibe 409, sin
+/// registros duplicados.
 /// </para>
 /// </summary>
 public sealed class CambiarEstadoOrdenHandler(
@@ -38,8 +52,37 @@ public sealed class CambiarEstadoOrdenHandler(
     TimeProvider reloj,
     NotificadorDeReparaciones notificador)
 {
+    public const string TransicionInvalida = "transicion_invalida";
+    public const string YaEnEstado = "ya_en_estado";
+    public const string InformeInvalido = "informe_invalido";
+    public const string ConfirmacionRequerida = "confirmacion_requerida";
+    public const string AccionNoSoportada = "accion_no_soportada";
+
+    /// <summary>Campo de auditoría con el informe de "No realizarlo".</summary>
+    public const string CampoInforme = "informe_no_realizado";
+
+    /// <summary>Campo de auditoría que deja constancia de que se confirmó el re-testeo al terminar.</summary>
+    public const string CampoTesteo = "testeo_confirmado";
+
+    /// <summary>Lo que hace cada acción, para los mensajes ("No se puede {esto} una orden en estado ...").</summary>
+    private static readonly IReadOnlyDictionary<AccionDeEstado, string> Verbos = new Dictionary<AccionDeEstado, string>
+    {
+        [AccionDeEstado.Recibir] = "marcar como recibida",
+        [AccionDeEstado.EmpezarDiagnostico] = "empezar a diagnosticar",
+        [AccionDeEstado.NoRealizar] = "marcar como no realizada",
+        [AccionDeEstado.Terminar] = "marcar como terminada",
+        [AccionDeEstado.Cancelar] = "cancelar",
+    };
+
     public async Task<Resultado<OrdenReparacionDto>> HandleAsync(CambiarEstadoOrdenCommand comando, CancellationToken ct)
     {
+        if (!Verbos.ContainsKey(comando.Accion))
+        {
+            // Enviar o responder el presupuesto y entregar tienen su propio caso de uso (registran más datos).
+            return Resultado<OrdenReparacionDto>.Falla(
+                TipoError.Validacion, AccionNoSoportada, "Esta acción tiene su propio endpoint.");
+        }
+
         var resultado = await ordenes.EjecutarConOrdenBloqueadaAsync(
             comando.OrdenId, token => CambiarConOrdenBloqueadaAsync(comando, token), ct);
         if (resultado.Error is { } error)
@@ -54,9 +97,24 @@ public sealed class CambiarEstadoOrdenHandler(
     }
 
     /// <summary>
-    /// Corre con la orden bloqueada: la orden se lee acá adentro (no antes), así la transición se valida contra el estado
-    /// ya confirmado. Mismo orden de controles que siempre (existencia, estado pedido, transición). Valida todo antes de
-    /// tocar nada; si algo no da, devuelve el error sin haber modificado nada. Si todo da, devuelve la orden ya guardada.
+    /// Error 409 de una acción que no se puede hacer en el estado actual. Lo comparten los casos de uso con acciones
+    /// propias (presupuesto, entrega) para que todas respondan igual.
+    /// </summary>
+    public static Error ErrorDeEstado(OrdenReparacion orden, AccionDeEstado accion, string verbo)
+    {
+        var destino = MaquinaDeEstados.Destino(accion);
+        return orden.Estado == destino
+            ? new Error(TipoError.Conflicto, YaEnEstado, $"La orden ya está en \"{EstadosDeReparacion.Nombre(destino)}\".")
+            : new Error(
+                TipoError.Conflicto,
+                TransicionInvalida,
+                $"No se puede {verbo} una orden en estado \"{EstadosDeReparacion.Nombre(orden.Estado)}\".");
+    }
+
+    /// <summary>
+    /// Corre con la orden bloqueada: la orden se lee acá adentro (no antes), así la acción se valida contra el estado ya
+    /// confirmado. Valida todo antes de tocar nada; si algo no da, devuelve el error sin haber modificado nada. Si todo da,
+    /// devuelve la orden ya guardada.
     /// </summary>
     private async Task<Resultado<OrdenReparacion>> CambiarConOrdenBloqueadaAsync(
         CambiarEstadoOrdenCommand comando, CancellationToken ct)
@@ -67,43 +125,50 @@ public sealed class CambiarEstadoOrdenHandler(
             return Resultado<OrdenReparacion>.Falla(TipoError.NoEncontrado, "orden_inexistente", "La orden no existe.");
         }
 
-        if (string.IsNullOrWhiteSpace(comando.NuevoEstado) || !EstadosDeReparacion.Catalogo.ContainsKey(comando.NuevoEstado))
+        if (!MaquinaDeEstados.PuedeEjecutar(comando.Accion, orden.Estado))
         {
-            return Resultado<OrdenReparacion>.Falla(TipoError.Validacion, "estado_invalido", "El estado no existe.");
+            return Resultado<OrdenReparacion>.Falla(ErrorDeEstado(orden, comando.Accion, Verbos[comando.Accion]));
         }
 
-        // Aprobar o rechazar el presupuesto también registra la respuesta en la versión vigente: por eso solo se llega a
-        // esos dos estados con POST /reparaciones/{id}/presupuestos/respuesta, nunca con este cambio de estado genérico.
-        if (comando.NuevoEstado is EstadosDeReparacion.Aprobado or EstadosDeReparacion.PresupuestoRechazado)
+        var informe = comando.Informe?.Trim() ?? string.Empty;
+        if (comando.Accion == AccionDeEstado.NoRealizar
+            && (informe.Length < OrdenReparacion.LargoMinimoInformeNoRealizado
+                || informe.Length > OrdenReparacion.LargoMaximoInformeNoRealizado))
         {
             return Resultado<OrdenReparacion>.Falla(
-                TipoError.Conflicto,
-                "usar_respuesta_presupuesto",
-                "Para aprobar o rechazar el presupuesto hay que usar el endpoint de respuesta del presupuesto, no el cambio de estado genérico.");
+                TipoError.Validacion,
+                InformeInvalido,
+                $"El informe es obligatorio y va de {OrdenReparacion.LargoMinimoInformeNoRealizado} a {OrdenReparacion.LargoMaximoInformeNoRealizado} caracteres: el cliente lo va a leer.");
         }
 
-        // Entregar el equipo también registra el cobro y la garantía: por eso solo se llega a "entregado" con
-        // POST /reparaciones/{id}/entrega, nunca con este cambio de estado genérico.
-        if (comando.NuevoEstado == EstadosDeReparacion.Entregado)
+        if (comando.Accion == AccionDeEstado.Terminar && !comando.ConfirmaTesteo)
         {
             return Resultado<OrdenReparacion>.Falla(
-                TipoError.Conflicto,
-                "usar_entrega",
-                "Para entregar el equipo hay que usar el endpoint de entrega (registra cobro y garantía), no el cambio de estado genérico.");
-        }
-
-        if (orden.Estado == comando.NuevoEstado || !MaquinaDeEstados.PuedeTransicionar(orden.Estado, comando.NuevoEstado))
-        {
-            return Resultado<OrdenReparacion>.Falla(
-                TipoError.Conflicto,
-                "transicion_invalida",
-                $"No se puede pasar de \"{orden.Estado}\" a \"{comando.NuevoEstado}\".");
+                TipoError.Validacion,
+                ConfirmacionRequerida,
+                "Confirmá que la reparación está terminada y que el equipo se volvió a testear.");
         }
 
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         var ahora = reloj.GetUtcNow();
         var estadoAnterior = orden.Estado;
-        orden.CambiarEstado(comando.NuevoEstado);
+        var cambios = new List<CambioDeCampo>();
+
+        if (comando.Accion == AccionDeEstado.NoRealizar)
+        {
+            orden.NoRealizar(informe, ahora);
+            cambios.Add(new CambioDeCampo("estado", estadoAnterior, orden.Estado));
+            cambios.Add(new CambioDeCampo(CampoInforme, null, orden.InformeNoRealizado));
+        }
+        else
+        {
+            orden.Ejecutar(comando.Accion, ahora);
+            cambios.Add(new CambioDeCampo("estado", estadoAnterior, orden.Estado));
+            if (comando.Accion == AccionDeEstado.Terminar)
+            {
+                cambios.Add(new CambioDeCampo(CampoTesteo, null, "si"));
+            }
+        }
 
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId,
@@ -112,7 +177,7 @@ public sealed class CambiarEstadoOrdenHandler(
             AccionesAuditadas.EstadoCambiado,
             usuarioId,
             ahora,
-            [new CambioDeCampo("estado", estadoAnterior, comando.NuevoEstado)]));
+            cambios));
 
         await notificador.EstadoCambiadoAsync(orden, estadoAnterior, usuarioId, ahora, ct);
 

@@ -152,14 +152,7 @@ public class ReparacionesEndpointTests(PostgresFixture postgres) : IClassFixture
             return (await creada.Content.ReadFromJsonAsync<OrdenReparacionDto>())!.Id;
         }
 
-        async Task LlevarAsync(Guid ordenId, params string[] cadena)
-        {
-            foreach (var estado in cadena)
-            {
-                var respuesta = await admin.PostAsJsonAsync($"{Ruta}/{ordenId}/estado", new CambiarEstadoRequest(estado));
-                Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-            }
-        }
+        Task LlevarAsync(Guid ordenId, string estado) => AyudasOrdenes.LlevarAsync(admin, ordenId, estado);
 
         // A "entregado" solo se llega con el endpoint de entrega (registra cobro y garantía), no con el cambio genérico.
         async Task EntregarAsync(Guid ordenId)
@@ -169,16 +162,14 @@ public class ReparacionesEndpointTests(PostgresFixture postgres) : IClassFixture
             Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         }
 
-        string[] hastaIrreparable = ["en_pruebas", "en_diagnostico", "irreparable"];
-
         await CrearAsync(t1);
         var entregada1 = await CrearAsync(t1);
-        await LlevarAsync(entregada1, hastaIrreparable);
+        await LlevarAsync(entregada1, "devolucion_sin_reparar");
         await EntregarAsync(entregada1);
         await LlevarAsync(await CrearAsync(t1), "cancelado");
-        await LlevarAsync(await CrearAsync(t2), "en_pruebas");
+        await LlevarAsync(await CrearAsync(t2), "diagnosticando");
         var entregada2 = await CrearAsync(t2);
-        await LlevarAsync(entregada2, hastaIrreparable);
+        await LlevarAsync(entregada2, "devolucion_sin_reparar");
         await EntregarAsync(entregada2);
         return (t1, t2);
     }

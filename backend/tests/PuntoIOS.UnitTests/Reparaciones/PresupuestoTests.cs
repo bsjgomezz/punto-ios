@@ -166,55 +166,65 @@ public class VersionDePresupuestoTests
 
         Assert.Throws<ArgumentException>(() => Crear([item]));
     }
+
+    [Fact]
+    public void Toda_version_nace_borrador_y_se_envia_una_sola_vez()
+    {
+        var version = Crear([new ItemDePresupuesto("Mano de obra", TiposDeItemPresupuesto.ManoDeObra, 100m)]);
+        var usuario = Guid.NewGuid();
+
+        Assert.False(version.EstaEnviada);
+        Assert.Null(version.EnviadaEn);
+
+        version.Enviar(usuario, Ahora.AddMinutes(3));
+
+        Assert.True(version.EstaEnviada);
+        Assert.Equal((Ahora.AddMinutes(3), usuario), (version.EnviadaEn, version.EnviadaPorUsuarioId));
+        Assert.Throws<InvalidOperationException>(() => version.Enviar(usuario, Ahora));
+    }
+
+    [Fact]
+    public void Un_borrador_no_se_puede_aprobar_ni_rechazar()
+    {
+        var version = Crear([new ItemDePresupuesto("Mano de obra", TiposDeItemPresupuesto.ManoDeObra, 100m)]);
+
+        Assert.Throws<InvalidOperationException>(() => version.RegistrarRespuesta(true, null, Ahora));
+        Assert.Throws<InvalidOperationException>(() => version.RegistrarRespuesta(false, null, Ahora));
+        Assert.Null(version.RespuestaAprobada);
+    }
+
+    [Fact]
+    public void Una_version_eliminada_no_se_envia()
+    {
+        var version = Crear([new ItemDePresupuesto("Mano de obra", TiposDeItemPresupuesto.ManoDeObra, 100m)]);
+        version.Eliminar(null, Ahora);
+
+        Assert.Throws<InvalidOperationException>(() => version.Enviar(null, Ahora));
+    }
+
+    [Fact]
+    public void La_enviada_vigente_ignora_borradores_y_eliminadas()
+    {
+        var item = new ItemDePresupuesto("Mano de obra", TiposDeItemPresupuesto.ManoDeObra, 100m);
+        var ordenId = Guid.NewGuid();
+        var v1 = VersionDePresupuesto.Crear(Guid.NewGuid(), ordenId, 1, [item], null, Ahora);
+        var v2 = VersionDePresupuesto.Crear(Guid.NewGuid(), ordenId, 2, [item], null, Ahora);
+        var v3 = VersionDePresupuesto.Crear(Guid.NewGuid(), ordenId, 3, [item], null, Ahora);
+        v1.Enviar(null, Ahora);
+        v2.Enviar(null, Ahora);
+        v2.Eliminar(null, Ahora);
+
+        Assert.Same(v3, VersionDePresupuesto.VigenteEntre([v1, v2, v3]));
+        Assert.Same(v1, VersionDePresupuesto.EnviadaVigenteEntre([v1, v2, v3]));
+        Assert.Null(VersionDePresupuesto.EnviadaVigenteEntre([v3]));
+    }
 }
 
 public class CrearVersionPresupuestoHandlerTests
 {
-    private static readonly DateTimeOffset Ahora = new(2026, 11, 8, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Ahora = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
     private static readonly Guid LocalId = Guid.NewGuid();
     private static readonly Guid UsuarioId = Guid.NewGuid();
-
-    /// <summary>Camino válido desde "recibido" hasta cada estado que usan los tests.</summary>
-    private static readonly Dictionary<string, string[]> Caminos = new()
-    {
-        [EstadosDeReparacion.Recibido] = [],
-        [EstadosDeReparacion.EnDiagnostico] = [EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico],
-        [EstadosDeReparacion.EsperandoPresupuesto] =
-            [EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto],
-        [EstadosDeReparacion.PresupuestoEnviado] =
-        [
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado,
-        ],
-        [EstadosDeReparacion.EsperandoAprobacion] =
-        [
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion,
-        ],
-        [EstadosDeReparacion.PresupuestoRechazado] =
-        [
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.PresupuestoRechazado,
-        ],
-        [EstadosDeReparacion.Aprobado] =
-        [
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.Aprobado,
-        ],
-        [EstadosDeReparacion.EnReparacion] =
-        [
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.Aprobado,
-            EstadosDeReparacion.EnReparacion,
-        ],
-        [EstadosDeReparacion.Entregado] =
-        [
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.PresupuestoRechazado,
-            EstadosDeReparacion.Entregado,
-        ],
-        [EstadosDeReparacion.Cancelado] = [EstadosDeReparacion.Cancelado],
-    };
 
     private readonly ClienteRepoEnMemoria _clientes = new();
     private readonly DispositivoRepoEnMemoria _dispositivos = new();
@@ -248,18 +258,7 @@ public class CrearVersionPresupuestoHandlerTests
             new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
             Notificadores.SinDestinatarios(_clientes, _dispositivos));
 
-    private void Llevar(string estado)
-    {
-        foreach (var paso in Caminos[estado])
-        {
-            _orden.CambiarEstado(paso);
-        }
-
-        Assert.Equal(estado, _orden.Estado);
-    }
-
-    private static CambioDeCampo[] CambiosDeEstado(params string[] estados) =>
-        estados.Zip(estados.Skip(1), (anterior, nuevo) => new CambioDeCampo("estado", anterior, nuevo)).ToArray();
+    private void Llevar(string estado) => OrdenesDePrueba.En(_orden, estado, Ahora.AddDays(-1));
 
     [Fact]
     public async Task Cada_solicitud_corre_una_vez_con_la_orden_bloqueada_aunque_se_rechace()
@@ -268,7 +267,7 @@ public class CrearVersionPresupuestoHandlerTests
         await Crear().HandleAsync(new CrearVersionPresupuestoCommand(Guid.NewGuid(), ItemsValidos()), default);
         Assert.Equal(1, _ordenes.EjecucionesBloqueadas);
 
-        Llevar(EstadosDeReparacion.EnDiagnostico);
+        Llevar(EstadosDeReparacion.Diagnosticando);
         var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos()), default);
 
         Assert.True(resultado.EsExitoso);
@@ -288,16 +287,23 @@ public class CrearVersionPresupuestoHandlerTests
     }
 
     [Theory]
+    [InlineData(EstadosDeReparacion.Recibido)]
+    [InlineData(EstadosDeReparacion.ListoParaRetirar)]
+    [InlineData(EstadosDeReparacion.DevolucionSinReparar)]
     [InlineData(EstadosDeReparacion.Entregado)]
     [InlineData(EstadosDeReparacion.Cancelado)]
-    public async Task Una_orden_entregada_o_cancelada_no_se_presupuesta(string estado)
+    public async Task Fuera_de_diagnosticando_esperando_aprobacion_o_aprobado_no_se_presupuesta(string estado)
     {
         Llevar(estado);
 
-        var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos()), default);
+        foreach (var enviar in new[] { false, true })
+        {
+            var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos(), enviar), default);
 
-        Assert.Equal(TipoError.Conflicto, resultado.Error!.Tipo);
-        Assert.Equal("orden_finalizada", resultado.Error.Codigo);
+            Assert.Equal(TipoError.Conflicto, resultado.Error!.Tipo);
+            Assert.Equal(CrearVersionPresupuestoHandler.PresupuestoNoEditable, resultado.Error.Codigo);
+        }
+
         Assert.Equal(estado, _orden.Estado);
         Assert.Empty(_auditoria.Registros);
         Assert.Empty(_ordenes.VersionesPresupuesto);
@@ -307,7 +313,7 @@ public class CrearVersionPresupuestoHandlerTests
     [Fact]
     public async Task Items_invalidos_se_rechazan_sin_tocar_nada()
     {
-        Llevar(EstadosDeReparacion.EsperandoPresupuesto);
+        Llevar(EstadosDeReparacion.Diagnosticando);
         List<ItemPresupuestoInput>?[] casos =
         [
             null,
@@ -322,99 +328,24 @@ public class CrearVersionPresupuestoHandlerTests
 
         foreach (var items in casos)
         {
-            var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, items), default);
+            var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, items, Enviar: true), default);
 
             Assert.Equal(TipoError.Validacion, resultado.Error!.Tipo);
             Assert.Equal("presupuesto_invalido", resultado.Error.Codigo);
             Assert.DoesNotContain("(Parameter", resultado.Error.Mensaje);
         }
 
-        Assert.Equal(EstadosDeReparacion.EsperandoPresupuesto, _orden.Estado);
+        Assert.Equal(EstadosDeReparacion.Diagnosticando, _orden.Estado);
         Assert.Empty(_auditoria.Registros);
         Assert.Empty(_ordenes.VersionesPresupuesto);
         Assert.Equal(0, _ordenes.Guardados);
     }
 
-    [Fact]
-    public async Task Desde_esperando_presupuesto_guarda_la_version_y_pasa_a_presupuesto_enviado()
-    {
-        Llevar(EstadosDeReparacion.EsperandoPresupuesto);
-
-        var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos()), default);
-
-        Assert.True(resultado.EsExitoso);
-        Assert.Equal(EstadosDeReparacion.PresupuestoEnviado, resultado.Valor!.Estado);
-        Assert.Equal(1, _ordenes.Guardados);
-
-        var version = Assert.Single(_ordenes.VersionesPresupuesto);
-        Assert.Equal((1, 17500.50m, LocalId, _orden.Id), (version.Numero, version.Total, version.LocalId, version.OrdenId));
-
-        var vigente = resultado.Valor.PresupuestoVigente!;
-        Assert.Equal((version.Id, 1, 17500.50m, "Juan", Ahora), (vigente.Id, vigente.Numero, vigente.Total, vigente.CreadoPor, vigente.CreadoEn));
-        Assert.Equal(2, vigente.Items.Count);
-        Assert.Equal("Pantalla OLED", vigente.Items[0].Descripcion);
-
-        Assert.Equal(2, _auditoria.Registros.Count);
-        var creado = _auditoria.Registros[0];
-        Assert.Equal(AccionesAuditadas.PresupuestoCreado, creado.Accion);
-        Assert.Equal((EntidadesAuditadas.Reparacion, _orden.Id, UsuarioId, Ahora), (creado.Entidad, creado.EntidadId, creado.UsuarioId, creado.Fecha));
-        Assert.Equal(
-            [new CambioDeCampo("version_presupuesto", null, "1"), new CambioDeCampo("total_presupuesto", null, "17500.50")],
-            creado.Cambios);
-
-        var estado = _auditoria.Registros[1];
-        Assert.Equal(AccionesAuditadas.EstadoCambiado, estado.Accion);
-        Assert.Equal((EntidadesAuditadas.Reparacion, _orden.Id, UsuarioId, Ahora), (estado.Entidad, estado.EntidadId, estado.UsuarioId, estado.Fecha));
-        Assert.Equal(
-            CambiosDeEstado(EstadosDeReparacion.EsperandoPresupuesto, EstadosDeReparacion.PresupuestoEnviado),
-            estado.Cambios);
-    }
-
-    [Fact]
-    public async Task Desde_presupuesto_rechazado_pasa_por_esperando_presupuesto_y_termina_en_presupuesto_enviado()
-    {
-        Llevar(EstadosDeReparacion.PresupuestoRechazado);
-
-        var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos()), default);
-
-        Assert.True(resultado.EsExitoso);
-        Assert.Equal(EstadosDeReparacion.PresupuestoEnviado, _orden.Estado);
-        Assert.Equal(1, _ordenes.Guardados);
-
-        Assert.Equal(
-            [AccionesAuditadas.PresupuestoCreado, AccionesAuditadas.EstadoCambiado, AccionesAuditadas.EstadoCambiado],
-            _auditoria.Registros.Select(r => r.Accion));
-        var pasos = CambiosDeEstado(
-            EstadosDeReparacion.PresupuestoRechazado, EstadosDeReparacion.EsperandoPresupuesto, EstadosDeReparacion.PresupuestoEnviado);
-        Assert.Equal(pasos[0], Assert.Single(_auditoria.Registros[1].Cambios));
-        Assert.Equal(pasos[1], Assert.Single(_auditoria.Registros[2].Cambios));
-    }
-
     [Theory]
-    [InlineData(EstadosDeReparacion.Aprobado)]
-    [InlineData(EstadosDeReparacion.EnReparacion)]
-    public async Task Desde_aprobado_o_en_reparacion_vuelve_a_esperando_aprobacion(string estado)
-    {
-        Llevar(estado);
-
-        var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos()), default);
-
-        Assert.True(resultado.EsExitoso);
-        Assert.Equal(EstadosDeReparacion.EsperandoAprobacion, resultado.Valor!.Estado);
-        Assert.Equal(2, _auditoria.Registros.Count);
-        Assert.Equal(AccionesAuditadas.PresupuestoCreado, _auditoria.Registros[0].Accion);
-        Assert.Equal(AccionesAuditadas.EstadoCambiado, _auditoria.Registros[1].Accion);
-        Assert.Equal(
-            CambiosDeEstado(estado, EstadosDeReparacion.EsperandoAprobacion),
-            _auditoria.Registros[1].Cambios);
-    }
-
-    [Theory]
-    [InlineData(EstadosDeReparacion.Recibido)]
-    [InlineData(EstadosDeReparacion.EnDiagnostico)]
-    [InlineData(EstadosDeReparacion.PresupuestoEnviado)]
+    [InlineData(EstadosDeReparacion.Diagnosticando)]
     [InlineData(EstadosDeReparacion.EsperandoAprobacion)]
-    public async Task En_otro_estado_guarda_la_version_sin_cambiar_el_estado(string estado)
+    [InlineData(EstadosDeReparacion.Aprobado)]
+    public async Task Guardar_borrador_guarda_la_version_sin_enviarla_ni_cambiar_el_estado(string estado)
     {
         Llevar(estado);
 
@@ -422,15 +353,79 @@ public class CrearVersionPresupuestoHandlerTests
 
         Assert.True(resultado.EsExitoso);
         Assert.Equal(estado, resultado.Valor!.Estado);
-        Assert.Single(_ordenes.VersionesPresupuesto);
-        Assert.Equal(1, _ordenes.Guardados);
+        var version = Assert.Single(_ordenes.VersionesPresupuesto);
+        Assert.False(version.EstaEnviada);
+        Assert.Null(resultado.Valor.PresupuestoVigente!.EnviadaEn);
         Assert.Equal(AccionesAuditadas.PresupuestoCreado, Assert.Single(_auditoria.Registros).Accion);
+        Assert.Equal(1, _ordenes.Guardados);
+    }
+
+    [Fact]
+    public async Task Guardar_y_enviar_desde_diagnosticando_pasa_a_esperando_aprobacion()
+    {
+        Llevar(EstadosDeReparacion.Diagnosticando);
+
+        var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos(), Enviar: true), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(EstadosDeReparacion.EsperandoAprobacion, resultado.Valor!.Estado);
+        Assert.Equal(1, _ordenes.Guardados);
+
+        var version = Assert.Single(_ordenes.VersionesPresupuesto);
+        Assert.Equal((1, 17500.50m, LocalId, _orden.Id), (version.Numero, version.Total, version.LocalId, version.OrdenId));
+        Assert.Equal((Ahora, UsuarioId), (version.EnviadaEn, version.EnviadaPorUsuarioId));
+
+        var vigente = resultado.Valor.PresupuestoVigente!;
+        Assert.Equal((version.Id, 1, 17500.50m, "Juan", Ahora), (vigente.Id, vigente.Numero, vigente.Total, vigente.CreadoPor, vigente.CreadoEn));
+        Assert.Equal((Ahora, "Juan"), (vigente.EnviadaEn, vigente.EnviadaPor));
+        Assert.Equal(2, vigente.Items.Count);
+
+        Assert.Equal(
+            [AccionesAuditadas.PresupuestoCreado, AccionesAuditadas.PresupuestoEnviado, AccionesAuditadas.EstadoCambiado],
+            _auditoria.Registros.Select(r => r.Accion));
+        Assert.Equal(
+            [new CambioDeCampo("version_presupuesto", null, "1"), new CambioDeCampo("total_presupuesto", null, "17500.50")],
+            _auditoria.Registros[0].Cambios);
+        Assert.Equal(new CambioDeCampo("version_presupuesto", null, "1"), Assert.Single(_auditoria.Registros[1].Cambios));
+        Assert.Equal(
+            new CambioDeCampo("estado", EstadosDeReparacion.Diagnosticando, EstadosDeReparacion.EsperandoAprobacion),
+            Assert.Single(_auditoria.Registros[2].Cambios));
+        Assert.All(_auditoria.Registros, r => Assert.Equal((_orden.Id, UsuarioId, Ahora), (r.EntidadId, r.UsuarioId, r.Fecha)));
+    }
+
+    [Fact]
+    public async Task Guardar_y_enviar_desde_aprobado_vuelve_a_pedir_aprobacion()
+    {
+        Llevar(EstadosDeReparacion.Aprobado);
+
+        var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos(), Enviar: true), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(EstadosDeReparacion.EsperandoAprobacion, resultado.Valor!.Estado);
+        Assert.Equal(
+            new CambioDeCampo("estado", EstadosDeReparacion.Aprobado, EstadosDeReparacion.EsperandoAprobacion),
+            Assert.Single(_auditoria.Registros[^1].Cambios));
+    }
+
+    [Fact]
+    public async Task Guardar_y_enviar_con_la_orden_esperando_aprobacion_no_cambia_el_estado()
+    {
+        Llevar(EstadosDeReparacion.EsperandoAprobacion);
+
+        var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos(), Enviar: true), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(EstadosDeReparacion.EsperandoAprobacion, resultado.Valor!.Estado);
+        Assert.True(Assert.Single(_ordenes.VersionesPresupuesto).EstaEnviada);
+        Assert.Equal(
+            [AccionesAuditadas.PresupuestoCreado, AccionesAuditadas.PresupuestoEnviado],
+            _auditoria.Registros.Select(r => r.Accion));
     }
 
     [Fact]
     public async Task Una_segunda_version_toma_el_numero_siguiente_y_registra_la_version_y_el_total_anteriores()
     {
-        Llevar(EstadosDeReparacion.EnDiagnostico);
+        Llevar(EstadosDeReparacion.Diagnosticando);
         await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos()), default);
 
         var resultado = await Crear().HandleAsync(
@@ -450,13 +445,35 @@ public class CrearVersionPresupuestoHandlerTests
             registro.Cambios);
     }
 
+    [Fact]
+    public async Task Enviar_avisa_a_recepcion_y_un_borrador_no_avisa_a_nadie()
+    {
+        var recepcionista = Guid.NewGuid();
+        var notificaciones = new NotificacionRepoEnMemoria();
+        var destinatarios = new DestinatariosEnMemoria().Con(recepcionista, true, PuntoIOS.Domain.Identidad.Permisos.ReparacionesRecepcion);
+        CrearVersionPresupuestoHandler ConAvisos() =>
+            new(_ordenes, _clientes, _dispositivos, _proveedores, _auditoria, new DirectorioFijo([]),
+                new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
+                new PuntoIOS.Application.Features.Notificaciones.NotificadorDeReparaciones(notificaciones, destinatarios, _clientes, _dispositivos));
+        Llevar(EstadosDeReparacion.Diagnosticando);
+
+        await ConAvisos().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos()), default);
+        Assert.Empty(notificaciones.Notificaciones);
+
+        await ConAvisos().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos(), Enviar: true), default);
+
+        var aviso = Assert.Single(notificaciones.Notificaciones);
+        Assert.Equal(recepcionista, aviso.UsuarioId);
+        Assert.Equal($"Orden {_orden.Numero}: presupuesto enviado al cliente", aviso.Titulo);
+    }
+
     [Theory]
     [InlineData(null, true)]
     [InlineData("   ", true)]
     [InlineData("Samsung", false)]
     public async Task Un_repuesto_sin_marca_o_sin_proveedor_se_rechaza_sin_tocar_nada(string? marca, bool conProveedor)
     {
-        Llevar(EstadosDeReparacion.EsperandoPresupuesto);
+        Llevar(EstadosDeReparacion.Diagnosticando);
 
         var resultado = await Crear().HandleAsync(
             new CrearVersionPresupuestoCommand(
@@ -465,7 +482,7 @@ public class CrearVersionPresupuestoHandlerTests
 
         Assert.Equal(TipoError.Validacion, resultado.Error!.Tipo);
         Assert.Equal("presupuesto_invalido", resultado.Error.Codigo);
-        Assert.Equal(EstadosDeReparacion.EsperandoPresupuesto, _orden.Estado);
+        Assert.Equal(EstadosDeReparacion.Diagnosticando, _orden.Estado);
         Assert.Empty(_ordenes.VersionesPresupuesto);
         Assert.Empty(_auditoria.Registros);
         Assert.Equal(0, _ordenes.Guardados);
@@ -474,7 +491,7 @@ public class CrearVersionPresupuestoHandlerTests
     [Fact]
     public async Task Un_proveedor_inexistente_se_rechaza_sin_tocar_nada()
     {
-        Llevar(EstadosDeReparacion.EsperandoPresupuesto);
+        Llevar(EstadosDeReparacion.Diagnosticando);
 
         var resultado = await Crear().HandleAsync(
             new CrearVersionPresupuestoCommand(
@@ -490,7 +507,7 @@ public class CrearVersionPresupuestoHandlerTests
     [Fact]
     public async Task Una_mano_de_obra_con_marca_o_proveedor_se_rechaza()
     {
-        Llevar(EstadosDeReparacion.EsperandoPresupuesto);
+        Llevar(EstadosDeReparacion.Diagnosticando);
 
         foreach (var item in new ItemPresupuestoInput[]
                  {
@@ -510,7 +527,7 @@ public class CrearVersionPresupuestoHandlerTests
     [Fact]
     public async Task Copia_el_nombre_del_proveedor_y_una_mano_de_obra_sin_descripcion_queda_como_mano_de_obra()
     {
-        Llevar(EstadosDeReparacion.EsperandoPresupuesto);
+        Llevar(EstadosDeReparacion.Diagnosticando);
 
         var resultado = await Crear().HandleAsync(
             new CrearVersionPresupuestoCommand(
@@ -534,5 +551,115 @@ public class CrearVersionPresupuestoHandlerTests
                 new ItemPresupuestoDto("Mano de obra", TiposDeItemPresupuesto.ManoDeObra, 2500m, null, null, null, null),
             ],
             resultado.Valor!.PresupuestoVigente!.Items);
+    }
+}
+
+public class EnviarPresupuestoHandlerTests
+{
+    private static readonly DateTimeOffset Ahora = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
+    private static readonly Guid LocalId = Guid.NewGuid();
+    private static readonly Guid UsuarioId = Guid.NewGuid();
+
+    private readonly ClienteRepoEnMemoria _clientes = new();
+    private readonly DispositivoRepoEnMemoria _dispositivos = new();
+    private readonly AuditoriaRepoEnMemoria _auditoria = new();
+    private readonly OrdenRepoEnMemoria _ordenes = new();
+    private readonly OrdenReparacion _orden;
+
+    public EnviarPresupuestoHandlerTests()
+    {
+        var ana = Cliente.Registrar(LocalId, "Ana", "Pérez", "3498 111111", null, null, null, null, Ahora);
+        _clientes.Clientes.Add(ana);
+        var iphone = Dispositivo.Registrar(LocalId, ana.Id, "Apple", "iPhone 13", null, null, null, null, null, Ahora);
+        _dispositivos.Dispositivos.Add(iphone);
+        _orden = OrdenReparacion.Recibir(
+            LocalId, ana.Id, iphone.Id, "Pantalla rota", [TiposDeReparacion.Pantalla], null, null, null,
+            null, null, null, Ahora);
+        _ordenes.Ordenes.Add(_orden);
+    }
+
+    private PuntoIOS.Application.Features.Reparaciones.EnviarPresupuesto.EnviarPresupuestoHandler Crear() =>
+        new(_ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]),
+            new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
+            Notificadores.SinDestinatarios(_clientes, _dispositivos));
+
+    private VersionDePresupuesto Borrador(int numero = 1)
+    {
+        var version = VersionDePresupuesto.Crear(
+            LocalId, _orden.Id, numero, [new ItemDePresupuesto("Mano de obra", TiposDeItemPresupuesto.ManoDeObra, 5000m)], null,
+            Ahora.AddHours(-1));
+        _ordenes.VersionesPresupuesto.Add(version);
+        return version;
+    }
+
+    [Fact]
+    public async Task Envia_el_borrador_vigente_y_pasa_de_diagnosticando_a_esperando_aprobacion()
+    {
+        OrdenesDePrueba.En(_orden, EstadosDeReparacion.Diagnosticando, Ahora);
+        var borrador = Borrador();
+
+        var resultado = await Crear().HandleAsync(_orden.Id, default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(EstadosDeReparacion.EsperandoAprobacion, _orden.Estado);
+        Assert.Equal((Ahora, UsuarioId), (borrador.EnviadaEn, borrador.EnviadaPorUsuarioId));
+        Assert.Equal(
+            [AccionesAuditadas.PresupuestoEnviado, AccionesAuditadas.EstadoCambiado],
+            _auditoria.Registros.Select(r => r.Accion));
+        Assert.Equal(1, _ordenes.Guardados);
+        Assert.Equal(1, _ordenes.EjecucionesBloqueadas);
+    }
+
+    [Fact]
+    public async Task Una_version_ya_enviada_responde_409_sin_registrar_nada()
+    {
+        OrdenesDePrueba.En(_orden, EstadosDeReparacion.Diagnosticando, Ahora);
+        Borrador().Enviar(null, Ahora);
+
+        var resultado = await Crear().HandleAsync(_orden.Id, default);
+
+        Assert.Equal("presupuesto_ya_enviado", resultado.Error!.Codigo);
+        Assert.Empty(_auditoria.Registros);
+        Assert.Equal(0, _ordenes.Guardados);
+    }
+
+    [Fact]
+    public async Task Sin_presupuesto_responde_409()
+    {
+        OrdenesDePrueba.En(_orden, EstadosDeReparacion.Diagnosticando, Ahora);
+
+        var resultado = await Crear().HandleAsync(_orden.Id, default);
+
+        Assert.Equal("sin_presupuesto_vigente", resultado.Error!.Codigo);
+    }
+
+    [Theory]
+    [InlineData(EstadosDeReparacion.Recibido)]
+    [InlineData(EstadosDeReparacion.ListoParaRetirar)]
+    [InlineData(EstadosDeReparacion.Entregado)]
+    public async Task Fuera_de_los_estados_de_presupuesto_responde_409(string estado)
+    {
+        OrdenesDePrueba.En(_orden, estado, Ahora);
+        var borrador = Borrador();
+
+        var resultado = await Crear().HandleAsync(_orden.Id, default);
+
+        Assert.Equal(CrearVersionPresupuestoHandler.PresupuestoNoEditable, resultado.Error!.Codigo);
+        Assert.False(borrador.EstaEnviada);
+    }
+
+    [Fact]
+    public async Task Con_la_orden_esperando_aprobacion_envia_la_nueva_sin_cambiar_el_estado()
+    {
+        OrdenesDePrueba.En(_orden, EstadosDeReparacion.EsperandoAprobacion, Ahora);
+        Borrador(1).Enviar(null, Ahora);
+        var nueva = Borrador(2);
+
+        var resultado = await Crear().HandleAsync(_orden.Id, default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(EstadosDeReparacion.EsperandoAprobacion, _orden.Estado);
+        Assert.True(nueva.EstaEnviada);
+        Assert.Equal(AccionesAuditadas.PresupuestoEnviado, Assert.Single(_auditoria.Registros).Accion);
     }
 }

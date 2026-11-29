@@ -8,6 +8,7 @@ using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.Infrastructure.Portal;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
+using PuntoIOS.UnitTests.Reparaciones;
 
 namespace PuntoIOS.UnitTests.Portal;
 
@@ -86,23 +87,25 @@ public class ConsultarPortalHandlerTests
         return equipo;
     }
 
-    private OrdenReparacion Orden(Cliente cliente, Dispositivo equipo, string problema, DateTimeOffset ingreso, params string[] estados)
+    private OrdenReparacion Orden(
+        Cliente cliente, Dispositivo equipo, string problema, DateTimeOffset ingreso, string estado = EstadosDeReparacion.Recibido)
     {
         var orden = OrdenReparacion.Recibir(
             LocalId, cliente.Id, equipo.Id, problema, [TiposDeReparacion.Pantalla], null, null, null, null, null, null, ingreso);
-        foreach (var estado in estados)
-        {
-            orden.CambiarEstado(estado);
-        }
-
+        OrdenesDePrueba.En(orden, estado, ingreso);
         _ordenes.Ordenes.Add(orden);
         return orden;
     }
 
-    private VersionDePresupuesto Presupuesto(OrdenReparacion orden, int numero, string descripcion, decimal monto)
+    private VersionDePresupuesto Presupuesto(OrdenReparacion orden, int numero, string descripcion, decimal monto, bool enviada = true)
     {
         var version = VersionDePresupuesto.Crear(
             LocalId, orden.Id, numero, [new ItemDePresupuesto(descripcion, TiposDeItemPresupuesto.Repuesto, monto)], Guid.NewGuid(), Ahora);
+        if (enviada)
+        {
+            version.Enviar(null, Ahora);
+        }
+
         _ordenes.VersionesPresupuesto.Add(version);
         return version;
     }
@@ -288,6 +291,45 @@ public class ConsultarPortalHandlerTests
     }
 
     [Fact]
+    public async Task Un_borrador_nunca_llega_al_portal_viaja_la_ultima_enviada()
+    {
+        var equipo = Equipo(_ana);
+        var orden = Orden(_ana, equipo, "Pantalla rota", Ahora);
+        Presupuesto(orden, 1, "Pantalla enviada", 50000m);
+        Presupuesto(orden, 2, "BorradorSecreto", 1m, enviada: false);
+
+        var portal = (await ConsultarAsync(_codigo)).Valor!;
+
+        var presupuesto = Assert.Single(portal.Reparaciones).Presupuesto!;
+        Assert.Equal(1, presupuesto.Numero);
+        Assert.DoesNotContain("BorradorSecreto", JsonSerializer.Serialize(portal, OpcionesJson));
+    }
+
+    [Fact]
+    public async Task Con_solo_un_borrador_el_presupuesto_viaja_en_null()
+    {
+        var orden = Orden(_ana, Equipo(_ana), "Pantalla rota", Ahora);
+        Presupuesto(orden, 1, "BorradorSecreto", 1m, enviada: false);
+
+        var portal = (await ConsultarAsync(_codigo)).Valor!;
+
+        Assert.Null(Assert.Single(portal.Reparaciones).Presupuesto);
+    }
+
+    [Fact]
+    public async Task El_informe_de_no_realizado_viaja_para_el_cliente()
+    {
+        var orden = Orden(_ana, Equipo(_ana), "No enciende", Ahora, EstadosDeReparacion.Diagnosticando);
+        orden.NoRealizar("La placa tiene un corto que no se puede reparar.", Ahora);
+
+        var reparacion = Assert.Single((await ConsultarAsync(_codigo)).Valor!.Reparaciones);
+
+        Assert.Equal(EstadosDeReparacion.DevolucionSinReparar, reparacion.Estado);
+        Assert.True(reparacion.Activa);
+        Assert.Equal("La placa tiene un corto que no se puede reparar.", reparacion.InformeNoRealizado);
+    }
+
+    [Fact]
     public async Task Una_orden_sin_presupuesto_lo_devuelve_en_null()
     {
         Orden(_ana, Equipo(_ana), "No enciende", Ahora);
@@ -302,12 +344,10 @@ public class ConsultarPortalHandlerTests
     {
         var equipo = Equipo(_ana);
         Orden(_ana, equipo, "Cancelada", Ahora.AddDays(-20), EstadosDeReparacion.Cancelado);
-        Orden(_ana, equipo, "Activa vieja", Ahora.AddDays(-10), EstadosDeReparacion.EnPruebas);
-        var entregada = Orden(
-            _ana, equipo, "Entregada", Ahora.AddDays(-1),
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.Irreparable);
+        Orden(_ana, equipo, "Activa vieja", Ahora.AddDays(-10), EstadosDeReparacion.Diagnosticando);
+        var entregada = Orden(_ana, equipo, "Entregada", Ahora.AddDays(-1), EstadosDeReparacion.DevolucionSinReparar);
         entregada.RegistrarEntrega(OpcionesDeGarantia.SinGarantia, 0m, MetodosDePago.Efectivo, Ahora);
-        entregada.CambiarEstado(EstadosDeReparacion.Entregado);
+        entregada.Ejecutar(AccionDeEstado.Entregar, Ahora);
         var activaNueva = Orden(_ana, equipo, "Activa nueva", Ahora.AddDays(-2));
 
         var reparaciones = (await ConsultarAsync(_codigo)).Valor!.Reparaciones;
@@ -317,7 +357,7 @@ public class ConsultarPortalHandlerTests
             reparaciones.Select(r => r.ProblemaInformado));
         Assert.Equal(new[] { true, true, false, false }, reparaciones.Select(r => r.Activa));
         Assert.Equal(
-            new[] { EstadosDeReparacion.Recibido, EstadosDeReparacion.EnPruebas, EstadosDeReparacion.Entregado, EstadosDeReparacion.Cancelado },
+            new[] { EstadosDeReparacion.Recibido, EstadosDeReparacion.Diagnosticando, EstadosDeReparacion.Entregado, EstadosDeReparacion.Cancelado },
             reparaciones.Select(r => r.Estado));
         Assert.Equal(activaNueva.CreadoEn, reparaciones[0].IngresoEn);
         Assert.Equal(Ahora, reparaciones[2].EntregadoEn);
@@ -386,20 +426,13 @@ public class ConsultarPortalHandlerTests
         _ordenes.Ordenes.Add(orden);
         var version = VersionDePresupuesto.Crear(
             LocalId, orden.Id, 1, [new ItemDePresupuesto("Conector", TiposDeItemPresupuesto.Repuesto, 8000m)], creadorId, Ahora);
+        version.Enviar(creadorId, Ahora);
         version.RegistrarRespuesta(true, respondioId, Ahora);
         _ordenes.VersionesPresupuesto.Add(version);
-        foreach (var estado in new[]
-        {
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.Aprobado,
-            EstadosDeReparacion.EnReparacion, EstadosDeReparacion.ReparacionCompletada, EstadosDeReparacion.ListoParaRetirar,
-        })
-        {
-            orden.CambiarEstado(estado);
-        }
+        OrdenesDePrueba.En(orden, EstadosDeReparacion.ListoParaRetirar, Ahora);
 
         orden.RegistrarEntrega(OpcionesDeGarantia.Dias45, 12345.67m, MetodosDePago.TarjetaCredito, Ahora);
-        orden.CambiarEstado(EstadosDeReparacion.Entregado);
+        orden.Ejecutar(AccionDeEstado.Entregar, Ahora);
 
         var portal = (await ConsultarAsync(codigo)).Valor!;
         var json = JsonSerializer.Serialize(portal, OpcionesJson);
@@ -440,7 +473,7 @@ public class ConsultarPortalHandlerTests
             "nombre", "equipos", "reparaciones", "marca", "modelo", "almacenamiento", "color", "imeiUltimosDigitos", "numero",
             "estado", "activa", "equipo", "problemaInformado", "tiposReparacion", "otroTipoDescripcion",
             "fechaEstimadaEntrega", "ingresoEn", "entregadoEn", "presupuesto", "items", "total", "respondidoEn",
-            "descripcion", "tipo", "monto",
+            "descripcion", "tipo", "monto", "informeNoRealizado",
         };
         Assert.Subset(permitidos, nombres);
 

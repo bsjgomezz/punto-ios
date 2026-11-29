@@ -142,14 +142,7 @@ public class ChecklistYFotosEndpointTests(PostgresFixture postgres) : IClassFixt
         return (await subida.Content.ReadFromJsonAsync<FotoDto>())!;
     }
 
-    private static async Task LlevarAsync(HttpClient http, Guid ordenId, params string[] estados)
-    {
-        foreach (var estado in estados)
-        {
-            var respuesta = await http.PostAsJsonAsync($"{Ruta}/{ordenId}/estado", new CambiarEstadoRequest(estado));
-            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        }
-    }
+    private static Task LlevarAsync(HttpClient http, Guid ordenId, string estado) => AyudasOrdenes.LlevarAsync(http, ordenId, estado);
 
     private static async Task<string?> CodigoAsync(HttpResponseMessage respuesta) =>
         (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("codigo").GetString();
@@ -194,7 +187,7 @@ public class ChecklistYFotosEndpointTests(PostgresFixture postgres) : IClassFixt
 
         var entregada = (await (await admin.PostAsJsonAsync(Ruta, Orden(ana.Id, iphone.Id))).Content.ReadFromJsonAsync<OrdenReparacionDto>())!;
         var fotoEntregada = await SubirFotoAsync(admin, entregada.Id);
-        await LlevarAsync(admin, entregada.Id, "en_pruebas", "en_diagnostico", "irreparable");
+        await LlevarAsync(admin, entregada.Id, "devolucion_sin_reparar");
         var entrega = await admin.PostAsJsonAsync(
             $"{Ruta}/{entregada.Id}/entrega", new EntregarOrdenRequest("sin_garantia", 0m, "efectivo"));
         Assert.Equal(HttpStatusCode.OK, entrega.StatusCode);

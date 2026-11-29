@@ -1071,6 +1071,23 @@ span.patron-celda {
   white-space: nowrap;
 }
 
+/* Estados de reparación: un color por etapa para distinguirlos de un vistazo (lista, ficha y portal). */
+.estado-chip[data-estado] {
+  --chip: var(--violet);
+  border-color: color-mix(in srgb, var(--chip) 55%, transparent);
+  background: color-mix(in srgb, var(--chip) 12%, transparent);
+  color: color-mix(in srgb, var(--chip) 80%, white);
+}
+.estado-chip[data-estado="esperando_recepcion"] { --chip: #9b95a8; border-style: dashed; }
+.estado-chip[data-estado="recibido"] { --chip: #b4aec2; }
+.estado-chip[data-estado="diagnosticando"] { --chip: #22c3d6; }
+.estado-chip[data-estado="esperando_aprobacion"] { --chip: #e8b04a; }
+.estado-chip[data-estado="aprobado"] { --chip: var(--violet); }
+.estado-chip[data-estado="listo_para_retirar"] { --chip: #3ccf7a; }
+.estado-chip[data-estado="devolucion_sin_reparar"] { --chip: #f0646e; }
+.estado-chip[data-estado="entregado"] { --chip: #7d7889; opacity: 0.85; }
+.estado-chip[data-estado="cancelado"] { --chip: #7d7889; opacity: 0.85; text-decoration: line-through; }
+
 .texto-largo {
   white-space: pre-wrap;
 }
@@ -1900,6 +1917,74 @@ a.orden-row:focus-visible .orden-row-numero {
   font-size: 0.8rem;
   font-weight: 600;
   vertical-align: 0.1em;
+}
+
+/* Presupuesto en borrador: el cliente todavía no lo ve (mismo formato que "Eliminada", con el color de aviso). */
+.version-borrador {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--warn);
+  border-radius: 999px;
+  color: var(--warn);
+  font-size: 0.8rem;
+  font-weight: 600;
+  vertical-align: 0.1em;
+}
+
+/* "Guardar y enviar" / "Enviar presupuesto": verde, mismo tono que el botón de WhatsApp. */
+.btn-enviar {
+  border-color: #1f9d55;
+  background: #1f9d55;
+}
+
+.btn-enviar:hover:not(:disabled) {
+  background: #23b061;
+}
+
+/* Acciones de estado de la orden: cada botón con su descripción breve al lado (abajo en el celular). */
+.acciones-orden {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.accion-orden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.9rem;
+}
+
+.accion-orden .client-meta {
+  margin: 0;
+}
+
+.accion-dialogo {
+  margin-top: 1rem;
+}
+
+.accion-dialogo p {
+  margin: 0.75rem 0 0.6rem;
+}
+
+.casilla-confirmacion {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0.4rem 0 0.9rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.casilla-confirmacion input {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.2rem;
+  accent-color: var(--violet-strong);
 }
 
 /* Panel: columna "Tu cuenta" a la derecha en pantallas anchas; abajo en el celular. */

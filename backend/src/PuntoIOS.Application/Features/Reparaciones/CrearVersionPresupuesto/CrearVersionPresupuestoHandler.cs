@@ -28,14 +28,19 @@ public sealed record ItemPresupuestoInput(
     string? Calidad = null,
     Guid? ProveedorId = null);
 
-public sealed record CrearVersionPresupuestoCommand(Guid OrdenId, List<ItemPresupuestoInput>? Items);
+/// <summary>
+/// <paramref name="Enviar"/>: false = "Guardar borrador" (no lo ve el cliente ni cambia el estado); true = "Guardar y
+/// enviar" (la versión se crea y se envía en el mismo paso).
+/// </summary>
+public sealed record CrearVersionPresupuestoCommand(Guid OrdenId, List<ItemPresupuestoInput>? Items, bool Enviar = false);
 
 /// <summary>
 /// Crea una versión nueva del presupuesto de la orden (nunca se edita una existente) y deja registro de la versión y
-/// el total, anteriores y nuevos. Según el estado actual, la orden avanza:
-/// esperando presupuesto → presupuesto enviado; presupuesto rechazado → esperando presupuesto → presupuesto enviado;
-/// aprobado o en reparación → esperando aprobación. En otro estado no se toca. Cada cambio de estado se registra
-/// igual que en <see cref="CambiarEstado.CambiarEstadoOrdenHandler"/>. Una orden entregada o cancelada no se presupuesta.
+/// el total, anteriores y nuevos. Toda versión nace borrador; con <see cref="CrearVersionPresupuestoCommand.Enviar"/> se
+/// envía en el mismo paso (ver <see cref="EnviarPresupuesto.EnvioDePresupuesto"/>): diagnosticando o aprobado →
+/// esperando aprobación; esperando aprobación → queda igual (el cliente responde la nueva). Un borrador no cambia el
+/// estado. Solo se presupuesta con la orden diagnosticando, esperando aprobación o aprobada
+/// (<see cref="OrdenReparacion.PresupuestoEditable"/>); si no, 409 <see cref="PresupuestoNoEditable"/>.
 /// <para>
 /// Cada repuesto necesita marca y proveedor, y el proveedor tiene que existir en el local: su nombre se copia al ítem
 /// (la versión no cambia aunque después se edite el proveedor).
@@ -59,6 +64,12 @@ public sealed class CrearVersionPresupuestoHandler(
     TimeProvider reloj,
     NotificadorDeReparaciones notificador)
 {
+    public const string PresupuestoNoEditable = "presupuesto_no_editable";
+
+    /// <summary>Mensaje del 409 cuando la orden no está en un estado que se pueda presupuestar.</summary>
+    public const string MensajeNoEditable =
+        "El presupuesto solo se puede armar, enviar o eliminar mientras la orden se diagnostica, espera la aprobación o está aprobada.";
+
     public async Task<Resultado<OrdenReparacionDto>> HandleAsync(CrearVersionPresupuestoCommand comando, CancellationToken ct)
     {
         var resultado = await ordenes.EjecutarConOrdenBloqueadaAsync(
@@ -88,10 +99,9 @@ public sealed class CrearVersionPresupuestoHandler(
             return Resultado<OrdenReparacion>.Falla(TipoError.NoEncontrado, "orden_inexistente", "La orden no existe.");
         }
 
-        if (orden.Estado is EstadosDeReparacion.Entregado or EstadosDeReparacion.Cancelado)
+        if (!orden.PresupuestoEditable)
         {
-            return Resultado<OrdenReparacion>.Falla(
-                TipoError.Conflicto, "orden_finalizada", "No se puede presupuestar una orden entregada o cancelada.");
+            return Resultado<OrdenReparacion>.Falla(TipoError.Conflicto, PresupuestoNoEditable, MensajeNoEditable);
         }
 
         var entradas = comando.Items ?? [];
@@ -164,48 +174,17 @@ public sealed class CrearVersionPresupuestoHandler(
                 new CambioDeCampo("total_presupuesto", anterior is null ? null : Monto(anterior.Total), Monto(version.Total)),
             ]));
 
-        var estadoInicial = orden.Estado;
-        switch (orden.Estado)
+        if (comando.Enviar)
         {
-            case EstadosDeReparacion.EsperandoPresupuesto:
-                Avanzar(orden, EstadosDeReparacion.PresupuestoEnviado, usuarioId, ahora);
-                break;
-            case EstadosDeReparacion.PresupuestoRechazado:
-                // Dos transiciones válidas encadenadas, cada una con su registro.
-                Avanzar(orden, EstadosDeReparacion.EsperandoPresupuesto, usuarioId, ahora);
-                Avanzar(orden, EstadosDeReparacion.PresupuestoEnviado, usuarioId, ahora);
-                break;
-            case EstadosDeReparacion.Aprobado:
-            case EstadosDeReparacion.EnReparacion:
-                Avanzar(orden, EstadosDeReparacion.EsperandoAprobacion, usuarioId, ahora);
-                break;
-            default:
-                // En cualquier otro estado (incluidos presupuesto enviado y esperando aprobación) no se toca.
-                break;
+            // Mismo envío que "Enviar presupuesto" sobre un borrador: auditoría, cambio de estado y avisos.
+            await new EnviarPresupuesto.EnvioDePresupuesto(auditoria, local, notificador)
+                .EnviarAsync(orden, version, usuarioId, ahora, ct);
         }
 
-        // Avisos: el presupuesto a Recepción y, si la orden avanzó, UN cambio de estado (el final) al técnico.
-        await notificador.PresupuestoCreadoAsync(orden, version, estadoInicial, usuarioId, ahora, ct);
-
-        // La versión, los cambios de estado, sus registros de auditoría y los avisos se guardan juntos, dentro de la
+        // La versión, el envío (si lo hubo), sus registros de auditoría y los avisos se guardan juntos, dentro de la
         // transacción del bloqueo (se confirman al terminar la operación).
         await ordenes.GuardarCambiosAsync(ct);
         return Resultado<OrdenReparacion>.Ok(orden);
-    }
-
-    /// <summary>Cambia el estado y lo registra exactamente como <see cref="CambiarEstado.CambiarEstadoOrdenHandler"/>.</summary>
-    private void Avanzar(OrdenReparacion orden, string nuevoEstado, Guid? usuarioId, DateTimeOffset ahora)
-    {
-        var estadoAnterior = orden.Estado;
-        orden.CambiarEstado(nuevoEstado);
-        auditoria.Agregar(RegistroAuditoria.Registrar(
-            local.LocalId,
-            EntidadesAuditadas.Reparacion,
-            orden.Id,
-            AccionesAuditadas.EstadoCambiado,
-            usuarioId,
-            ahora,
-            [new CambioDeCampo("estado", estadoAnterior, nuevoEstado)]));
     }
 
     /// <summary>Monto para el historial, siempre con punto y dos decimales ("15000.50").</summary>

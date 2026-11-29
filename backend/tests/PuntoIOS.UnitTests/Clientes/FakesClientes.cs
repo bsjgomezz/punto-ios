@@ -200,6 +200,23 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
                 .ToList());
     }
 
+    public Task<PuntoIOS.Domain.Reparaciones.VersionDePresupuesto?> ObtenerVersionEnviadaVigenteAsync(
+        Guid ordenId, CancellationToken ct) =>
+        Task.FromResult(PuntoIOS.Domain.Reparaciones.VersionDePresupuesto.EnviadaVigenteEntre(VersionesPresupuesto.Where(v => v.OrdenId == ordenId)));
+
+    public Task<IReadOnlyList<PuntoIOS.Domain.Reparaciones.VersionDePresupuesto>> ObtenerVersionesEnviadasVigentesAsync(
+        IEnumerable<Guid> ordenIds, CancellationToken ct)
+    {
+        var ids = ordenIds.ToHashSet();
+        return Task.FromResult<IReadOnlyList<PuntoIOS.Domain.Reparaciones.VersionDePresupuesto>>(
+            VersionesPresupuesto
+                .Where(v => ids.Contains(v.OrdenId))
+                .GroupBy(v => v.OrdenId)
+                .Select(g => PuntoIOS.Domain.Reparaciones.VersionDePresupuesto.EnviadaVigenteEntre(g))
+                .OfType<PuntoIOS.Domain.Reparaciones.VersionDePresupuesto>()
+                .ToList());
+    }
+
     public Task GuardarCambiosAsync(CancellationToken ct)
     {
         Guardados++;

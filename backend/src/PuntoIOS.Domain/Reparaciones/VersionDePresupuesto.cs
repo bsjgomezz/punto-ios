@@ -7,6 +7,12 @@ namespace PuntoIOS.Domain.Reparaciones;
 /// Una versión del presupuesto de una orden. Nunca se edita: "editar" el presupuesto es crear una versión nueva.
 /// La vigente es la de número más alto entre las NO eliminadas (<see cref="VigenteEntre"/>). Eliminar es lógico: la
 /// versión queda guardada con quién y cuándo la eliminó, y su número no se reutiliza. El total es la suma de los ítems.
+/// <para>
+/// Borrador y enviada (Fase 8b): toda versión nace borrador (<see cref="EnviadaEn"/> null) y se envía una sola vez con
+/// <see cref="Enviar"/>. Un borrador NUNCA llega al portal del cliente y no se puede aprobar ni rechazar. Lo que el cliente
+/// ve y responde es la enviada vigente: la de número más alto entre las no eliminadas y enviadas
+/// (<see cref="EnviadaVigenteEntre"/>).
+/// </para>
 /// </summary>
 public sealed class VersionDePresupuesto
 {
@@ -50,6 +56,15 @@ public sealed class VersionDePresupuesto
 
     public bool EstaEliminada => EliminadaEn is not null;
 
+    /// <summary>Cuándo se envió al cliente (hora del servidor); null si es un borrador.</summary>
+    public DateTimeOffset? EnviadaEn { get; private set; }
+
+    /// <summary>Quién del staff la envió.</summary>
+    public Guid? EnviadaPorUsuarioId { get; private set; }
+
+    /// <summary>Se envió al cliente: es visible en el portal y se puede responder. Si no, es un borrador.</summary>
+    public bool EstaEnviada => EnviadaEn is not null;
+
     /// <summary>
     /// Condición "no eliminada" en forma de expresión, para que la use tal cual la consulta a la base (EF la traduce a
     /// <c>eliminada_en IS NULL</c>). Es la única definición de qué versiones pueden ser la vigente.
@@ -59,11 +74,47 @@ public sealed class VersionDePresupuesto
     private static readonly Func<VersionDePresupuesto, bool> NoEliminadaCompilada = NoEliminada.Compile();
 
     /// <summary>
+    /// Condición "no eliminada y enviada" en forma de expresión, para la consulta a la base (<c>eliminada_en IS NULL AND
+    /// enviada_en IS NOT NULL</c>). Es la única definición de qué versiones puede ver y responder el cliente.
+    /// </summary>
+    public static readonly Expression<Func<VersionDePresupuesto, bool>> NoEliminadaYEnviada =
+        v => v.EliminadaEn == null && v.EnviadaEn != null;
+
+    private static readonly Func<VersionDePresupuesto, bool> NoEliminadaYEnviadaCompilada = NoEliminadaYEnviada.Compile();
+
+    /// <summary>
     /// La vigente entre <paramref name="versiones"/> (de una misma orden): la de número más alto que no esté eliminada,
     /// o null si no queda ninguna. Misma regla que aplican las consultas de vigentes del repositorio.
     /// </summary>
     public static VersionDePresupuesto? VigenteEntre(IEnumerable<VersionDePresupuesto> versiones) =>
         versiones.Where(NoEliminadaCompilada).OrderByDescending(v => v.Numero).FirstOrDefault();
+
+    /// <summary>
+    /// La enviada vigente entre <paramref name="versiones"/> (de una misma orden): la de número más alto entre las no
+    /// eliminadas y enviadas, o null. Es la que ve y responde el cliente; los borradores no cuentan.
+    /// </summary>
+    public static VersionDePresupuesto? EnviadaVigenteEntre(IEnumerable<VersionDePresupuesto> versiones) =>
+        versiones.Where(NoEliminadaYEnviadaCompilada).OrderByDescending(v => v.Numero).FirstOrDefault();
+
+    /// <summary>
+    /// Envía el borrador al cliente: desde ahora lo ve en el portal y lo puede responder. No se puede enviar una versión
+    /// eliminada ni una ya enviada. Que la orden esté en un estado que permite enviar lo controla el caso de uso.
+    /// </summary>
+    public void Enviar(Guid? usuarioId, DateTimeOffset ahora)
+    {
+        if (EstaEliminada)
+        {
+            throw new InvalidOperationException("No se puede enviar una versión eliminada del presupuesto.");
+        }
+
+        if (EstaEnviada)
+        {
+            throw new InvalidOperationException("Esta versión del presupuesto ya se envió.");
+        }
+
+        EnviadaEn = ahora;
+        EnviadaPorUsuarioId = usuarioId;
+    }
 
     /// <summary>
     /// Elimina la versión (borrado lógico). No se puede eliminar una versión aprobada (para cambiarla se crea una
@@ -86,11 +137,16 @@ public sealed class VersionDePresupuesto
     }
 
     /// <summary>
-    /// Registra la respuesta (aprobado o rechazado) con el timestamp de servidor. Una vez respondida, no se puede
-    /// volver a responder la misma versión.
+    /// Registra la respuesta (aprobado o rechazado) con el timestamp de servidor. Solo una versión enviada (un borrador
+    /// no se responde). Una vez respondida, no se puede volver a responder la misma versión.
     /// </summary>
     public void RegistrarRespuesta(bool aprobado, Guid? usuarioId, DateTimeOffset ahora)
     {
+        if (!EstaEnviada)
+        {
+            throw new InvalidOperationException("Un borrador del presupuesto no se puede aprobar ni rechazar.");
+        }
+
         if (RespuestaAprobada is not null)
         {
             throw new InvalidOperationException("Esta versión del presupuesto ya tiene una respuesta registrada.");

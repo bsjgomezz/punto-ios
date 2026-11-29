@@ -19,8 +19,6 @@ public class ResponderPresupuestoEndpointTests(PostgresFixture postgres) : IClas
 {
     private const string Ruta = "/api/v1/reparaciones";
 
-    private static readonly string[] HastaEsperandoPresupuesto = ["en_pruebas", "en_diagnostico", "esperando_presupuesto"];
-
     private static int _contadorDeClientes;
 
     // Cada llamada crea un cliente con un teléfono distinto: este helper se usa varias veces dentro del mismo test
@@ -40,30 +38,21 @@ public class ResponderPresupuestoEndpointTests(PostgresFixture postgres) : IClas
         return (await creada.Content.ReadFromJsonAsync<OrdenReparacionDto>())!;
     }
 
-    private static async Task LlevarAsync(HttpClient cliente, Guid ordenId, params string[] estados)
-    {
-        foreach (var estado in estados)
-        {
-            var respuesta = await cliente.PostAsJsonAsync($"{Ruta}/{ordenId}/estado", new CambiarEstadoRequest(estado));
-            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        }
-    }
-
     /// <summary>
-    /// Orden nueva llevada por el flujo real hasta "esperando_aprobacion": esperando presupuesto → se crea la versión 1
-    /// (queda en presupuesto enviado) → esperando aprobación.
+    /// Orden nueva llevada por el flujo real hasta "esperando_aprobacion": empezar a diagnosticar → "Guardar y enviar" la
+    /// versión 1.
     /// </summary>
     private static async Task<OrdenReparacionDto> OrdenEsperandoAprobacionAsync(HttpClient admin)
     {
         var orden = await OrdenAsync(admin);
-        await LlevarAsync(admin, orden.Id, HastaEsperandoPresupuesto);
+        await AyudasOrdenes.LlevarAsync(admin, orden.Id, "diagnosticando");
         var presupuesto = await admin.PostAsJsonAsync(
             $"{Ruta}/{orden.Id}/presupuestos",
             new CrearVersionPresupuestoRequest(
-                [await AyudasProveedores.RepuestoAsync(admin, "Pantalla OLED", 15000m), new("Cambio de pantalla", "mano_obra", 2500.50m)]));
+                [await AyudasProveedores.RepuestoAsync(admin, "Pantalla OLED", 15000m), new("Cambio de pantalla", "mano_obra", 2500.50m)],
+                Enviar: true));
         Assert.Equal(HttpStatusCode.OK, presupuesto.StatusCode);
-        Assert.Equal("presupuesto_enviado", (await presupuesto.Content.ReadFromJsonAsync<OrdenReparacionDto>())!.Estado);
-        await LlevarAsync(admin, orden.Id, "esperando_aprobacion");
+        Assert.Equal("esperando_aprobacion", (await presupuesto.Content.ReadFromJsonAsync<OrdenReparacionDto>())!.Estado);
         return orden;
     }
 
@@ -105,7 +94,7 @@ public class ResponderPresupuestoEndpointTests(PostgresFixture postgres) : IClas
     }
 
     [Fact]
-    public async Task Rechazar_pasa_la_orden_a_presupuesto_rechazado()
+    public async Task Rechazar_pasa_la_orden_a_devolucion_sin_reparar()
     {
         using var api = await TestApi.CrearAsync(postgres);
         var admin = api.ClienteAdministrador();
@@ -115,7 +104,8 @@ public class ResponderPresupuestoEndpointTests(PostgresFixture postgres) : IClas
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         var actualizada = (await respuesta.Content.ReadFromJsonAsync<OrdenReparacionDto>())!;
-        Assert.Equal("presupuesto_rechazado", actualizada.Estado);
+        Assert.Equal("devolucion_sin_reparar", actualizada.Estado);
+        Assert.NotNull(actualizada.PlazoRetiroDesde);
         Assert.False(actualizada.PresupuestoVigente!.RespuestaAprobada);
     }
 
@@ -132,15 +122,9 @@ public class ResponderPresupuestoEndpointTests(PostgresFixture postgres) : IClas
         Assert.Equal(HttpStatusCode.Conflict, segunda.StatusCode);
         Assert.Equal("fuera_de_esperando_aprobacion", await CodigoAsync(segunda));
 
-        // Aunque la orden vuelva a "esperando_aprobacion" sin versión nueva, la misma versión no se responde otra vez.
-        await LlevarAsync(admin, orden.Id, "esperando_aprobacion");
-        var tercera = await ResponderAsync(admin, orden.Id, false);
-        Assert.Equal(HttpStatusCode.Conflict, tercera.StatusCode);
-        Assert.Equal("presupuesto_ya_respondido", await CodigoAsync(tercera));
-
         var version = Assert.Single((await admin.GetFromJsonAsync<List<VersionDePresupuestoDto>>($"{Ruta}/{orden.Id}/presupuestos"))!);
         Assert.True(version.RespuestaAprobada);
-        Assert.Equal("esperando_aprobacion", (await admin.GetFromJsonAsync<OrdenReparacionDto>($"{Ruta}/{orden.Id}"))!.Estado);
+        Assert.Equal("aprobado", (await admin.GetFromJsonAsync<OrdenReparacionDto>($"{Ruta}/{orden.Id}"))!.Estado);
     }
 
     [Fact]
@@ -166,25 +150,26 @@ public class ResponderPresupuestoEndpointTests(PostgresFixture postgres) : IClas
         using var api = await TestApi.CrearAsync(postgres);
         var admin = api.ClienteAdministrador();
         var orden = await OrdenEsperandoAprobacionAsync(admin);
-        Assert.Equal(HttpStatusCode.OK, (await ResponderAsync(admin, orden.Id, false)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ResponderAsync(admin, orden.Id, true)).StatusCode);
 
-        // Una versión nueva desde rechazado vuelve a presupuesto enviado; se la responde aprobando.
+        // Una versión nueva enviada con la orden aprobada vuelve a pedir aprobación; el cliente la rechaza.
         var nueva = await admin.PostAsJsonAsync(
             $"{Ruta}/{orden.Id}/presupuestos",
-            new CrearVersionPresupuestoRequest([await AyudasProveedores.RepuestoAsync(admin, "Pantalla genérica", 9000m)]));
+            new CrearVersionPresupuestoRequest([await AyudasProveedores.RepuestoAsync(admin, "Pantalla genérica", 9000m)], Enviar: true));
         Assert.Equal(HttpStatusCode.OK, nueva.StatusCode);
-        var sinResponder = (await nueva.Content.ReadFromJsonAsync<OrdenReparacionDto>())!.PresupuestoVigente!;
+        var conNueva = (await nueva.Content.ReadFromJsonAsync<OrdenReparacionDto>())!;
+        Assert.Equal("esperando_aprobacion", conNueva.Estado);
+        var sinResponder = conNueva.PresupuestoVigente!;
         Assert.Null(sinResponder.RespuestaAprobada);
         Assert.Null(sinResponder.RespondidoEn);
         Assert.Null(sinResponder.RespondidoPor);
 
-        await LlevarAsync(admin, orden.Id, "esperando_aprobacion");
-        Assert.Equal(HttpStatusCode.OK, (await ResponderAsync(admin, orden.Id, true)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ResponderAsync(admin, orden.Id, false)).StatusCode);
 
         var versiones = (await admin.GetFromJsonAsync<List<VersionDePresupuestoDto>>($"{Ruta}/{orden.Id}/presupuestos"))!;
         Assert.Equal([2, 1], versiones.Select(v => v.Numero));
-        Assert.True(versiones[0].RespuestaAprobada);
-        Assert.False(versiones[1].RespuestaAprobada);
+        Assert.False(versiones[0].RespuestaAprobada);
+        Assert.True(versiones[1].RespuestaAprobada);
         Assert.All(versiones, v =>
         {
             Assert.NotNull(v.RespondidoEn);

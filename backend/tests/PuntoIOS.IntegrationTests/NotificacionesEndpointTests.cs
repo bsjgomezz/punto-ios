@@ -69,14 +69,7 @@ public class NotificacionesEndpointTests(PostgresFixture postgres) : IClassFixtu
         return cuerpo.ToJsonString();
     }
 
-    private static async Task LlevarAsync(HttpClient cliente, Guid ordenId, params string[] estados)
-    {
-        foreach (var estado in estados)
-        {
-            var respuesta = await cliente.PostAsJsonAsync($"{Reparaciones}/{ordenId}/estado", new CambiarEstadoRequest(estado));
-            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-        }
-    }
+    private static void AssertOk(HttpResponseMessage respuesta) => Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
 
     /// <summary>La recepcionista recibe un equipo de un cliente nuevo y se lo asigna al técnico.</summary>
     private static async Task<OrdenReparacionDto> RecibirAsignadaAsync(Personal p, Guid clienteId)
@@ -110,33 +103,30 @@ public class NotificacionesEndpointTests(PostgresFixture postgres) : IClassFixtu
         Assert.Equal(enlace, recibido.Enlace);
         Assert.Null(recibido.LeidaEn);
 
-        // 2. El técnico la mueve (él es el actor: a nadie le llega nada por esos cambios).
-        await LlevarAsync(p.Tecnico, orden.Id, "en_pruebas", "en_diagnostico", "esperando_presupuesto");
-        Assert.Equal(1, await NoLeidasAsync(p.Tecnico));
-        Assert.Equal(0, await NoLeidasAsync(p.Admin));
-
-        // 3. Recepción crea el presupuesto: el administrador recibe el aviso del presupuesto, quien lo creó no, y el
-        //    técnico el cambio de estado (esperando presupuesto → presupuesto enviado).
-        var presupuesto = await p.Recepcion.PostAsJsonAsync(
+        // 2. El técnico empieza a diagnosticar y guarda un borrador (él es el actor y un borrador no avisa: nada nuevo).
+        AssertOk(await AyudasOrdenes.IniciarDiagnosticoAsync(p.Tecnico, orden.Id));
+        var borrador = await p.Tecnico.PostAsJsonAsync(
             $"{Reparaciones}/{orden.Id}/presupuestos",
             new CrearVersionPresupuestoRequest(
-                [await AyudasProveedores.RepuestoAsync(p.Recepcion, "Pantalla OLED", 15000m), new("Cambio de pantalla", "mano_obra", 2500.50m)]));
-        Assert.Equal(HttpStatusCode.OK, presupuesto.StatusCode);
-
+                [await AyudasProveedores.RepuestoAsync(p.Tecnico, "Pantalla OLED", 15000m), new("Cambio de pantalla", "mano_obra", 2500.50m)]));
+        AssertOk(borrador);
+        Assert.Equal(1, await NoLeidasAsync(p.Tecnico));
         Assert.Equal(0, await NoLeidasAsync(p.Recepcion));
-        var delPresupuesto = Assert.Single((await ListarAsync(p.Admin)).Items);
-        Assert.Equal(TiposDeNotificacion.PresupuestoCreado, delPresupuesto.Tipo);
-        Assert.Equal($"Orden {orden.Numero}: presupuesto listo para enviar", delPresupuesto.Titulo);
-        Assert.Equal("Apple iPhone 13 de Ana Pérez. Versión 1, total $ 17.500,50.", delPresupuesto.Texto);
-        var enviado = (await ListarAsync(p.Tecnico)).Items[0];
-        Assert.Equal(TiposDeNotificacion.EstadoCambiado, enviado.Tipo);
-        Assert.Equal($"Orden {orden.Numero}: Presupuesto enviado", enviado.Titulo);
-        Assert.Equal(
-            "Apple iPhone 13 de Ana Pérez. Pasó de \"Esperando presupuesto\" a \"Presupuesto enviado\".", enviado.Texto);
+        Assert.Equal(0, await NoLeidasAsync(p.Admin));
 
-        // 4. Recepción lo pasa a esperando aprobación (aviso al técnico) y el cliente lo aprueba desde el portal: técnico,
-        //    recepción y administrador se enteran.
-        await LlevarAsync(p.Recepcion, orden.Id, "esperando_aprobacion");
+        // 3. El técnico envía el presupuesto: recepción y administración se enteran; él no (es el actor).
+        AssertOk(await AyudasOrdenes.EnviarPresupuestoAsync(p.Tecnico, orden.Id));
+
+        Assert.Equal(1, await NoLeidasAsync(p.Tecnico));
+        foreach (var cliente in new[] { p.Recepcion, p.Admin })
+        {
+            var delPresupuesto = Assert.Single((await ListarAsync(cliente)).Items);
+            Assert.Equal(TiposDeNotificacion.PresupuestoCreado, delPresupuesto.Tipo);
+            Assert.Equal($"Orden {orden.Numero}: presupuesto enviado al cliente", delPresupuesto.Titulo);
+            Assert.Equal("Apple iPhone 13 de Ana Pérez. Versión 1, total $ 17.500,50.", delPresupuesto.Texto);
+        }
+
+        // 4. El cliente lo aprueba desde el portal: técnico, recepción y administrador se enteran.
         var codigo = await AyudasPortal.GenerarCodigoAsync(p.Admin, ana.Id);
         var respuesta = await AyudasRespuestaPortal.ResponderAsync(api.Cliente(), codigo, orden.Numero, 1, true);
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
@@ -154,37 +144,38 @@ public class NotificacionesEndpointTests(PostgresFixture postgres) : IClassFixtu
         var repetida = await AyudasRespuestaPortal.ResponderAsync(api.Cliente(), codigo, orden.Numero, 1, true);
         Assert.Equal(HttpStatusCode.OK, repetida.StatusCode);
 
-        // 5. El técnico la repara y la deja lista para retirar: recepción y administración se enteran; él no.
-        await LlevarAsync(p.Tecnico, orden.Id, "en_reparacion", "reparacion_completada", "listo_para_retirar");
+        // 5. El técnico la termina: recepción y administración se enteran de que está lista para retirar; él no.
+        AssertOk(await AyudasOrdenes.TerminarAsync(p.Tecnico, orden.Id));
 
         foreach (var cliente in new[] { p.Recepcion, p.Admin })
         {
             var aviso = (await ListarAsync(cliente)).Items[0];
             Assert.Equal(TiposDeNotificacion.EstadoCambiado, aviso.Tipo);
-            Assert.Equal($"Orden {orden.Numero}: Listo para retirar", aviso.Titulo);
-            Assert.Equal(
-                "Apple iPhone 13 de Ana Pérez. Pasó de \"Reparación completada\" a \"Listo para retirar\".", aviso.Texto);
+            Assert.Equal($"Orden {orden.Numero}: reparación terminada, lista para retirar", aviso.Titulo);
+            Assert.Equal("Apple iPhone 13 de Ana Pérez. Pasó de \"Aprobado\" a \"Listo para retirar\".", aviso.Texto);
         }
 
-        // Totales: técnico = recibido + presupuesto enviado + esperando aprobación + portal; recepción = portal + listo;
-        // administrador = presupuesto + portal + listo. Todo de la misma orden.
+        // 6. Recepción la entrega: el técnico se entera.
+        AssertOk(await AyudasOrdenes.EntregarAsync(p.Recepcion, orden.Id, "30_dias", 17500.50m, "efectivo"));
+        var entregada = (await ListarAsync(p.Tecnico)).Items[0];
+        Assert.Equal($"Orden {orden.Numero}: equipo entregado", entregada.Titulo);
+
+        // Totales: técnico = recibido + portal + entregado; recepción y administración = presupuesto + portal + lista.
         Assert.Equal(
-            [
-                TiposDeNotificacion.PresupuestoRespondidoPortal, TiposDeNotificacion.EstadoCambiado,
-                TiposDeNotificacion.EstadoCambiado, TiposDeNotificacion.EquipoRecibido,
-            ],
+            [TiposDeNotificacion.EstadoCambiado, TiposDeNotificacion.PresupuestoRespondidoPortal, TiposDeNotificacion.EquipoRecibido],
             (await ListarAsync(p.Tecnico)).Items.Select(n => n.Tipo));
-        Assert.Equal(
-            [TiposDeNotificacion.EstadoCambiado, TiposDeNotificacion.PresupuestoRespondidoPortal],
-            (await ListarAsync(p.Recepcion)).Items.Select(n => n.Tipo));
-        Assert.Equal(
-            [
-                TiposDeNotificacion.EstadoCambiado, TiposDeNotificacion.PresupuestoRespondidoPortal,
-                TiposDeNotificacion.PresupuestoCreado,
-            ],
-            (await ListarAsync(p.Admin)).Items.Select(n => n.Tipo));
-        Assert.Equal(4, await NoLeidasAsync(p.Tecnico));
-        Assert.Equal(2, await NoLeidasAsync(p.Recepcion));
+        foreach (var cliente in new[] { p.Recepcion, p.Admin })
+        {
+            Assert.Equal(
+                [
+                    TiposDeNotificacion.EstadoCambiado, TiposDeNotificacion.PresupuestoRespondidoPortal,
+                    TiposDeNotificacion.PresupuestoCreado,
+                ],
+                (await ListarAsync(cliente)).Items.Select(n => n.Tipo));
+        }
+
+        Assert.Equal(3, await NoLeidasAsync(p.Tecnico));
+        Assert.Equal(3, await NoLeidasAsync(p.Recepcion));
         Assert.Equal(3, await NoLeidasAsync(p.Admin));
         Assert.Equal(9, await TotalEnLaBaseAsync(api));
         Assert.All((await ListarAsync(p.Admin)).Items, n => Assert.Equal(enlace, n.Enlace));
@@ -197,12 +188,16 @@ public class NotificacionesEndpointTests(PostgresFixture postgres) : IClassFixtu
         var p = await PersonalAsync(api);
         var ana = await AyudasPortal.CrearClienteAsync(p.Admin);
 
-        // Cinco avisos para el técnico: uno por la recepción y cuatro cambios de estado hechos por recepción.
+        // Cinco avisos para el técnico: uno por la recepción y cuatro cambios de estado hechos por el administrador
+        // (diagnosticar, enviar el presupuesto, el rechazo y la entrega).
         var orden = await RecibirAsignadaAsync(p, ana.Id);
-        await LlevarAsync(p.Recepcion, orden.Id, "en_pruebas", "en_diagnostico", "esperando_presupuesto", "cancelado");
+        AssertOk(await AyudasOrdenes.IniciarDiagnosticoAsync(p.Admin, orden.Id));
+        AssertOk(await AyudasOrdenes.PresupuestarAsync(p.Admin, orden.Id));
+        AssertOk(await AyudasOrdenes.ResponderAsync(p.Admin, orden.Id, false));
+        AssertOk(await AyudasOrdenes.EntregarAsync(p.Admin, orden.Id, null, null, null));
         var todas = await ListarAsync(p.Tecnico, "?pageSize=50");
         Assert.Equal(5, todas.TotalCount);
-        Assert.Equal($"Orden {orden.Numero}: Cancelado", todas.Items[0].Titulo);
+        Assert.Equal($"Orden {orden.Numero}: equipo entregado", todas.Items[0].Titulo);
         Assert.Equal(TiposDeNotificacion.EquipoRecibido, todas.Items[^1].Tipo);
 
         // Paginado: más nuevas primero, sin repetir ni saltear.
@@ -297,11 +292,12 @@ public class NotificacionesEndpointTests(PostgresFixture postgres) : IClassFixtu
         var orden = await RecibirAsignadaAsync(p, ana.Id);
         var antes = await TotalEnLaBaseAsync(api);
 
-        // Transición inválida (recibido → listo para retirar), presupuesto sin ítems y entrega fuera de estado.
-        var transicion = await p.Recepcion.PostAsJsonAsync(
-            $"{Reparaciones}/{orden.Id}/estado", new CambiarEstadoRequest("listo_para_retirar"));
+        // Acción fuera de estado (terminar una orden recibida), presupuesto sin ítems y entrega fuera de estado.
+        var transicion = await AyudasOrdenes.TerminarAsync(p.Admin, orden.Id);
+        Assert.Equal(HttpStatusCode.OK, (await AyudasOrdenes.IniciarDiagnosticoAsync(p.Tecnico, orden.Id)).StatusCode);
+        antes = await TotalEnLaBaseAsync(api);
         var presupuesto = await p.Recepcion.PostAsJsonAsync(
-            $"{Reparaciones}/{orden.Id}/presupuestos", new CrearVersionPresupuestoRequest([]));
+            $"{Reparaciones}/{orden.Id}/presupuestos", new CrearVersionPresupuestoRequest([], Enviar: true));
         var entrega = await p.Recepcion.PostAsJsonAsync(
             $"{Reparaciones}/{orden.Id}/entrega", new EntregarOrdenRequest("30_dias", 1000m, "efectivo"));
 

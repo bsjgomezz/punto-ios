@@ -8,32 +8,30 @@ using PuntoIOS.UnitTests.Notificaciones;
 
 namespace PuntoIOS.UnitTests.Reparaciones;
 
+/// <summary>Acciones de estado sin presupuesto ni cobro: recibir, diagnosticar, no realizar, terminar y cancelar.</summary>
 public class CambiarEstadoOrdenHandlerTests
 {
-    private static readonly DateTimeOffset Ahora = new(2026, 11, 8, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Ahora = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
     private static readonly Guid LocalId = Guid.NewGuid();
     private static readonly Guid UsuarioId = Guid.NewGuid();
-
-    private static readonly string[] HastaPresupuestoEnviado =
-    [
-        EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico,
-        EstadosDeReparacion.EsperandoPresupuesto, EstadosDeReparacion.PresupuestoEnviado,
-    ];
+    private const string InformeValido = "La placa tiene un corto en la línea principal: no tiene arreglo.";
 
     private readonly ClienteRepoEnMemoria _clientes = new();
     private readonly DispositivoRepoEnMemoria _dispositivos = new();
     private readonly AuditoriaRepoEnMemoria _auditoria = new();
     private readonly OrdenRepoEnMemoria _ordenes = new();
     private readonly OrdenReparacion _orden;
+    private readonly Cliente _ana;
+    private readonly Dispositivo _iphone;
 
     public CambiarEstadoOrdenHandlerTests()
     {
-        var ana = Cliente.Registrar(LocalId, "Ana", "Pérez", "3498 111111", null, null, null, null, Ahora);
-        _clientes.Clientes.Add(ana);
-        var iphone = Dispositivo.Registrar(LocalId, ana.Id, "Apple", "iPhone 13", null, null, null, null, null, Ahora);
-        _dispositivos.Dispositivos.Add(iphone);
+        _ana = Cliente.Registrar(LocalId, "Ana", "Pérez", "3498 111111", null, null, null, null, Ahora);
+        _clientes.Clientes.Add(_ana);
+        _iphone = Dispositivo.Registrar(LocalId, _ana.Id, "Apple", "iPhone 13", null, null, null, null, null, Ahora);
+        _dispositivos.Dispositivos.Add(_iphone);
         _orden = OrdenReparacion.Recibir(
-            LocalId, ana.Id, iphone.Id, "No carga", [TiposDeReparacion.ConectorDeCarga], null, null, null,
+            LocalId, _ana.Id, _iphone.Id, "No carga", [TiposDeReparacion.ConectorDeCarga], null, null, null,
             TiposDeDesbloqueo.Pin, "cifrado", null, Ahora);
         _ordenes.Ordenes.Add(_orden);
     }
@@ -43,23 +41,16 @@ public class CambiarEstadoOrdenHandlerTests
             new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
             Notificadores.SinDestinatarios(_clientes, _dispositivos));
 
-    /// <summary>Mueve la orden directo en el dominio (sin pasar por el handler ni dejar auditoría).</summary>
-    private void Llevar(params string[] estados)
-    {
-        foreach (var estado in estados)
-        {
-            _orden.CambiarEstado(estado);
-        }
-    }
+    private void Llevar(string estado) => OrdenesDePrueba.En(_orden, estado, Ahora.AddDays(-1));
 
     [Fact]
     public async Task Cada_solicitud_corre_una_vez_con_la_orden_bloqueada_aunque_se_rechace()
     {
-        // Dos cambios simultáneos validarían la transición contra el mismo estado viejo: la lectura va dentro del bloqueo.
-        await Crear().HandleAsync(new CambiarEstadoOrdenCommand(Guid.NewGuid(), EstadosDeReparacion.EnPruebas), default);
+        // Dos acciones simultáneas validarían contra el mismo estado viejo: la lectura va dentro del bloqueo.
+        await Crear().HandleAsync(new CambiarEstadoOrdenCommand(Guid.NewGuid(), AccionDeEstado.EmpezarDiagnostico), default);
         Assert.Equal(1, _ordenes.EjecucionesBloqueadas);
 
-        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, EstadosDeReparacion.EnPruebas), default);
+        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, AccionDeEstado.EmpezarDiagnostico), default);
 
         Assert.True(resultado.EsExitoso);
         Assert.Equal(2, _ordenes.EjecucionesBloqueadas);
@@ -69,126 +60,34 @@ public class CambiarEstadoOrdenHandlerTests
     [Fact]
     public async Task Una_orden_inexistente_devuelve_no_encontrado()
     {
-        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(Guid.NewGuid(), EstadosDeReparacion.EnPruebas), default);
+        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(Guid.NewGuid(), AccionDeEstado.EmpezarDiagnostico), default);
 
         Assert.Equal("orden_inexistente", resultado.Error!.Codigo);
         Assert.Empty(_auditoria.Registros);
     }
 
     [Theory]
-    [InlineData("teletransportado")]
-    [InlineData(" ")]
-    [InlineData((string?)null)]
-    public async Task Un_estado_que_no_existe_se_rechaza(string? estado)
+    [InlineData(AccionDeEstado.EnviarPresupuesto)]
+    [InlineData(AccionDeEstado.AprobarPresupuesto)]
+    [InlineData(AccionDeEstado.RechazarPresupuesto)]
+    [InlineData(AccionDeEstado.Entregar)]
+    public async Task Las_acciones_con_datos_propios_no_se_hacen_aca(AccionDeEstado accion)
     {
-        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, estado), default);
+        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, accion), default);
 
-        Assert.Equal("estado_invalido", resultado.Error!.Codigo);
-        Assert.Equal(EstadosDeReparacion.Recibido, _orden.Estado);
+        Assert.Equal(CambiarEstadoOrdenHandler.AccionNoSoportada, resultado.Error!.Codigo);
+        Assert.Equal(0, _ordenes.EjecucionesBloqueadas);
         Assert.Empty(_auditoria.Registros);
     }
 
-    [Theory]
-    [InlineData("recibido")]
-    public async Task Una_transicion_no_permitida_desde_el_estado_actual_se_rechaza(string estado)
-    {
-        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, estado), default);
-
-        Assert.Equal("transicion_invalida", resultado.Error!.Codigo);
-        Assert.Equal(EstadosDeReparacion.Recibido, _orden.Estado);
-        Assert.Empty(_auditoria.Registros);
-        Assert.Equal(0, _ordenes.Guardados);
-    }
-
-    [Theory]
-    [InlineData(EstadosDeReparacion.Aprobado)]
-    [InlineData(EstadosDeReparacion.PresupuestoRechazado)]
-    public async Task Aprobar_o_rechazar_el_presupuesto_no_se_hace_con_el_cambio_generico_aunque_la_tabla_lo_permita(string estado)
-    {
-        Llevar([.. HastaPresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion]);
-        Assert.True(MaquinaDeEstados.PuedeTransicionar(_orden.Estado, estado));
-
-        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, estado), default);
-
-        Assert.Equal("usar_respuesta_presupuesto", resultado.Error!.Codigo);
-        Assert.Equal(EstadosDeReparacion.EsperandoAprobacion, _orden.Estado);
-        Assert.Empty(_auditoria.Registros);
-        Assert.Equal(0, _ordenes.Guardados);
-    }
-
     [Fact]
-    public async Task Entregar_no_se_hace_con_el_cambio_generico_aunque_la_tabla_no_lo_permita()
+    public async Task Empezar_a_diagnosticar_pasa_de_recibido_a_diagnosticando_y_deja_registro()
     {
-        // Desde "recibido" la tabla ni siquiera lo permitiría, pero el chequeo de "usar_entrega" va primero.
-        Assert.False(MaquinaDeEstados.PuedeTransicionar(_orden.Estado, EstadosDeReparacion.Entregado));
-
-        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, EstadosDeReparacion.Entregado), default);
-
-        Assert.Equal("usar_entrega", resultado.Error!.Codigo);
-        Assert.Equal(EstadosDeReparacion.Recibido, _orden.Estado);
-        Assert.Empty(_auditoria.Registros);
-        Assert.Equal(0, _ordenes.Guardados);
-    }
-
-    [Fact]
-    public async Task Entregar_no_se_hace_con_el_cambio_generico_aunque_la_tabla_lo_permita()
-    {
-        Llevar(
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.Aprobado,
-            EstadosDeReparacion.EnReparacion, EstadosDeReparacion.ReparacionCompletada, EstadosDeReparacion.ListoParaRetirar);
-        Assert.True(MaquinaDeEstados.PuedeTransicionar(_orden.Estado, EstadosDeReparacion.Entregado));
-
-        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, EstadosDeReparacion.Entregado), default);
-
-        Assert.Equal("usar_entrega", resultado.Error!.Codigo);
-        Assert.Equal(EstadosDeReparacion.ListoParaRetirar, _orden.Estado);
-        Assert.True(_orden.TieneDesbloqueo);
-        Assert.Empty(_auditoria.Registros);
-        Assert.Equal(0, _ordenes.Guardados);
-    }
-
-    [Fact]
-    public async Task Listo_para_retirar_no_ofrece_entregado_como_estado_disponible()
-    {
-        Llevar(
-            EstadosDeReparacion.EnPruebas, EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.EsperandoPresupuesto,
-            EstadosDeReparacion.PresupuestoEnviado, EstadosDeReparacion.EsperandoAprobacion, EstadosDeReparacion.Aprobado,
-            EstadosDeReparacion.EnReparacion);
-
-        var resultado = await Crear().HandleAsync(
-            new CambiarEstadoOrdenCommand(_orden.Id, EstadosDeReparacion.ReparacionCompletada), default);
-        Assert.True(resultado.EsExitoso);
-        resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, EstadosDeReparacion.ListoParaRetirar), default);
-
-        // En la tabla "entregado" es el único destino, pero solo se llega con el endpoint de entrega.
-        Assert.True(resultado.EsExitoso);
-        Assert.Empty(resultado.Valor!.EstadosDisponibles);
-    }
-
-    [Fact]
-    public async Task Esperando_aprobacion_no_ofrece_aprobado_ni_presupuesto_rechazado_como_estados_disponibles()
-    {
-        Llevar(HastaPresupuestoEnviado);
-
-        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, EstadosDeReparacion.EsperandoAprobacion), default);
-
-        // En la tabla son los únicos dos destinos, pero solo se llega a ellos respondiendo el presupuesto.
-        Assert.True(resultado.EsExitoso);
-        Assert.Equal(EstadosDeReparacion.EsperandoAprobacion, resultado.Valor!.Estado);
-        Assert.DoesNotContain(EstadosDeReparacion.Aprobado, resultado.Valor.EstadosDisponibles);
-        Assert.DoesNotContain(EstadosDeReparacion.PresupuestoRechazado, resultado.Valor.EstadosDisponibles);
-        Assert.Empty(resultado.Valor.EstadosDisponibles);
-    }
-
-    [Fact]
-    public async Task Una_transicion_valida_cambia_el_estado_y_deja_registro_del_anterior_y_el_nuevo()
-    {
-        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, EstadosDeReparacion.EnPruebas), default);
+        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, AccionDeEstado.EmpezarDiagnostico), default);
 
         Assert.True(resultado.EsExitoso);
-        Assert.Equal(EstadosDeReparacion.EnPruebas, resultado.Valor!.Estado);
-        Assert.Equal([EstadosDeReparacion.EnDiagnostico, EstadosDeReparacion.Cancelado], resultado.Valor.EstadosDisponibles);
+        Assert.Equal(EstadosDeReparacion.Diagnosticando, resultado.Valor!.Estado);
+        Assert.Null(resultado.Valor.PlazoRetiroDesde);
         Assert.Equal(1, _ordenes.Guardados);
 
         var registro = Assert.Single(_auditoria.Registros);
@@ -196,15 +95,178 @@ public class CambiarEstadoOrdenHandlerTests
         Assert.Equal(EntidadesAuditadas.Reparacion, registro.Entidad);
         Assert.Equal((_orden.Id, UsuarioId, Ahora), (registro.EntidadId, registro.UsuarioId, registro.Fecha));
         var cambio = Assert.Single(registro.Cambios);
-        Assert.Equal(new CambioDeCampo("estado", EstadosDeReparacion.Recibido, EstadosDeReparacion.EnPruebas), cambio);
+        Assert.Equal(new CambioDeCampo("estado", EstadosDeReparacion.Recibido, EstadosDeReparacion.Diagnosticando), cambio);
     }
 
     [Fact]
-    public async Task Al_cancelar_la_orden_queda_sin_estados_disponibles()
+    public async Task Recibir_pasa_un_pedido_web_de_a_la_espera_de_recibir_a_recibido()
     {
-        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, EstadosDeReparacion.Cancelado), default);
+        var pedido = OrdenReparacion.PendienteDeRecepcion(LocalId, _ana.Id, _iphone.Id, "No enciende", Ahora);
+        _ordenes.Ordenes.Add(pedido);
+
+        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(pedido.Id, AccionDeEstado.Recibir), default);
 
         Assert.True(resultado.EsExitoso);
-        Assert.Empty(resultado.Valor!.EstadosDisponibles);
+        Assert.Equal(EstadosDeReparacion.Recibido, pedido.Estado);
+        Assert.Equal(
+            new CambioDeCampo("estado", EstadosDeReparacion.EsperandoRecepcion, EstadosDeReparacion.Recibido),
+            Assert.Single(Assert.Single(_auditoria.Registros).Cambios));
+    }
+
+    [Fact]
+    public async Task Repetir_una_accion_responde_409_ya_en_estado_sin_registrar_nada()
+    {
+        Llevar(EstadosDeReparacion.Diagnosticando);
+
+        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, AccionDeEstado.EmpezarDiagnostico), default);
+
+        Assert.Equal(CambiarEstadoOrdenHandler.YaEnEstado, resultado.Error!.Codigo);
+        Assert.Contains("Diagnosticando", resultado.Error.Mensaje);
+        Assert.Empty(_auditoria.Registros);
+        Assert.Equal(0, _ordenes.Guardados);
+    }
+
+    [Theory]
+    [InlineData(AccionDeEstado.Recibir, EstadosDeReparacion.Diagnosticando)]
+    [InlineData(AccionDeEstado.EmpezarDiagnostico, EstadosDeReparacion.Aprobado)]
+    [InlineData(AccionDeEstado.NoRealizar, EstadosDeReparacion.Recibido)]
+    [InlineData(AccionDeEstado.NoRealizar, EstadosDeReparacion.EsperandoAprobacion)]
+    [InlineData(AccionDeEstado.Terminar, EstadosDeReparacion.EsperandoAprobacion)]
+    [InlineData(AccionDeEstado.Terminar, EstadosDeReparacion.Diagnosticando)]
+    [InlineData(AccionDeEstado.Cancelar, EstadosDeReparacion.Diagnosticando)]
+    [InlineData(AccionDeEstado.Cancelar, EstadosDeReparacion.Aprobado)]
+    [InlineData(AccionDeEstado.Cancelar, EstadosDeReparacion.Entregado)]
+    public async Task Una_accion_fuera_de_su_estado_se_rechaza_con_409(AccionDeEstado accion, string estado)
+    {
+        Llevar(estado);
+        var guardadoAntes = _ordenes.Guardados;
+
+        var resultado = await Crear().HandleAsync(
+            new CambiarEstadoOrdenCommand(_orden.Id, accion, Informe: InformeValido, ConfirmaTesteo: true), default);
+
+        Assert.Equal(CambiarEstadoOrdenHandler.TransicionInvalida, resultado.Error!.Codigo);
+        Assert.Equal(estado, _orden.Estado);
+        Assert.Empty(_auditoria.Registros);
+        Assert.Equal(guardadoAntes, _ordenes.Guardados);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   corto   ")]
+    public async Task No_realizar_exige_un_informe_de_al_menos_10_caracteres(string? informe)
+    {
+        Llevar(EstadosDeReparacion.Diagnosticando);
+
+        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(_orden.Id, AccionDeEstado.NoRealizar, informe), default);
+
+        Assert.Equal(CambiarEstadoOrdenHandler.InformeInvalido, resultado.Error!.Codigo);
+        Assert.Equal(EstadosDeReparacion.Diagnosticando, _orden.Estado);
+        Assert.Null(_orden.InformeNoRealizado);
+        Assert.Empty(_auditoria.Registros);
+    }
+
+    [Fact]
+    public async Task No_realizar_rechaza_un_informe_de_mas_de_2000_caracteres()
+    {
+        Llevar(EstadosDeReparacion.Diagnosticando);
+
+        var resultado = await Crear().HandleAsync(
+            new CambiarEstadoOrdenCommand(_orden.Id, AccionDeEstado.NoRealizar, new string('x', 2001)), default);
+
+        Assert.Equal(CambiarEstadoOrdenHandler.InformeInvalido, resultado.Error!.Codigo);
+        Assert.Empty(_auditoria.Registros);
+    }
+
+    [Fact]
+    public async Task No_realizar_pasa_a_devolucion_sin_reparar_guarda_el_informe_y_arranca_el_plazo()
+    {
+        Llevar(EstadosDeReparacion.Diagnosticando);
+
+        var resultado = await Crear().HandleAsync(
+            new CambiarEstadoOrdenCommand(_orden.Id, AccionDeEstado.NoRealizar, $"  {InformeValido}  "), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(EstadosDeReparacion.DevolucionSinReparar, resultado.Valor!.Estado);
+        Assert.Equal(InformeValido, resultado.Valor.InformeNoRealizado);
+        Assert.Equal(Ahora, resultado.Valor.PlazoRetiroDesde);
+        var registro = Assert.Single(_auditoria.Registros);
+        Assert.Equal(
+            [
+                new CambioDeCampo("estado", EstadosDeReparacion.Diagnosticando, EstadosDeReparacion.DevolucionSinReparar),
+                new CambioDeCampo(CambiarEstadoOrdenHandler.CampoInforme, null, InformeValido),
+            ],
+            registro.Cambios);
+    }
+
+    [Fact]
+    public async Task Terminar_exige_confirmar_el_testeo()
+    {
+        Llevar(EstadosDeReparacion.Aprobado);
+
+        var resultado = await Crear().HandleAsync(
+            new CambiarEstadoOrdenCommand(_orden.Id, AccionDeEstado.Terminar, ConfirmaTesteo: false), default);
+
+        Assert.Equal(CambiarEstadoOrdenHandler.ConfirmacionRequerida, resultado.Error!.Codigo);
+        Assert.Equal(EstadosDeReparacion.Aprobado, _orden.Estado);
+        Assert.Null(_orden.PlazoRetiroDesde);
+        Assert.Empty(_auditoria.Registros);
+    }
+
+    [Fact]
+    public async Task Terminar_pasa_a_listo_para_retirar_arranca_el_plazo_y_registra_el_testeo()
+    {
+        Llevar(EstadosDeReparacion.Aprobado);
+
+        var resultado = await Crear().HandleAsync(
+            new CambiarEstadoOrdenCommand(_orden.Id, AccionDeEstado.Terminar, ConfirmaTesteo: true), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(EstadosDeReparacion.ListoParaRetirar, resultado.Valor!.Estado);
+        Assert.Equal(Ahora, resultado.Valor.PlazoRetiroDesde);
+        Assert.Contains(
+            new CambioDeCampo(CambiarEstadoOrdenHandler.CampoTesteo, null, "si"), Assert.Single(_auditoria.Registros).Cambios);
+    }
+
+    [Theory]
+    [InlineData(EstadosDeReparacion.Recibido)]
+    [InlineData(EstadosDeReparacion.EsperandoRecepcion)]
+    public async Task Cancelar_se_puede_a_la_espera_de_recibir_o_recibido(string estado)
+    {
+        var orden = estado == EstadosDeReparacion.EsperandoRecepcion
+            ? OrdenReparacion.PendienteDeRecepcion(LocalId, _ana.Id, _iphone.Id, "No enciende", Ahora)
+            : _orden;
+        if (orden != _orden)
+        {
+            _ordenes.Ordenes.Add(orden);
+        }
+
+        var resultado = await Crear().HandleAsync(new CambiarEstadoOrdenCommand(orden.Id, AccionDeEstado.Cancelar), default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(EstadosDeReparacion.Cancelado, orden.Estado);
+        Assert.False(EstadosDeReparacion.EstaActivo(orden.Estado));
+    }
+
+    [Fact]
+    public async Task Avisa_al_tecnico_del_cambio_de_estado()
+    {
+        var tecnicoId = Guid.NewGuid();
+        var orden = OrdenReparacion.Recibir(
+            LocalId, _ana.Id, _iphone.Id, "No carga", [TiposDeReparacion.ConectorDeCarga], null, tecnicoId, null,
+            null, null, null, Ahora);
+        _ordenes.Ordenes.Add(orden);
+        var notificaciones = new NotificacionRepoEnMemoria();
+        var destinatarios = new DestinatariosEnMemoria().Con(tecnicoId);
+        var handler = new CambiarEstadoOrdenHandler(
+            _ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
+            new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
+            new PuntoIOS.Application.Features.Notificaciones.NotificadorDeReparaciones(notificaciones, destinatarios, _clientes, _dispositivos));
+
+        await handler.HandleAsync(new CambiarEstadoOrdenCommand(orden.Id, AccionDeEstado.EmpezarDiagnostico), default);
+
+        var aviso = Assert.Single(notificaciones.Notificaciones);
+        Assert.Equal(tecnicoId, aviso.UsuarioId);
+        Assert.Equal($"Orden {orden.Numero}: empezó el diagnóstico", aviso.Titulo);
     }
 }

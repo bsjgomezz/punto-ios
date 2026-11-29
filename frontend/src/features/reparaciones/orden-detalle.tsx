@@ -7,9 +7,11 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import type { CambioDeCampo } from "@/features/clientes/api";
+import { PROVEEDOR_VACIO, SelectorDeProveedor, type ValorProveedor } from "@/features/proveedores/selector-de-proveedor";
 import { ApiError, apiGet } from "@/lib/api/client";
 import {
   AVISO_FECHA_ESTIMADA,
+  CALIDADES_SUGERIDAS,
   CHECKLIST_CATALOGO,
   ESTADOS_ENTREGABLES,
   METODOS_DE_PAGO,
@@ -20,6 +22,7 @@ import {
   actualizarDatosTecnicos,
   cambiarEstadoDeOrden,
   crearVersionPresupuesto,
+  eliminarPresupuestoVigente,
   entregarOrden,
   formatearFecha,
   formatearMonto,
@@ -38,6 +41,7 @@ import {
   type DatosTecnicos,
   type Foto,
   type ItemPresupuesto,
+  type NuevoItemPresupuesto,
   type Orden,
   type TipoDesbloqueo,
   type VersionDePresupuesto,
@@ -59,6 +63,7 @@ const ACCIONES: Record<string, string> = {
   editado: "Editó datos de la orden",
   presupuesto_creado: "Presupuesto creado",
   presupuesto_respondido: "Presupuesto respondido",
+  presupuesto_eliminado: "Presupuesto eliminado",
   entrega_registrada: "Registró la entrega",
 };
 
@@ -111,6 +116,12 @@ function mensajeDeErrorDePresupuesto(error: unknown): string {
   return "No se pudo guardar el presupuesto. Verificá la conexión e intentá de nuevo.";
 }
 
+function mensajeDeErrorDeEliminar(error: unknown): string {
+  if (error instanceof ApiError && error.status === 403) return "Tu rol no permite eliminar presupuestos de la orden.";
+  if (error instanceof ApiError && error.problem?.title) return error.problem.title;
+  return "No se pudo eliminar el presupuesto. Verificá la conexión e intentá de nuevo.";
+}
+
 function mensajeDeErrorDeRespuesta(error: unknown): string {
   if (error instanceof ApiError && error.status === 403) return "Tu rol no permite aprobar o rechazar presupuestos.";
   if (error instanceof ApiError && error.problem?.title) return error.problem.title;
@@ -152,23 +163,124 @@ function valorDeEntrega(campo: string, valor: string | null): string {
   return valor;
 }
 
-/** Una fila del editor de ítems del presupuesto: el monto va como string, tal cual está en el input. */
-type FilaPresupuesto = { clave: number; tipo: string; descripcion: string; monto: string };
+const TIPO_MANO_DE_OBRA = "mano_obra";
+const TIPO_REPUESTO = "repuesto";
 
-const filaVacia = (clave: number): FilaPresupuesto => ({ clave, tipo: TIPOS_DE_ITEM_PRESUPUESTO[0].codigo, descripcion: "", monto: "" });
+/**
+ * Una fila del editor de ítems del presupuesto: el monto va como string, tal cual está en el input. Descripción,
+ * marca, calidad y proveedor solo se ven (y se mandan) en los repuestos: la mano de obra lleva solo el monto.
+ * `descripcionManoDeObra`: al editar, la descripción propia que ya tenía una mano de obra (no se ve en el formulario,
+ * pero se vuelve a mandar para no perderla en la versión nueva).
+ */
+type FilaPresupuesto = {
+  clave: number;
+  tipo: string;
+  descripcion: string;
+  monto: string;
+  marca: string;
+  calidad: string;
+  proveedor: ValorProveedor;
+  descripcionManoDeObra?: string;
+};
+
+const filaVacia = (clave: number): FilaPresupuesto => ({
+  clave,
+  tipo: TIPOS_DE_ITEM_PRESUPUESTO[0].codigo,
+  descripcion: "",
+  monto: "",
+  marca: "",
+  calidad: "",
+  proveedor: PROVEEDOR_VACIO,
+});
+
+const esManoDeObra = (fila: FilaPresupuesto) => fila.tipo === TIPO_MANO_DE_OBRA;
+
+/**
+ * Filas del formulario con los ítems de una versión, para editarla (al guardar se crea una versión nueva). El
+ * proveedor queda elegido con su id y el nombre que se copió a la versión.
+ */
+function filasDeVersion(version: VersionDePresupuesto, nuevaClave: () => number): FilaPresupuesto[] {
+  if (version.items.length === 0) return [filaVacia(nuevaClave())];
+  const nombreManoDeObra = nombreDeTipoItemPresupuesto(TIPO_MANO_DE_OBRA);
+  return version.items.map((item) => {
+    const manoDeObra = item.tipo === TIPO_MANO_DE_OBRA;
+    return {
+      clave: nuevaClave(),
+      tipo: item.tipo,
+      descripcion: manoDeObra ? "" : item.descripcion,
+      descripcionManoDeObra: manoDeObra && item.descripcion !== nombreManoDeObra ? item.descripcion : undefined,
+      monto: String(item.monto),
+      marca: item.marca ?? "",
+      calidad: item.calidad ?? "",
+      proveedor:
+        item.proveedorId && item.proveedorNombre
+          ? { texto: item.proveedorNombre, proveedor: { id: item.proveedorId, nombre: item.proveedorNombre } }
+          : PROVEEDOR_VACIO,
+    };
+  });
+}
 
 const montoDeFila = (fila: FilaPresupuesto) => {
   const monto = Number(fila.monto);
   return fila.monto.trim() !== "" && Number.isFinite(monto) ? monto : 0;
 };
 
-const filaCompleta = (fila: FilaPresupuesto) => fila.descripcion.trim() !== "" && montoDeFila(fila) > 0;
+/** Mano de obra: alcanza con el monto. Repuesto: además la descripción (marca y proveedor se revisan al guardar). */
+const filaCompleta = (fila: FilaPresupuesto) => montoDeFila(fila) > 0 && (esManoDeObra(fila) || fila.descripcion.trim() !== "");
 
-/** Las filas que quedaron del todo vacías no se mandan; el resto va tal cual y lo valida el backend. */
-function itemsDeFilas(filas: FilaPresupuesto[]): ItemPresupuesto[] {
+/** Fila sin nada escrito en los campos que se ven para su tipo: no se manda. */
+const filaSinDatos = (fila: FilaPresupuesto) =>
+  fila.monto.trim() === "" &&
+  (esManoDeObra(fila) || [fila.descripcion, fila.marca, fila.calidad, fila.proveedor.texto].every((t) => t.trim() === ""));
+
+/** Lo que le falta a un repuesto para poder guardarse (marca y proveedor elegido), o null si no le falta nada. */
+function faltanteDeFila(fila: FilaPresupuesto): string | null {
+  if (fila.tipo !== TIPO_REPUESTO || filaSinDatos(fila)) return null;
+  const sinMarca = fila.marca.trim() === "";
+  const sinProveedor = fila.proveedor.proveedor === null;
+  if (sinMarca && sinProveedor) return "Falta la marca y elegir el proveedor de la lista (o agregarlo con +).";
+  if (sinMarca) return "Falta la marca.";
+  if (sinProveedor) return "Falta elegir el proveedor de la lista (o agregarlo con +).";
+  return null;
+}
+
+/**
+ * Las filas que quedaron del todo vacías no se mandan; el resto va tal cual y lo valida el backend. La mano de obra
+ * va sin descripción (el backend la guarda como "Mano de obra"), salvo la propia que ya tenía al editar.
+ */
+function itemsDeFilas(filas: FilaPresupuesto[]): NuevoItemPresupuesto[] {
   return filas
-    .filter((f) => f.descripcion.trim() !== "" || f.monto.trim() !== "")
-    .map((f) => ({ tipo: f.tipo, descripcion: f.descripcion.trim(), monto: montoDeFila(f) }));
+    .filter((f) => !filaSinDatos(f))
+    .map((f) =>
+      esManoDeObra(f)
+        ? f.descripcionManoDeObra
+          ? { tipo: f.tipo, descripcion: f.descripcionManoDeObra, monto: montoDeFila(f) }
+          : { tipo: f.tipo, monto: montoDeFila(f) }
+        : {
+            tipo: f.tipo,
+            descripcion: f.descripcion.trim(),
+            monto: montoDeFila(f),
+            marca: f.marca.trim(),
+            calidad: f.calidad.trim() || undefined,
+            proveedorId: f.proveedor.proveedor?.id,
+          },
+    );
+}
+
+/** "Repuesto: Pantalla"; una mano de obra sin descripción propia se muestra solo como "Mano de obra". */
+function textoDeItem(item: ItemPresupuesto): string {
+  const tipo = nombreDeTipoItemPresupuesto(item.tipo);
+  return item.tipo === TIPO_MANO_DE_OBRA && item.descripcion === tipo ? tipo : `${tipo}: ${item.descripcion}`;
+}
+
+/** Segunda línea de un repuesto: "Marca X · Calidad OLED · Proveedor Y" (lo que tenga), o null. */
+function detalleDeRepuesto(item: ItemPresupuesto): string | null {
+  const partes = [
+    item.marca ? `Marca ${item.marca}` : null,
+    item.calidad ? `Calidad ${item.calidad}` : null,
+    item.proveedorNombre ? `Proveedor ${item.proveedorNombre}` : null,
+  ].filter((parte): parte is string => parte !== null);
+  return partes.length > 0 ? partes.join(" · ") : null;
 }
 
 /** Estado del formulario de datos técnicos: los textos van como string ("" si no hay nada). */
@@ -270,6 +382,15 @@ function TextoDeRegistro({ registro }: { registro: Registro }) {
       </span>
     );
   }
+  if (registro.accion === "presupuesto_eliminado") {
+    // "anterior" es la versión eliminada; "nuevo", la que quedó vigente (vacío si no quedó ninguna).
+    const version = registro.cambios?.find((c) => c.campo === "version_presupuesto")?.anterior;
+    return (
+      <span>
+        Eliminó la versión <strong>{version ?? "?"}</strong> del presupuesto
+      </span>
+    );
+  }
   if (registro.accion === "entrega_registrada" && registro.cambios && registro.cambios.length > 0) {
     return (
       <span>
@@ -322,10 +443,15 @@ export function OrdenDetalle({ id }: { id: string }) {
   const [filasPresupuesto, setFilasPresupuesto] = useState<FilaPresupuesto[]>(() => [filaVacia(0)]);
   const [guardandoPresupuesto, setGuardandoPresupuesto] = useState(false);
   const [errorPresupuesto, setErrorPresupuesto] = useState<string | null>(null);
-  // Las versiones anteriores se piden solo cuando se despliegan (la vigente ya viene con la orden).
+  // Se prende al intentar guardar con repuestos sin marca o sin proveedor elegido: muestra qué le falta a cada uno.
+  const [mostrarFaltantes, setMostrarFaltantes] = useState(false);
+  // El formulario de ítems está cerrado (null) hasta que se elige crear o editar el presupuesto.
+  const [modoPresupuesto, setModoPresupuesto] = useState<"crear" | "editar" | null>(null);
+  const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
+  const [eliminandoPresupuesto, setEliminandoPresupuesto] = useState(false);
+  const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
+  // Todas las versiones (también las eliminadas): se piden cuando hay una vigente y cada vez que cambia cuál es.
   const [versiones, setVersiones] = useState<VersionDePresupuesto[] | null>(null);
-  const [mostrandoVersiones, setMostrandoVersiones] = useState(false);
-  const [cargandoVersiones, setCargandoVersiones] = useState(false);
   const [errorVersiones, setErrorVersiones] = useState<string | null>(null);
   // Qué respuesta se está registrando (null si ninguna): sirve para deshabilitar los dos botones y rotular el que se apretó.
   const [respondiendo, setRespondiendo] = useState<"aprobar" | "rechazar" | null>(null);
@@ -364,6 +490,24 @@ export function OrdenDetalle({ id }: { id: string }) {
       });
     return () => controller.abort();
   }, [user, id, recarga]);
+
+  const idVigente = estado?.kind === "listo" ? (estado.orden.presupuestoVigente?.id ?? null) : null;
+
+  // Las versiones anteriores se muestran con su cantidad: se piden apenas hay una vigente y de nuevo cuando la
+  // vigente cambia (se creó una versión o se eliminó la vigente). Una respuesta no cambia las anteriores.
+  useEffect(() => {
+    if (!token || !idVigente) return;
+    const controller = new AbortController();
+    listarVersionesPresupuesto(token, id, controller.signal)
+      .then((lista) => {
+        setVersiones(Array.isArray(lista) ? lista : []);
+        setErrorVersiones(null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setErrorVersiones("No se pudieron cargar las versiones anteriores del presupuesto.");
+      });
+    return () => controller.abort();
+  }, [token, id, idVigente]);
 
   async function subirFotos(archivos: FileList | null) {
     if (!archivos || archivos.length === 0 || !user) return;
@@ -453,22 +597,42 @@ export function OrdenDetalle({ id }: { id: string }) {
     setFilasPresupuesto((actuales) => actuales.filter((f) => f.clave !== clave));
   }
 
-  function cambiarFilaPresupuesto(clave: number, campo: "tipo" | "descripcion" | "monto", valor: string) {
+  function cambiarFilaPresupuesto(
+    clave: number,
+    campo: "tipo" | "descripcion" | "monto" | "marca" | "calidad",
+    valor: string,
+  ) {
     setFilasPresupuesto((actuales) => actuales.map((f) => (f.clave === clave ? { ...f, [campo]: valor } : f)));
+  }
+
+  function cambiarProveedorDeFila(clave: number, proveedor: ValorProveedor) {
+    setFilasPresupuesto((actuales) => actuales.map((f) => (f.clave === clave ? { ...f, proveedor } : f)));
+  }
+
+  /** Token para buscar o agregar proveedores desde el presupuesto (se pide recién al usarlos). */
+  async function obtenerToken(): Promise<string> {
+    if (token) return token;
+    if (!user) throw new Error("No hay sesión.");
+    return user.getIdToken();
   }
 
   async function guardarPresupuesto() {
     if (!user || !filasPresupuesto.some(filaCompleta)) return;
     setErrorPresupuesto(null);
+    // Cada repuesto necesita marca y un proveedor elegido: si falta, se marca en la fila y no se llama a la API.
+    if (filasPresupuesto.some((f) => faltanteDeFila(f) !== null)) {
+      setMostrarFaltantes(true);
+      return;
+    }
+    setMostrarFaltantes(false);
     setGuardandoPresupuesto(true);
     try {
       const t = token ?? (await user.getIdToken());
       const actualizada = await crearVersionPresupuesto(t, id, itemsDeFilas(filasPresupuesto));
       setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
+      // Guardado: se cierra el formulario. La vigente cambió, así que las versiones se vuelven a pedir solas.
+      setModoPresupuesto(null);
       setFilasPresupuesto([filaVacia(nuevaClaveDeFila())]);
-      // La lista de versiones anteriores quedó vieja: se vuelve a pedir la próxima vez que se despliegue.
-      setVersiones(null);
-      setMostrandoVersiones(false);
       // La versión nueva (y el cambio de estado, si lo hubo) quedan en el historial: se recarga solo eso.
       const historial = await historialDeOrden(t, id).catch(() => null);
       if (historial) setEstado((actual) => (actual?.kind === "listo" ? { ...actual, historial: historial.items } : actual));
@@ -476,6 +640,44 @@ export function OrdenDetalle({ id }: { id: string }) {
       setErrorPresupuesto(mensajeDeErrorDePresupuesto(error));
     } finally {
       setGuardandoPresupuesto(false);
+    }
+  }
+
+  /** Abre el formulario: vacío para crear, o con los ítems de la vigente para editar (guardar crea una versión nueva). */
+  function abrirFormularioPresupuesto(modo: "crear" | "editar") {
+    const vigente = estado?.kind === "listo" ? estado.orden.presupuestoVigente : null;
+    setFilasPresupuesto(modo === "editar" && vigente ? filasDeVersion(vigente, nuevaClaveDeFila) : [filaVacia(nuevaClaveDeFila())]);
+    setMostrarFaltantes(false);
+    setErrorPresupuesto(null);
+    setConfirmandoEliminar(false);
+    setErrorEliminar(null);
+    setModoPresupuesto(modo);
+  }
+
+  /** Cierra el formulario sin guardar nada. */
+  function cancelarFormularioPresupuesto() {
+    setModoPresupuesto(null);
+    setFilasPresupuesto([filaVacia(nuevaClaveDeFila())]);
+    setMostrarFaltantes(false);
+    setErrorPresupuesto(null);
+  }
+
+  async function eliminarPresupuesto() {
+    if (!user) return;
+    setErrorEliminar(null);
+    setEliminandoPresupuesto(true);
+    try {
+      const t = token ?? (await user.getIdToken());
+      const actualizada = await eliminarPresupuestoVigente(t, id);
+      setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
+      setConfirmandoEliminar(false);
+      // La eliminación (y el cambio de estado, si lo hubo) quedan en el historial: se recarga solo eso.
+      const historial = await historialDeOrden(t, id).catch(() => null);
+      if (historial) setEstado((actual) => (actual?.kind === "listo" ? { ...actual, historial: historial.items } : actual));
+    } catch (error) {
+      setErrorEliminar(mensajeDeErrorDeEliminar(error));
+    } finally {
+      setEliminandoPresupuesto(false);
     }
   }
 
@@ -487,9 +689,6 @@ export function OrdenDetalle({ id }: { id: string }) {
       const t = token ?? (await user.getIdToken());
       const actualizada = await responderPresupuesto(t, id, aprobado);
       setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
-      // La lista de versiones anteriores quedó vieja (la vigente ahora tiene respuesta): se vuelve a pedir al desplegarla.
-      setVersiones(null);
-      setMostrandoVersiones(false);
       // La respuesta (y el cambio de estado) quedan en el historial: se recarga solo eso, sin pisar la orden.
       const historial = await historialDeOrden(t, id).catch(() => null);
       if (historial) setEstado((actual) => (actual?.kind === "listo" ? { ...actual, historial: historial.items } : actual));
@@ -523,25 +722,6 @@ export function OrdenDetalle({ id }: { id: string }) {
     }
   }
 
-  async function alternarVersionesAnteriores() {
-    if (mostrandoVersiones) {
-      setMostrandoVersiones(false);
-      return;
-    }
-    setMostrandoVersiones(true);
-    if (versiones || !user) return;
-    setErrorVersiones(null);
-    setCargandoVersiones(true);
-    try {
-      const t = token ?? (await user.getIdToken());
-      setVersiones(await listarVersionesPresupuesto(t, id));
-    } catch {
-      setErrorVersiones("No se pudieron cargar las versiones anteriores del presupuesto.");
-    } finally {
-      setCargandoVersiones(false);
-    }
-  }
-
   async function mostrarDesbloqueo() {
     if (!user) return;
     setErrorDesbloqueo(null);
@@ -555,8 +735,10 @@ export function OrdenDetalle({ id }: { id: string }) {
 
   const orden = estado?.kind === "listo" ? estado.orden : null;
   const presupuestoVigente = orden?.presupuestoVigente ?? null;
-  const versionesAnteriores = versiones?.filter((v) => v.id !== presupuestoVigente?.id) ?? [];
+  // Sin vigente no se muestran (la sección solo ofrece crear); con vigente, todas las demás, eliminadas incluidas.
+  const versionesAnteriores = presupuestoVigente ? (versiones?.filter((v) => v.id !== presupuestoVigente.id) ?? []) : [];
   const totalPresupuestoNuevo = filasPresupuesto.reduce((suma, f) => suma + montoDeFila(f), 0);
+  const hayFaltantes = mostrarFaltantes && filasPresupuesto.some((f) => faltanteDeFila(f) !== null);
   const montoEntrega = montoEntregaCargado ?? "";
   // `!= null`: una orden sin los campos de entrega (undefined) cuenta como no entregada.
   const yaEntregada = orden?.entregadoEn != null;
@@ -756,7 +938,7 @@ export function OrdenDetalle({ id }: { id: string }) {
                   <span className="desbloqueo-oculto">
                     {NOMBRES_DESBLOQUEO[orden.desbloqueoTipo]} guardado
                     {puedeVerDesbloqueo && (
-                      <button type="button" className="btn btn-quiet btn-small" onClick={() => void mostrarDesbloqueo()}>
+                      <button type="button" className="btn btn-quiet" onClick={() => void mostrarDesbloqueo()}>
                         Ver {NOMBRES_DESBLOQUEO[orden.desbloqueoTipo].toLowerCase()}
                       </button>
                     )}
@@ -821,7 +1003,7 @@ export function OrdenDetalle({ id }: { id: string }) {
                           {componente}{" "}
                           <button
                             type="button"
-                            className="btn btn-quiet btn-small"
+                            className="chip-quitar"
                             aria-label={`Quitar ${componente}`}
                             disabled={guardandoDatosTecnicos}
                             onClick={() => quitarComponente(componente)}
@@ -849,7 +1031,7 @@ export function OrdenDetalle({ id }: { id: string }) {
                   />
                   <button
                     type="button"
-                    className="btn btn-quiet btn-small"
+                    className="btn btn-quiet"
                     disabled={!nuevoComponente.trim() || guardandoDatosTecnicos}
                     onClick={agregarComponente}
                   >
@@ -904,11 +1086,15 @@ export function OrdenDetalle({ id }: { id: string }) {
                   <strong>Versión {presupuestoVigente.numero}</strong>
                 </p>
                 <ul className="checklist-resultado" aria-label="Ítems del presupuesto vigente">
-                  {presupuestoVigente.items.map((item, i) => (
-                    <li key={i}>
-                      {nombreDeTipoItemPresupuesto(item.tipo)}: {item.descripcion} — {formatearMonto(item.monto)}
-                    </li>
-                  ))}
+                  {presupuestoVigente.items.map((item, i) => {
+                    const detalle = detalleDeRepuesto(item);
+                    return (
+                      <li key={i}>
+                        {textoDeItem(item)} — {formatearMonto(item.monto)}
+                        {detalle && <span className="client-meta presupuesto-item-detalle">{detalle}</span>}
+                      </li>
+                    );
+                  })}
                 </ul>
                 <p>
                   Total: <strong>{formatearMonto(presupuestoVigente.total)}</strong>
@@ -950,36 +1136,64 @@ export function OrdenDetalle({ id }: { id: string }) {
                     {errorRespuesta}
                   </p>
                 )}
-                <div className="form-actions">
-                  <button
-                    type="button"
-                    className="btn btn-quiet btn-small"
-                    aria-expanded={mostrandoVersiones}
-                    onClick={() => void alternarVersionesAnteriores()}
-                  >
-                    {mostrandoVersiones ? "Ocultar versiones anteriores" : "Ver versiones anteriores"}
-                  </button>
-                </div>
-                {mostrandoVersiones && cargandoVersiones && (
-                  <p className="list-count" role="status">
-                    Cargando versiones…
-                  </p>
+                {puedePresupuestar && modoPresupuesto === null && !confirmandoEliminar && (
+                  <div className="form-actions" role="group" aria-label="Acciones del presupuesto">
+                    <button type="button" className="btn btn-quiet" onClick={() => abrirFormularioPresupuesto("editar")}>
+                      Editar presupuesto
+                    </button>
+                    {/* Uno aprobado no se elimina: para cambiarlo se edita (se crea una versión nueva). */}
+                    {presupuestoVigente.respuestaAprobada !== true && (
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        onClick={() => {
+                          setErrorEliminar(null);
+                          setConfirmandoEliminar(true);
+                        }}
+                      >
+                        Eliminar presupuesto
+                      </button>
+                    )}
+                  </div>
                 )}
-                {mostrandoVersiones && errorVersiones && (
+                {confirmandoEliminar && (
+                  <div className="presupuesto-confirmacion">
+                    <p>¿Eliminar el presupuesto vigente? Queda registrado en el historial.</p>
+                    <div className="form-actions">
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={eliminandoPresupuesto}
+                        onClick={() => void eliminarPresupuesto()}
+                      >
+                        {eliminandoPresupuesto ? "Eliminando…" : "Sí, eliminar"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        disabled={eliminandoPresupuesto}
+                        onClick={() => setConfirmandoEliminar(false)}
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {errorEliminar && (
                   <p className="form-error" role="alert">
-                    {errorVersiones}
+                    {errorEliminar}
                   </p>
                 )}
-                {mostrandoVersiones && versiones && (
-                  versionesAnteriores.length === 0 ? (
-                    <p className="list-count">No hay versiones anteriores.</p>
-                  ) : (
+                {versionesAnteriores.length > 0 && (
+                  <details className="presupuesto-versiones">
+                    <summary>Versiones anteriores ({versionesAnteriores.length})</summary>
                     <ol className="history-list" aria-label="Versiones anteriores del presupuesto">
                       {versionesAnteriores.map((v) => (
                         <li key={v.id} className="history-item">
                           <p className="history-head">
                             <span>
                               Versión {v.numero}: <strong>{formatearMonto(v.total)}</strong>
+                              {v.eliminadaEn && <span className="version-eliminada">Eliminada</span>}
                             </span>
                             <span className="client-meta">
                               {v.creadoPor ? ` por ${v.creadoPor}` : ""} · {formatoFechaHora.format(new Date(v.creadoEn))}
@@ -988,68 +1202,138 @@ export function OrdenDetalle({ id }: { id: string }) {
                         </li>
                       ))}
                     </ol>
-                  )
+                  </details>
+                )}
+                {errorVersiones && (
+                  <p className="form-error" role="alert">
+                    {errorVersiones}
+                  </p>
                 )}
               </div>
             ) : (
-              <p className="list-count">Todavía no se presupuestó esta orden.</p>
-            )}
-
-            {puedePresupuestar && (
-              <div aria-label="Nueva versión del presupuesto" role="group">
-                <h3 className="client-form-title">Nueva versión</h3>
-                {filasPresupuesto.map((fila, i) => (
-                  <div key={fila.clave} className="form-actions" role="group" aria-label={`Ítem ${i + 1}`}>
-                    <select
-                      aria-label="Tipo"
-                      value={fila.tipo}
-                      disabled={guardandoPresupuesto}
-                      onChange={(e) => cambiarFilaPresupuesto(fila.clave, "tipo", e.target.value)}
-                    >
-                      {TIPOS_DE_ITEM_PRESUPUESTO.map((t) => (
-                        <option key={t.codigo} value={t.codigo}>
-                          {t.nombre}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      aria-label="Descripción"
-                      value={fila.descripcion}
-                      disabled={guardandoPresupuesto}
-                      placeholder="Ej.: cambio de módulo"
-                      onChange={(e) => cambiarFilaPresupuesto(fila.clave, "descripcion", e.target.value)}
-                    />
-                    <input
-                      aria-label="Monto"
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      inputMode="decimal"
-                      value={fila.monto}
-                      disabled={guardandoPresupuesto}
-                      onChange={(e) => cambiarFilaPresupuesto(fila.clave, "monto", e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-quiet btn-small"
-                      disabled={guardandoPresupuesto || filasPresupuesto.length === 1}
-                      onClick={() => quitarFilaPresupuesto(fila.clave)}
-                    >
-                      Quitar fila
+              <>
+                <p className="list-count">Todavía no se presupuestó esta orden.</p>
+                {puedePresupuestar && modoPresupuesto === null && (
+                  <div className="form-actions">
+                    <button type="button" className="btn" onClick={() => abrirFormularioPresupuesto("crear")}>
+                      Crear presupuesto
                     </button>
                   </div>
-                ))}
+                )}
+              </>
+            )}
+
+            {puedePresupuestar && modoPresupuesto !== null && (
+              <div
+                className="presupuesto-form"
+                aria-label={modoPresupuesto === "editar" ? "Editar presupuesto" : "Crear presupuesto"}
+                role="group"
+              >
+                {modoPresupuesto === "editar" && presupuestoVigente?.respuestaAprobada === true && (
+                  <p className="presupuesto-aviso">Al guardar, el cliente va a tener que aprobarlo de nuevo.</p>
+                )}
+                {filasPresupuesto.map((fila, i) => {
+                  const faltante = mostrarFaltantes ? faltanteDeFila(fila) : null;
+                  const idFaltante = `presupuesto-fila-${fila.clave}-faltante`;
+                  return (
+                    <div key={fila.clave} className="presupuesto-fila" role="group" aria-label={`Ítem ${i + 1}`}>
+                      <div className="form-actions">
+                        <select
+                          aria-label="Tipo"
+                          value={fila.tipo}
+                          disabled={guardandoPresupuesto}
+                          onChange={(e) => cambiarFilaPresupuesto(fila.clave, "tipo", e.target.value)}
+                        >
+                          {TIPOS_DE_ITEM_PRESUPUESTO.map((t) => (
+                            <option key={t.codigo} value={t.codigo}>
+                              {t.nombre}
+                            </option>
+                          ))}
+                        </select>
+                        {/* La mano de obra lleva solo el monto: descripción, marca, calidad y proveedor son de los repuestos. */}
+                        {!esManoDeObra(fila) && (
+                          <>
+                            <input
+                              aria-label="Descripción"
+                              value={fila.descripcion}
+                              disabled={guardandoPresupuesto}
+                              placeholder="Ej.: módulo de pantalla"
+                              onChange={(e) => cambiarFilaPresupuesto(fila.clave, "descripcion", e.target.value)}
+                            />
+                            <input
+                              aria-label="Marca"
+                              required
+                              maxLength={100}
+                              value={fila.marca}
+                              disabled={guardandoPresupuesto}
+                              placeholder="Marca"
+                              aria-invalid={(faltante !== null && fila.marca.trim() === "") || undefined}
+                              aria-describedby={faltante ? idFaltante : undefined}
+                              onChange={(e) => cambiarFilaPresupuesto(fila.clave, "marca", e.target.value)}
+                            />
+                            <input
+                              aria-label="Calidad"
+                              list="calidades-repuesto"
+                              maxLength={50}
+                              value={fila.calidad}
+                              disabled={guardandoPresupuesto}
+                              placeholder="Calidad (opcional)"
+                              onChange={(e) => cambiarFilaPresupuesto(fila.clave, "calidad", e.target.value)}
+                            />
+                            <SelectorDeProveedor
+                              valor={fila.proveedor}
+                              onCambio={(valor) => cambiarProveedorDeFila(fila.clave, valor)}
+                              obtenerToken={obtenerToken}
+                              disabled={guardandoPresupuesto}
+                              invalido={faltante !== null && fila.proveedor.proveedor === null}
+                              descripcionId={faltante ? idFaltante : undefined}
+                            />
+                          </>
+                        )}
+                        <span className="presupuesto-monto">
+                          <span className="presupuesto-monto-signo" aria-hidden="true">
+                            $
+                          </span>
+                          <input
+                            aria-label="Monto"
+                            className="presupuesto-monto-input"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            inputMode="decimal"
+                            value={fila.monto}
+                            disabled={guardandoPresupuesto}
+                            onChange={(e) => cambiarFilaPresupuesto(fila.clave, "monto", e.target.value)}
+                          />
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-quiet"
+                          disabled={guardandoPresupuesto || filasPresupuesto.length === 1}
+                          onClick={() => quitarFilaPresupuesto(fila.clave)}
+                        >
+                          Quitar fila
+                        </button>
+                      </div>
+                      {faltante && (
+                        <p id={idFaltante} className="form-error presupuesto-faltante">
+                          {faltante}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+                <datalist id="calidades-repuesto">
+                  {CALIDADES_SUGERIDAS.map((calidad) => (
+                    <option key={calidad} value={calidad} />
+                  ))}
+                </datalist>
                 <div className="form-actions">
-                  <button
-                    type="button"
-                    className="btn btn-quiet btn-small"
-                    disabled={guardandoPresupuesto}
-                    onClick={agregarFilaPresupuesto}
-                  >
+                  <button type="button" className="btn btn-quiet" disabled={guardandoPresupuesto} onClick={agregarFilaPresupuesto}>
                     Agregar ítem
                   </button>
                 </div>
-                <p aria-live="polite">
+                <p aria-live="polite" className="presupuesto-total">
                   Total: <strong>{formatearMonto(totalPresupuestoNuevo)}</strong>
                 </p>
                 <div className="form-actions">
@@ -1059,9 +1343,22 @@ export function OrdenDetalle({ id }: { id: string }) {
                     disabled={guardandoPresupuesto || !filasPresupuesto.some(filaCompleta)}
                     onClick={() => void guardarPresupuesto()}
                   >
-                    {guardandoPresupuesto ? "Guardando…" : "Guardar presupuesto"}
+                    {guardandoPresupuesto ? "Guardando…" : modoPresupuesto === "editar" ? "Guardar cambios" : "Guardar presupuesto"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    disabled={guardandoPresupuesto}
+                    onClick={cancelarFormularioPresupuesto}
+                  >
+                    Cancelar
                   </button>
                 </div>
+                {hayFaltantes && (
+                  <p className="form-error" role="alert">
+                    Completá la marca y elegí el proveedor de cada repuesto.
+                  </p>
+                )}
                 {errorPresupuesto && (
                   <p className="form-error" role="alert">
                     {errorPresupuesto}
@@ -1167,7 +1464,7 @@ export function OrdenDetalle({ id }: { id: string }) {
                 {fotos.map((foto) => <FotoMiniatura key={foto.id} token={token} ordenId={id} foto={foto} />)}
               </div>
             )}
-            <label className="btn btn-quiet btn-small fotos-boton">
+            <label className="btn btn-quiet fotos-boton">
               {subiendoFoto ? "Subiendo…" : "Agregar fotos"}
               <input
                 type="file"

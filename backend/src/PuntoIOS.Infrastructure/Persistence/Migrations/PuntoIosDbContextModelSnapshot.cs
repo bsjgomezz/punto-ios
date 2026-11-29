@@ -955,6 +955,44 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.ToTable("notificaciones", (string)null);
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Proveedores.Proveedor", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid?>("CreadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("creado_por_usuario_id");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("NombreNormalizado")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("nombre_normalizado");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LocalId", "NombreNormalizado")
+                        .IsUnique();
+
+                    b.ToTable("proveedores", (string)null);
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Reparaciones.FotoOrden", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1174,6 +1212,14 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("creado_por_usuario_id");
 
+                    b.Property<DateTimeOffset?>("EliminadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("eliminada_en");
+
+                    b.Property<Guid?>("EliminadaPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("eliminada_por_usuario_id");
+
                     b.Property<Guid>("LocalId")
                         .HasColumnType("uuid")
                         .HasColumnName("local_id");
@@ -1294,6 +1340,15 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.Navigation("Rol");
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Proveedores.Proveedor", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Reparaciones.FotoOrden", b =>
                 {
                     b.HasOne("PuntoIOS.Domain.Locales.Local", null)
@@ -1382,10 +1437,18 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                             b1.Property<int>("__synthesizedOrdinal")
                                 .ValueGeneratedOnAdd();
 
+                            b1.Property<string>("Calidad");
+
                             b1.Property<string>("Descripcion")
                                 .IsRequired();
 
+                            b1.Property<string>("Marca");
+
                             b1.Property<decimal>("Monto");
+
+                            b1.Property<Guid?>("ProveedorId");
+
+                            b1.Property<string>("ProveedorNombre");
 
                             b1.Property<string>("Tipo")
                                 .IsRequired();

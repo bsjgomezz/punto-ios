@@ -115,8 +115,13 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
     public async Task<IReadOnlyList<VersionDePresupuesto>> ListarVersionesPresupuestoAsync(Guid ordenId, CancellationToken ct) =>
         await db.VersionesPresupuesto.Where(v => v.OrdenId == ordenId).OrderByDescending(v => v.Numero).ToListAsync(ct);
 
+    /// <summary>Vigente = la de número más alto entre las no eliminadas (<see cref="VersionDePresupuesto.NoEliminada"/>).</summary>
     public Task<VersionDePresupuesto?> ObtenerVersionVigentePresupuestoAsync(Guid ordenId, CancellationToken ct) =>
-        db.VersionesPresupuesto.Where(v => v.OrdenId == ordenId).OrderByDescending(v => v.Numero).FirstOrDefaultAsync(ct);
+        db.VersionesPresupuesto
+            .Where(v => v.OrdenId == ordenId)
+            .Where(VersionDePresupuesto.NoEliminada)
+            .OrderByDescending(v => v.Numero)
+            .FirstOrDefaultAsync(ct);
 
     public async Task<IReadOnlyList<VersionDePresupuesto>> ObtenerVersionesVigentesPresupuestoAsync(
         IEnumerable<Guid> ordenIds, CancellationToken ct)
@@ -127,10 +132,12 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
             return [];
         }
 
-        // Vigente = no hay otra versión de la misma orden con número mayor.
-        return await db.VersionesPresupuesto
+        // Vigente = no eliminada y sin otra versión NO eliminada de la misma orden con número mayor (las eliminadas no
+        // cuentan: si se elimina la última, vuelve a ser vigente la anterior).
+        var noEliminadas = db.VersionesPresupuesto.Where(VersionDePresupuesto.NoEliminada);
+        return await noEliminadas
             .Where(v => ids.Contains(v.OrdenId)
-                && !db.VersionesPresupuesto.Any(otra => otra.OrdenId == v.OrdenId && otra.Numero > v.Numero))
+                && !noEliminadas.Any(otra => otra.OrdenId == v.OrdenId && otra.Numero > v.Numero))
             .ToListAsync(ct);
     }
 

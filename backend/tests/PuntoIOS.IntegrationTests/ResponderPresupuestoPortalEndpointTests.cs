@@ -47,7 +47,8 @@ internal static class AyudasRespuestaPortal
         await LlevarAsync(admin, orden.Id, "en_pruebas", "en_diagnostico", "esperando_presupuesto");
         var presupuesto = await admin.PostAsJsonAsync(
             $"{Reparaciones}/{orden.Id}/presupuestos",
-            new CrearVersionPresupuestoRequest([new("Pantalla OLED", "repuesto", 15000m), new("Cambio de pantalla", "mano_obra", 2500.50m)]));
+            new CrearVersionPresupuestoRequest(
+                [await AyudasProveedores.RepuestoAsync(admin, "Pantalla OLED", 15000m), new("Cambio de pantalla", "mano_obra", 2500.50m)]));
         Assert.Equal(HttpStatusCode.OK, presupuesto.StatusCode);
         await LlevarAsync(admin, orden.Id, "esperando_aprobacion");
         return orden;
@@ -245,7 +246,7 @@ public class ResponderPresupuestoPortalEndpointTests(PostgresFixture postgres) :
         // El cliente mira la versión 1 mientras el taller crea la 2 (la orden sigue esperando aprobación).
         var nueva = await admin.PostAsJsonAsync(
             $"{AyudasRespuestaPortal.Reparaciones}/{orden.Id}/presupuestos",
-            new CrearVersionPresupuestoRequest([new("Pantalla genérica", "repuesto", 9000m)]));
+            new CrearVersionPresupuestoRequest([await AyudasProveedores.RepuestoAsync(admin, "Pantalla genérica", 9000m)]));
         Assert.Equal(HttpStatusCode.OK, nueva.StatusCode);
 
         var vieja = await AyudasRespuestaPortal.ResponderAsync(anonimo, codigo, orden.Numero, 1, true);

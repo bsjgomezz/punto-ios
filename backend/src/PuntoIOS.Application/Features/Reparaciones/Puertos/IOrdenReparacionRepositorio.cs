@@ -55,13 +55,19 @@ public interface IOrdenReparacionRepositorio
 
     void AgregarVersionPresupuesto(VersionDePresupuesto version);
 
-    /// <summary>Todas las versiones de presupuesto de la orden, de la más nueva a la más vieja.</summary>
+    /// <summary>Todas las versiones de presupuesto de la orden (también las eliminadas), de la más nueva a la más vieja.</summary>
     Task<IReadOnlyList<VersionDePresupuesto>> ListarVersionesPresupuestoAsync(Guid ordenId, CancellationToken ct);
 
-    /// <summary>La versión vigente (número más alto), o null si la orden no tiene ninguna.</summary>
+    /// <summary>
+    /// La versión vigente (número más alto entre las no eliminadas, ver <see cref="VersionDePresupuesto.VigenteEntre"/>),
+    /// o null si la orden no tiene ninguna sin eliminar.
+    /// </summary>
     Task<VersionDePresupuesto?> ObtenerVersionVigentePresupuestoAsync(Guid ordenId, CancellationToken ct);
 
-    /// <summary>La versión vigente de cada orden indicada, en una sola consulta (las órdenes sin presupuesto no figuran).</summary>
+    /// <summary>
+    /// La versión vigente de cada orden indicada (misma regla: la de número más alto entre las no eliminadas), en una sola
+    /// consulta. Las órdenes sin presupuesto, o con todas sus versiones eliminadas, no figuran.
+    /// </summary>
     Task<IReadOnlyList<VersionDePresupuesto>> ObtenerVersionesVigentesPresupuestoAsync(IEnumerable<Guid> ordenIds, CancellationToken ct);
 
     /// <summary>Guarda los cambios. Al guardar una orden nueva, la base le asigna el número.</summary>

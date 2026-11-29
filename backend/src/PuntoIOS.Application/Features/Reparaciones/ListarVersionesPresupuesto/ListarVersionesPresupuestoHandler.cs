@@ -5,8 +5,8 @@ using PuntoIOS.Application.Features.Reparaciones.Puertos;
 namespace PuntoIOS.Application.Features.Reparaciones.ListarVersionesPresupuesto;
 
 /// <summary>
-/// Todas las versiones de presupuesto de la orden, de la más nueva a la más vieja, con el nombre de quién las creó y
-/// de quién registró la respuesta.
+/// Todas las versiones de presupuesto de la orden (también las eliminadas, marcadas con <c>EliminadaEn</c>), de la más
+/// nueva a la más vieja, con el nombre de quién las creó, de quién registró la respuesta y de quién la eliminó.
 /// </summary>
 public sealed class ListarVersionesPresupuestoHandler(IOrdenReparacionRepositorio ordenes, IDirectorioDeUsuarios directorio)
 {

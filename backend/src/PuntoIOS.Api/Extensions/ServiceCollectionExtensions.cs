@@ -26,10 +26,13 @@ using PuntoIOS.Application.Features.Portal;
 using PuntoIOS.Application.Features.Portal.ConsultarPortal;
 using PuntoIOS.Application.Features.Portal.Puertos;
 using PuntoIOS.Application.Features.Portal.ResponderPresupuesto;
+using PuntoIOS.Application.Features.Proveedores.BuscarProveedores;
+using PuntoIOS.Application.Features.Proveedores.CrearProveedor;
 using PuntoIOS.Application.Features.Reparaciones.ActualizarDatosTecnicos;
 using PuntoIOS.Application.Features.Reparaciones.CambiarEstado;
 using PuntoIOS.Application.Features.Reparaciones.ConsultarOrdenes;
 using PuntoIOS.Application.Features.Reparaciones.CrearVersionPresupuesto;
+using PuntoIOS.Application.Features.Reparaciones.EliminarPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.EntregarOrden;
 using PuntoIOS.Application.Features.Reparaciones.Fotos;
 using PuntoIOS.Application.Features.Reparaciones.ListarVersionesPresupuesto;
@@ -91,7 +94,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CrearVersionPresupuestoHandler>();
         services.AddScoped<ListarVersionesPresupuestoHandler>();
         services.AddScoped<ResponderPresupuestoHandler>();
+        services.AddScoped<EliminarPresupuestoHandler>();
         services.AddScoped<EntregarOrdenHandler>();
+        services.AddScoped<BuscarProveedoresHandler>();
+        services.AddScoped<CrearProveedorHandler>();
 
         // Notificaciones internas: el notificador lo usan los handlers de Reparaciones y del portal (mismo scope, misma
         // unidad de trabajo); los otros cuatro atienden /api/v1/notificaciones.

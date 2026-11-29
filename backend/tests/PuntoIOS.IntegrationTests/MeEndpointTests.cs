@@ -80,6 +80,21 @@ public class MeEndpointTests(PostgresFixture postgres) : IClassFixture<PostgresF
     }
 
     [Fact]
+    public async Task Devuelve_el_nombre_que_le_dio_el_administrador_y_el_rol()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        // RegistrarUsuarioAsync usa el email como nombre; el token trae otro nombre ("Usuario de prueba").
+        var token = await api.RegistrarUsuarioAsync("tecnico@x.com", RolesDeSistema.TecnicoId);
+
+        var yo = await api.Cliente(token).GetFromJsonAsync<UsuarioActualDto>(Ruta);
+
+        Assert.Equal("tecnico@x.com", yo!.Nombre);
+        Assert.Equal("tecnico@x.com", yo.Email);
+        Assert.Equal(RolesDeSistema.Tecnico, yo.Rol);
+        Assert.Contains(Permisos.ReparacionesVer, yo.Permisos);
+    }
+
+    [Fact]
     public async Task Usuario_de_firebase_no_registrado_responde_403()
     {
         using var api = await TestApi.CrearAsync(postgres);

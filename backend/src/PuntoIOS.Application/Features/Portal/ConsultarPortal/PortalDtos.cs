@@ -83,6 +83,10 @@ public sealed record PresupuestoPortalDto(
             version.RespondidoEn);
 }
 
+/// <summary>
+/// Ítem del presupuesto que ve el cliente: solo descripción, tipo y monto. La marca, la calidad y el proveedor de los
+/// repuestos son datos internos del taller y no van acá.
+/// </summary>
 public sealed record ItemPresupuestoPortalDto(string Descripcion, string Tipo, decimal Monto);
 
 /// <summary>Estado del presupuesto vigente tal como lo ve el cliente.</summary>

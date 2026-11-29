@@ -96,7 +96,16 @@ body {
   font-weight: 600;
 }
 
+/*
+ * Un solo tamaño para todos los botones (principales .btn y secundarios .btn-quiet): mismo alto mínimo (40 px, cómodo
+ * para el dedo), mismo relleno y misma letra, con el texto centrado. Sirve igual para <button>, <a> y <label>.
+ */
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
   padding: 0.5rem 1rem;
   border: 1px solid var(--violet-strong);
   border-radius: 0.55rem;
@@ -105,6 +114,8 @@ body {
   font: inherit;
   font-size: 0.95rem;
   font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
   cursor: pointer;
 }
 
@@ -222,7 +233,6 @@ body {
 
 /* ---------- acceso ---------- */
 a.btn {
-  display: inline-block;
   text-decoration: none;
 }
 
@@ -717,10 +727,10 @@ a.btn {
   overflow-wrap: anywhere;
 }
 
-.btn-small {
-  padding: 0.3rem 0.7rem;
-  font-size: 0.85rem;
-}
+/*
+ * .btn-small ya no achica el botón (quedaban botones diminutos al lado de otros grandes): todos comparten el tamaño de
+ * .btn. Las pantallas que todavía la usan no necesitan cambios.
+ */
 
 /* Contraseña con botón para mostrarla u ocultarla */
 .password-field {
@@ -1086,17 +1096,34 @@ span.patron-celda {
   margin: 0;
 }
 
+.orden-row-cuerpo {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+/* Toda la fila es un solo enlace a la orden (número, equipo, cliente y estado). */
+a.orden-row {
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 0.12s ease;
+}
+
+a.orden-row:hover,
+a.orden-row:focus-visible {
+  background: var(--surface);
+}
+
 .orden-row-numero {
   font-family: var(--font-bricolage), system-ui, sans-serif;
   font-size: 1.6rem;
   font-weight: 800;
   color: var(--text);
-  text-decoration: none;
   font-variant-numeric: tabular-nums;
 }
 
-.orden-row-numero:hover,
-.orden-row-numero:focus-visible {
+a.orden-row:hover .orden-row-numero,
+a.orden-row:focus-visible .orden-row-numero {
   color: var(--violet);
 }
 
@@ -1113,7 +1140,8 @@ span.patron-celda {
 
 @media (prefers-reduced-motion: reduce) {
   .chip span,
-  .patron-punto {
+  .patron-punto,
+  a.orden-row {
     transition: none;
   }
 }
@@ -1604,4 +1632,272 @@ span.patron-celda {
 .usuarios-error {
   grid-column: 1 / -1;
   margin-top: 0.5rem;
+}
+
+/* Presupuesto: ítems de la versión nueva */
+.presupuesto-fila {
+  display: grid;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.presupuesto-faltante {
+  font-size: 0.88rem;
+}
+
+/* El monto se destaca del resto: superficie más clara, borde violeta, signo $ y números grandes alineados a la derecha. */
+.presupuesto-monto {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.presupuesto-monto-signo {
+  position: absolute;
+  left: 0.75rem;
+  color: var(--violet);
+  font-weight: 700;
+  font-size: 1.05rem;
+  pointer-events: none;
+}
+
+.presupuesto-monto-input {
+  width: 10.5rem;
+  padding: 0.5rem 0.75rem 0.5rem 1.75rem;
+  border: 2px solid var(--violet);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.presupuesto-monto-input:hover:not(:disabled) {
+  border-color: var(--focus);
+}
+
+.presupuesto-monto-input:focus-visible {
+  border-color: var(--violet-strong);
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.presupuesto-monto-input:disabled {
+  opacity: 0.6;
+}
+
+.presupuesto-total strong {
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Segunda línea de un repuesto en la versión vigente: marca, calidad y proveedor. */
+.presupuesto-item-detalle {
+  display: block;
+  font-size: 0.88rem;
+}
+
+/* Proveedor: campo con sugerencias (combobox) y botón para agregarlo */
+.proveedor-campo {
+  display: inline-grid;
+  gap: 0.3rem;
+}
+
+.proveedor-combo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.proveedor-sugerencias {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 10;
+  min-width: 100%;
+  max-height: 14rem;
+  margin: 0;
+  padding: 0.25rem;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+.proveedor-sugerencias li {
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+
+.proveedor-sugerencias li:hover,
+.proveedor-sugerencias li[aria-selected="true"] {
+  background: rgb(160 123 255 / 0.18);
+}
+
+.boton-agregar-proveedor {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.boton-agregar-proveedor:hover:not(:disabled),
+.boton-agregar-proveedor:focus-visible {
+  border-color: var(--violet);
+  color: var(--violet);
+}
+
+.boton-agregar-proveedor:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.proveedor-error {
+  font-size: 0.88rem;
+}
+
+/* Componente afectado: la × para quitarlo va dentro del chip, chica pero con lugar suficiente para tocarla. */
+.chip-quitar {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: -0.25rem -0.4rem -0.25rem 0.15rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chip-quitar:hover:not(:disabled) {
+  background: var(--line);
+  color: var(--text);
+}
+
+.chip-quitar:disabled {
+  cursor: progress;
+}
+
+/* Presupuesto: formulario para crear o editar, confirmación de eliminar y versiones anteriores */
+.presupuesto-form {
+  margin-top: 1rem;
+}
+
+.presupuesto-aviso {
+  margin: 0 0 0.9rem;
+  padding: 0.7rem 1rem;
+  border-left: 3px solid var(--warn);
+  border-radius: 0.35rem;
+  background: rgb(255 182 72 / 0.1);
+  font-size: 0.95rem;
+}
+
+.presupuesto-confirmacion p {
+  margin: 0.75rem 0 0.6rem;
+}
+
+.presupuesto-versiones {
+  margin-top: 1rem;
+}
+
+.presupuesto-versiones summary {
+  display: list-item;
+  min-height: 2.5rem;
+  padding-block: 0.55rem;
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.presupuesto-versiones summary:hover {
+  color: var(--violet);
+}
+
+.version-eliminada {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--bad);
+  border-radius: 999px;
+  color: var(--bad);
+  font-size: 0.8rem;
+  font-weight: 600;
+  vertical-align: 0.1em;
+}
+
+/* Panel: columna "Tu cuenta" a la derecha en pantallas anchas; abajo en el celular. */
+.panel-layout {
+  display: grid;
+  gap: 2rem;
+}
+
+@media (min-width: 56rem) {
+  .panel-layout {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+    align-items: start;
+  }
+
+  .tu-cuenta {
+    margin-top: 2rem;
+  }
+}
+
+.tu-cuenta {
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.tu-cuenta h2 {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.tu-cuenta dl {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.tu-cuenta dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.tu-cuenta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.tu-cuenta ul {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.92rem;
+}
+
+.tu-cuenta-aviso {
+  margin: 0.75rem 0 0;
+  color: var(--bad);
+  font-weight: 600;
 }

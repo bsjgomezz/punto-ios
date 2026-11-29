@@ -10,6 +10,7 @@ public static class FirebaseClaims
     public const string UsuarioId = "puntoios:usuario_id";
     public const string Rol = "puntoios:rol";
     public const string Permiso = "puntoios:permiso";
+    public const string NombreUsuario = "puntoios:nombre";
 
     public static CurrentUser? Leer(ClaimsPrincipal? principal)
     {
@@ -34,6 +35,7 @@ public static class FirebaseClaims
             principal.FindFirst("name")?.Value,
             usuarioId,
             principal.FindFirst(Rol)?.Value,
-            permisos);
+            permisos,
+            principal.FindFirst(NombreUsuario)?.Value);
     }
 }

@@ -63,7 +63,8 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
     {
         await LlevarAsync(admin, ordenId, "en_pruebas", "en_diagnostico", "esperando_presupuesto");
         var presupuesto = await admin.PostAsJsonAsync(
-            $"{Ruta}/{ordenId}/presupuestos", new CrearVersionPresupuestoRequest([new("Conector de carga", "repuesto", 8000m)]));
+            $"{Ruta}/{ordenId}/presupuestos",
+            new CrearVersionPresupuestoRequest([await AyudasProveedores.RepuestoAsync(admin, "Conector de carga", 8000m)]));
         Assert.Equal(HttpStatusCode.OK, presupuesto.StatusCode);
         await LlevarAsync(admin, ordenId, "esperando_aprobacion");
     }

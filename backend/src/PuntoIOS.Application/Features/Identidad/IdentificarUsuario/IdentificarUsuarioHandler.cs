@@ -11,7 +11,8 @@ public enum EstadoIdentificacion
     Desactivado,
 }
 
-public sealed record UsuarioAutorizado(Guid Id, string Rol, IReadOnlyList<string> Permisos);
+/// <summary>Usuario local habilitado. <c>Nombre</c>: el que le dio el administrador al registrarlo.</summary>
+public sealed record UsuarioAutorizado(Guid Id, string Rol, IReadOnlyList<string> Permisos, string? Nombre = null);
 
 public sealed record ResultadoIdentificacion(EstadoIdentificacion Estado, UsuarioAutorizado? Usuario)
 {
@@ -88,7 +89,7 @@ public sealed class IdentificarUsuarioHandler(
 
         return new ResultadoIdentificacion(
             EstadoIdentificacion.Autorizado,
-            new UsuarioAutorizado(usuario.Id, usuario.Rol.Nombre, usuario.Rol.CodigosDePermisos()));
+            new UsuarioAutorizado(usuario.Id, usuario.Rol.Nombre, usuario.Rol.CodigosDePermisos(), usuario.Nombre));
     }
 
     private async Task<ResultadoIdentificacion> NoRegistradoAsync(CurrentUser identidad, CancellationToken ct)

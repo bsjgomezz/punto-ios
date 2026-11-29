@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
@@ -440,17 +440,37 @@ describe("OrdenDetalle", () => {
       respondidoPor: null,
     };
     const ordenSinPresupuesto = { ...orden, estado: "esperando_presupuesto", estadosDisponibles: [], presupuestoVigente: null };
+    const PROVEEDORES = [
+      { id: "p1", nombre: "Repuestos Ñandú" },
+      { id: "p2", nombre: "Celulares Güemes" },
+    ];
+    /** Como compara el backend: sin espacios de más, mayúsculas ni tildes. */
+    const normalizar = (texto: string) =>
+      texto.trim().split(/\s+/).join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-    /** El POST de presupuestos responde `respuestaPost`; el GET de presupuestos devuelve las dos versiones. */
+    /**
+     * El POST de presupuestos responde `respuestaPost`; el GET de presupuestos devuelve `versiones` (por defecto las
+     * dos). El DELETE de la vigente responde `respuestaDelete`. El GET de proveedores filtra PROVEEDORES como el backend
+     * y el POST de proveedores responde `respuestaProveedor`.
+     */
     function stubPresupuesto(
       respuestaPost: () => Response,
       permisos: string[] = PERMISOS_PRESUPUESTO,
       ordenInicial: unknown = ordenSinPresupuesto,
+      respuestaProveedor: (nombre: string) => Response = (nombre) => json({ id: "p9", nombre }, 201),
+      respuestaDelete: () => Response = () => json({}),
+      versiones: unknown[] = [vigente, anterior],
     ) {
       const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url, init) => {
         if (url.includes("/api/v1/me")) return Promise.resolve(json(me(permisos)));
+        if (url.includes("/api/v1/proveedores")) {
+          if (init?.method === "POST") return Promise.resolve(respuestaProveedor(JSON.parse(String(init.body)).nombre));
+          const buscar = normalizar(new URL(url, "http://localhost").searchParams.get("buscar") ?? "");
+          return Promise.resolve(json(PROVEEDORES.filter((p) => normalizar(p.nombre).includes(buscar))));
+        }
         if (init?.method === "POST" && url.endsWith("/presupuestos")) return Promise.resolve(respuestaPost());
-        if (url.endsWith("/presupuestos")) return Promise.resolve(json([vigente, anterior]));
+        if (init?.method === "DELETE" && url.endsWith("/presupuestos/vigente")) return Promise.resolve(respuestaDelete());
+        if (url.endsWith("/presupuestos")) return Promise.resolve(json(versiones));
         if (url.includes("/historial")) return Promise.resolve(json({ items: [] }));
         if (url.endsWith("/fotos")) return Promise.resolve(json([]));
         return Promise.resolve(json(ordenInicial));
@@ -459,28 +479,62 @@ describe("OrdenDetalle", () => {
       return fetchMock;
     }
 
-    it("sin el permiso no muestra el formulario para crear una versión", async () => {
+    /** Sin presupuesto: abre el formulario vacío con "Crear presupuesto" y lo devuelve. */
+    async function abrirCrear() {
+      fireEvent.click(await screen.findByRole("button", { name: "Crear presupuesto" }));
+      return within(screen.getByRole("group", { name: "Crear presupuesto" }));
+    }
+
+    it("sin el permiso no ofrece crear un presupuesto", async () => {
       mocks.getIdToken.mockResolvedValue("t");
       stubPresupuesto(() => json({}), ["reparaciones.ver"]);
 
       render(<OrdenDetalle id="o1" />);
 
       const seccion = within(await screen.findByRole("region", { name: "Presupuesto" }));
-      expect(seccion.queryByRole("group", { name: "Nueva versión del presupuesto" })).not.toBeInTheDocument();
+      expect(seccion.getByText("Todavía no se presupuestó esta orden.")).toBeInTheDocument();
+      expect(seccion.queryByRole("button", { name: "Crear presupuesto" })).not.toBeInTheDocument();
       expect(seccion.queryByRole("button", { name: "Guardar presupuesto" })).not.toBeInTheDocument();
     });
 
-    it("sin presupuesto lo avisa y no ofrece ver versiones anteriores", async () => {
+    it("sin el permiso no ofrece editar ni eliminar el presupuesto vigente", async () => {
       mocks.getIdToken.mockResolvedValue("t");
-      stubPresupuesto(() => json({}));
+      stubPresupuesto(() => json({}), ["reparaciones.ver"], { ...ordenSinPresupuesto, presupuestoVigente: vigente });
 
       render(<OrdenDetalle id="o1" />);
 
-      expect(await screen.findByText("Todavía no se presupuestó esta orden.")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Ver versiones anteriores" })).not.toBeInTheDocument();
+      const seccion = within(await screen.findByRole("region", { name: "Presupuesto" }));
+      expect(seccion.getByText("Versión 2")).toBeInTheDocument();
+      expect(seccion.queryByRole("button", { name: "Editar presupuesto" })).not.toBeInTheDocument();
+      expect(seccion.queryByRole("button", { name: "Eliminar presupuesto" })).not.toBeInTheDocument();
     });
 
-    it("muestra los ítems y el total de la versión vigente, y a pedido las anteriores", async () => {
+    it("sin presupuesto ofrece crearlo: el formulario se abre con el botón y Cancelar lo cierra", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubPresupuesto(() => json({}));
+
+      render(<OrdenDetalle id="o1" />);
+
+      const seccion = within(await screen.findByRole("region", { name: "Presupuesto" }));
+      expect(await seccion.findByText("Todavía no se presupuestó esta orden.")).toBeInTheDocument();
+      expect(seccion.queryByText(/Versiones anteriores/)).not.toBeInTheDocument();
+      // El formulario no está a la vista hasta pedirlo, y ya no hay un título "Nueva versión".
+      expect(seccion.queryByRole("group", { name: "Ítem 1" })).not.toBeInTheDocument();
+      expect(seccion.queryByText("Nueva versión")).not.toBeInTheDocument();
+      expect(await seccion.findByRole("button", { name: "Crear presupuesto" })).toHaveClass("btn");
+
+      const form = await abrirCrear();
+      expect(form.getByRole("group", { name: "Ítem 1" })).toBeInTheDocument();
+      expect(seccion.queryByRole("button", { name: "Crear presupuesto" })).not.toBeInTheDocument();
+
+      fireEvent.click(form.getByRole("button", { name: "Cancelar" }));
+      expect(seccion.queryByRole("group", { name: "Crear presupuesto" })).not.toBeInTheDocument();
+      expect(seccion.getByRole("button", { name: "Crear presupuesto" })).toBeInTheDocument();
+      // Sin vigente no se piden las versiones.
+      expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/reparaciones/o1/presupuestos"))).toBe(false);
+    });
+
+    it("muestra los ítems y el total de la versión vigente, y las anteriores en un desplegable", async () => {
       mocks.getIdToken.mockResolvedValue("t");
       const fetchMock = stubPresupuesto(() => json({}), ["reparaciones.ver"], { ...ordenSinPresupuesto, presupuestoVigente: vigente });
 
@@ -497,37 +551,88 @@ describe("OrdenDetalle", () => {
       ]);
       expect(seccion.getByText(montoEnPantalla(17500.5), { selector: "strong" })).toBeInTheDocument();
       expect(seccion.getByText(/Creado por Técnico 1 el/)).toBeInTheDocument();
-      // Las versiones anteriores no se piden al cargar la pantalla.
-      const pidioVersiones = () => fetchMock.mock.calls.some(([url, init]) => init?.method === "GET" && url.endsWith("/reparaciones/o1/presupuestos"));
-      expect(pidioVersiones()).toBe(false);
 
-      fireEvent.click(seccion.getByRole("button", { name: "Ver versiones anteriores" }));
+      // La cantidad de versiones anteriores se ve en el resumen del desplegable (se piden al cargar).
+      const resumen = await seccion.findByText("Versiones anteriores (1)");
+      expect(resumen.tagName).toBe("SUMMARY");
+      expect(resumen.closest("details")).not.toHaveAttribute("open");
+      expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/reparaciones/o1/presupuestos"))).toBe(true);
+      fireEvent.click(resumen);
 
-      const lista = within(await seccion.findByRole("list", { name: "Versiones anteriores del presupuesto" }));
+      const lista = within(seccion.getByRole("list", { name: "Versiones anteriores del presupuesto" }));
       expect(lista.getAllByRole("listitem")).toHaveLength(1);
       expect(lista.getByText(/Versión 1/)).toBeInTheDocument();
       expect(lista.getByText(montoEnPantalla(12000))).toBeInTheDocument();
-      expect(pidioVersiones()).toBe(true);
+      expect(lista.queryByText("Eliminada")).not.toBeInTheDocument();
     });
+
+    it("sin versiones anteriores no muestra el desplegable", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubPresupuesto(() => json({}), ["reparaciones.ver"], { ...ordenSinPresupuesto, presupuestoVigente: vigente }, undefined, undefined, [
+        vigente,
+      ]);
+
+      render(<OrdenDetalle id="o1" />);
+
+      expect(await screen.findByText("Versión 2")).toBeInTheDocument();
+      await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/reparaciones/o1/presupuestos"))).toBe(true));
+      expect(screen.queryByText(/Versiones anteriores/)).not.toBeInTheDocument();
+    });
+
+    it("marca como Eliminada una versión anterior eliminada", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const eliminada = { ...vigente, eliminadaEn: "2026-11-09T12:00:00Z", eliminadaPor: "Técnico 1" };
+      stubPresupuesto(() => json({}), PERMISOS_PRESUPUESTO, { ...ordenSinPresupuesto, presupuestoVigente: anterior }, undefined, undefined, [
+        eliminada,
+        anterior,
+      ]);
+
+      render(<OrdenDetalle id="o1" />);
+
+      fireEvent.click(await screen.findByText("Versiones anteriores (1)"));
+      const fila = within(screen.getByRole("list", { name: "Versiones anteriores del presupuesto" })).getByRole("listitem");
+      expect(fila).toHaveTextContent("Versión 2");
+      expect(within(fila).getByText("Eliminada")).toHaveClass("version-eliminada");
+    });
+
+    const actualizada = { ...ordenSinPresupuesto, estado: "presupuesto_enviado", presupuestoVigente: { ...vigente, numero: 1, id: "v1" } };
+
+    const postDePresupuesto = (fetchMock: ReturnType<typeof stubPresupuesto>) =>
+      fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/presupuestos"));
+
+    const pedidosDeProveedores = (fetchMock: ReturnType<typeof stubPresupuesto>) =>
+      fetchMock.mock.calls.filter(([url]) => url.includes("/api/v1/proveedores"));
+
+    /** Pasa la fila a repuesto y completa descripción, marca y monto (el proveedor lo elige cada test). */
+    function completarRepuesto(item: ReturnType<typeof within>, descripcion = "Cambio de módulo", marca = "Samsung", monto = "15000") {
+      fireEvent.change(item.getByRole("combobox", { name: "Tipo" }), { target: { value: "repuesto" } });
+      fireEvent.change(item.getByRole("textbox", { name: "Descripción" }), { target: { value: descripcion } });
+      fireEvent.change(item.getByRole("textbox", { name: "Marca" }), { target: { value: marca } });
+      fireEvent.change(item.getByRole("spinbutton", { name: "Monto" }), { target: { value: monto } });
+    }
+
+    /** Escribe en el campo de proveedor y elige la sugerencia con ese nombre (con clic). */
+    async function elegirProveedor(item: ReturnType<typeof within>, texto: string, nombre: string) {
+      fireEvent.change(item.getByRole("combobox", { name: "Proveedor" }), { target: { value: texto } });
+      fireEvent.click(await item.findByRole("option", { name: nombre }));
+    }
 
     it("con el permiso arma los ítems, muestra el total en vivo y guarda la versión", async () => {
       mocks.getIdToken.mockResolvedValue("t");
-      const actualizada = { ...ordenSinPresupuesto, estado: "presupuesto_enviado", presupuestoVigente: { ...vigente, numero: 1, id: "v1" } };
       const fetchMock = stubPresupuesto(() => json(actualizada));
 
       render(<OrdenDetalle id="o1" />);
 
-      const form = within(await screen.findByRole("group", { name: "Nueva versión del presupuesto" }));
+      const form = await abrirCrear();
       expect(form.getByRole("button", { name: "Guardar presupuesto" })).toBeDisabled();
 
       const item1 = within(form.getByRole("group", { name: "Ítem 1" }));
-      fireEvent.change(item1.getByRole("combobox", { name: "Tipo" }), { target: { value: "repuesto" } });
-      fireEvent.change(item1.getByRole("textbox", { name: "Descripción" }), { target: { value: "Cambio de módulo" } });
-      fireEvent.change(item1.getByRole("spinbutton", { name: "Monto" }), { target: { value: "15000" } });
+      completarRepuesto(item1);
+      fireEvent.change(item1.getByLabelText("Calidad"), { target: { value: "OLED" } });
+      await elegirProveedor(item1, "nandu", "Repuestos Ñandú");
 
       fireEvent.click(form.getByRole("button", { name: "Agregar ítem" }));
       const item2 = within(form.getByRole("group", { name: "Ítem 2" }));
-      fireEvent.change(item2.getByRole("textbox", { name: "Descripción" }), { target: { value: "Colocación" } });
       fireEvent.change(item2.getByRole("spinbutton", { name: "Monto" }), { target: { value: "2500.50" } });
 
       expect(form.getByText(montoEnPantalla(17500.5), { selector: "strong" })).toBeInTheDocument();
@@ -538,14 +643,14 @@ describe("OrdenDetalle", () => {
       expect(post).toBeDefined();
       expect(JSON.parse(String(post![1]!.body))).toEqual({
         items: [
-          { tipo: "repuesto", descripcion: "Cambio de módulo", monto: 15000 },
-          { tipo: "mano_obra", descripcion: "Colocación", monto: 2500.5 },
+          { tipo: "repuesto", descripcion: "Cambio de módulo", monto: 15000, marca: "Samsung", calidad: "OLED", proveedorId: "p1" },
+          { tipo: "mano_obra", monto: 2500.5 },
         ],
       });
       expect(screen.getByText("Versión 1")).toBeInTheDocument();
-      // El formulario vuelve a una sola fila vacía.
-      expect(form.queryByRole("group", { name: "Ítem 2" })).not.toBeInTheDocument();
-      expect(within(form.getByRole("group", { name: "Ítem 1" })).getByRole("textbox", { name: "Descripción" })).toHaveValue("");
+      // Guardado, el formulario se cierra y quedan las acciones sobre la vigente.
+      expect(screen.queryByRole("group", { name: "Crear presupuesto" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Editar presupuesto" })).toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
@@ -557,13 +662,13 @@ describe("OrdenDetalle", () => {
 
       render(<OrdenDetalle id="o1" />);
 
+      await abrirCrear();
       const item1 = within(await screen.findByRole("group", { name: "Ítem 1" }));
-      fireEvent.change(item1.getByRole("textbox", { name: "Descripción" }), { target: { value: "Cambio de módulo" } });
       fireEvent.change(item1.getByRole("spinbutton", { name: "Monto" }), { target: { value: "100" } });
       fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent("La descripción de un ítem no puede superar los 200 caracteres.");
-      expect(item1.getByRole("textbox", { name: "Descripción" })).toHaveValue("Cambio de módulo");
+      expect(item1.getByRole("spinbutton", { name: "Monto" })).toHaveValue(100);
     });
 
     it("muestra un mensaje de permiso si el rol no puede presupuestar", async () => {
@@ -572,13 +677,360 @@ describe("OrdenDetalle", () => {
 
       render(<OrdenDetalle id="o1" />);
 
+      await abrirCrear();
       const item1 = within(await screen.findByRole("group", { name: "Ítem 1" }));
-      fireEvent.change(item1.getByRole("textbox", { name: "Descripción" }), { target: { value: "Cambio de módulo" } });
       fireEvent.change(item1.getByRole("spinbutton", { name: "Monto" }), { target: { value: "100" } });
       fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent("Tu rol no permite crear presupuestos de la orden.");
       expect(screen.getByRole("heading", { name: "Orden 25" })).toBeInTheDocument();
+    });
+
+    it("la mano de obra pide solo el monto y se manda sin descripción", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubPresupuesto(() => json(actualizada));
+
+      render(<OrdenDetalle id="o1" />);
+
+      await abrirCrear();
+      const item1 = within(await screen.findByRole("group", { name: "Ítem 1" }));
+      expect(item1.getByRole("combobox", { name: "Tipo" })).toHaveValue("mano_obra");
+      expect(item1.queryByRole("textbox", { name: "Descripción" })).not.toBeInTheDocument();
+      expect(item1.queryByRole("textbox", { name: "Marca" })).not.toBeInTheDocument();
+      expect(item1.queryByRole("combobox", { name: "Proveedor" })).not.toBeInTheDocument();
+      const monto = item1.getByRole("spinbutton", { name: "Monto" });
+      expect(monto).toHaveClass("presupuesto-monto-input");
+      fireEvent.change(monto, { target: { value: "1500" } });
+      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+
+      expect(await screen.findByText("Presupuesto enviado", { selector: ".estado-chip" })).toBeInTheDocument();
+      expect(JSON.parse(String(postDePresupuesto(fetchMock)![1]!.body))).toEqual({ items: [{ tipo: "mano_obra", monto: 1500 }] });
+      // Los proveedores no se piden si no se usa el campo.
+      expect(pedidosDeProveedores(fetchMock)).toHaveLength(0);
+    });
+
+    it("un repuesto sin marca o sin proveedor elegido lo marca en la fila y no llama a la API", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubPresupuesto(() => json(actualizada));
+
+      render(<OrdenDetalle id="o1" />);
+
+      await abrirCrear();
+      const item1 = within(await screen.findByRole("group", { name: "Ítem 1" }));
+      completarRepuesto(item1, "Pantalla", "");
+      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Completá la marca y elegí el proveedor de cada repuesto.");
+      expect(item1.getByText("Falta la marca y elegir el proveedor de la lista (o agregarlo con +).")).toBeInTheDocument();
+      expect(item1.getByRole("textbox", { name: "Marca" })).toHaveAttribute("aria-invalid", "true");
+      expect(item1.getByRole("combobox", { name: "Proveedor" })).toHaveAttribute("aria-invalid", "true");
+
+      // Escrito pero no elegido de la lista: sigue faltando.
+      fireEvent.change(item1.getByRole("textbox", { name: "Marca" }), { target: { value: "Samsung" } });
+      fireEvent.change(item1.getByRole("combobox", { name: "Proveedor" }), { target: { value: "Repuestos Ñandú" } });
+      expect(item1.getByText("Falta elegir el proveedor de la lista (o agregarlo con +).")).toBeInTheDocument();
+      expect(item1.getByRole("textbox", { name: "Marca" })).not.toHaveAttribute("aria-invalid");
+      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+
+      expect(postDePresupuesto(fetchMock)).toBeUndefined();
+    });
+
+    it("sugiere proveedores al escribir, sin importar tildes, y el elegido va en el POST", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubPresupuesto(() => json(actualizada));
+
+      render(<OrdenDetalle id="o1" />);
+
+      await abrirCrear();
+      const item1 = within(await screen.findByRole("group", { name: "Ítem 1" }));
+      completarRepuesto(item1);
+      const proveedor = item1.getByRole("combobox", { name: "Proveedor" });
+      expect(pedidosDeProveedores(fetchMock)).toHaveLength(0);
+
+      fireEvent.change(proveedor, { target: { value: "ÑANDU" } });
+      const opcion = await item1.findByRole("option", { name: "Repuestos Ñandú" });
+      expect(item1.queryByRole("option", { name: "Celulares Güemes" })).not.toBeInTheDocument();
+      expect(pedidosDeProveedores(fetchMock).at(-1)![0]).toContain(`buscar=${encodeURIComponent("ÑANDU")}`);
+      expect(proveedor).toHaveAttribute("aria-expanded", "true");
+
+      // Flechas y Enter eligen; Escape cierra.
+      fireEvent.keyDown(proveedor, { key: "ArrowDown" });
+      expect(proveedor).toHaveAttribute("aria-activedescendant", opcion.id);
+      expect(opcion).toHaveAttribute("aria-selected", "true");
+      fireEvent.keyDown(proveedor, { key: "Enter" });
+      expect(proveedor).toHaveValue("Repuestos Ñandú");
+      expect(item1.queryByRole("listbox")).not.toBeInTheDocument();
+
+      fireEvent.change(proveedor, { target: { value: "celu" } });
+      expect(await item1.findByRole("option", { name: "Celulares Güemes" })).toBeInTheDocument();
+      fireEvent.keyDown(proveedor, { key: "Escape" });
+      expect(item1.queryByRole("listbox")).not.toBeInTheDocument();
+
+      // Escribir de nuevo borró la elección: no se puede guardar hasta volver a elegir.
+      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+      expect(item1.getByText("Falta elegir el proveedor de la lista (o agregarlo con +).")).toBeInTheDocument();
+      expect(postDePresupuesto(fetchMock)).toBeUndefined();
+
+      await elegirProveedor(item1, "repuestos", "Repuestos Ñandú");
+      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+
+      expect(await screen.findByText("Presupuesto enviado", { selector: ".estado-chip" })).toBeInTheDocument();
+      expect(JSON.parse(String(postDePresupuesto(fetchMock)![1]!.body)).items[0]).toEqual({
+        tipo: "repuesto",
+        descripcion: "Cambio de módulo",
+        monto: 15000,
+        marca: "Samsung",
+        proveedorId: "p1",
+      });
+    });
+
+    it("el + agrega el proveedor escrito y lo elige, y no se ofrece si ya hay uno igual", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubPresupuesto(() => json(actualizada));
+
+      render(<OrdenDetalle id="o1" />);
+
+      await abrirCrear();
+      const item1 = within(await screen.findByRole("group", { name: "Ítem 1" }));
+      completarRepuesto(item1);
+      const proveedor = item1.getByRole("combobox", { name: "Proveedor" });
+      const agregar = item1.getByRole("button", { name: "Agregar proveedor" });
+      expect(agregar).toBeDisabled();
+
+      fireEvent.change(proveedor, { target: { value: "repuestos  NANDU" } });
+      await item1.findByRole("option", { name: "Repuestos Ñandú" });
+      expect(agregar).toBeDisabled();
+
+      fireEvent.change(proveedor, { target: { value: "  Distribuidora   Norte " } });
+      expect(agregar).toBeEnabled();
+      fireEvent.click(agregar);
+
+      await waitFor(() => expect(proveedor).toHaveValue("Distribuidora Norte"));
+      const alta = pedidosDeProveedores(fetchMock).find(([, init]) => init?.method === "POST");
+      expect(JSON.parse(String(alta![1]!.body))).toEqual({ nombre: "Distribuidora Norte" });
+      expect(agregar).toBeDisabled();
+
+      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+      expect(await screen.findByText("Presupuesto enviado", { selector: ".estado-chip" })).toBeInTheDocument();
+      expect(JSON.parse(String(postDePresupuesto(fetchMock)![1]!.body)).items[0].proveedorId).toBe("p9");
+    });
+
+    it("si el proveedor ya existía (409) elige el existente", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubPresupuesto(() => json(actualizada), PERMISOS_PRESUPUESTO, ordenSinPresupuesto, () =>
+        json(
+          {
+            title: "Ese proveedor ya está cargado.",
+            codigo: "proveedor_existente",
+            status: 409,
+            proveedor: { id: "p1", nombre: "Repuestos Ñandú" },
+          },
+          409,
+        ),
+      );
+
+      render(<OrdenDetalle id="o1" />);
+
+      await abrirCrear();
+      const item1 = within(await screen.findByRole("group", { name: "Ítem 1" }));
+      completarRepuesto(item1);
+      const proveedor = item1.getByRole("combobox", { name: "Proveedor" });
+      // Se aprieta + antes de que lleguen las sugerencias: el backend avisa que ya existe y se elige ese.
+      fireEvent.change(proveedor, { target: { value: "repuestos ñandu" } });
+      fireEvent.click(item1.getByRole("button", { name: "Agregar proveedor" }));
+
+      await waitFor(() => expect(proveedor).toHaveValue("Repuestos Ñandú"));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Guardar presupuesto" }));
+      expect(await screen.findByText("Presupuesto enviado", { selector: ".estado-chip" })).toBeInTheDocument();
+      expect(JSON.parse(String(postDePresupuesto(fetchMock)![1]!.body)).items[0].proveedorId).toBe("p1");
+    });
+
+    it("la versión vigente muestra marca, calidad y proveedor de los repuestos en una segunda línea", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const conDetalle = {
+        ...vigente,
+        items: [
+          {
+            descripcion: "Pantalla",
+            tipo: "repuesto",
+            monto: 15000,
+            marca: "Samsung",
+            calidad: "OLED",
+            proveedorId: "p1",
+            proveedorNombre: "Repuestos Ñandú",
+          },
+          { descripcion: "Mano de obra", tipo: "mano_obra", monto: 2500.5, marca: null, calidad: null, proveedorId: null, proveedorNombre: null },
+        ],
+      };
+      stubPresupuesto(() => json({}), ["reparaciones.ver"], { ...ordenSinPresupuesto, presupuestoVigente: conDetalle });
+
+      render(<OrdenDetalle id="o1" />);
+
+      const items = within(await screen.findByRole("list", { name: "Ítems del presupuesto vigente" })).getAllByRole("listitem");
+      expect(items[0]).toHaveTextContent(`Repuesto: Pantalla — ${montoEnPantalla(15000)}`);
+      expect(within(items[0]).getByText("Marca Samsung · Calidad OLED · Proveedor Repuestos Ñandú")).toHaveClass("client-meta");
+      expect(items[1].textContent).toBe(`Mano de obra — ${formatearMonto(2500.5)}`);
+    });
+
+    describe("editar y eliminar", () => {
+      /** Vigente con un repuesto completo y una mano de obra con descripción propia. */
+      const vigenteCompleta = {
+        ...vigente,
+        items: [
+          {
+            descripcion: "Pantalla",
+            tipo: "repuesto",
+            monto: 15000,
+            marca: "Samsung",
+            calidad: "OLED",
+            proveedorId: "p1",
+            proveedorNombre: "Repuestos Ñandú",
+          },
+          { descripcion: "Colocación", tipo: "mano_obra", monto: 2500.5, marca: null, calidad: null, proveedorId: null, proveedorNombre: null },
+        ],
+      };
+      const ordenConVigente = { ...ordenSinPresupuesto, estado: "esperando_aprobacion", presupuestoVigente: vigenteCompleta };
+
+      const pedidoDelete = (fetchMock: ReturnType<typeof stubPresupuesto>) =>
+        fetchMock.mock.calls.find(([url, init]) => init?.method === "DELETE" && url.endsWith("/reparaciones/o1/presupuestos/vigente"));
+
+      it("Editar abre el formulario con los ítems de la vigente y Guardar cambios crea una versión nueva", async () => {
+        mocks.getIdToken.mockResolvedValue("t");
+        const conV3 = { ...ordenConVigente, presupuestoVigente: { ...vigenteCompleta, id: "v3", numero: 3, total: 18000 } };
+        const fetchMock = stubPresupuesto(() => json(conV3), PERMISOS_PRESUPUESTO, ordenConVigente);
+
+        render(<OrdenDetalle id="o1" />);
+
+        fireEvent.click(await screen.findByRole("button", { name: "Editar presupuesto" }));
+        const form = within(screen.getByRole("group", { name: "Editar presupuesto" }));
+        expect(form.queryByText("Al guardar, el cliente va a tener que aprobarlo de nuevo.")).not.toBeInTheDocument();
+        // Mientras se edita no se ofrecen las acciones sobre la vigente.
+        expect(screen.queryByRole("button", { name: "Editar presupuesto" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Eliminar presupuesto" })).not.toBeInTheDocument();
+
+        const item1 = within(form.getByRole("group", { name: "Ítem 1" }));
+        expect(item1.getByRole("combobox", { name: "Tipo" })).toHaveValue("repuesto");
+        expect(item1.getByRole("textbox", { name: "Descripción" })).toHaveValue("Pantalla");
+        expect(item1.getByRole("textbox", { name: "Marca" })).toHaveValue("Samsung");
+        expect(item1.getByLabelText("Calidad")).toHaveValue("OLED");
+        expect(item1.getByRole("combobox", { name: "Proveedor" })).toHaveValue("Repuestos Ñandú");
+        expect(item1.getByRole("spinbutton", { name: "Monto" })).toHaveValue(15000);
+        const item2 = within(form.getByRole("group", { name: "Ítem 2" }));
+        expect(item2.getByRole("combobox", { name: "Tipo" })).toHaveValue("mano_obra");
+        expect(item2.getByRole("spinbutton", { name: "Monto" })).toHaveValue(2500.5);
+
+        fireEvent.change(item2.getByRole("spinbutton", { name: "Monto" }), { target: { value: "3000" } });
+        fireEvent.click(form.getByRole("button", { name: "Guardar cambios" }));
+
+        expect(await screen.findByText("Versión 3")).toBeInTheDocument();
+        const post = fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/presupuestos"));
+        expect(JSON.parse(String(post![1]!.body))).toEqual({
+          items: [
+            { tipo: "repuesto", descripcion: "Pantalla", monto: 15000, marca: "Samsung", calidad: "OLED", proveedorId: "p1" },
+            // La descripción propia de la mano de obra se conserva en la versión nueva.
+            { tipo: "mano_obra", descripcion: "Colocación", monto: 3000 },
+          ],
+        });
+        expect(screen.queryByRole("group", { name: "Editar presupuesto" })).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Editar presupuesto" })).toBeInTheDocument();
+      });
+
+      it("con la vigente aprobada avisa que hay que volver a aprobarla, no ofrece eliminarla y Cancelar no guarda", async () => {
+        mocks.getIdToken.mockResolvedValue("t");
+        const aprobada = {
+          ...ordenConVigente,
+          estado: "aprobado",
+          presupuestoVigente: { ...vigenteCompleta, respuestaAprobada: true, respondidoEn: "2026-11-09T15:00:00Z", respondidoPor: "Recepción 1" },
+        };
+        const fetchMock = stubPresupuesto(() => json({}), PERMISOS_PRESUPUESTO, aprobada);
+
+        render(<OrdenDetalle id="o1" />);
+
+        fireEvent.click(await screen.findByRole("button", { name: "Editar presupuesto" }));
+        expect(screen.queryByRole("button", { name: "Eliminar presupuesto" })).not.toBeInTheDocument();
+        const form = within(screen.getByRole("group", { name: "Editar presupuesto" }));
+        expect(form.getByText("Al guardar, el cliente va a tener que aprobarlo de nuevo.")).toBeInTheDocument();
+
+        fireEvent.change(within(form.getByRole("group", { name: "Ítem 2" })).getByRole("spinbutton", { name: "Monto" }), {
+          target: { value: "1" },
+        });
+        fireEvent.click(form.getByRole("button", { name: "Cancelar" }));
+
+        expect(screen.queryByRole("group", { name: "Editar presupuesto" })).not.toBeInTheDocument();
+        expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+        // Al volver a abrir, arranca de nuevo con lo de la vigente.
+        fireEvent.click(screen.getByRole("button", { name: "Editar presupuesto" }));
+        expect(
+          within(screen.getByRole("group", { name: "Ítem 2" })).getByRole("spinbutton", { name: "Monto" }),
+        ).toHaveValue(2500.5);
+        expect(screen.queryByRole("button", { name: "Eliminar presupuesto" })).not.toBeInTheDocument();
+      });
+
+      it("Eliminar pide confirmación, llama al DELETE y muestra la orden que devuelve el backend", async () => {
+        mocks.getIdToken.mockResolvedValue("t");
+        const sinVigente = { ...ordenConVigente, estado: "esperando_presupuesto", presupuestoVigente: null };
+        const fetchMock = stubPresupuesto(() => json({}), PERMISOS_PRESUPUESTO, ordenConVigente, undefined, () => json(sinVigente));
+
+        render(<OrdenDetalle id="o1" />);
+
+        const seccion = within(await screen.findByRole("region", { name: "Presupuesto" }));
+        fireEvent.click(await seccion.findByRole("button", { name: "Eliminar presupuesto" }));
+        expect(seccion.getByText("¿Eliminar el presupuesto vigente? Queda registrado en el historial.")).toBeInTheDocument();
+        expect(seccion.queryByRole("button", { name: "Editar presupuesto" })).not.toBeInTheDocument();
+
+        // Cancelar vuelve atrás sin llamar a la API.
+        fireEvent.click(seccion.getByRole("button", { name: "Cancelar" }));
+        expect(seccion.queryByText(/¿Eliminar el presupuesto vigente?/)).not.toBeInTheDocument();
+        expect(pedidoDelete(fetchMock)).toBeUndefined();
+
+        fireEvent.click(seccion.getByRole("button", { name: "Eliminar presupuesto" }));
+        fireEvent.click(seccion.getByRole("button", { name: "Sí, eliminar" }));
+
+        expect(await seccion.findByText("Todavía no se presupuestó esta orden.")).toBeInTheDocument();
+        expect(pedidoDelete(fetchMock)).toBeDefined();
+        expect(screen.getByText("Esperando presupuesto", { selector: ".estado-chip" })).toBeInTheDocument();
+        expect(seccion.getByRole("button", { name: "Crear presupuesto" })).toBeInTheDocument();
+        expect(seccion.queryByText(/Versiones anteriores/)).not.toBeInTheDocument();
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      });
+
+      it("Eliminar muestra el error del backend", async () => {
+        mocks.getIdToken.mockResolvedValue("t");
+        stubPresupuesto(() => json({}), PERMISOS_PRESUPUESTO, ordenConVigente, undefined, () =>
+          json(
+            {
+              title: "No se puede eliminar un presupuesto aprobado. Editalo para crear una versión nueva.",
+              codigo: "presupuesto_aprobado",
+              status: 409,
+            },
+            409,
+          ),
+        );
+
+        render(<OrdenDetalle id="o1" />);
+
+        fireEvent.click(await screen.findByRole("button", { name: "Eliminar presupuesto" }));
+        fireEvent.click(screen.getByRole("button", { name: "Sí, eliminar" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+          "No se puede eliminar un presupuesto aprobado. Editalo para crear una versión nueva.",
+        );
+        expect(screen.getByText("Versión 2")).toBeInTheDocument();
+      });
+
+      it("Eliminar sin permiso muestra un mensaje de permiso", async () => {
+        mocks.getIdToken.mockResolvedValue("t");
+        stubPresupuesto(() => json({}), PERMISOS_PRESUPUESTO, ordenConVigente, undefined, () => json({ title: "Forbidden", status: 403 }, 403));
+
+        render(<OrdenDetalle id="o1" />);
+
+        fireEvent.click(await screen.findByRole("button", { name: "Eliminar presupuesto" }));
+        fireEvent.click(screen.getByRole("button", { name: "Sí, eliminar" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Tu rol no permite eliminar presupuestos de la orden.");
+      });
     });
 
     describe("aprobación o rechazo", () => {
@@ -1114,6 +1566,27 @@ describe("OrdenDetalle", () => {
         (_, el) => el?.tagName === "SPAN" && el.textContent === `Creó la versión 2 del presupuesto por ${formatearMonto(17500.5)}`,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("muestra en el historial la eliminación de una versión del presupuesto", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubCambioDeEstado(() => json({}), { ...orden, estadosDisponibles: [] }, [
+      {
+        id: "r1",
+        accion: "presupuesto_eliminado",
+        usuario: "Técnico 1",
+        fecha: "2026-11-09T12:00:00Z",
+        cambios: [{ campo: "version_presupuesto", anterior: "2", nuevo: "1" }],
+      },
+    ]);
+
+    render(<OrdenDetalle id="o1" />);
+
+    const historial = within(await screen.findByRole("region", { name: "Historial de la orden" }));
+    expect(
+      historial.getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Eliminó la versión 2 del presupuesto"),
+    ).toBeInTheDocument();
+    expect(historial.getByText(/^por Técnico 1 ·/)).toBeInTheDocument();
   });
 
   it("muestra en el historial los cambios de estado con el nombre de cada estado", async () => {

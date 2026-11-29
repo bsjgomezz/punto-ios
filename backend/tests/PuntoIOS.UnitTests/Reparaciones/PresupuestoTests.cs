@@ -1,11 +1,14 @@
 using PuntoIOS.Application.Common.Results;
+using PuntoIOS.Application.Features.Reparaciones;
 using PuntoIOS.Application.Features.Reparaciones.CrearVersionPresupuesto;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Clientes;
+using PuntoIOS.Domain.Proveedores;
 using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
 using PuntoIOS.UnitTests.Notificaciones;
+using PuntoIOS.UnitTests.Proveedores;
 
 namespace PuntoIOS.UnitTests.Reparaciones;
 
@@ -96,6 +99,73 @@ public class VersionDePresupuestoTests
             ],
             version.Items);
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Una_mano_de_obra_sin_descripcion_queda_como_mano_de_obra(string descripcion)
+    {
+        var version = Crear([new ItemDePresupuesto(descripcion, TiposDeItemPresupuesto.ManoDeObra, 2500m)]);
+
+        Assert.Equal(new ItemDePresupuesto("Mano de obra", TiposDeItemPresupuesto.ManoDeObra, 2500m), Assert.Single(version.Items));
+    }
+
+    public static TheoryData<string?, string?, bool, string?> ManoDeObraConDatosDeRepuesto => new()
+    {
+        { "Samsung", null, false, null },
+        { null, "OLED", false, null },
+        { null, null, true, "Repuestos Ñandú" },
+        { null, null, false, "Repuestos Ñandú" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ManoDeObraConDatosDeRepuesto))]
+    public void Una_mano_de_obra_con_marca_calidad_o_proveedor_no_se_puede_crear(
+        string? marca, string? calidad, bool conProveedorId, string? proveedorNombre)
+    {
+        var item = new ItemDePresupuesto(
+            "Colocación", TiposDeItemPresupuesto.ManoDeObra, 2500m, marca, calidad, conProveedorId ? Guid.NewGuid() : null, proveedorNombre);
+
+        Assert.Throws<ArgumentException>(() => Crear([item]));
+    }
+
+    [Fact]
+    public void Un_repuesto_guarda_marca_calidad_y_proveedor_sin_espacios_de_mas()
+    {
+        var proveedorId = Guid.NewGuid();
+
+        var version = Crear(
+        [
+            new ItemDePresupuesto("Pantalla", TiposDeItemPresupuesto.Repuesto, 15000m, "  Samsung ", " OLED ", proveedorId, " Repuestos Ñandú "),
+            new ItemDePresupuesto("Batería", TiposDeItemPresupuesto.Repuesto, 9000m, "Genérica", "   ", proveedorId, "Repuestos Ñandú"),
+        ]);
+
+        Assert.Equal(
+            [
+                new ItemDePresupuesto("Pantalla", TiposDeItemPresupuesto.Repuesto, 15000m, "Samsung", "OLED", proveedorId, "Repuestos Ñandú"),
+                new ItemDePresupuesto("Batería", TiposDeItemPresupuesto.Repuesto, 9000m, "Genérica", null, proveedorId, "Repuestos Ñandú"),
+            ],
+            version.Items);
+    }
+
+    public static TheoryData<string?, string?, bool, string?> RepuestosInvalidos => new()
+    {
+        { new string('m', ItemDePresupuesto.LargoMaximoMarca + 1), null, true, "Repuestos Ñandú" },
+        { "Samsung", new string('c', ItemDePresupuesto.LargoMaximoCalidad + 1), true, "Repuestos Ñandú" },
+        { "Samsung", null, true, null },
+        { "Samsung", null, false, "Repuestos Ñandú" },
+    };
+
+    [Theory]
+    [MemberData(nameof(RepuestosInvalidos))]
+    public void Un_repuesto_con_marca_o_calidad_demasiado_largas_o_proveedor_incompleto_no_se_puede_crear(
+        string? marca, string? calidad, bool conProveedorId, string? proveedorNombre)
+    {
+        var item = new ItemDePresupuesto(
+            "Pantalla", TiposDeItemPresupuesto.Repuesto, 15000m, marca, calidad, conProveedorId ? Guid.NewGuid() : null, proveedorNombre);
+
+        Assert.Throws<ArgumentException>(() => Crear([item]));
+    }
 }
 
 public class CrearVersionPresupuestoHandlerTests
@@ -150,6 +220,8 @@ public class CrearVersionPresupuestoHandlerTests
     private readonly DispositivoRepoEnMemoria _dispositivos = new();
     private readonly AuditoriaRepoEnMemoria _auditoria = new();
     private readonly OrdenRepoEnMemoria _ordenes = new();
+    private readonly ProveedorRepoEnMemoria _proveedores = new();
+    private readonly Proveedor _nandu = Proveedor.Registrar(LocalId, "Repuestos Ñandú", null, Ahora);
     private readonly OrdenReparacion _orden;
 
     public CrearVersionPresupuestoHandlerTests()
@@ -162,16 +234,17 @@ public class CrearVersionPresupuestoHandlerTests
             LocalId, ana.Id, iphone.Id, "Pantalla rota", [TiposDeReparacion.Pantalla], null, null, null,
             null, null, null, Ahora);
         _ordenes.Ordenes.Add(_orden);
+        _proveedores.Proveedores.Add(_nandu);
     }
 
-    private static List<ItemPresupuestoInput> ItemsValidos() =>
+    private List<ItemPresupuestoInput> ItemsValidos() =>
     [
-        new("Pantalla OLED", TiposDeItemPresupuesto.Repuesto, 15000m),
+        new("Pantalla OLED", TiposDeItemPresupuesto.Repuesto, 15000m, "Samsung", "OLED", _nandu.Id),
         new("Cambio de pantalla", TiposDeItemPresupuesto.ManoDeObra, 2500.50m),
     ];
 
     private CrearVersionPresupuestoHandler Crear() =>
-        new(_ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo(new Dictionary<Guid, string> { [UsuarioId] = "Juan" }),
+        new(_ordenes, _clientes, _dispositivos, _proveedores, _auditoria, new DirectorioFijo(new Dictionary<Guid, string> { [UsuarioId] = "Juan" }),
             new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
             Notificadores.SinDestinatarios(_clientes, _dispositivos));
 
@@ -361,7 +434,8 @@ public class CrearVersionPresupuestoHandlerTests
         await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, ItemsValidos()), default);
 
         var resultado = await Crear().HandleAsync(
-            new CrearVersionPresupuestoCommand(_orden.Id, [new("Pantalla original", TiposDeItemPresupuesto.Repuesto, 30000m)]),
+            new CrearVersionPresupuestoCommand(
+                _orden.Id, [new("Pantalla original", TiposDeItemPresupuesto.Repuesto, 30000m, "Apple", null, _nandu.Id)]),
             default);
 
         Assert.True(resultado.EsExitoso);
@@ -374,5 +448,91 @@ public class CrearVersionPresupuestoHandlerTests
         Assert.Equal(
             [new CambioDeCampo("version_presupuesto", "1", "2"), new CambioDeCampo("total_presupuesto", "17500.50", "30000.00")],
             registro.Cambios);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("   ", true)]
+    [InlineData("Samsung", false)]
+    public async Task Un_repuesto_sin_marca_o_sin_proveedor_se_rechaza_sin_tocar_nada(string? marca, bool conProveedor)
+    {
+        Llevar(EstadosDeReparacion.EsperandoPresupuesto);
+
+        var resultado = await Crear().HandleAsync(
+            new CrearVersionPresupuestoCommand(
+                _orden.Id, [new("Pantalla", TiposDeItemPresupuesto.Repuesto, 15000m, marca, null, conProveedor ? _nandu.Id : null)]),
+            default);
+
+        Assert.Equal(TipoError.Validacion, resultado.Error!.Tipo);
+        Assert.Equal("presupuesto_invalido", resultado.Error.Codigo);
+        Assert.Equal(EstadosDeReparacion.EsperandoPresupuesto, _orden.Estado);
+        Assert.Empty(_ordenes.VersionesPresupuesto);
+        Assert.Empty(_auditoria.Registros);
+        Assert.Equal(0, _ordenes.Guardados);
+    }
+
+    [Fact]
+    public async Task Un_proveedor_inexistente_se_rechaza_sin_tocar_nada()
+    {
+        Llevar(EstadosDeReparacion.EsperandoPresupuesto);
+
+        var resultado = await Crear().HandleAsync(
+            new CrearVersionPresupuestoCommand(
+                _orden.Id, [new("Pantalla", TiposDeItemPresupuesto.Repuesto, 15000m, "Samsung", null, Guid.NewGuid())]),
+            default);
+
+        Assert.Equal(TipoError.Validacion, resultado.Error!.Tipo);
+        Assert.Equal("proveedor_inexistente", resultado.Error.Codigo);
+        Assert.Empty(_ordenes.VersionesPresupuesto);
+        Assert.Equal(0, _ordenes.Guardados);
+    }
+
+    [Fact]
+    public async Task Una_mano_de_obra_con_marca_o_proveedor_se_rechaza()
+    {
+        Llevar(EstadosDeReparacion.EsperandoPresupuesto);
+
+        foreach (var item in new ItemPresupuestoInput[]
+                 {
+                     new(null, TiposDeItemPresupuesto.ManoDeObra, 2500m, "Samsung"),
+                     new(null, TiposDeItemPresupuesto.ManoDeObra, 2500m, null, null, _nandu.Id),
+                 })
+        {
+            var resultado = await Crear().HandleAsync(new CrearVersionPresupuestoCommand(_orden.Id, [item]), default);
+
+            Assert.Equal(TipoError.Validacion, resultado.Error!.Tipo);
+            Assert.Equal("presupuesto_invalido", resultado.Error.Codigo);
+        }
+
+        Assert.Empty(_ordenes.VersionesPresupuesto);
+    }
+
+    [Fact]
+    public async Task Copia_el_nombre_del_proveedor_y_una_mano_de_obra_sin_descripcion_queda_como_mano_de_obra()
+    {
+        Llevar(EstadosDeReparacion.EsperandoPresupuesto);
+
+        var resultado = await Crear().HandleAsync(
+            new CrearVersionPresupuestoCommand(
+                _orden.Id,
+                [
+                    new("Pantalla", TiposDeItemPresupuesto.Repuesto, 15000m, " Samsung ", "OLED", _nandu.Id),
+                    new(null, TiposDeItemPresupuesto.ManoDeObra, 2500m),
+                ]),
+            default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(
+            [
+                new ItemDePresupuesto("Pantalla", TiposDeItemPresupuesto.Repuesto, 15000m, "Samsung", "OLED", _nandu.Id, "Repuestos Ñandú"),
+                new ItemDePresupuesto("Mano de obra", TiposDeItemPresupuesto.ManoDeObra, 2500m),
+            ],
+            Assert.Single(_ordenes.VersionesPresupuesto).Items);
+        Assert.Equal(
+            [
+                new ItemPresupuestoDto("Pantalla", TiposDeItemPresupuesto.Repuesto, 15000m, "Samsung", "OLED", _nandu.Id, "Repuestos Ñandú"),
+                new ItemPresupuestoDto("Mano de obra", TiposDeItemPresupuesto.ManoDeObra, 2500m, null, null, null, null),
+            ],
+            resultado.Valor!.PresupuestoVigente!.Items);
     }
 }

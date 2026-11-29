@@ -185,7 +185,7 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
 
     public Task<PuntoIOS.Domain.Reparaciones.VersionDePresupuesto?> ObtenerVersionVigentePresupuestoAsync(
         Guid ordenId, CancellationToken ct) =>
-        Task.FromResult(VersionesPresupuesto.Where(v => v.OrdenId == ordenId).OrderByDescending(v => v.Numero).FirstOrDefault());
+        Task.FromResult(PuntoIOS.Domain.Reparaciones.VersionDePresupuesto.VigenteEntre(VersionesPresupuesto.Where(v => v.OrdenId == ordenId)));
 
     public Task<IReadOnlyList<PuntoIOS.Domain.Reparaciones.VersionDePresupuesto>> ObtenerVersionesVigentesPresupuestoAsync(
         IEnumerable<Guid> ordenIds, CancellationToken ct)
@@ -195,7 +195,8 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
             VersionesPresupuesto
                 .Where(v => ids.Contains(v.OrdenId))
                 .GroupBy(v => v.OrdenId)
-                .Select(g => g.OrderByDescending(v => v.Numero).First())
+                .Select(g => PuntoIOS.Domain.Reparaciones.VersionDePresupuesto.VigenteEntre(g))
+                .OfType<PuntoIOS.Domain.Reparaciones.VersionDePresupuesto>()
                 .ToList());
     }
 

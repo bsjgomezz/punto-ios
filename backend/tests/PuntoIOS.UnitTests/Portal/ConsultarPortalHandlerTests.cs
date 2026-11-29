@@ -507,4 +507,31 @@ public class ConsultarPortalHandlerTests
 
         Assert.Equal(ConsultarPortalHandler.IpDesconocida, Assert.Single(_bitacora.Validas).Ip);
     }
+
+    [Fact]
+    public void El_presupuesto_del_portal_no_lleva_marca_calidad_ni_proveedor_de_los_repuestos()
+    {
+        var version = VersionDePresupuesto.Crear(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            1,
+            [
+                new ItemDePresupuesto(
+                    "Pantalla", TiposDeItemPresupuesto.Repuesto, 15000m, "MarcaSecreta", "CalidadSecreta", Guid.NewGuid(), "ProveedorSecreto"),
+            ],
+            null,
+            new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero));
+
+        var json = JsonSerializer.Serialize(PresupuestoPortalDto.Desde(version), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        Assert.Contains("\"descripcion\":\"Pantalla\"", json);
+        foreach (var prohibido in new[]
+                 {
+                     "MarcaSecreta", "CalidadSecreta", "ProveedorSecreto", "\"marca\"", "\"calidad\"", "\"proveedorId\"",
+                     "\"proveedorNombre\"",
+                 })
+        {
+            Assert.DoesNotContain(prohibido, json, StringComparison.OrdinalIgnoreCase);
+        }
+    }
 }

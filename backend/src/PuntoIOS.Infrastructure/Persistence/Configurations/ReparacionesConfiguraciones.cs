@@ -100,6 +100,9 @@ internal sealed class VersionDePresupuestoConfiguration : IEntityTypeConfigurati
         builder.Property(v => v.RespuestaAprobada).HasColumnName("respuesta_aprobada");
         builder.Property(v => v.RespondidoEn).HasColumnName("respondido_en");
         builder.Property(v => v.RespondidoPorUsuarioId).HasColumnName("respondido_por_usuario_id");
+        builder.Property(v => v.EliminadaEn).HasColumnName("eliminada_en");
+        builder.Property(v => v.EliminadaPorUsuarioId).HasColumnName("eliminada_por_usuario_id");
+        builder.Ignore(v => v.EstaEliminada);
         builder.OwnsMany(v => v.Items, items => items.ToJson("items"));
 
         // Dos versiones de la misma orden nunca comparten número (también frena altas simultáneas).

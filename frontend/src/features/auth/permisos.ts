@@ -1,0 +1,27 @@
+/**
+ * Nombre para mostrar de cada permiso (mismo catálogo que el backend, `Permisos.Catalogo`). La UI usa los códigos
+ * solo para mostrar u ocultar acciones; quien decide es el backend.
+ */
+export const NOMBRES_DE_PERMISO: Record<string, string> = {
+  "usuarios.ver": "Ver usuarios del sistema",
+  "usuarios.gestionar": "Registrar usuarios, cambiar su rol y activarlos o desactivarlos",
+  "roles.ver": "Ver roles y sus permisos",
+  "clientes.ver": "Ver y buscar clientes",
+  "clientes.crear": "Registrar clientes nuevos",
+  "clientes.editar": "Editar los datos de un cliente",
+  "clientes.seguimiento": "Ver, enviar y regenerar el código de seguimiento del cliente",
+  "dispositivos.ver": "Ver los equipos de los clientes",
+  "dispositivos.crear": "Registrar equipos de clientes",
+  "dispositivos.editar": "Editar los datos de un equipo",
+  "dispositivos.ver_imei": "Ver el IMEI o número de serie completo",
+  "reparaciones.ver": "Ver las órdenes de reparación",
+  "reparaciones.crear": "Recibir equipos y crear órdenes de reparación",
+  "reparaciones.reparar": "Trabajar en reparaciones",
+  "reparaciones.ver_desbloqueo": "Ver el código o patrón de desbloqueo del equipo",
+  "reparaciones.cambiar_estado": "Cambiar el estado de una orden",
+  "reparaciones.entregar": "Entregar equipos y registrar el cobro y la garantía",
+  "presupuestos.gestionar": "Crear, editar y eliminar presupuestos y registrar su aprobación o rechazo",
+};
+
+/** Nombre legible del permiso; si es uno que la UI todavía no conoce, el código tal cual. */
+export const nombreDePermiso = (codigo: string) => NOMBRES_DE_PERMISO[codigo] ?? codigo;

@@ -39,9 +39,10 @@ public class CambiarEstadoEndpointTests(PostgresFixture postgres) : IClassFixtur
     private static async Task<string?> CodigoAsync(HttpResponseMessage respuesta) =>
         (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("codigo").GetString();
 
-    private static Task<HttpResponseMessage> PresupuestarAsync(HttpClient cliente, Guid ordenId) =>
-        cliente.PostAsJsonAsync(
-            $"{Ruta}/{ordenId}/presupuestos", new CrearVersionPresupuestoRequest([new("Conector de carga", "repuesto", 8000m)]));
+    private static async Task<HttpResponseMessage> PresupuestarAsync(HttpClient cliente, Guid ordenId) =>
+        await cliente.PostAsJsonAsync(
+            $"{Ruta}/{ordenId}/presupuestos",
+            new CrearVersionPresupuestoRequest([await AyudasProveedores.RepuestoAsync(cliente, "Conector de carga", 8000m)]));
 
     private static Task<HttpResponseMessage> ResponderPresupuestoAsync(HttpClient cliente, Guid ordenId, bool aprobado) =>
         cliente.PostAsJsonAsync($"{Ruta}/{ordenId}/presupuestos/respuesta", new ResponderPresupuestoRequest(aprobado));

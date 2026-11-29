@@ -1608,4 +1608,100 @@ describe("OrdenDetalle", () => {
       historial.getByText((_, el) => el?.tagName === "SPAN" && el.textContent === "Cambió el estado de Recibido a En diagnóstico"),
     ).toBeInTheDocument();
   });
+
+  describe("quitar fotos", () => {
+    const FOTOS = [
+      { id: "f1", creadoEn: "2026-11-07T12:00:00Z" },
+      { id: "f2", creadoEn: "2026-11-07T12:05:00Z" },
+    ];
+
+    /** Orden con dos fotos; el DELETE de una foto responde `respuestaDelete`. */
+    function stubFotos(permisos: string[], ordenInicial: unknown, respuestaDelete: () => Response, historial: unknown[] = []) {
+      const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url, init) => {
+        if (url.includes("/api/v1/me")) return Promise.resolve(json(me(permisos)));
+        if (init?.method === "DELETE") return Promise.resolve(respuestaDelete());
+        if (url.includes("/historial")) return Promise.resolve(json({ items: historial }));
+        if (url.match(/\/fotos\/[^/]+$/)) return Promise.resolve(new Response("x", { headers: { "Content-Type": "image/jpeg" } }));
+        if (url.endsWith("/fotos")) return Promise.resolve(json(FOTOS));
+        return Promise.resolve(json(ordenInicial));
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:foto");
+      vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+      return fetchMock;
+    }
+
+    it("con reparaciones.crear pide confirmación, llama al DELETE y la saca de la galería", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubFotos(["reparaciones.ver", "reparaciones.crear"], orden, () => new Response(null, { status: 204 }), [
+        { id: "h1", accion: "foto_eliminada", usuarioId: "u1", usuario: "Laura", fecha: "2026-11-07T13:00:00Z", cambios: [] },
+      ]);
+      render(<OrdenDetalle id="o1" />);
+      const seccion = await screen.findByRole("region", { name: "Fotos del equipo" });
+
+      fireEvent.click(await within(seccion).findByRole("button", { name: "Quitar la foto 2" }));
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+      fireEvent.click(within(seccion).getByRole("button", { name: "Sí, quitar" }));
+
+      await waitFor(() =>
+        expect(fetchMock.mock.calls.some(([url, init]) => init?.method === "DELETE" && url.endsWith("/reparaciones/o1/fotos/f2"))).toBe(true),
+      );
+      await waitFor(() => expect(within(seccion).getAllByRole("img", { name: "Foto del equipo" })).toHaveLength(1));
+      expect(within(seccion).queryByRole("button", { name: "Quitar la foto 2" })).not.toBeInTheDocument();
+      const historial = screen.getByRole("region", { name: "Historial de la orden" });
+      expect(within(historial).getByText("Quitó una foto")).toBeInTheDocument();
+    });
+
+    it("decir que no deja la foto como estaba", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubFotos(["reparaciones.ver", "reparaciones.crear"], orden, () => new Response(null, { status: 204 }));
+      render(<OrdenDetalle id="o1" />);
+      const seccion = await screen.findByRole("region", { name: "Fotos del equipo" });
+
+      fireEvent.click(await within(seccion).findByRole("button", { name: "Quitar la foto 1" }));
+      fireEvent.click(within(seccion).getByRole("button", { name: "No" }));
+
+      expect(within(seccion).getByRole("button", { name: "Quitar la foto 1" })).toBeInTheDocument();
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+    });
+
+    it("sin reparaciones.crear no ofrece quitar fotos", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubFotos(["reparaciones.ver"], orden, () => new Response(null, { status: 204 }));
+      render(<OrdenDetalle id="o1" />);
+
+      const seccion = await screen.findByRole("region", { name: "Fotos del equipo" });
+      await waitFor(() => expect(within(seccion).getAllByRole("img", { name: "Foto del equipo" })).toHaveLength(2));
+      expect(within(seccion).queryByRole("button", { name: /Quitar/ })).not.toBeInTheDocument();
+    });
+
+    it.each(["entregado", "cancelado"])("con la orden %s no ofrece quitar fotos", async (estadoFinal) => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubFotos(["reparaciones.ver", "reparaciones.crear"], { ...orden, estado: estadoFinal, estadosDisponibles: [] }, () =>
+        new Response(null, { status: 204 }),
+      );
+      render(<OrdenDetalle id="o1" />);
+
+      const seccion = await screen.findByRole("region", { name: "Fotos del equipo" });
+      await waitFor(() => expect(within(seccion).getAllByRole("img", { name: "Foto del equipo" })).toHaveLength(2));
+      expect(within(seccion).queryByRole("button", { name: /Quitar/ })).not.toBeInTheDocument();
+    });
+
+    it("si el backend no la deja quitar muestra su mensaje y la foto sigue", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubFotos(["reparaciones.ver", "reparaciones.crear"], orden, () =>
+        json({ title: "La orden ya está entregada o cancelada: sus fotos no se pueden quitar.", codigo: "fotos_no_editables" }, 409),
+      );
+      render(<OrdenDetalle id="o1" />);
+      const seccion = await screen.findByRole("region", { name: "Fotos del equipo" });
+
+      fireEvent.click(await within(seccion).findByRole("button", { name: "Quitar la foto 1" }));
+      fireEvent.click(within(seccion).getByRole("button", { name: "Sí, quitar" }));
+
+      expect(await within(seccion).findByRole("alert")).toHaveTextContent(
+        "La orden ya está entregada o cancelada: sus fotos no se pueden quitar.",
+      );
+      expect(within(seccion).getAllByRole("img", { name: "Foto del equipo" })).toHaveLength(2);
+    });
+  });
 });

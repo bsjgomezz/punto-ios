@@ -82,7 +82,7 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
     public async Task<IReadOnlyList<FotoCelular>> ListarFotosAsync(Guid celularId, CancellationToken ct) =>
         await db.FotosCelular
             .Where(f => f.CelularId == celularId && f.EliminadaEn == null)
-            .OrderBy(f => f.CreadoEn).ThenBy(f => f.Id)
+            .OrderBy(f => f.Orden).ThenBy(f => f.CreadoEn).ThenBy(f => f.Id)
             .ToListAsync(ct);
 
     public Task<FotoCelular?> ObtenerFotoAsync(Guid celularId, Guid fotoId, CancellationToken ct) =>
@@ -100,7 +100,7 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
         // Son a lo sumo 6 fotos por celular y una página de celulares: se traen los ids y se arma en memoria.
         var fotos = await db.FotosCelular
             .Where(f => ids.Contains(f.CelularId) && f.EliminadaEn == null)
-            .OrderBy(f => f.CreadoEn).ThenBy(f => f.Id)
+            .OrderBy(f => f.Orden).ThenBy(f => f.CreadoEn).ThenBy(f => f.Id)
             .Select(f => new { f.CelularId, f.Id })
             .ToListAsync(ct);
 
@@ -108,6 +108,19 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
             .GroupBy(f => f.CelularId)
             .ToDictionary(g => g.Key, g => new PortadaDeCelular(g.Key, g.First().Id, g.Count()));
     }
+
+    public void AgregarGasto(GastoReacondicionamiento gasto) => db.GastosReacondicionamiento.Add(gasto);
+
+    public void QuitarGasto(GastoReacondicionamiento gasto) => db.GastosReacondicionamiento.Remove(gasto);
+
+    public async Task<IReadOnlyList<GastoReacondicionamiento>> ListarGastosAsync(Guid celularId, CancellationToken ct) =>
+        await db.GastosReacondicionamiento
+            .Where(g => g.CelularId == celularId)
+            .OrderBy(g => g.CreadoEn).ThenBy(g => g.Id)
+            .ToListAsync(ct);
+
+    public Task<GastoReacondicionamiento?> ObtenerGastoAsync(Guid celularId, Guid gastoId, CancellationToken ct) =>
+        db.GastosReacondicionamiento.FirstOrDefaultAsync(g => g.CelularId == celularId && g.Id == gastoId, ct);
 
     public Task GuardarCambiosAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 

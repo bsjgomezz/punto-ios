@@ -320,6 +320,14 @@ export function listarFotos(token: string, ordenId: string, signal?: AbortSignal
   return apiGet<Foto[]>(`/api/v1/reparaciones/${encodeURIComponent(ordenId)}/fotos`, token, signal);
 }
 
+/**
+ * Quita una foto de la orden (el backend la marca como quitada y lo deja en el historial). Con la orden entregada o
+ * cancelada responde 409 `fotos_no_editables`.
+ */
+export function quitarFoto(token: string, ordenId: string, fotoId: string): Promise<void> {
+  return apiDelete(`/api/v1/reparaciones/${encodeURIComponent(ordenId)}/fotos/${encodeURIComponent(fotoId)}`, token);
+}
+
 /** Descarga la foto y devuelve una URL de objeto local para mostrarla (hay que revocarla al dejar de usarla). */
 export async function obtenerFotoUrl(token: string, ordenId: string, fotoId: string, signal?: AbortSignal): Promise<string> {
   const blob = await apiGetBlob(`/api/v1/reparaciones/${encodeURIComponent(ordenId)}/fotos/${encodeURIComponent(fotoId)}`, token, signal);

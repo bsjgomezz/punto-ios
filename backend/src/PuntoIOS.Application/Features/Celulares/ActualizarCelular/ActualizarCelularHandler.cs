@@ -17,8 +17,10 @@ public sealed record ActualizarCelularCommand(Guid CelularId, DatosCelularPedido
 
 /// <summary>
 /// Edita la ficha (reemplazo total de los datos) y registra qué cambió; el IMEI queda enmascarado en el historial. Solo en
-/// borrador, disponible u oculto: vendido, reservado o archivado responden 409 <c>celular_no_editable</c>. Corre con el
-/// celular bloqueado, así no se cruza con un cambio de estado simultáneo.
+/// borrador, disponible u oculto: vendido, reservado o archivado responden 409 <c>celular_no_editable</c>. Incluye el precio
+/// de venta, que no se puede borrar si está publicado (409 <c>precio_obligatorio</c>). El costo de compra NO es parte de la
+/// ficha: se cambia con su propio caso de uso (<see cref="Costos.CambiarCostoCompraHandler"/>), así quien edita sin el
+/// permiso de costos nunca lo pisa. Corre con el celular bloqueado, así no se cruza con un cambio de estado simultáneo.
 /// </summary>
 public sealed class ActualizarCelularHandler(
     ICelularRepositorio celulares,
@@ -48,6 +50,11 @@ public sealed class ActualizarCelularHandler(
             return Resultado<CelularDto>.Falla(error);
         }
 
+        if (comando.Datos.PrecioVenta is null && EstadosDeCelular.ExigePrecio(celular.Estado))
+        {
+            return Resultado<CelularDto>.Falla(CelularValidacion.PrecioObligatorio(celular.Estado));
+        }
+
         if (comando.ActualizarImei
             && Dispositivo.NormalizarImei(comando.Imei) is { } imei
             && imei != celular.Imei
@@ -70,6 +77,7 @@ public sealed class ActualizarCelularHandler(
             await celulares.GuardarCambiosAsync(ct);
         }
 
-        return Resultado<CelularDto>.Ok(CelularDto.Desde(celular, await celulares.ListarFotosAsync(celular.Id, ct)));
+        return Resultado<CelularDto>.Ok(
+            await FichaDeCelular.ArmarAsync(celulares, celular, await celulares.ListarFotosAsync(celular.Id, ct), usuarioActual, ct));
     }
 }

@@ -21,10 +21,10 @@ public class CelularesEndpointTests(PostgresFixture postgres) : IClassFixture<Po
 
     private static CrearCelularRequest Celular(
         string? imei = Imei, string? modelo = "iPhone 13", string? almacenamiento = "128 GB", string? estadoFisico = "excelente") =>
-        new("Apple", modelo, almacenamiento, "Azul", estadoFisico, 88, imei, "Rayón en el marco", ["caja", "cable"], "Funda de regalo");
+        new("Apple", modelo, almacenamiento, "Azul", estadoFisico, 88, imei, "Rayón en el marco", ["caja", "cable"], "Funda de regalo", 450_000m);
 
     private static ActualizarCelularRequest Edicion(string modelo = "iPhone 13 Pro") =>
-        new("Apple", modelo, "128 GB", "Azul", "muy_bueno", 87, null, ["caja"], null);
+        new("Apple", modelo, "128 GB", "Azul", "muy_bueno", 87, null, ["caja"], null, PrecioVenta: 450_000m);
 
     private static async Task<CelularDto> CrearAsync(HttpClient http, string imei = Imei, string modelo = "iPhone 13")
     {
@@ -294,5 +294,108 @@ public class CelularesEndpointTests(PostgresFixture postgres) : IClassFixture<Po
         // Solo las consultas de quienes pueden ver el IMEI quedaron registradas.
         var historial = await admin.GetFromJsonAsync<PagedResult<RegistroHistorialDto>>($"{ficha}/historial");
         Assert.Equal(2, historial!.Items.Count(h => h.Accion == "imei_consultado"));
+    }
+
+    private static Task<HttpResponseMessage> ReordenarAsync(HttpClient http, Guid celularId, params Guid[] fotoIds) =>
+        http.PutAsJsonAsync($"{Ruta}/{celularId}/fotos/orden", new ReordenarFotosRequest([.. fotoIds]));
+
+    private static async Task<List<FotoCelularDto>> SubirFotosAsync(HttpClient http, Guid celularId, int cantidad)
+    {
+        var subidas = new List<FotoCelularDto>();
+        for (var i = 0; i < cantidad; i++)
+        {
+            var subida = await SubirFotoAsync(http, celularId);
+            Assert.Equal(HttpStatusCode.OK, subida.StatusCode);
+            subidas.Add((await subida.Content.ReadFromJsonAsync<FotoCelularDto>())!);
+        }
+
+        return subidas;
+    }
+
+    [Fact]
+    public async Task Reordenar_las_fotos_cambia_la_foto_principal_y_queda_en_el_historial()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        var celular = await CrearAsync(admin);
+        var fotos = await SubirFotosAsync(admin, celular.Id, 3);
+        Guid[] nuevoOrden = [fotos[2].Id, fotos[0].Id, fotos[1].Id];
+
+        var respuesta = await ReordenarAsync(admin, celular.Id, nuevoOrden);
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        Assert.Equal(nuevoOrden, (await respuesta.Content.ReadFromJsonAsync<List<FotoCelularDto>>())!.Select(f => f.Id));
+        Assert.Equal(nuevoOrden, (await admin.GetFromJsonAsync<List<FotoCelularDto>>($"{Ruta}/{celular.Id}/fotos"))!.Select(f => f.Id));
+        Assert.Equal(nuevoOrden, (await admin.GetFromJsonAsync<CelularDto>($"{Ruta}/{celular.Id}"))!.Fotos.Select(f => f.Id));
+        var fila = (await admin.GetFromJsonAsync<PagedResult<CelularResumenDto>>(Ruta))!.Items.Single(c => c.Id == celular.Id);
+        Assert.Equal(fotos[2].Id, fila.PortadaFotoId);
+
+        // Una foto nueva va al final, y quitar la principal deja como principal a la que seguía.
+        var cuarta = (await SubirFotosAsync(admin, celular.Id, 1))[0];
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{Ruta}/{celular.Id}/fotos/{fotos[2].Id}")).StatusCode);
+        Assert.Equal(
+            [fotos[0].Id, fotos[1].Id, cuarta.Id],
+            (await admin.GetFromJsonAsync<List<FotoCelularDto>>($"{Ruta}/{celular.Id}/fotos"))!.Select(f => f.Id));
+
+        var historial = await admin.GetFromJsonAsync<PagedResult<RegistroHistorialDto>>($"{Ruta}/{celular.Id}/historial");
+        Assert.Single(historial!.Items, h => h.Accion == "fotos_reordenadas");
+    }
+
+    [Fact]
+    public async Task Reordenar_con_fotos_de_menos_de_mas_o_repetidas_responde_400()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        var celular = await CrearAsync(admin);
+        var fotos = await SubirFotosAsync(admin, celular.Id, 3);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{Ruta}/{celular.Id}/fotos/{fotos[2].Id}")).StatusCode);
+
+        var pedidos = new[]
+        {
+            new[] { fotos[1].Id },
+            new[] { fotos[1].Id, fotos[0].Id, fotos[2].Id },
+            new[] { fotos[1].Id, fotos[1].Id },
+            new[] { fotos[1].Id, Guid.NewGuid() },
+        };
+        foreach (var pedido in pedidos)
+        {
+            var respuesta = await ReordenarAsync(admin, celular.Id, pedido);
+            Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+            Assert.Equal("orden_de_fotos_invalido", await CodigoAsync(respuesta));
+        }
+
+        var sinCuerpo = await admin.PutAsJsonAsync($"{Ruta}/{celular.Id}/fotos/orden", new ReordenarFotosRequest(null));
+        Assert.Equal(HttpStatusCode.BadRequest, sinCuerpo.StatusCode);
+        Assert.Equal(
+            [fotos[0].Id, fotos[1].Id],
+            (await admin.GetFromJsonAsync<List<FotoCelularDto>>($"{Ruta}/{celular.Id}/fotos"))!.Select(f => f.Id));
+    }
+
+    [Fact]
+    public async Task Reordenar_exige_gestionar_y_una_ficha_editable()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        var celular = await CrearAsync(admin);
+        var fotos = await SubirFotosAsync(admin, celular.Id, 2);
+        var recepcion = api.Cliente(await api.RegistrarUsuarioAsync("recepcion@x.com", RolesDeSistema.RecepcionVentasId));
+        var tecnico = api.Cliente(await api.RegistrarUsuarioAsync("tecnico@x.com", RolesDeSistema.TecnicoId));
+        var gestion = api.Cliente(await api.RegistrarUsuarioAsync("gestion@x.com", RolesDeSistema.GestionId));
+
+        foreach (var soloVe in new[] { recepcion, tecnico })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await ReordenarAsync(soloVe, celular.Id, fotos[1].Id, fotos[0].Id)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ReordenarAsync(api.Cliente(), celular.Id, fotos[1].Id, fotos[0].Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ReordenarAsync(gestion, celular.Id, fotos[1].Id, fotos[0].Id)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await CambiarEstadoAsync(admin, celular.Id, "archivado")).StatusCode);
+        var archivado = await ReordenarAsync(admin, celular.Id, fotos[0].Id, fotos[1].Id);
+        Assert.Equal(HttpStatusCode.Conflict, archivado.StatusCode);
+        Assert.Equal("celular_no_editable", await CodigoAsync(archivado));
+        Assert.Equal(
+            [fotos[1].Id, fotos[0].Id],
+            (await admin.GetFromJsonAsync<List<FotoCelularDto>>($"{Ruta}/{celular.Id}/fotos"))!.Select(f => f.Id));
     }
 }

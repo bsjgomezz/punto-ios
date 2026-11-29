@@ -1,5 +1,6 @@
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Results;
+using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Auditoria;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Celulares.Puertos;
@@ -9,7 +10,7 @@ using PuntoIOS.Domain.Celulares;
 
 namespace PuntoIOS.Application.Features.Celulares.ConsultarCelulares;
 
-/// <summary>Listado paginado con búsqueda y filtro por estado. El IMEI va enmascarado.</summary>
+/// <summary>Listado paginado con búsqueda y filtro por estado. El IMEI va enmascarado; lleva el precio pero nunca costos.</summary>
 public sealed class ListarCelularesHandler(ICelularRepositorio celulares)
 {
     public async Task<Resultado<PagedResult<CelularResumenDto>>> HandleAsync(
@@ -33,22 +34,37 @@ public sealed class ListarCelularesHandler(ICelularRepositorio celulares)
     }
 }
 
-public sealed class ObtenerCelularHandler(ICelularRepositorio celulares)
+/// <summary>Ficha completa; los costos solo para quien tiene celulares.ver_costos.</summary>
+public sealed class ObtenerCelularHandler(ICelularRepositorio celulares, ICurrentUserAccessor usuarioActual)
 {
     public async Task<Resultado<CelularDto>> HandleAsync(Guid id, CancellationToken ct)
     {
         var celular = await celulares.ObtenerPorIdAsync(id, ct);
         return celular is null
             ? Resultado<CelularDto>.Falla(CelularValidacion.Inexistente())
-            : Resultado<CelularDto>.Ok(CelularDto.Desde(celular, await celulares.ListarFotosAsync(id, ct)));
+            : Resultado<CelularDto>.Ok(
+                await FichaDeCelular.ArmarAsync(celulares, celular, await celulares.ListarFotosAsync(id, ct), usuarioActual, ct));
     }
 }
 
+/// <summary>
+/// Historial del celular. Sin el permiso celulares.ver_costos, los registros de costo y gastos aparecen sin sus valores
+/// (se ve que hubo un cambio, no los montos ni los conceptos).
+/// </summary>
 public sealed class HistorialCelularHandler(
     ICelularRepositorio celulares,
     IAuditoriaRepositorio auditoria,
-    IDirectorioDeUsuarios directorio)
+    IDirectorioDeUsuarios directorio,
+    ICurrentUserAccessor usuarioActual)
 {
+    /// <summary>Acciones cuyos cambios (montos y conceptos) son tan sensibles como los costos.</summary>
+    private static readonly HashSet<string> AccionesDeCostos =
+    [
+        AccionesAuditadas.CostoCompraCambiado,
+        AccionesAuditadas.GastoAgregado,
+        AccionesAuditadas.GastoEliminado,
+    ];
+
     public async Task<Resultado<PagedResult<RegistroHistorialDto>>> HandleAsync(Guid id, PageRequest pagina, CancellationToken ct)
     {
         if (await celulares.ObtenerPorIdAsync(id, ct) is null)
@@ -57,6 +73,16 @@ public sealed class HistorialCelularHandler(
         }
 
         var registros = await auditoria.ListarAsync(EntidadesAuditadas.Celular, id, pagina, ct);
-        return Resultado<PagedResult<RegistroHistorialDto>>.Ok(await HistorialDeAuditoria.ArmarAsync(registros, directorio, ct));
+        var historial = await HistorialDeAuditoria.ArmarAsync(registros, directorio, ct);
+        if (FichaDeCelular.PuedeVerCostos(usuarioActual))
+        {
+            return Resultado<PagedResult<RegistroHistorialDto>>.Ok(historial);
+        }
+
+        var sinCostos = historial.Items
+            .Select(r => AccionesDeCostos.Contains(r.Accion) ? r with { Cambios = [] } : r)
+            .ToList();
+        return Resultado<PagedResult<RegistroHistorialDto>>.Ok(
+            new PagedResult<RegistroHistorialDto>(sinCostos, historial.Page, historial.PageSize, historial.TotalCount));
     }
 }

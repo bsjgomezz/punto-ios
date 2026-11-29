@@ -1,6 +1,9 @@
 namespace PuntoIOS.Domain.Reparaciones;
 
-/// <summary>Foto del equipo tomada al recibirlo. El archivo vive en el almacén de archivos; acá solo su referencia.</summary>
+/// <summary>
+/// Foto del equipo tomada al recibirlo. El archivo vive en el almacén de archivos; acá solo su referencia. Quitar una foto
+/// no borra nada: queda marcada (quién y cuándo) y deja de mostrarse.
+/// </summary>
 public sealed class FotoOrden
 {
     public const int MaximoPorOrden = 10;
@@ -27,6 +30,12 @@ public sealed class FotoOrden
 
     public DateTimeOffset CreadoEn { get; private set; }
 
+    public DateTimeOffset? EliminadaEn { get; private set; }
+
+    public Guid? EliminadaPorUsuarioId { get; private set; }
+
+    public bool EstaEliminada => EliminadaEn is not null;
+
     public static FotoOrden Registrar(
         Guid localId, Guid ordenId, string extension, string tipoContenido, long tamano, Guid? creadoPorUsuarioId, DateTimeOffset ahora)
     {
@@ -42,5 +51,17 @@ public sealed class FotoOrden
             CreadoPorUsuarioId = creadoPorUsuarioId,
             CreadoEn = ahora,
         };
+    }
+
+    /// <summary>La saca de la orden (borrado lógico). Quitarla dos veces no cambia nada.</summary>
+    public void Eliminar(Guid? usuarioId, DateTimeOffset ahora)
+    {
+        if (EstaEliminada)
+        {
+            return;
+        }
+
+        EliminadaEn = ahora;
+        EliminadaPorUsuarioId = usuarioId;
     }
 }

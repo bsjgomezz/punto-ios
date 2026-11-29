@@ -49,8 +49,10 @@ public interface IOrdenReparacionRepositorio
 
     void AgregarFoto(FotoOrden foto);
 
+    /// <summary>Fotos sin quitar de la orden, en el orden en que se cargaron.</summary>
     Task<IReadOnlyList<FotoOrden>> ListarFotosAsync(Guid ordenId, CancellationToken ct);
 
+    /// <summary>Foto sin quitar de la orden, o null.</summary>
     Task<FotoOrden?> ObtenerFotoAsync(Guid ordenId, Guid fotoId, CancellationToken ct);
 
     void AgregarVersionPresupuesto(VersionDePresupuesto version);

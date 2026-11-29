@@ -43,6 +43,8 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<FotoCelular> FotosCelular => Set<FotoCelular>();
 
+    public DbSet<GastoReacondicionamiento> GastosReacondicionamiento => Set<GastoReacondicionamiento>();
+
     public DbSet<RegistroAuditoria> Auditoria => Set<RegistroAuditoria>();
 
     public DbSet<Notificacion> Notificaciones => Set<Notificacion>();
@@ -64,6 +66,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<Proveedor>().HasQueryFilter(p => p.LocalId == LocalActualId);
         modelBuilder.Entity<CelularEnVenta>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<FotoCelular>().HasQueryFilter(f => f.LocalId == LocalActualId);
+        modelBuilder.Entity<GastoReacondicionamiento>().HasQueryFilter(g => g.LocalId == LocalActualId);
         modelBuilder.Entity<RegistroAuditoria>().HasQueryFilter(r => r.LocalId == LocalActualId);
         modelBuilder.Entity<Notificacion>().HasQueryFilter(n => n.LocalId == LocalActualId);
     }

@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api/client";
 import {
   ACCESORIOS,
   ESTADOS_FISICOS,
+  montoEnRango,
   nombreDeEstadoCelular,
   type Celular,
   type CelularDuplicado,
@@ -55,12 +56,20 @@ export function CelularForm({ titulo, etiquetaGuardar, inicial, guardar, onGuard
     const estadoFisico = texto("estadoFisico");
     const bateria = texto("saludBateria");
     const saludBateria = bateria === "" ? undefined : Number(bateria);
+    const precio = texto("precioVenta");
+    const precioVenta = precio === "" ? undefined : Number(precio);
 
     // Los mismos controles que hace el backend, para avisar antes de enviar.
     if (!editando && !imei) return setAviso({ kind: "error", mensaje: "El IMEI es obligatorio." });
     if (!estadoFisico) return setAviso({ kind: "error", mensaje: "Elegí el estado físico del equipo." });
     if (saludBateria !== undefined && (!Number.isInteger(saludBateria) || saludBateria < 0 || saludBateria > 100)) {
       return setAviso({ kind: "error", mensaje: "La salud de la batería va de 0 a 100 %." });
+    }
+    if (precioVenta !== undefined && (!(precioVenta > 0) || !montoEnRango(precioVenta))) {
+      return setAviso({
+        kind: "error",
+        mensaje: "El precio de venta tiene que ser mayor a cero, admite hasta 2 decimales y no puede superar 99.999.999,99.",
+      });
     }
 
     setEnviando(true);
@@ -79,6 +88,7 @@ export function CelularForm({ titulo, etiquetaGuardar, inicial, guardar, onGuard
           defectos: texto("defectos") || undefined,
           accesorios: datos.getAll("accesorios").map(String),
           otrosAccesorios: texto("otrosAccesorios") || undefined,
+          precioVenta,
         },
         imei,
       );
@@ -150,6 +160,25 @@ export function CelularForm({ titulo, etiquetaGuardar, inicial, guardar, onGuard
             step={1}
             defaultValue={inicial?.saludBateria ?? ""}
           />
+        </div>
+        <div className="field">
+          <label htmlFor="celular-precio">Precio de venta</label>
+          {/* Mismo campo de monto que el presupuesto: signo $ y pesos con hasta 2 decimales. */}
+          <span className="presupuesto-monto">
+            <span className="presupuesto-monto-signo" aria-hidden="true">
+              $
+            </span>
+            <input
+              id="celular-precio"
+              name="precioVenta"
+              className="presupuesto-monto-input"
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              defaultValue={inicial?.precioVenta ?? ""}
+            />
+          </span>
         </div>
         <div className="field field-wide">
           <label htmlFor="celular-imei">{editando ? "IMEI nuevo (opcional)" : "IMEI"}</label>

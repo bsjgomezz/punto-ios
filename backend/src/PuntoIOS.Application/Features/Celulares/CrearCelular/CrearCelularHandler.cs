@@ -13,7 +13,7 @@ public sealed record CrearCelularCommand(DatosCelularPedido Datos, string? Imei)
 
 /// <summary>
 /// Carga la ficha de un celular en venta (nace en borrador). El IMEI es obligatorio y no puede estar en otro celular que
-/// no esté archivado.
+/// no esté archivado. El precio de venta es opcional; el costo de compra y los gastos se cargan después, aparte.
 /// </summary>
 public sealed class CrearCelularHandler(
     ICelularRepositorio celulares,
@@ -44,6 +44,7 @@ public sealed class CrearCelularHandler(
             local.LocalId, EntidadesAuditadas.Celular, celular.Id, AccionesAuditadas.Creado, usuarioId, ahora));
         await celulares.GuardarCambiosAsync(ct);
 
-        return Resultado<CelularDto>.Ok(CelularDto.Desde(celular, []));
+        var costos = FichaDeCelular.PuedeVerCostos(usuarioActual) ? CostosCelularDto.Desde(celular, []) : null;
+        return Resultado<CelularDto>.Ok(CelularDto.Desde(celular, [], costos));
     }
 }

@@ -1265,6 +1265,47 @@ a.orden-row:focus-visible .orden-row-numero {
   cursor: pointer;
 }
 
+/* Fotos de un celular: la primera es la foto principal (marco violeta con brillo y rótulo); se ordenan arrastrando. */
+.foto-casillero {
+  position: relative;
+}
+
+.foto-casillero[data-ordenable="true"] {
+  cursor: grab;
+  /* El arrastre con el dedo no tiene que mover la página ni abrir el menú de la imagen. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.foto-casillero-principal .foto-miniatura {
+  border: 3px solid var(--violet);
+  box-shadow: 0 0 12px rgb(160 123 255 / 0.55);
+}
+
+.foto-principal-badge {
+  position: absolute;
+  top: 0.35rem;
+  left: 0.35rem;
+  z-index: 1;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--violet);
+  color: var(--bg);
+  font-size: 0.7rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.foto-arrastrada {
+  opacity: 0.6;
+  outline: 2px dashed var(--violet);
+  outline-offset: 3px;
+  border-radius: 0.5rem;
+  cursor: grabbing;
+}
+
 /* Portal público de seguimiento (pensado para celular) */
 .portal-ordenes {
   display: grid;
@@ -1687,6 +1728,12 @@ a.orden-row:focus-visible .orden-row-numero {
 
 .presupuesto-monto-input:disabled {
   opacity: 0.6;
+}
+
+/* Celulares (S22): ganancia estimada negativa, se vendería por debajo del costo. */
+.ganancia-negativa {
+  color: var(--warn);
+  font-weight: 700;
 }
 
 .presupuesto-total strong {

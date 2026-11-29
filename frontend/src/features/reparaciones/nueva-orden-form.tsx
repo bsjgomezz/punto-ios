@@ -67,9 +67,9 @@ export function NuevaOrdenForm({ cliente, onCreada, onCancelar }: Props) {
     });
   }
 
-  function agregarFotos(archivos: FileList | null) {
-    if (!archivos) return;
-    setFotos((actuales) => [...actuales, ...Array.from(archivos)]);
+  function agregarFotos(archivos: File[]) {
+    if (archivos.length === 0) return;
+    setFotos((actuales) => [...actuales, ...archivos]);
   }
 
   function quitarFoto(indice: number) {
@@ -301,7 +301,8 @@ export function NuevaOrdenForm({ cliente, onCreada, onCancelar }: Props) {
               accept={FORMATOS_DE_FOTO_ADMITIDOS}
               multiple
               onChange={(e) => {
-                agregarFotos(e.target.files);
+                // Se copian antes de vaciar el input: la FileList se vacía junto con él.
+                agregarFotos(Array.from(e.target.files ?? []));
                 e.target.value = "";
               }}
               style={{ display: "none" }}

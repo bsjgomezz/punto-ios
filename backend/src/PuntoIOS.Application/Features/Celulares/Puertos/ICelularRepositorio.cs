@@ -10,7 +10,7 @@ namespace PuntoIOS.Application.Features.Celulares.Puertos;
 /// </summary>
 public sealed record FiltroDeCelulares(string? Texto, string? Estado);
 
-/// <summary>Portada de un celular (su primera foto sin quitar) y cuántas fotos tiene.</summary>
+/// <summary>Portada de un celular (su primera foto sin quitar, según el orden de las fotos) y cuántas fotos tiene.</summary>
 public sealed record PortadaDeCelular(Guid CelularId, Guid FotoId, int CantidadFotos);
 
 /// <summary>Puerto de persistencia del catálogo de celulares. Siempre opera sobre el local actual.</summary>
@@ -38,7 +38,9 @@ public interface ICelularRepositorio
 
     void AgregarFoto(FotoCelular foto);
 
-    /// <summary>Fotos sin quitar del celular, en el orden en que se cargaron (la primera es la portada).</summary>
+    /// <summary>
+    /// Fotos sin quitar del celular, por su orden y, a igual orden, por fecha de carga (la primera es la foto principal).
+    /// </summary>
     Task<IReadOnlyList<FotoCelular>> ListarFotosAsync(Guid celularId, CancellationToken ct);
 
     /// <summary>Foto sin quitar del celular, o null.</summary>
@@ -46,6 +48,17 @@ public interface ICelularRepositorio
 
     /// <summary>Portada y cantidad de fotos de cada celular indicado, en una sola consulta (los que no tienen fotos no figuran).</summary>
     Task<IReadOnlyDictionary<Guid, PortadaDeCelular>> ObtenerPortadasAsync(IEnumerable<Guid> celularIds, CancellationToken ct);
+
+    void AgregarGasto(GastoReacondicionamiento gasto);
+
+    /// <summary>Borra el gasto (se confirma con <see cref="GuardarCambiosAsync"/>).</summary>
+    void QuitarGasto(GastoReacondicionamiento gasto);
+
+    /// <summary>Gastos de reacondicionamiento del celular, del más viejo al más nuevo.</summary>
+    Task<IReadOnlyList<GastoReacondicionamiento>> ListarGastosAsync(Guid celularId, CancellationToken ct);
+
+    /// <summary>Gasto del celular, o null.</summary>
+    Task<GastoReacondicionamiento?> ObtenerGastoAsync(Guid celularId, Guid gastoId, CancellationToken ct);
 
     Task GuardarCambiosAsync(CancellationToken ct);
 }

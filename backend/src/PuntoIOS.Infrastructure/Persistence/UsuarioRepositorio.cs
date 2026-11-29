@@ -48,7 +48,8 @@ internal sealed class UsuarioRepositorio(PuntoIosDbContext db) : IUsuarioReposit
             .AnyAsync(o => o.TecnicoUsuarioId == usuarioId || o.CreadoPorUsuarioId == usuarioId, ct)
         || await db.Clientes.IgnoreQueryFilters().AnyAsync(c => c.CreadoPorUsuarioId == usuarioId, ct)
         || await db.Dispositivos.IgnoreQueryFilters().AnyAsync(d => d.CreadoPorUsuarioId == usuarioId, ct)
-        || await db.FotosOrden.IgnoreQueryFilters().AnyAsync(f => f.CreadoPorUsuarioId == usuarioId, ct)
+        || await db.FotosOrden.IgnoreQueryFilters()
+            .AnyAsync(f => f.CreadoPorUsuarioId == usuarioId || f.EliminadaPorUsuarioId == usuarioId, ct)
         || await db.VersionesPresupuesto.IgnoreQueryFilters()
             .AnyAsync(
                 v => v.CreadoPorUsuarioId == usuarioId
@@ -59,7 +60,8 @@ internal sealed class UsuarioRepositorio(PuntoIosDbContext db) : IUsuarioReposit
         || await db.Proveedores.IgnoreQueryFilters().AnyAsync(p => p.CreadoPorUsuarioId == usuarioId, ct)
         || await db.CelularesEnVenta.IgnoreQueryFilters().AnyAsync(c => c.CreadoPorUsuarioId == usuarioId, ct)
         || await db.FotosCelular.IgnoreQueryFilters()
-            .AnyAsync(f => f.CreadoPorUsuarioId == usuarioId || f.EliminadaPorUsuarioId == usuarioId, ct);
+            .AnyAsync(f => f.CreadoPorUsuarioId == usuarioId || f.EliminadaPorUsuarioId == usuarioId, ct)
+        || await db.GastosReacondicionamiento.IgnoreQueryFilters().AnyAsync(g => g.CreadoPorUsuarioId == usuarioId, ct);
 
     public async Task EliminarAsync(Usuario usuario, CancellationToken ct)
     {

@@ -12,6 +12,7 @@ vi.mock("@/features/auth/auth-provider", () => ({
   useAuth: () => ({ user: mocks.user, signOut: mocks.signOut }),
 }));
 
+import { formatearMonto } from "@/features/reparaciones/api";
 import { CelularesPage } from "./celulares-page";
 
 const iphone = {
@@ -23,6 +24,7 @@ const iphone = {
   estadoFisico: "muy_bueno",
   imeiEnmascarado: "•••••••••••7518",
   estado: "disponible",
+  precioVenta: 450000 as number | null,
   portadaFotoId: null,
   cantidadFotos: 0,
   creadoEn: "2026-11-29T12:00:00Z",
@@ -64,6 +66,7 @@ describe("CelularesPage", () => {
     expect(fila).toHaveAttribute("href", "/celulares/c1");
     expect(fila).toHaveTextContent("Azul");
     expect(fila).toHaveTextContent("Estado físico: Muy bueno");
+    expect(fila).toHaveTextContent(formatearMonto(450000).replace(/\s/g, " "));
     expect(fila).toHaveTextContent("Disponible");
     expect(fila).not.toHaveTextContent("7518");
     expect(screen.getByText("1 celular")).toBeInTheDocument();
@@ -226,5 +229,46 @@ describe("CelularesPage", () => {
     expect(enlace).toHaveAttribute("href", "/celulares/otro");
     expect(screen.getByRole("alert")).toHaveTextContent("(Oculto)");
     expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("una fila sin precio de venta dice Sin precio", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi((url) =>
+      url.includes("/api/v1/me") ? json(me(["celulares.ver"])) : json(pagina([{ ...iphone, precioVenta: null }])),
+    );
+
+    render(<CelularesPage />);
+
+    const fila = await screen.findByRole("link", { name: /Apple iPhone 13 128 GB/ });
+    expect(fila).toHaveTextContent("Sin precio");
+    expect(fila).not.toHaveTextContent("$");
+  });
+
+  it("el alta manda el precio de venta y valida que sea mayor a cero", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi((url, init) => {
+      if (url.includes("/api/v1/me")) return json(me(["celulares.ver", "celulares.gestionar"]));
+      if (init?.method === "POST") return json({ ...iphone, id: "nuevo", estado: "borrador" }, 201);
+      return json(pagina([]));
+    });
+    render(<CelularesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cargar celular" }));
+
+    const form = screen.getByRole("form", { name: "Cargar celular" });
+    fireEvent.change(screen.getByLabelText("Modelo"), { target: { value: "iPhone 13" } });
+    fireEvent.change(screen.getByLabelText("Almacenamiento"), { target: { value: "128 GB" } });
+    fireEvent.change(screen.getByLabelText("Estado físico"), { target: { value: "excelente" } });
+    fireEvent.change(screen.getByLabelText("IMEI"), { target: { value: "490154203237518" } });
+    fireEvent.change(screen.getByLabelText("Precio de venta"), { target: { value: "-5" } });
+    fireEvent.submit(form);
+    expect(await screen.findByRole("alert")).toHaveTextContent("El precio de venta tiene que ser mayor a cero");
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Precio de venta"), { target: { value: "450000" } });
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/celulares/nuevo"));
+    const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "POST")!;
+    expect(JSON.parse(String(init!.body))).toMatchObject({ modelo: "iPhone 13", precioVenta: 450000 });
   });
 });

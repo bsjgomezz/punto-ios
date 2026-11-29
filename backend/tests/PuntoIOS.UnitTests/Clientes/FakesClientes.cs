@@ -168,10 +168,10 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
     public void AgregarFoto(PuntoIOS.Domain.Reparaciones.FotoOrden foto) => Fotos.Add(foto);
 
     public Task<IReadOnlyList<PuntoIOS.Domain.Reparaciones.FotoOrden>> ListarFotosAsync(Guid ordenId, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<PuntoIOS.Domain.Reparaciones.FotoOrden>>(Fotos.Where(f => f.OrdenId == ordenId).ToList());
+        Task.FromResult<IReadOnlyList<PuntoIOS.Domain.Reparaciones.FotoOrden>>(Fotos.Where(f => f.OrdenId == ordenId && !f.EstaEliminada).ToList());
 
     public Task<PuntoIOS.Domain.Reparaciones.FotoOrden?> ObtenerFotoAsync(Guid ordenId, Guid fotoId, CancellationToken ct) =>
-        Task.FromResult(Fotos.FirstOrDefault(f => f.OrdenId == ordenId && f.Id == fotoId));
+        Task.FromResult(Fotos.FirstOrDefault(f => f.OrdenId == ordenId && f.Id == fotoId && !f.EstaEliminada));
 
     public List<PuntoIOS.Domain.Reparaciones.VersionDePresupuesto> VersionesPresupuesto { get; } = [];
 

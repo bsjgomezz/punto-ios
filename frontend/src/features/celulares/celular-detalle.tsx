@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { type PointerEvent as EventoDePuntero, useEffect, useRef, useState } from "react";
 import { BackLink } from "@/components/back-link";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import type { CambioDeCampo, RegistroHistorial } from "@/features/clientes/api";
+import { formatearMonto } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
 import {
   MAXIMO_FOTOS,
@@ -16,13 +17,23 @@ import {
   nombreDeEstadoCelular,
   nombreDeEstadoFisico,
   obtenerCelular,
+  ordenarFotosDeCelular,
   quitarFotoDeCelular,
   revelarImeiDeCelular,
   subirFotoDeCelular,
   type Celular,
+  type FotoCelular,
 } from "./api";
 import { CelularForm } from "./celular-form";
+import { CostosDelCelular } from "./costos-celular";
 import { MiniaturaCelular } from "./miniatura-celular";
+import { casilleroMasCercano, moverElemento, superaUmbral } from "./orden-de-fotos";
+
+/** Arrastre de una foto en curso: cuál, de qué posición salió y a cuál va (la que se ve mientras se arrastra). */
+type Arrastre = { fotoId: string; desde: number; hasta: number };
+
+/** Lo que hace falta durante un arrastre, fuera del estado de React (lo leen las escuchas de la ventana). */
+type InicioDeArrastre = Arrastre & { x: number; y: number; pointerId: number; activo: boolean; fotos: FotoCelular[] };
 
 type Datos =
   | { kind: "listo"; celular: Celular; historial: RegistroHistorial[] }
@@ -41,6 +52,8 @@ const ETIQUETAS: Record<string, string> = {
   defectos: "Defectos",
   accesorios: "Accesorios",
   otros_accesorios: "Otros accesorios",
+  precio_venta: "Precio de venta",
+  costo_compra: "Costo de compra",
 };
 
 const ACCIONES: Record<string, string> = {
@@ -49,7 +62,20 @@ const ACCIONES: Record<string, string> = {
   imei_consultado: "IMEI completo consultado",
   foto_agregada: "Foto agregada",
   foto_eliminada: "Foto quitada",
+  fotos_reordenadas: "Fotos reordenadas",
+  costo_compra_cambiado: "Costo de compra cambiado",
+  gasto_agregado: "Gasto agregado",
+  gasto_eliminado: "Gasto quitado",
 };
+
+/** Acciones con cambios campo por campo (anterior → nuevo) que se muestran en el historial. */
+const ACCIONES_CON_CAMBIOS = new Set(["editado", "costo_compra_cambiado"]);
+
+/** Montos del historial: vienen con punto decimal ("450000.00") y se muestran en pesos. */
+function montoDeHistorial(valor: string): string {
+  const monto = Number(valor);
+  return valor.trim() !== "" && Number.isFinite(monto) ? formatearMonto(monto) : valor;
+}
 
 const formatoFecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" });
 
@@ -64,7 +90,18 @@ function valorDeCampo(campo: string, valor: string | null): string {
   if (campo === "estado_fisico") return nombreDeEstadoFisico(valor);
   if (campo === "salud_bateria") return `${valor} %`;
   if (campo === "accesorios") return valor.split(", ").map(nombreDeAccesorio).join(", ");
+  if (campo === "precio_venta" || campo === "costo_compra") return montoDeHistorial(valor);
   return valor;
+}
+
+/** Gasto agregado o quitado: "concepto — monto". Sin el permiso de costos el backend no manda los valores. */
+function detalleDeGasto(registro: RegistroHistorial): string | null {
+  const concepto = registro.cambios.find((c) => c.campo === "concepto");
+  const monto = registro.cambios.find((c) => c.campo === "monto");
+  const texto = concepto?.nuevo ?? concepto?.anterior;
+  const valor = monto?.nuevo ?? monto?.anterior;
+  if (!texto || !valor) return null;
+  return `${texto} — ${montoDeHistorial(valor)}`;
 }
 
 function TituloDeRegistro({ registro }: { registro: RegistroHistorial }) {
@@ -91,6 +128,9 @@ function etiquetaDeTransicion(desde: string, hacia: string): string {
 
 function mensajeDeError(error: unknown, sinPermiso: string, porDefecto: string): string {
   if (error instanceof ApiError && error.status === 403) return sinPermiso;
+  if (error instanceof ApiError && error.problem?.codigo === "celular_sin_precio") {
+    return 'Falta el precio de venta: tocá "Editar datos", cargá el precio y después publicalo.';
+  }
   if (error instanceof ApiError && error.problem?.title) return error.problem.title;
   return porDefecto;
 }
@@ -102,6 +142,7 @@ export function CelularDetalle({ id }: { id: string }) {
   const permisos = me.kind === "listo" ? me.me.permisos : [];
   const puedeGestionar = permisos.includes("celulares.gestionar");
   const puedeVerImei = permisos.includes("celulares.ver_imei");
+  const puedeVerCostos = permisos.includes("celulares.ver_costos");
 
   const [recarga, setRecarga] = useState(0);
   const [datos, setDatos] = useState<Datos | null>(null);
@@ -116,6 +157,18 @@ export function CelularDetalle({ id }: { id: string }) {
   const [errorFotos, setErrorFotos] = useState<string | null>(null);
   const [confirmandoQuitar, setConfirmandoQuitar] = useState<string | null>(null);
   const [quitando, setQuitando] = useState(false);
+  // Orden que se muestra mientras se guarda uno nuevo (optimista); null = el que vino del backend.
+  const [ordenOptimista, setOrdenOptimista] = useState<FotoCelular[] | null>(null);
+  const [ordenando, setOrdenando] = useState(false);
+  const [arrastre, setArrastre] = useState<Arrastre | null>(null);
+  const inicioArrastre = useRef<InicioDeArrastre | null>(null);
+  // Casilleros de la galería por posición: sus rectángulos dicen dónde caería la foto que se arrastra.
+  const casilleros = useRef<(HTMLDivElement | null)[]>([]);
+  const suprimirClic = useRef(false);
+  const quitarEscuchas = useRef<(() => void) | null>(null);
+
+  // Si la ficha se desmonta en medio de un arrastre, se sueltan las escuchas de la ventana.
+  useEffect(() => () => quitarEscuchas.current?.(), []);
 
   useEffect(() => {
     if (!user) return;
@@ -170,13 +223,13 @@ export function CelularDetalle({ id }: { id: string }) {
     }
   }
 
-  async function subirFotos(archivos: FileList | null) {
-    if (!archivos || archivos.length === 0 || !user) return;
+  async function subirFotos(archivos: File[]) {
+    if (archivos.length === 0 || !user) return;
     setErrorFotos(null);
     setSubiendo(true);
     try {
       const t = await user.getIdToken();
-      for (const archivo of Array.from(archivos)) {
+      for (const archivo of archivos) {
         await subirFotoDeCelular(t, id, archivo);
       }
     } catch (error) {
@@ -202,6 +255,96 @@ export function CelularDetalle({ id }: { id: string }) {
     }
   }
 
+  /** Muestra el orden nuevo enseguida, lo guarda y, si el backend lo rechaza, vuelve al anterior con el error. */
+  async function guardarOrden(nuevas: FotoCelular[]) {
+    if (!user) return;
+    setErrorFotos(null);
+    setConfirmandoQuitar(null);
+    setOrdenOptimista(nuevas);
+    setOrdenando(true);
+    try {
+      const guardadas = await ordenarFotosDeCelular(
+        await user.getIdToken(),
+        id,
+        nuevas.map((f) => f.id),
+      );
+      setDatos((actual) => (actual?.kind === "listo" ? { ...actual, celular: { ...actual.celular, fotos: guardadas } } : actual));
+      recargar(); // el cambio queda en el historial
+    } catch (error) {
+      setErrorFotos(
+        mensajeDeError(error, "Tu rol no permite ordenar las fotos.", "No se pudo guardar el orden de las fotos. Intentá de nuevo."),
+      );
+    } finally {
+      setOrdenOptimista(null);
+      setOrdenando(false);
+    }
+  }
+
+  /**
+   * Arrastre con Pointer Events (mouse, dedo o lápiz). Hasta que el puntero se mueve unos píxeles es un toque normal (abre
+   * la foto); después la foto se ve en la posición donde caería y al soltar se guarda el orden. Las escuchas van en la
+   * ventana porque, al reordenarse, el casillero cambia de lugar en el DOM y puede perder la captura del puntero.
+   */
+  function alApoyarFoto(e: EventoDePuntero<HTMLDivElement>, fotos: FotoCelular[], indice: number) {
+    if (ordenando) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (e.target instanceof Element && e.target.closest("button")) return;
+    quitarEscuchas.current?.();
+    inicioArrastre.current = {
+      fotoId: fotos[indice].id,
+      desde: indice,
+      hasta: indice,
+      x: e.clientX,
+      y: e.clientY,
+      pointerId: e.pointerId,
+      activo: false,
+      fotos,
+    };
+
+    const mover = (ev: PointerEvent) => {
+      const inicio = inicioArrastre.current;
+      if (!inicio || ev.pointerId !== inicio.pointerId) return;
+      if (!inicio.activo) {
+        if (!superaUmbral(inicio.x, inicio.y, ev.clientX, ev.clientY)) return;
+        inicio.activo = true;
+        setArrastre({ fotoId: inicio.fotoId, desde: inicio.desde, hasta: inicio.hasta });
+      }
+      ev.preventDefault();
+      const rectangulos = casilleros.current.slice(0, inicio.fotos.length).map((el) => el?.getBoundingClientRect() ?? null);
+      const hasta = casilleroMasCercano(ev.clientX, ev.clientY, rectangulos);
+      if (hasta >= 0 && hasta !== inicio.hasta) {
+        inicio.hasta = hasta;
+        setArrastre({ fotoId: inicio.fotoId, desde: inicio.desde, hasta });
+      }
+    };
+    const terminar = (ev: PointerEvent, guardar: boolean) => {
+      const inicio = inicioArrastre.current;
+      if (!inicio || ev.pointerId !== inicio.pointerId) return;
+      quitarEscuchas.current?.();
+      inicioArrastre.current = null;
+      setArrastre(null);
+      if (!inicio.activo) return;
+      // El clic que llega después de soltar no tiene que abrir la foto.
+      suprimirClic.current = true;
+      window.setTimeout(() => {
+        suprimirClic.current = false;
+      }, 0);
+      if (guardar && inicio.hasta !== inicio.desde) void guardarOrden(moverElemento(inicio.fotos, inicio.desde, inicio.hasta));
+    };
+    const soltar = (ev: PointerEvent) => terminar(ev, true);
+    const cancelar = (ev: PointerEvent) => terminar(ev, false);
+
+    window.addEventListener("pointermove", mover);
+    window.addEventListener("pointerup", soltar);
+    window.addEventListener("pointercancel", cancelar);
+    quitarEscuchas.current = () => {
+      window.removeEventListener("pointermove", mover);
+      window.removeEventListener("pointerup", soltar);
+      window.removeEventListener("pointercancel", cancelar);
+      quitarEscuchas.current = null;
+    };
+  }
+
   function alGuardar(actualizado: Celular) {
     setEditando(false);
     setImei(null);
@@ -212,6 +355,12 @@ export function CelularDetalle({ id }: { id: string }) {
   const celular = datos?.kind === "listo" ? datos.celular : null;
   const historial = datos?.kind === "listo" ? datos.historial : [];
   const cantidadFotos = celular?.fotos.length ?? 0;
+  const fotosVisibles = ordenOptimista ?? celular?.fotos ?? [];
+  // Mientras se arrastra, la foto se ve en la posición donde caería.
+  const fotosMostradas = arrastre ? moverElemento(fotosVisibles, arrastre.desde, arrastre.hasta) : fotosVisibles;
+  // Ordenar las fotos: con celulares.gestionar y la ficha editable (mismo criterio que subirlas o quitarlas).
+  const puedeOrdenarFotos = puedeGestionar && (celular?.editable ?? false);
+  const puedeArrastrar = puedeOrdenarFotos && cantidadFotos > 1 && !ordenando;
 
   return (
     <main className="shell shell-wide">
@@ -277,6 +426,10 @@ export function CelularDetalle({ id }: { id: string }) {
           ) : (
             <section aria-label="Datos del celular">
               <dl className="detail-list">
+                <div>
+                  <dt>Precio de venta</dt>
+                  <dd>{celular.precioVenta === null ? "Sin precio" : formatearMonto(celular.precioVenta)}</dd>
+                </div>
                 <div>
                   <dt>Color</dt>
                   <dd>{celular.color ?? "—"}</dd>
@@ -375,6 +528,9 @@ export function CelularDetalle({ id }: { id: string }) {
             {celular.estado === "borrador" && cantidadFotos === 0 && (
               <p className="list-count">Para publicarlo hace falta al menos una foto.</p>
             )}
+            {celular.estadosDisponibles.includes("disponible") && celular.precioVenta === null && (
+              <p className="list-count">Para publicarlo hace falta el precio de venta.</p>
+            )}
             {errorEstado && (
               <p className="form-error" role="alert">
                 {errorEstado}
@@ -385,12 +541,39 @@ export function CelularDetalle({ id }: { id: string }) {
           <section aria-label="Fotos del celular" className="history">
             <h2 className="client-form-title">Fotos</h2>
             <p className="list-count">
-              {cantidadFotos} de {MAXIMO_FOTOS} fotos{cantidadFotos > 0 ? " · la primera es la portada" : ""}
+              {cantidadFotos} de {MAXIMO_FOTOS} fotos
+              {puedeOrdenarFotos && cantidadFotos > 1
+                ? " · arrastrá para ordenarlas; la primera es la foto principal"
+                : cantidadFotos > 0
+                  ? " · la primera es la foto principal"
+                  : ""}
             </p>
             {cantidadFotos > 0 && token && (
               <div className="fotos-galeria">
-                {celular.fotos.map((foto, indice) => (
-                  <div key={foto.id}>
+                {fotosMostradas.map((foto, indice) => (
+                  <div
+                    key={foto.id}
+                    ref={(el) => {
+                      casilleros.current[indice] = el;
+                    }}
+                    className={[
+                      "foto-casillero",
+                      indice === 0 ? "foto-casillero-principal" : "",
+                      arrastre?.fotoId === foto.id ? "foto-arrastrada" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    data-ordenable={puedeArrastrar || undefined}
+                    onPointerDown={puedeArrastrar ? (e) => alApoyarFoto(e, fotosVisibles, fotosVisibles.indexOf(foto)) : undefined}
+                    onDragStart={puedeArrastrar ? (e) => e.preventDefault() : undefined}
+                    onClickCapture={(e) => {
+                      if (!suprimirClic.current) return;
+                      suprimirClic.current = false;
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }}
+                  >
+                    {indice === 0 && <span className="foto-principal-badge">Foto principal</span>}
                     <MiniaturaCelular
                       token={token}
                       celularId={id}
@@ -398,6 +581,17 @@ export function CelularDetalle({ id }: { id: string }) {
                       alt={indice === 0 ? "Portada del celular" : `Foto ${indice + 1} del celular`}
                       ampliable
                     />
+                    {puedeOrdenarFotos && indice > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-quiet btn-small"
+                        disabled={ordenando || arrastre !== null}
+                        onClick={() => void guardarOrden(moverElemento(fotosVisibles, fotosVisibles.indexOf(foto), 0))}
+                        aria-label={`Hacer principal la foto ${indice + 1}`}
+                      >
+                        Hacer principal
+                      </button>
+                    )}
                     {puedeGestionar &&
                       celular.editable &&
                       (confirmandoQuitar === foto.id ? (
@@ -437,7 +631,8 @@ export function CelularDetalle({ id }: { id: string }) {
                   multiple
                   disabled={subiendo}
                   onChange={(e) => {
-                    void subirFotos(e.target.files);
+                    // Se copian antes de vaciar el input: la FileList se vacía junto con él.
+                    void subirFotos(Array.from(e.target.files ?? []));
                     e.target.value = "";
                   }}
                   style={{ display: "none" }}
@@ -450,6 +645,17 @@ export function CelularDetalle({ id }: { id: string }) {
               </p>
             )}
           </section>
+
+          {puedeVerCostos && celular.costos && (
+            <CostosDelCelular
+              celularId={id}
+              estado={celular.estado}
+              precioVenta={celular.precioVenta}
+              costos={celular.costos}
+              puedeGestionar={puedeGestionar}
+              onCambio={recargar}
+            />
+          )}
 
           <section aria-label="Historial del celular" className="history">
             <h2 className="client-form-title">Historial</h2>
@@ -465,7 +671,12 @@ export function CelularDetalle({ id }: { id: string }) {
                         {r.usuario ? ` por ${r.usuario}` : ""} · {fecha(r.fecha)}
                       </span>
                     </p>
-                    {r.accion === "editado" && r.cambios.length > 0 && (
+                    {(r.accion === "gasto_agregado" || r.accion === "gasto_eliminado") && detalleDeGasto(r) && (
+                      <ul className="history-changes">
+                        <li>{detalleDeGasto(r)}</li>
+                      </ul>
+                    )}
+                    {ACCIONES_CON_CAMBIOS.has(r.accion) && r.cambios.length > 0 && (
                       <ul className="history-changes">
                         {r.cambios.map((c: CambioDeCampo) => (
                           <li key={c.campo}>

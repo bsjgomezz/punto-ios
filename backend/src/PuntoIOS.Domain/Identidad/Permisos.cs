@@ -27,6 +27,7 @@ public static class Permisos
     public const string CelularesVer = "celulares.ver";
     public const string CelularesGestionar = "celulares.gestionar";
     public const string CelularesVerImei = "celulares.ver_imei";
+    public const string CelularesVerCostos = "celulares.ver_costos";
 
     /// <summary>Todos los permisos con su descripción (se siembran en la base de datos).</summary>
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
@@ -52,5 +53,6 @@ public static class Permisos
         [CelularesVer] = "Ver celulares en venta",
         [CelularesGestionar] = "Cargar y editar celulares en venta",
         [CelularesVerImei] = "Ver el IMEI completo de los celulares en venta (queda registrado)",
+        [CelularesVerCostos] = "Ver el costo de compra, los gastos de reacondicionamiento y la ganancia estimada de los celulares en venta (con celulares.gestionar, también cargarlos)",
     };
 }

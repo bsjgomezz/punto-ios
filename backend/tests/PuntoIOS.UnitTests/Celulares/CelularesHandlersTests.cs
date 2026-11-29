@@ -32,8 +32,9 @@ public class CelularesHandlersTests
         string? almacenamiento = "128 GB",
         string? estadoFisico = EstadosFisicos.MuyBueno,
         int? saludBateria = 86,
-        IReadOnlyList<string>? accesorios = null) =>
-        new("Apple", modelo, almacenamiento, "Negro", estadoFisico, saludBateria, "Rayón en el marco", accesorios, null);
+        IReadOnlyList<string>? accesorios = null,
+        decimal? precioVenta = 450_000m) =>
+        new("Apple", modelo, almacenamiento, "Negro", estadoFisico, saludBateria, "Rayón en el marco", accesorios, null, precioVenta);
 
     private CrearCelularHandler Crear() =>
         new(_celulares, _auditoria, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), _reloj);
@@ -45,6 +46,9 @@ public class CelularesHandlersTests
         new(_celulares, _almacen, _auditoria, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), _reloj);
 
     private EliminarFotoCelularHandler EliminarFoto() =>
+        new(_celulares, _auditoria, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), _reloj);
+
+    private ReordenarFotosCelularHandler ReordenarFotos() =>
         new(_celulares, _auditoria, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), _reloj);
 
     private ActualizarCelularHandler Actualizar() =>
@@ -295,5 +299,94 @@ public class CelularesHandlersTests
         Assert.Equal(2, fila.CantidadFotos);
         Assert.Null(pagina.Items.Single(c => c.Id != conFoto.Id).PortadaFotoId);
         Assert.Equal("estado_invalido", filtrado!.Codigo);
+    }
+
+    [Fact]
+    public async Task Las_fotos_nuevas_van_al_final_aunque_se_haya_quitado_una_del_medio()
+    {
+        var celular = await CrearAsync();
+        var primera = await SubirAsync(celular.Id);
+        var segunda = await SubirAsync(celular.Id);
+        await EliminarFoto().HandleAsync(celular.Id, primera!.Id, default);
+        var tercera = await SubirAsync(celular.Id);
+
+        Assert.Equal(1, _celulares.Fotos.Single(f => f.Id == segunda!.Id).Orden);
+        Assert.Equal(2, _celulares.Fotos.Single(f => f.Id == tercera!.Id).Orden);
+    }
+
+    [Fact]
+    public async Task Reordenar_cambia_la_foto_principal_y_queda_registrado()
+    {
+        var celular = await CrearAsync();
+        var a = (await SubirAsync(celular.Id))!.Id;
+        var b = (await SubirAsync(celular.Id))!.Id;
+        var c = (await SubirAsync(celular.Id))!.Id;
+
+        var resultado = await ReordenarFotos().HandleAsync(celular.Id, [c, a, b], default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal([c, a, b], resultado.Valor!.Select(f => f.Id));
+        Assert.Equal([c, a, b], (await _celulares.ListarFotosAsync(celular.Id, default)).Select(f => f.Id));
+        var registro = _auditoria.Registros.Last();
+        Assert.Equal(AccionesAuditadas.FotosReordenadas, registro.Accion);
+        var cambio = Assert.Single(registro.Cambios);
+        Assert.Equal("orden", cambio.Campo);
+        Assert.Equal($"{a},{b},{c}", cambio.Anterior);
+        Assert.Equal($"{c},{a},{b}", cambio.Nuevo);
+        Assert.True(_celulares.Bloqueos > 0);
+
+        var fila = (await new ListarCelularesHandler(_celulares).HandleAsync(null, null, new PageRequest(), default)).Valor!.Items.Single();
+        Assert.Equal(c, fila.PortadaFotoId);
+    }
+
+    [Fact]
+    public async Task Reordenar_con_el_mismo_orden_no_deja_registro()
+    {
+        var celular = await CrearAsync();
+        var a = (await SubirAsync(celular.Id))!.Id;
+        var b = (await SubirAsync(celular.Id))!.Id;
+        var registrosAntes = _auditoria.Registros.Count;
+
+        var resultado = await ReordenarFotos().HandleAsync(celular.Id, [a, b], default);
+
+        Assert.True(resultado.EsExitoso);
+        Assert.Equal(registrosAntes, _auditoria.Registros.Count);
+    }
+
+    [Fact]
+    public async Task Reordenar_rechaza_un_conjunto_de_fotos_que_no_coincide()
+    {
+        var celular = await CrearAsync();
+        var a = (await SubirAsync(celular.Id))!.Id;
+        var b = (await SubirAsync(celular.Id))!.Id;
+        var quitada = (await SubirAsync(celular.Id))!.Id;
+        await EliminarFoto().HandleAsync(celular.Id, quitada, default);
+        var registrosAntes = _auditoria.Registros.Count;
+
+        var falta = await ReordenarFotos().HandleAsync(celular.Id, [b], default);
+        var sobra = await ReordenarFotos().HandleAsync(celular.Id, [b, a, quitada], default);
+        var repetida = await ReordenarFotos().HandleAsync(celular.Id, [b, b], default);
+        var ajena = await ReordenarFotos().HandleAsync(celular.Id, [b, Guid.NewGuid()], default);
+        var nula = await ReordenarFotos().HandleAsync(celular.Id, null, default);
+
+        Assert.All(new[] { falta, sobra, repetida, ajena, nula }, r => Assert.Equal("orden_de_fotos_invalido", r.Error!.Codigo));
+        Assert.Equal([a, b], (await _celulares.ListarFotosAsync(celular.Id, default)).Select(f => f.Id));
+        Assert.Equal(registrosAntes, _auditoria.Registros.Count);
+    }
+
+    [Fact]
+    public async Task Reordenar_un_archivado_o_inexistente_no_se_puede()
+    {
+        var celular = await CrearAsync();
+        var a = (await SubirAsync(celular.Id))!.Id;
+        var b = (await SubirAsync(celular.Id))!.Id;
+        await CambiarEstado().HandleAsync(new CambiarEstadoCelularCommand(celular.Id, EstadosDeCelular.Archivado), default);
+
+        var archivado = await ReordenarFotos().HandleAsync(celular.Id, [b, a], default);
+        var inexistente = await ReordenarFotos().HandleAsync(Guid.NewGuid(), [], default);
+
+        Assert.Equal("celular_no_editable", archivado.Error!.Codigo);
+        Assert.Equal("celular_inexistente", inexistente.Error!.Codigo);
+        Assert.Equal([a, b], (await _celulares.ListarFotosAsync(celular.Id, default)).Select(f => f.Id));
     }
 }

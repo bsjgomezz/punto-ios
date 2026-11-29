@@ -1,0 +1,101 @@
+namespace PuntoIOS.Domain.Celulares;
+
+/// <summary>
+/// Estados de un celular en venta (SDD §5). Toda ficha nace "borrador". Las transiciones que se pueden hacer a mano están
+/// en <see cref="MaquinaDeEstadosDeCelular"/>; "reservado" y "vendido" los va a poner el sistema con las reservas y ventas
+/// (Fase 9), nunca a mano.
+/// </summary>
+public static class EstadosDeCelular
+{
+    public const string Borrador = "borrador";
+    public const string Disponible = "disponible";
+
+    /// <summary>Lo pone solo el sistema al reservar (Fase 9).</summary>
+    public const string Reservado = "reservado";
+
+    /// <summary>Lo pone solo el sistema al vender (Fase 9). Conserva su historial.</summary>
+    public const string Vendido = "vendido";
+
+    public const string Oculto = "oculto";
+
+    /// <summary>Fuera de uso. Su IMEI deja de contar como repetido; se puede restaurar a borrador.</summary>
+    public const string Archivado = "archivado";
+
+    public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
+    {
+        [Borrador] = "Borrador",
+        [Disponible] = "Disponible",
+        [Reservado] = "Reservado",
+        [Vendido] = "Vendido",
+        [Oculto] = "Oculto",
+        [Archivado] = "Archivado",
+    };
+
+    /// <summary>Estados en los que se pueden editar los datos y las fotos de la ficha.</summary>
+    public static bool EsEditable(string estado) => estado is Borrador or Disponible or Oculto;
+}
+
+/// <summary>Escala fija del estado físico del equipo (obligatorio en la ficha).</summary>
+public static class EstadosFisicos
+{
+    public const string ComoNuevo = "como_nuevo";
+    public const string Excelente = "excelente";
+    public const string MuyBueno = "muy_bueno";
+    public const string Bueno = "bueno";
+    public const string ConDetalles = "con_detalles";
+
+    public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
+    {
+        [ComoNuevo] = "Como nuevo",
+        [Excelente] = "Excelente",
+        [MuyBueno] = "Muy bueno",
+        [Bueno] = "Bueno",
+        [ConDetalles] = "Con detalles",
+    };
+}
+
+/// <summary>Accesorios que pueden venir con el celular (catálogo fijo; lo demás va en "otros accesorios").</summary>
+public static class AccesoriosDeCelular
+{
+    public const string Caja = "caja";
+    public const string Cargador = "cargador";
+    public const string Cable = "cable";
+    public const string Funda = "funda";
+    public const string VidrioTemplado = "vidrio_templado";
+    public const string Auriculares = "auriculares";
+
+    public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
+    {
+        [Caja] = "Caja",
+        [Cargador] = "Cargador",
+        [Cable] = "Cable",
+        [Funda] = "Funda",
+        [VidrioTemplado] = "Vidrio templado",
+        [Auriculares] = "Auriculares",
+    };
+}
+
+/// <summary>
+/// Transiciones que el personal puede hacer a mano (S21). Todo lo que no figura acá se rechaza, incluido quedarse en el
+/// mismo estado. Hacia o desde "reservado" y "vendido" no hay transiciones manuales: las hará el sistema al reservar,
+/// liberar o vender (Fase 9), con su propia tabla de transiciones.
+/// </summary>
+public static class MaquinaDeEstadosDeCelular
+{
+    public static readonly IReadOnlyDictionary<string, string[]> TransicionesManuales = new Dictionary<string, string[]>
+    {
+        [EstadosDeCelular.Borrador] = [EstadosDeCelular.Disponible, EstadosDeCelular.Archivado],
+        [EstadosDeCelular.Disponible] = [EstadosDeCelular.Oculto, EstadosDeCelular.Borrador],
+        [EstadosDeCelular.Oculto] = [EstadosDeCelular.Disponible, EstadosDeCelular.Archivado],
+        [EstadosDeCelular.Archivado] = [EstadosDeCelular.Borrador],
+        [EstadosDeCelular.Reservado] = [],
+        [EstadosDeCelular.Vendido] = [],
+    };
+
+    public static bool PuedeTransicionar(string desde, string hacia) =>
+        TransicionesManuales.TryGetValue(desde, out var permitidos) && permitidos.Contains(hacia);
+
+    /// <summary>Estados a los que se puede pasar a mano desde <paramref name="desde"/> (vacío si no hay ninguno).</summary>
+    public static IReadOnlyList<string> SiguientesEstados(string desde) =>
+        TransicionesManuales.TryGetValue(desde, out var permitidos) ? permitidos : [];
+}

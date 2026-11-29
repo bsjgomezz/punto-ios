@@ -24,6 +24,9 @@ public static class Permisos
     public const string ReparacionesCambiarEstado = "reparaciones.cambiar_estado";
     public const string ReparacionesEntregar = "reparaciones.entregar";
     public const string PresupuestosGestionar = "presupuestos.gestionar";
+    public const string CelularesVer = "celulares.ver";
+    public const string CelularesGestionar = "celulares.gestionar";
+    public const string CelularesVerImei = "celulares.ver_imei";
 
     /// <summary>Todos los permisos con su descripción (se siembran en la base de datos).</summary>
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
@@ -46,5 +49,8 @@ public static class Permisos
         [ReparacionesCambiarEstado] = "Cambiar el estado de una orden de reparación (queda registrado)",
         [ReparacionesEntregar] = "Entregar el equipo, registrar el cobro y la garantía (queda registrado)",
         [PresupuestosGestionar] = "Crear versiones del presupuesto y registrar su aprobación o rechazo (queda registrado)",
+        [CelularesVer] = "Ver celulares en venta",
+        [CelularesGestionar] = "Cargar y editar celulares en venta",
+        [CelularesVerImei] = "Ver el IMEI completo de los celulares en venta (queda registrado)",
     };
 }

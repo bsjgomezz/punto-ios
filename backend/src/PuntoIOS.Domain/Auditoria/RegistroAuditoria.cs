@@ -8,6 +8,9 @@ public static class EntidadesAuditadas
     public const string Cliente = "cliente";
     public const string Dispositivo = "dispositivo";
     public const string Reparacion = "reparacion";
+
+    /// <summary>Celular en venta (catálogo de celulares).</summary>
+    public const string Celular = "celular";
 }
 
 public static class AccionesAuditadas
@@ -30,6 +33,9 @@ public static class AccionesAuditadas
     public const string DesbloqueoConsultado = "desbloqueo_consultado";
 
     public const string FotoAgregada = "foto_agregada";
+
+    /// <summary>Se quitó una foto (borrado lógico; el cambio "foto" guarda el id de la foto quitada).</summary>
+    public const string FotoEliminada = "foto_eliminada";
 
     /// <summary>La orden pasó de un estado a otro (el cambio guarda el anterior y el nuevo).</summary>
     public const string EstadoCambiado = "estado_cambiado";

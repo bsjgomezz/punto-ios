@@ -5,6 +5,7 @@ using PuntoIOS.Application.Common.Archivos;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Infrastructure.Archivos;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
+using PuntoIOS.Application.Features.Celulares.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
@@ -43,6 +44,7 @@ public static class DependencyInjection
         services.AddScoped<IDispositivoRepositorio, DispositivoRepositorio>();
         services.AddScoped<IOrdenReparacionRepositorio, OrdenReparacionRepositorio>();
         services.AddScoped<IProveedorRepositorio, ProveedorRepositorio>();
+        services.AddScoped<ICelularRepositorio, CelularRepositorio>();
         services.AddScoped<IAuditoriaRepositorio, AuditoriaRepositorio>();
         services.AddScoped<IDirectorioDeUsuarios, DirectorioDeUsuarios>();
         services.AddScoped<INotificacionRepositorio, NotificacionRepositorio>();

@@ -1,6 +1,7 @@
 import type { Dispositivo } from "./api";
 
-const MODELOS_SUGERIDOS = [
+/** Modelos sugeridos (también los usa la ficha de celulares en venta). */
+export const MODELOS_SUGERIDOS = [
   "iPhone 11",
   "iPhone 11 Pro",
   "iPhone 11 Pro Max",
@@ -33,7 +34,8 @@ const MODELOS_SUGERIDOS = [
   "iPhone 17 Pro Max",
 ];
 
-const ALMACENAMIENTOS = ["64 GB", "128 GB", "256 GB", "512 GB", "1 TB", "2 TB"];
+/** Capacidades sugeridas, con el formato "128 GB" (también las usa la ficha de celulares en venta). */
+export const ALMACENAMIENTOS = ["64 GB", "128 GB", "256 GB", "512 GB", "1 TB", "2 TB"];
 
 type Props = {
   /** Prefijo de los id de los campos (debe ser único en la pantalla). */

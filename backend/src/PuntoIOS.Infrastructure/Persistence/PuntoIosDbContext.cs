@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Domain.Auditoria;
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Locales;
@@ -38,6 +39,10 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<Proveedor> Proveedores => Set<Proveedor>();
 
+    public DbSet<CelularEnVenta> CelularesEnVenta => Set<CelularEnVenta>();
+
+    public DbSet<FotoCelular> FotosCelular => Set<FotoCelular>();
+
     public DbSet<RegistroAuditoria> Auditoria => Set<RegistroAuditoria>();
 
     public DbSet<Notificacion> Notificaciones => Set<Notificacion>();
@@ -57,6 +62,8 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<FotoOrden>().HasQueryFilter(f => f.LocalId == LocalActualId);
         modelBuilder.Entity<VersionDePresupuesto>().HasQueryFilter(v => v.LocalId == LocalActualId);
         modelBuilder.Entity<Proveedor>().HasQueryFilter(p => p.LocalId == LocalActualId);
+        modelBuilder.Entity<CelularEnVenta>().HasQueryFilter(c => c.LocalId == LocalActualId);
+        modelBuilder.Entity<FotoCelular>().HasQueryFilter(f => f.LocalId == LocalActualId);
         modelBuilder.Entity<RegistroAuditoria>().HasQueryFilter(r => r.LocalId == LocalActualId);
         modelBuilder.Entity<Notificacion>().HasQueryFilter(n => n.LocalId == LocalActualId);
     }

@@ -4,6 +4,12 @@ using PuntoIOS.Api.Authentication;
 using PuntoIOS.Api.Portal;
 using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Application.Common.Security;
+using PuntoIOS.Application.Features.Celulares.ActualizarCelular;
+using PuntoIOS.Application.Features.Celulares.CambiarEstado;
+using PuntoIOS.Application.Features.Celulares.ConsultarCelulares;
+using PuntoIOS.Application.Features.Celulares.CrearCelular;
+using PuntoIOS.Application.Features.Celulares.Fotos;
+using PuntoIOS.Application.Features.Celulares.RevelarImei;
 using PuntoIOS.Application.Features.Clientes.ActualizarCliente;
 using PuntoIOS.Application.Features.Clientes.BuscarClientes;
 using PuntoIOS.Application.Features.Clientes.CrearCliente;
@@ -98,6 +104,19 @@ public static class ServiceCollectionExtensions
         services.AddScoped<EntregarOrdenHandler>();
         services.AddScoped<BuscarProveedoresHandler>();
         services.AddScoped<CrearProveedorHandler>();
+
+        // Catálogo de celulares (S21): fichas de celulares en venta, su estado, IMEI y fotos.
+        services.AddScoped<ListarCelularesHandler>();
+        services.AddScoped<ObtenerCelularHandler>();
+        services.AddScoped<CrearCelularHandler>();
+        services.AddScoped<ActualizarCelularHandler>();
+        services.AddScoped<CambiarEstadoCelularHandler>();
+        services.AddScoped<RevelarImeiCelularHandler>();
+        services.AddScoped<HistorialCelularHandler>();
+        services.AddScoped<AgregarFotoCelularHandler>();
+        services.AddScoped<ListarFotosCelularHandler>();
+        services.AddScoped<ObtenerFotoCelularHandler>();
+        services.AddScoped<EliminarFotoCelularHandler>();
 
         // Notificaciones internas: el notificador lo usan los handlers de Reparaciones y del portal (mismo scope, misma
         // unidad de trabajo); los otros cuatro atienden /api/v1/notificaciones.

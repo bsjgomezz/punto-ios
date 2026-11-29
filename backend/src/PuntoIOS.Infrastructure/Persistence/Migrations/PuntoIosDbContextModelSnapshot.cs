@@ -66,6 +66,150 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.ToTable("auditoria", (string)null);
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Celulares.CelularEnVenta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.PrimitiveCollection<List<string>>("Accesorios")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("accesorios");
+
+                    b.Property<string>("Almacenamiento")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("almacenamiento");
+
+                    b.Property<string>("Color")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("color");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid?>("CreadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("creado_por_usuario_id");
+
+                    b.Property<string>("Defectos")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("defectos");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("EstadoFisico")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado_fisico");
+
+                    b.Property<string>("Imei")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("imei");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("Marca")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("marca");
+
+                    b.Property<string>("Modelo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("modelo");
+
+                    b.Property<string>("OtrosAccesorios")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("otros_accesorios");
+
+                    b.Property<int?>("SaludBateria")
+                        .HasColumnType("integer")
+                        .HasColumnName("salud_bateria");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LocalId", "Imei")
+                        .IsUnique()
+                        .HasFilter("estado <> 'archivado'");
+
+                    b.HasIndex("LocalId", "Estado", "CreadoEn");
+
+                    b.ToTable("celulares_en_venta", (string)null);
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Celulares.FotoCelular", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CelularId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("celular_id");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid?>("CreadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("creado_por_usuario_id");
+
+                    b.Property<DateTimeOffset?>("EliminadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("eliminada_en");
+
+                    b.Property<Guid?>("EliminadaPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("eliminada_por_usuario_id");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("Ruta")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("ruta");
+
+                    b.Property<long>("Tamano")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tamano");
+
+                    b.Property<string>("TipoContenido")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("tipo_contenido");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CelularId");
+
+                    b.HasIndex("LocalId", "CelularId", "CreadoEn");
+
+                    b.ToTable("fotos_celular", (string)null);
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Clientes.Cliente", b =>
                 {
                     b.Property<Guid>("Id")
@@ -324,6 +468,21 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             Codigo = "presupuestos.gestionar",
                             Descripcion = "Crear versiones del presupuesto y registrar su aprobación o rechazo (queda registrado)"
+                        },
+                        new
+                        {
+                            Codigo = "celulares.ver",
+                            Descripcion = "Ver celulares en venta"
+                        },
+                        new
+                        {
+                            Codigo = "celulares.gestionar",
+                            Descripcion = "Cargar y editar celulares en venta"
+                        },
+                        new
+                        {
+                            Codigo = "celulares.ver_imei",
+                            Descripcion = "Ver el IMEI completo de los celulares en venta (queda registrado)"
                         });
                 });
 
@@ -504,6 +663,21 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "celulares.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "celulares.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "celulares.ver_imei"
+                        },
+                        new
+                        {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
                             PermisoCodigo = "clientes.ver"
                         },
@@ -569,6 +743,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
+                            PermisoCodigo = "celulares.ver"
+                        },
+                        new
+                        {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000003"),
                             PermisoCodigo = "clientes.ver"
                         },
@@ -606,6 +785,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000003"),
                             PermisoCodigo = "presupuestos.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000003"),
+                            PermisoCodigo = "celulares.ver"
                         },
                         new
                         {
@@ -681,6 +865,21 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
                             PermisoCodigo = "presupuestos.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "celulares.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "celulares.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "celulares.ver_imei"
                         },
                         new
                         {
@@ -771,6 +970,21 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "presupuestos.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "celulares.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "celulares.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "celulares.ver_imei"
                         });
                 });
 
@@ -1288,6 +1502,30 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Cambios");
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Celulares.CelularEnVenta", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Celulares.FotoCelular", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Celulares.CelularEnVenta", null)
+                        .WithMany()
+                        .HasForeignKey("CelularId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Clientes.Cliente", b =>

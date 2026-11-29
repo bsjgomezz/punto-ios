@@ -63,6 +63,7 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
             Permisos.DispositivosVer, Permisos.DispositivosCrear, Permisos.DispositivosEditar, Permisos.DispositivosVerImei,
             Permisos.ReparacionesVer, Permisos.ReparacionesCrear, Permisos.ReparacionesCambiarEstado,
             Permisos.PresupuestosGestionar, Permisos.ReparacionesEntregar,
+            Permisos.CelularesVer,
         };
 
         // El técnico ve el IMEI completo para chequear bloqueos (iCloud, denuncias); cada consulta queda registrada.
@@ -72,7 +73,11 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
             Permisos.ClientesVer, Permisos.DispositivosVer, Permisos.DispositivosVerImei,
             Permisos.ReparacionesVer, Permisos.ReparacionesReparar, Permisos.ReparacionesVerDesbloqueo,
             Permisos.ReparacionesCambiarEstado, Permisos.PresupuestosGestionar,
+            Permisos.CelularesVer,
         };
+
+        // Celulares en venta (S21): todo el personal los ve (IMEI enmascarado); cargarlos, editarlos y ver el IMEI completo
+        // queda para Administrador, Admin2 y Gestión (los tres reciben todo el catálogo, ver abajo).
 
         // Gestión opera todo el taller (todo el catálogo) salvo la administración de usuarios y roles. Se calcula desde el
         // catálogo: un permiso nuevo que no sea de administración también le llega en la próxima migración.

@@ -66,7 +66,7 @@ Backend ASP.NET Core con solución por capas, frontend Next.js (TS estricto), Po
 - Extra (fuera de slice) — Presupuesto y panel. ✅ *(Mano de obra solo con monto; repuesto con marca y proveedor obligatorios y calidad opcional, guardados en el snapshot del ítem y nunca expuestos en el portal. Proveedores por local con nombre normalizado único (sin mayúsculas, espacios de más ni tildes), búsqueda y alta desde el formulario (migración `ProveedoresYDetalleDeRepuestos`; semilla de S29). Presupuesto con Crear / Editar (nueva versión prellenada) / Eliminar (borrado lógico de la versión vigente no aprobada, migración `EliminarPresupuesto`; la orden vuelve al estado que corresponde) y versiones anteriores en un desplegable. Filas de reparaciones clicables completas, botones uniformes y tarjeta "Tu cuenta" en el panel. Backend 631/631, frontend 277/277.)*
 
 ### Fase 8 — Celulares y catálogo
-- S21 Ficha individual de celular (estados Borrador…Archivado, IMEI restringido, fotos).
+- S21 Ficha individual de celular (estados Borrador…Archivado, IMEI restringido, fotos). ✅ *(Celulares en venta por local con estados Borrador → Publicado → Reservado → Vendido / Archivado (reserva y venta manuales), IMEI único por local salvo archivados y visible completo solo con `celulares.ver_imei` (Admin, Admin2, Gestión). Hasta 6 fotos por equipo, obligatoria al menos una para publicar. Permisos `celulares.ver` (todos los roles), `celulares.gestionar` y `celulares.ver_imei` (migración `CelularesEnVenta`). Sección Celulares con listado, búsqueda, filtro, alta y ficha. Backend 688/688, frontend 299/299.)*
 - S22 Reacondicionamiento y costos; precio y rentabilidad estimada.
 - S23 Catálogo público (sin IMEI completo, sin costos ni márgenes).
 

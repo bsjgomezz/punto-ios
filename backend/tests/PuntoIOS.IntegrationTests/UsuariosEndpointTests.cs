@@ -50,16 +50,21 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Contains(Permisos.ReparacionesEntregar, gestion.Permisos);
         Assert.Contains(Permisos.ReparacionesReparar, gestion.Permisos);
         Assert.Contains(Permisos.PresupuestosGestionar, gestion.Permisos);
+        Assert.Contains(Permisos.CelularesVer, gestion.Permisos);
+        Assert.Contains(Permisos.CelularesGestionar, gestion.Permisos);
+        Assert.Contains(Permisos.CelularesVerImei, gestion.Permisos);
         Assert.Equal(
             [
-                Permisos.ClientesVer, Permisos.DispositivosVer, Permisos.DispositivosVerImei, Permisos.PresupuestosGestionar,
+                Permisos.CelularesVer, Permisos.ClientesVer, Permisos.DispositivosVer, Permisos.DispositivosVerImei,
+                Permisos.PresupuestosGestionar,
                 Permisos.ReparacionesCambiarEstado, Permisos.ReparacionesReparar, Permisos.ReparacionesVer,
                 Permisos.ReparacionesVerDesbloqueo,
             ],
             roles.Single(r => r.Id == RolesDeSistema.TecnicoId).Permisos);
         Assert.Equal(
             [
-                Permisos.ClientesCrear, Permisos.ClientesEditar, Permisos.ClientesSeguimiento, Permisos.ClientesVer,
+                Permisos.CelularesVer, Permisos.ClientesCrear, Permisos.ClientesEditar, Permisos.ClientesSeguimiento,
+                Permisos.ClientesVer,
                 Permisos.DispositivosCrear, Permisos.DispositivosEditar, Permisos.DispositivosVer, Permisos.DispositivosVerImei,
                 Permisos.PresupuestosGestionar, Permisos.ReparacionesCambiarEstado, Permisos.ReparacionesCrear,
                 Permisos.ReparacionesEntregar, Permisos.ReparacionesVer,

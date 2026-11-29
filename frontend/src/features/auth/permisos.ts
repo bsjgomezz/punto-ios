@@ -21,6 +21,9 @@ export const NOMBRES_DE_PERMISO: Record<string, string> = {
   "reparaciones.cambiar_estado": "Cambiar el estado de una orden",
   "reparaciones.entregar": "Entregar equipos y registrar el cobro y la garantía",
   "presupuestos.gestionar": "Crear, editar y eliminar presupuestos y registrar su aprobación o rechazo",
+  "celulares.ver": "Ver celulares en venta",
+  "celulares.gestionar": "Cargar y editar celulares en venta",
+  "celulares.ver_imei": "Ver el IMEI completo de los celulares en venta",
 };
 
 /** Nombre legible del permiso; si es uno que la UI todavía no conoce, el código tal cual. */

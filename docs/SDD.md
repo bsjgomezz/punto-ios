@@ -80,26 +80,34 @@ Toda entidad operativa lleva `LocalId` (en la etapa 1 hay un único local sembra
 
 ## 6. Estados de reparación y transiciones
 
-Estados: Recibido, En pruebas, En diagnóstico, Esperando presupuesto, Presupuesto enviado, Esperando aprobación, Presupuesto rechazado, Aprobado, En reparación, Esperando repuesto, Reparación completada, Listo para retirar, Entregado, Cancelado, Irreparable.
+Flujo simplificado definido por el dueño (2026-11-29). Reemplaza los 15 estados originales; implementación en la Fase 8b del roadmap.
 
-Transiciones permitidas (**propuesta a validar con el dueño**; todo lo demás se rechaza en el dominio):
+Estados: A la espera de recibir, Recibido, Diagnosticando, Esperando aprobación, Aprobado, Listo para retirar, Devolución sin reparar, Entregado, Cancelado.
 
-| Desde | Hacia |
-|---|---|
-| Recibido | En pruebas, Cancelado |
-| En pruebas | En diagnóstico, Cancelado |
-| En diagnóstico | Esperando presupuesto, Irreparable, Cancelado |
-| Esperando presupuesto | Presupuesto enviado, Cancelado |
-| Presupuesto enviado | Esperando aprobación |
-| Esperando aprobación | Aprobado, Presupuesto rechazado |
-| Presupuesto rechazado | Esperando presupuesto (nueva versión), Entregado (devolución sin reparar), Cancelado |
-| Aprobado | En reparación, Esperando aprobación (si cambia el presupuesto), Cancelado |
-| En reparación | Esperando repuesto, Reparación completada, Irreparable, Esperando aprobación (si cambia el presupuesto) |
-| Esperando repuesto | En reparación, Cancelado |
-| Reparación completada | Listo para retirar, En reparación |
-| Listo para retirar | Entregado |
-| Irreparable | Entregado (devolución) |
-| Entregado, Cancelado | (terminales) |
+| Desde | Hacia | Quién / cómo |
+|---|---|---|
+| (pedido web del cliente) | A la espera de recibir | Formulario público "Solicitá tu reparación" |
+| (orden cargada en el local) | Recibido | Recepción al crear la orden |
+| A la espera de recibir | Recibido | Recepción: "Dispositivo recibido" |
+| A la espera de recibir, Recibido | Cancelado | Administrador (p. ej., pedido web que nunca llegó) |
+| Recibido | Diagnosticando | Técnico: "Empezar a diagnosticar" |
+| Diagnosticando | Esperando aprobación | Técnico: "Presupuestar reparación" → "Guardar y enviar" ("Guardar borrador" no cambia el estado) |
+| Diagnosticando | Devolución sin reparar | Técnico: "No realizarlo" con informe obligatorio; el portal muestra disculpa + informe |
+| Esperando aprobación | Aprobado | Cliente desde el portal: "Aceptar reparación" |
+| Esperando aprobación | Devolución sin reparar | Cliente desde el portal: "Rechazar" |
+| Esperando aprobación | Esperando aprobación | Técnico envía una nueva versión (p. ej., repuesto más barato tras consulta por WhatsApp) |
+| Aprobado | Listo para retirar | Técnico: "Reparación terminada" (confirma que terminó y volvió a testear) |
+| Listo para retirar, Devolución sin reparar | Entregado | Recepción: "Dispositivo entregado" (con cobro y garantía si fue reparado) |
+| Entregado, Cancelado | (terminales) | |
+
+Portal del cliente:
+- En Esperando aprobación: "Aceptar reparación", "Rechazar" y "Gestionar una reparación más barata" (abre WhatsApp del local con: "Hola, buenas. Soy el cliente {nombre y apellido} que dejó el dispositivo {modelo}. Necesito saber si se puede gestionar un repuesto más barato para mi dispositivo. Quedo a la espera."; no cambia el estado).
+- Plazo de retiro de 30 días desde que la orden pasa a Listo para retirar o Devolución sin reparar, con la fecha límite visible.
+  - Devolución sin reparar: cartel de advertencia destacado: pasados los 30 días el local se reserva el derecho de admisión del equipo.
+  - Listo para retirar: aviso de que, si no se retira en 30 días, las piezas empleadas se retirarán para cubrir los gastos, y que el precio final tendrá un recargo por el espacio ocupado y la devaluación de la moneda (texto informativo; el monto se define al cobrar).
+- Al vencer el plazo, la orden se marca "Plazo vencido" en el panel y se genera una notificación interna.
+
+Migración de órdenes existentes: Recibido → Recibido · En pruebas, En diagnóstico, Esperando presupuesto → Diagnosticando · Presupuesto enviado, Esperando aprobación → Esperando aprobación · Aprobado, En reparación, Esperando repuesto, Reparación completada → Aprobado · Listo para retirar → Listo para retirar · Presupuesto rechazado, Irreparable → Devolución sin reparar · Entregado → Entregado · Cancelado → Cancelado.
 
 Cada transición exige permiso, se audita (quién, cuándo, desde/hacia) y puede disparar notificaciones. Las órdenes cerradas no se borran físicamente.
 

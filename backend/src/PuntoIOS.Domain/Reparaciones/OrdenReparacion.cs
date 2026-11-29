@@ -109,6 +109,9 @@ public sealed class OrdenReparacion
 
     public bool TieneDesbloqueo => DesbloqueoCifrado is not null;
 
+    /// <summary>Se pueden quitar fotos mientras la orden no está terminada (ni entregada ni cancelada).</summary>
+    public bool FotosEditables => Estado is not (EstadosDeReparacion.Entregado or EstadosDeReparacion.Cancelado);
+
     /// <summary>Llegó sin encender: no se puede determinar la falla completa ni una fecha estimada.</summary>
     public bool NoEnciende => ChecklistItems.Any(i => i.Codigo == ItemsDeChecklist.Enciende && !i.Valor);
 

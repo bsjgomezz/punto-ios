@@ -78,6 +78,7 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
 
         // Celulares en venta (S21): todo el personal los ve (IMEI enmascarado); cargarlos, editarlos y ver el IMEI completo
         // queda para Administrador, Admin2 y Gestión (los tres reciben todo el catálogo, ver abajo).
+        // Costos de celulares (S22, celulares.ver_costos): igual, solo Administrador, Admin2 y Gestión; Recepción y Técnico no.
 
         // Gestión opera todo el taller (todo el catálogo) salvo la administración de usuarios y roles. Se calcula desde el
         // catálogo: un permiso nuevo que no sea de administración también le llega en la próxima migración.

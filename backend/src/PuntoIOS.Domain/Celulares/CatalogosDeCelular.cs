@@ -33,12 +33,18 @@ public static class EstadosDeCelular
 
     /// <summary>Estados en los que se pueden editar los datos y las fotos de la ficha.</summary>
     public static bool EsEditable(string estado) => estado is Borrador or Disponible or Oculto;
+
+    /// <summary>Estados en los que se pueden cambiar el costo de compra y los gastos: todos menos vendido y archivado.</summary>
+    public static bool AdmiteCambiosDeCostos(string estado) => estado is not (Vendido or Archivado);
+
+    /// <summary>Estados en los que el celular tiene que tener precio de venta (publicado o reservado).</summary>
+    public static bool ExigePrecio(string estado) => estado is Disponible or Reservado;
 }
 
 /// <summary>Escala fija del estado físico del equipo (obligatorio en la ficha).</summary>
 public static class EstadosFisicos
 {
-    public const string ComoNuevo = "como_nuevo";
+    public const string Sellado = "sellado";
     public const string Excelente = "excelente";
     public const string MuyBueno = "muy_bueno";
     public const string Bueno = "bueno";
@@ -46,7 +52,7 @@ public static class EstadosFisicos
 
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
     {
-        [ComoNuevo] = "Como nuevo",
+        [Sellado] = "Sellado",
         [Excelente] = "Excelente",
         [MuyBueno] = "Muy bueno",
         [Bueno] = "Bueno",

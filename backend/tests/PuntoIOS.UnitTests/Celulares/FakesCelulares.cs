@@ -1,4 +1,5 @@
 using PuntoIOS.Application.Common.Pagination;
+using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Celulares.Puertos;
 using PuntoIOS.Domain.Celulares;
 
@@ -9,6 +10,8 @@ internal sealed class CelularRepoEnMemoria : ICelularRepositorio
     public List<CelularEnVenta> Celulares { get; } = [];
 
     public List<FotoCelular> Fotos { get; } = [];
+
+    public List<GastoReacondicionamiento> Gastos { get; } = [];
 
     public int Guardados { get; private set; }
 
@@ -44,7 +47,7 @@ internal sealed class CelularRepoEnMemoria : ICelularRepositorio
 
     public Task<IReadOnlyList<FotoCelular>> ListarFotosAsync(Guid celularId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<FotoCelular>>(
-            Fotos.Where(f => f.CelularId == celularId && !f.EstaEliminada).OrderBy(f => f.CreadoEn).ToList());
+            Fotos.Where(f => f.CelularId == celularId && !f.EstaEliminada).OrderBy(f => f.Orden).ThenBy(f => f.CreadoEn).ToList());
 
     public Task<FotoCelular?> ObtenerFotoAsync(Guid celularId, Guid fotoId, CancellationToken ct) =>
         Task.FromResult(Fotos.FirstOrDefault(f => f.CelularId == celularId && f.Id == fotoId && !f.EstaEliminada));
@@ -55,13 +58,30 @@ internal sealed class CelularRepoEnMemoria : ICelularRepositorio
         IReadOnlyDictionary<Guid, PortadaDeCelular> portadas = Fotos
             .Where(f => ids.Contains(f.CelularId) && !f.EstaEliminada)
             .GroupBy(f => f.CelularId)
-            .ToDictionary(g => g.Key, g => new PortadaDeCelular(g.Key, g.OrderBy(f => f.CreadoEn).First().Id, g.Count()));
+            .ToDictionary(g => g.Key, g => new PortadaDeCelular(g.Key, g.OrderBy(f => f.Orden).ThenBy(f => f.CreadoEn).First().Id, g.Count()));
         return Task.FromResult(portadas);
     }
+
+    public void AgregarGasto(GastoReacondicionamiento gasto) => Gastos.Add(gasto);
+
+    public void QuitarGasto(GastoReacondicionamiento gasto) => Gastos.Remove(gasto);
+
+    public Task<IReadOnlyList<GastoReacondicionamiento>> ListarGastosAsync(Guid celularId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<GastoReacondicionamiento>>(
+            Gastos.Where(g => g.CelularId == celularId).OrderBy(g => g.CreadoEn).ToList());
+
+    public Task<GastoReacondicionamiento?> ObtenerGastoAsync(Guid celularId, Guid gastoId, CancellationToken ct) =>
+        Task.FromResult(Gastos.FirstOrDefault(g => g.CelularId == celularId && g.Id == gastoId));
 
     public Task GuardarCambiosAsync(CancellationToken ct)
     {
         Guardados++;
         return Task.CompletedTask;
     }
+}
+
+/// <summary>Usuario autenticado con los permisos indicados (para lo que depende de celulares.ver_costos).</summary>
+internal sealed class UsuarioConPermisos(Guid usuarioId, params string[] permisos) : ICurrentUserAccessor
+{
+    public CurrentUser? GetCurrentUser() => new("uid", "a@b.com", true, null, usuarioId, "Gestión", permisos);
 }

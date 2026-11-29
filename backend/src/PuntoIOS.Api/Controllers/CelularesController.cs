@@ -6,6 +6,7 @@ using PuntoIOS.Application.Features.Celulares;
 using PuntoIOS.Application.Features.Celulares.ActualizarCelular;
 using PuntoIOS.Application.Features.Celulares.CambiarEstado;
 using PuntoIOS.Application.Features.Celulares.ConsultarCelulares;
+using PuntoIOS.Application.Features.Celulares.Costos;
 using PuntoIOS.Application.Features.Celulares.CrearCelular;
 using PuntoIOS.Application.Features.Celulares.Fotos;
 using PuntoIOS.Application.Features.Celulares.RevelarImei;
@@ -15,8 +16,9 @@ using PuntoIOS.Domain.Identidad;
 namespace PuntoIOS.Api.Controllers;
 
 /// <summary>
-/// Alta de un celular en venta. <c>EstadoFisico</c>: como_nuevo, excelente, muy_bueno, bueno o con_detalles.
+/// Alta de un celular en venta. <c>EstadoFisico</c>: sellado, excelente, muy_bueno, bueno o con_detalles.
 /// <c>SaludBateria</c>: 0 a 100 (opcional). <c>Accesorios</c>: caja, cargador, cable, funda, vidrio_templado o auriculares.
+/// <c>PrecioVenta</c>: en pesos, mayor a cero y con hasta 2 decimales (opcional; hace falta para publicar).
 /// </summary>
 public sealed record CrearCelularRequest(
     string? Marca,
@@ -28,9 +30,14 @@ public sealed record CrearCelularRequest(
     string? Imei,
     string? Defectos = null,
     List<string>? Accesorios = null,
-    string? OtrosAccesorios = null);
+    string? OtrosAccesorios = null,
+    decimal? PrecioVenta = null);
 
-/// <summary>Reemplaza todos los datos de la ficha. <c>ActualizarImei</c> en falso deja el IMEI como está.</summary>
+/// <summary>
+/// Reemplaza todos los datos de la ficha, incluido el precio de venta (null = sin precio; no se puede borrar si está
+/// publicado). <c>ActualizarImei</c> en falso deja el IMEI como está. El costo de compra no va acá: tiene su propio
+/// endpoint (PUT /celulares/{id}/costo), así editar la ficha nunca lo pisa.
+/// </summary>
 public sealed record ActualizarCelularRequest(
     string? Marca,
     string? Modelo,
@@ -42,9 +49,19 @@ public sealed record ActualizarCelularRequest(
     List<string>? Accesorios = null,
     string? OtrosAccesorios = null,
     bool ActualizarImei = false,
-    string? Imei = null);
+    string? Imei = null,
+    decimal? PrecioVenta = null);
 
 public sealed record CambiarEstadoCelularRequest(string? NuevoEstado);
+
+/// <summary>Costo de compra en pesos: cero o más, con hasta 2 decimales; null lo deja sin cargar.</summary>
+public sealed record CambiarCostoCompraRequest(decimal? CostoCompra);
+
+/// <summary>Gasto de reacondicionamiento: concepto (1 a 120 caracteres) y monto en pesos mayor a cero.</summary>
+public sealed record AgregarGastoRequest(string? Concepto, decimal? Monto);
+
+/// <summary>Ids de todas las fotos sin quitar del celular, en el orden nuevo (la primera es la foto principal).</summary>
+public sealed record ReordenarFotosRequest(List<Guid>? FotoIds);
 
 [ApiController]
 [Route("api/v1/celulares")]
@@ -59,7 +76,11 @@ public sealed class CelularesController(
     AgregarFotoCelularHandler agregarFoto,
     ListarFotosCelularHandler listarFotos,
     ObtenerFotoCelularHandler obtenerFoto,
-    EliminarFotoCelularHandler eliminarFoto) : ControllerBase
+    EliminarFotoCelularHandler eliminarFoto,
+    ReordenarFotosCelularHandler reordenarFotos,
+    CambiarCostoCompraHandler cambiarCosto,
+    AgregarGastoHandler agregarGasto,
+    EliminarGastoHandler eliminarGasto) : ControllerBase
 {
     /// <summary>
     /// Celulares del más nuevo al más viejo. <c>q</c> busca por marca, modelo o color (4 dígitos también buscan el final
@@ -102,7 +123,8 @@ public sealed class CelularesController(
                     request.SaludBateria,
                     request.Defectos,
                     request.Accesorios,
-                    request.OtrosAccesorios),
+                    request.OtrosAccesorios,
+                    request.PrecioVenta),
                 request.Imei),
             ct);
 
@@ -127,7 +149,8 @@ public sealed class CelularesController(
                     request.SaludBateria,
                     request.Defectos,
                     request.Accesorios,
-                    request.OtrosAccesorios),
+                    request.OtrosAccesorios,
+                    request.PrecioVenta),
                 request.ActualizarImei,
                 request.Imei),
             ct);
@@ -212,6 +235,52 @@ public sealed class CelularesController(
     public async Task<IActionResult> EliminarFoto(Guid id, Guid fotoId, CancellationToken ct)
     {
         var resultado = await eliminarFoto.HandleAsync(id, fotoId, ct);
+        return resultado.EsExitoso ? NoContent() : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>
+    /// Reordena las fotos: <c>fotoIds</c> lleva todas las fotos sin quitar, una vez cada una, en el orden nuevo (la primera
+    /// es la foto principal). Si no coincide con las fotos del celular responde 400 <c>orden_de_fotos_invalido</c>. Devuelve
+    /// las fotos en el orden nuevo. Queda registrado.
+    /// </summary>
+    [HttpPut("{id:guid}/fotos/orden")]
+    [Authorize(Policy = Permisos.CelularesGestionar)]
+    public async Task<ActionResult<IReadOnlyList<FotoCelularDto>>> ReordenarFotos(
+        Guid id, [FromBody] ReordenarFotosRequest? request, CancellationToken ct)
+    {
+        var resultado = await reordenarFotos.HandleAsync(id, request?.FotoIds, ct);
+        return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    // Costos (S22): las dos políticas se exigen juntas (gestionar celulares Y ver costos). Sin ver costos responde 403.
+
+    /// <summary>Cambia el costo de compra (null = sin cargar) y devuelve los costos recalculados. Queda registrado.</summary>
+    [HttpPut("{id:guid}/costo")]
+    [Authorize(Policy = Permisos.CelularesGestionar)]
+    [Authorize(Policy = Permisos.CelularesVerCostos)]
+    public async Task<ActionResult<CostosCelularDto>> CambiarCosto(Guid id, CambiarCostoCompraRequest request, CancellationToken ct)
+    {
+        var resultado = await cambiarCosto.HandleAsync(new CambiarCostoCompraCommand(id, request.CostoCompra), ct);
+        return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>Agrega un gasto de reacondicionamiento y devuelve los costos recalculados. Queda registrado.</summary>
+    [HttpPost("{id:guid}/gastos")]
+    [Authorize(Policy = Permisos.CelularesGestionar)]
+    [Authorize(Policy = Permisos.CelularesVerCostos)]
+    public async Task<ActionResult<CostosCelularDto>> AgregarGasto(Guid id, AgregarGastoRequest request, CancellationToken ct)
+    {
+        var resultado = await agregarGasto.HandleAsync(new AgregarGastoCommand(id, request.Concepto, request.Monto), ct);
+        return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>Quita (borra) un gasto de reacondicionamiento. Queda registrado con su concepto y monto.</summary>
+    [HttpDelete("{id:guid}/gastos/{gastoId:guid}")]
+    [Authorize(Policy = Permisos.CelularesGestionar)]
+    [Authorize(Policy = Permisos.CelularesVerCostos)]
+    public async Task<IActionResult> EliminarGasto(Guid id, Guid gastoId, CancellationToken ct)
+    {
+        var resultado = await eliminarGasto.HandleAsync(id, gastoId, ct);
         return resultado.EsExitoso ? NoContent() : resultado.Error!.ToProblem();
     }
 }

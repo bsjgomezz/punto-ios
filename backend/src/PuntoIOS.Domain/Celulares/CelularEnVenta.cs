@@ -1,11 +1,14 @@
+using System.Globalization;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Clientes;
+using PuntoIOS.Domain.Reparaciones;
 
 namespace PuntoIOS.Domain.Celulares;
 
 /// <summary>
 /// Datos editables de la ficha (todo menos el IMEI, que se maneja aparte porque la pantalla no lo conoce completo).
-/// <c>Accesorios</c>: códigos de <see cref="AccesoriosDeCelular"/>.
+/// <c>Accesorios</c>: códigos de <see cref="AccesoriosDeCelular"/>. <c>PrecioVenta</c>: en pesos, opcional (hace falta para
+/// publicar). El costo de compra no viaja acá: se cambia aparte y solo con el permiso de costos.
 /// </summary>
 public sealed record DatosDeCelular(
     string Marca,
@@ -16,13 +19,15 @@ public sealed record DatosDeCelular(
     int? SaludBateria,
     string? Defectos,
     IReadOnlyCollection<string> Accesorios,
-    string? OtrosAccesorios);
+    string? OtrosAccesorios,
+    decimal? PrecioVenta = null);
 
 /// <summary>
 /// Ficha de un celular en venta: una unidad física por registro (SDD §5, S21). El IMEI es obligatorio y sensible: se
 /// guarda normalizado con las mismas reglas que el de los equipos de clientes (<see cref="Dispositivo.NormalizarImei"/>,
-/// <see cref="Dispositivo.ImeiEsValido"/>) y fuera de la consulta con permiso se muestra enmascarado. Costos, precio y
-/// reacondicionamiento llegan en S22.
+/// <see cref="Dispositivo.ImeiEsValido"/>) y fuera de la consulta con permiso se muestra enmascarado. Montos en pesos (S22):
+/// el precio de venta lo ve todo el personal; el costo de compra y los gastos de reacondicionamiento
+/// (<see cref="GastoReacondicionamiento"/>) solo quien tiene el permiso de costos.
 /// </summary>
 public sealed class CelularEnVenta
 {
@@ -36,8 +41,11 @@ public sealed class CelularEnVenta
     public const int SaludBateriaMinima = 0;
     public const int SaludBateriaMaxima = 100;
 
-    /// <summary>Fotos por celular como máximo. La primera (la más vieja) es la portada.</summary>
+    /// <summary>Fotos por celular como máximo. La primera según su orden es la foto principal (la portada).</summary>
     public const int MaximoFotos = 6;
+
+    /// <summary>Tope del precio, del costo de compra y de cada gasto: el mismo que los montos del presupuesto (numeric(12,2)).</summary>
+    public const decimal MontoMaximo = ItemDePresupuesto.MontoMaximo;
 
     private CelularEnVenta()
     {
@@ -71,6 +79,12 @@ public sealed class CelularEnVenta
 
     public string? OtrosAccesorios { get; private set; }
 
+    /// <summary>Precio de venta en pesos (mayor a cero). Hace falta para publicar y no se puede borrar si está publicado o reservado.</summary>
+    public decimal? PrecioVenta { get; private set; }
+
+    /// <summary>Costo de compra en pesos (cero o más). Sensible: solo con el permiso celulares.ver_costos.</summary>
+    public decimal? CostoCompra { get; private set; }
+
     /// <summary>Código de <see cref="EstadosDeCelular"/>. Toda ficha nace en borrador.</summary>
     public string Estado { get; private set; } = EstadosDeCelular.Borrador;
 
@@ -81,6 +95,9 @@ public sealed class CelularEnVenta
     public string ImeiEnmascarado => Dispositivo.Enmascarar(Imei);
 
     public bool EsEditable => EstadosDeCelular.EsEditable(Estado);
+
+    /// <summary>Se pueden cambiar el costo de compra y los gastos (todo menos vendido y archivado).</summary>
+    public bool AdmiteCambiosDeCostos => EstadosDeCelular.AdmiteCambiosDeCostos(Estado);
 
     public static CelularEnVenta Registrar(
         Guid localId, DatosDeCelular datos, string imei, Guid? creadoPorUsuarioId, DateTimeOffset ahora)
@@ -102,6 +119,7 @@ public sealed class CelularEnVenta
             Defectos = VacioANulo(datos.Defectos),
             Accesorios = accesorios,
             OtrosAccesorios = VacioANulo(datos.OtrosAccesorios),
+            PrecioVenta = datos.PrecioVenta,
             Estado = EstadosDeCelular.Borrador,
             CreadoPorUsuarioId = creadoPorUsuarioId,
             CreadoEn = ahora,
@@ -111,7 +129,7 @@ public sealed class CelularEnVenta
     /// <summary>
     /// Reemplaza los datos editables y devuelve los campos que cambiaron. Solo en borrador, disponible u oculto. El IMEI
     /// solo cambia si <paramref name="actualizarImei"/> es verdadero (sigue siendo obligatorio), y en el historial queda
-    /// enmascarado.
+    /// enmascarado. El precio de venta no se puede borrar mientras esté publicado o reservado.
     /// </summary>
     public IReadOnlyList<CambioDeCampo> Actualizar(DatosDeCelular datos, bool actualizarImei, string? imei)
     {
@@ -121,6 +139,11 @@ public sealed class CelularEnVenta
         }
 
         var accesorios = Validar(datos);
+        if (datos.PrecioVenta is null && EstadosDeCelular.ExigePrecio(Estado))
+        {
+            throw new InvalidOperationException("Un celular publicado o reservado tiene que tener precio de venta.");
+        }
+
         var imeiNuevo = actualizarImei ? ValidarImei(imei) : Imei;
 
         var cambios = new List<CambioDeCampo>();
@@ -161,13 +184,64 @@ public sealed class CelularEnVenta
             UnirAccesorios(accesorios),
             _ => Accesorios = accesorios);
         Aplicar("otros_accesorios", OtrosAccesorios, VacioANulo(datos.OtrosAccesorios), v => OtrosAccesorios = v);
+        Aplicar("precio_venta", FormatearMonto(PrecioVenta), FormatearMonto(datos.PrecioVenta), _ => PrecioVenta = datos.PrecioVenta);
 
         return cambios;
     }
 
     /// <summary>
+    /// Cambia el costo de compra (null = sin cargar) y devuelve el cambio para el historial, o null si quedó igual. No se
+    /// puede en vendido ni archivado.
+    /// </summary>
+    public CambioDeCampo? CambiarCostoCompra(decimal? costo)
+    {
+        if (!AdmiteCambiosDeCostos)
+        {
+            throw new InvalidOperationException($"Un celular en estado \"{Estado}\" no admite cambios de costo.");
+        }
+
+        if (costo is { } valor && !CostoEsValido(valor))
+        {
+            throw new ArgumentException("El costo de compra no puede ser negativo y admite hasta 2 decimales.", nameof(costo));
+        }
+
+        if (costo == CostoCompra)
+        {
+            return null;
+        }
+
+        var cambio = new CambioDeCampo("costo_compra", FormatearMonto(CostoCompra), FormatearMonto(costo));
+        CostoCompra = costo;
+        return cambio;
+    }
+
+    /// <summary>Registra un gasto de reacondicionamiento de este celular. No se puede en vendido ni archivado.</summary>
+    public GastoReacondicionamiento RegistrarGasto(string concepto, decimal monto, Guid? usuarioId, DateTimeOffset ahora)
+    {
+        if (!AdmiteCambiosDeCostos)
+        {
+            throw new InvalidOperationException($"Un celular en estado \"{Estado}\" no admite cambios de gastos.");
+        }
+
+        return GastoReacondicionamiento.Registrar(LocalId, Id, concepto, monto, usuarioId, ahora);
+    }
+
+    /// <summary>Precio válido: mayor a cero, hasta 2 decimales y sin superar <see cref="MontoMaximo"/>.</summary>
+    public static bool PrecioEsValido(decimal precio) => precio > 0 && MontoEnRango(precio);
+
+    /// <summary>Costo válido: cero o más, hasta 2 decimales y sin superar <see cref="MontoMaximo"/>.</summary>
+    public static bool CostoEsValido(decimal costo) => costo >= 0 && MontoEnRango(costo);
+
+    /// <summary>Hasta 2 decimales y sin superar <see cref="MontoMaximo"/> (no mira el signo).</summary>
+    public static bool MontoEnRango(decimal monto) => monto <= MontoMaximo && decimal.Round(monto, 2) == monto;
+
+    /// <summary>Monto como queda en el historial: punto decimal y siempre 2 decimales (null = vacío).</summary>
+    public static string? FormatearMonto(decimal? monto) => monto?.ToString("0.00", CultureInfo.InvariantCulture);
+
+    /// <summary>
     /// Pasa la ficha a otro estado si la transición manual está permitida (<see cref="MaquinaDeEstadosDeCelular"/>). Para
-    /// publicarla (pasar a disponible) tiene que tener al menos una foto. Quién y cuándo lo registra la auditoría.
+    /// publicarla (pasar a disponible) tiene que tener al menos una foto y el precio de venta. Quién y cuándo lo registra la
+    /// auditoría.
     /// </summary>
     public void CambiarEstado(string nuevoEstado, int cantidadDeFotos)
     {
@@ -184,6 +258,11 @@ public sealed class CelularEnVenta
         if (nuevoEstado == EstadosDeCelular.Disponible && cantidadDeFotos < 1)
         {
             throw new InvalidOperationException("Para publicar el celular hace falta al menos una foto.");
+        }
+
+        if (nuevoEstado == EstadosDeCelular.Disponible && PrecioVenta is null)
+        {
+            throw new InvalidOperationException("Para publicar el celular hace falta el precio de venta.");
         }
 
         Estado = nuevoEstado;
@@ -242,6 +321,11 @@ public sealed class CelularEnVenta
         if (datos.SaludBateria is < SaludBateriaMinima or > SaludBateriaMaxima)
         {
             throw new ArgumentException("La salud de la batería va de 0 a 100.", nameof(datos));
+        }
+
+        if (datos.PrecioVenta is { } precio && !PrecioEsValido(precio))
+        {
+            throw new ArgumentException("El precio de venta tiene que ser mayor a cero y admite hasta 2 decimales.", nameof(datos));
         }
 
         return NormalizarAccesorios(datos.Accesorios);

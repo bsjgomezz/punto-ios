@@ -105,10 +105,13 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
     public void AgregarFoto(FotoOrden foto) => db.FotosOrden.Add(foto);
 
     public async Task<IReadOnlyList<FotoOrden>> ListarFotosAsync(Guid ordenId, CancellationToken ct) =>
-        await db.FotosOrden.Where(f => f.OrdenId == ordenId).OrderBy(f => f.CreadoEn).ToListAsync(ct);
+        await db.FotosOrden
+            .Where(f => f.OrdenId == ordenId && f.EliminadaEn == null)
+            .OrderBy(f => f.CreadoEn).ThenBy(f => f.Id)
+            .ToListAsync(ct);
 
     public Task<FotoOrden?> ObtenerFotoAsync(Guid ordenId, Guid fotoId, CancellationToken ct) =>
-        db.FotosOrden.FirstOrDefaultAsync(f => f.OrdenId == ordenId && f.Id == fotoId, ct);
+        db.FotosOrden.FirstOrDefaultAsync(f => f.OrdenId == ordenId && f.Id == fotoId && f.EliminadaEn == null, ct);
 
     public void AgregarVersionPresupuesto(VersionDePresupuesto version) => db.VersionesPresupuesto.Add(version);
 

@@ -96,3 +96,55 @@ public sealed class ObtenerFotoHandler(IOrdenReparacionRepositorio ordenes, IAlm
             : Resultado<ArchivoDeFoto>.Ok(new ArchivoDeFoto(contenido, foto.TipoContenido));
     }
 }
+
+/// <summary>
+/// Quita una foto de la orden (borrado lógico: el archivo y el registro quedan, con quién y cuándo). Solo mientras la
+/// orden no está entregada ni cancelada (409 <c>fotos_no_editables</c>). Se hace con la orden bloqueada, así no se cruza
+/// con un cambio de estado simultáneo.
+/// </summary>
+public sealed class EliminarFotoHandler(
+    IOrdenReparacionRepositorio ordenes,
+    IAuditoriaRepositorio auditoria,
+    ILocalActual local,
+    ICurrentUserAccessor usuarioActual,
+    TimeProvider reloj)
+{
+    public Task<Resultado<bool>> HandleAsync(Guid ordenId, Guid fotoId, CancellationToken ct) =>
+        ordenes.EjecutarConOrdenBloqueadaAsync(ordenId, token => EliminarAsync(ordenId, fotoId, token), ct);
+
+    private async Task<Resultado<bool>> EliminarAsync(Guid ordenId, Guid fotoId, CancellationToken ct)
+    {
+        var orden = await ordenes.ObtenerPorIdAsync(ordenId, ct);
+        if (orden is null)
+        {
+            return Resultado<bool>.Falla(TipoError.NoEncontrado, "orden_inexistente", "La orden no existe.");
+        }
+
+        var foto = await ordenes.ObtenerFotoAsync(ordenId, fotoId, ct);
+        if (foto is null)
+        {
+            return Resultado<bool>.Falla(TipoError.NoEncontrado, "foto_inexistente", "La foto no existe.");
+        }
+
+        if (!orden.FotosEditables)
+        {
+            return Resultado<bool>.Falla(
+                TipoError.Conflicto, "fotos_no_editables", "La orden ya está entregada o cancelada: sus fotos no se pueden quitar.");
+        }
+
+        var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
+        var ahora = reloj.GetUtcNow();
+        foto.Eliminar(usuarioId, ahora);
+        auditoria.Agregar(RegistroAuditoria.Registrar(
+            local.LocalId,
+            EntidadesAuditadas.Reparacion,
+            ordenId,
+            AccionesAuditadas.FotoEliminada,
+            usuarioId,
+            ahora,
+            [new CambioDeCampo("foto", foto.Id.ToString(), null)]));
+        await ordenes.GuardarCambiosAsync(ct);
+
+        return Resultado<bool>.Ok(true);
+    }
+}

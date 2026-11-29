@@ -37,6 +37,9 @@ public static class AccionesAuditadas
     /// <summary>Se quitó una foto (borrado lógico; el cambio "foto" guarda el id de la foto quitada).</summary>
     public const string FotoEliminada = "foto_eliminada";
 
+    /// <summary>Se reordenaron las fotos (el cambio "orden" guarda los ids de las fotos, antes y después, separados por coma).</summary>
+    public const string FotosReordenadas = "fotos_reordenadas";
+
     /// <summary>La orden pasó de un estado a otro (el cambio guarda el anterior y el nuevo).</summary>
     public const string EstadoCambiado = "estado_cambiado";
 
@@ -54,6 +57,15 @@ public static class AccionesAuditadas
 
     /// <summary>Se registró la entrega del equipo: garantía elegida, monto cobrado y método de pago.</summary>
     public const string EntregaRegistrada = "entrega_registrada";
+
+    /// <summary>Cambió el costo de compra de un celular en venta (cambio "costo_compra"; sensible: solo con ver_costos).</summary>
+    public const string CostoCompraCambiado = "costo_compra_cambiado";
+
+    /// <summary>Se agregó un gasto de reacondicionamiento (cambios "concepto" y "monto" nuevos; sensible).</summary>
+    public const string GastoAgregado = "gasto_agregado";
+
+    /// <summary>Se quitó (borró) un gasto de reacondicionamiento (cambios "concepto" y "monto" anteriores; sensible).</summary>
+    public const string GastoEliminado = "gasto_eliminado";
 }
 
 /// <summary>

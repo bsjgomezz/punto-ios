@@ -7,6 +7,7 @@ using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Celulares.ActualizarCelular;
 using PuntoIOS.Application.Features.Celulares.CambiarEstado;
 using PuntoIOS.Application.Features.Celulares.ConsultarCelulares;
+using PuntoIOS.Application.Features.Celulares.Costos;
 using PuntoIOS.Application.Features.Celulares.CrearCelular;
 using PuntoIOS.Application.Features.Celulares.Fotos;
 using PuntoIOS.Application.Features.Celulares.RevelarImei;
@@ -95,6 +96,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<AgregarFotoHandler>();
         services.AddScoped<ListarFotosHandler>();
         services.AddScoped<ObtenerFotoHandler>();
+        services.AddScoped<EliminarFotoHandler>();
         services.AddScoped<CambiarEstadoOrdenHandler>();
         services.AddScoped<ActualizarDatosTecnicosHandler>();
         services.AddScoped<CrearVersionPresupuestoHandler>();
@@ -117,6 +119,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ListarFotosCelularHandler>();
         services.AddScoped<ObtenerFotoCelularHandler>();
         services.AddScoped<EliminarFotoCelularHandler>();
+        services.AddScoped<ReordenarFotosCelularHandler>();
+        services.AddScoped<CambiarCostoCompraHandler>();
+        services.AddScoped<AgregarGastoHandler>();
+        services.AddScoped<EliminarGastoHandler>();
 
         // Notificaciones internas: el notificador lo usan los handlers de Reparaciones y del portal (mismo scope, misma
         // unidad de trabajo); los otros cuatro atienden /api/v1/notificaciones.

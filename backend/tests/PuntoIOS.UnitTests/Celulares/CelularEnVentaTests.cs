@@ -13,10 +13,12 @@ public class CelularEnVentaTests
         string almacenamiento = "128 GB",
         string estadoFisico = EstadosFisicos.Excelente,
         int? saludBateria = 88,
-        IReadOnlyCollection<string>? accesorios = null) =>
-        new("Apple", modelo, almacenamiento, "Azul", estadoFisico, saludBateria, null, accesorios ?? [], null);
+        IReadOnlyCollection<string>? accesorios = null,
+        decimal? precioVenta = 450_000m) =>
+        new("Apple", modelo, almacenamiento, "Azul", estadoFisico, saludBateria, null, accesorios ?? [], null, precioVenta);
 
-    private static CelularEnVenta Nuevo(string imei = Imei) => CelularEnVenta.Registrar(Guid.NewGuid(), Datos(), imei, null, Ahora);
+    internal static CelularEnVenta Nuevo(string imei = Imei, decimal? precioVenta = 450_000m) =>
+        CelularEnVenta.Registrar(Guid.NewGuid(), Datos(precioVenta: precioVenta), imei, null, Ahora);
 
     /// <summary>Lleva el celular al estado pedido siguiendo transiciones permitidas (con una foto para poder publicar).</summary>
     internal static CelularEnVenta EnEstado(string estado, string imei = Imei)
@@ -195,7 +197,7 @@ public class CelularEnVentaTests
     [Fact]
     public void Quitar_una_foto_la_marca_sin_borrarla()
     {
-        var foto = FotoCelular.Registrar(Guid.NewGuid(), Guid.NewGuid(), "jpg", "image/jpeg", 100, null, Ahora);
+        var foto = FotoCelular.Registrar(Guid.NewGuid(), Guid.NewGuid(), "jpg", "image/jpeg", 100, null, Ahora, 0);
         var usuario = Guid.NewGuid();
 
         foto.Eliminar(usuario, Ahora.AddMinutes(5));
@@ -205,5 +207,46 @@ public class CelularEnVentaTests
         Assert.Equal(Ahora.AddMinutes(5), foto.EliminadaEn);
         Assert.Equal(usuario, foto.EliminadaPorUsuarioId);
         Assert.StartsWith($"celulares/{foto.CelularId}/", foto.Ruta);
+    }
+
+    [Fact]
+    public void Una_foto_nueva_va_despues_de_la_ultima_sin_quitar()
+    {
+        var celularId = Guid.NewGuid();
+        var primera = FotoCelular.Registrar(Guid.NewGuid(), celularId, "jpg", "image/jpeg", 100, null, Ahora, 0);
+        var segunda = FotoCelular.Registrar(Guid.NewGuid(), celularId, "jpg", "image/jpeg", 100, null, Ahora, 4);
+
+        Assert.Equal(0, FotoCelular.SiguienteOrden([]));
+        Assert.Equal(5, FotoCelular.SiguienteOrden([primera, segunda]));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => FotoCelular.Registrar(Guid.NewGuid(), celularId, "jpg", "image/jpeg", 100, null, Ahora, -1));
+    }
+
+    [Fact]
+    public void El_orden_pedido_tiene_que_nombrar_exactamente_las_fotos_sin_quitar()
+    {
+        var a = Guid.NewGuid();
+        var b = Guid.NewGuid();
+        var c = Guid.NewGuid();
+        Guid[] actuales = [a, b, c];
+
+        Assert.True(FotoCelular.EsOrdenValido(actuales, [c, a, b]));
+        Assert.True(FotoCelular.EsOrdenValido([], []));
+        Assert.False(FotoCelular.EsOrdenValido(actuales, null));
+        Assert.False(FotoCelular.EsOrdenValido(actuales, [c, a]));
+        Assert.False(FotoCelular.EsOrdenValido(actuales, [c, a, b, Guid.NewGuid()]));
+        Assert.False(FotoCelular.EsOrdenValido(actuales, [c, a, Guid.NewGuid()]));
+        Assert.False(FotoCelular.EsOrdenValido(actuales, [c, a, a]));
+    }
+
+    [Fact]
+    public void Cambiar_el_orden_no_admite_posiciones_negativas()
+    {
+        var foto = FotoCelular.Registrar(Guid.NewGuid(), Guid.NewGuid(), "jpg", "image/jpeg", 100, null, Ahora, 3);
+
+        foto.CambiarOrden(0);
+
+        Assert.Equal(0, foto.Orden);
+        Assert.Throws<ArgumentOutOfRangeException>(() => foto.CambiarOrden(-1));
     }
 }

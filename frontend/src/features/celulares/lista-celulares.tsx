@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { formatearMonto } from "@/features/reparaciones/api";
 import { nombreDeEstadoCelular, nombreDeEstadoFisico, type CelularResumen } from "./api";
 import { MiniaturaCelular } from "./miniatura-celular";
 
 /**
- * Filas de celulares: portada, modelo con almacenamiento y color, estado físico y estado. Cada fila entera es un solo
+ * Filas de celulares: portada, modelo con almacenamiento y color, estado físico, precio de venta y estado. Cada fila entera es un solo
  * enlace a la ficha (igual que el listado de reparaciones); su nombre accesible empieza con el modelo.
  */
 export function ListaCelulares({ celulares, token }: { celulares: CelularResumen[]; token: string | null }) {
@@ -28,7 +29,10 @@ export function ListaCelulares({ celulares, token }: { celulares: CelularResumen
                   </>
                 )}
               </span>{" "}
-              <span className="client-meta">Estado físico: {nombreDeEstadoFisico(c.estadoFisico)}</span>
+              <span className="client-meta">
+                Estado físico: {nombreDeEstadoFisico(c.estadoFisico)} ·{" "}
+                {c.precioVenta === null ? "Sin precio" : formatearMonto(c.precioVenta)}
+              </span>
             </span>{" "}
             <span className="estado-chip" data-estado={c.estado}>
               {nombreDeEstadoCelular(c.estado)}

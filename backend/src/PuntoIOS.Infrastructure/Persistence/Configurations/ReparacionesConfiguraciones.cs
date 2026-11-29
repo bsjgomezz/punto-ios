@@ -77,6 +77,9 @@ internal sealed class FotoOrdenConfiguration : IEntityTypeConfiguration<FotoOrde
         builder.Property(f => f.Tamano).HasColumnName("tamano");
         builder.Property(f => f.CreadoPorUsuarioId).HasColumnName("creado_por_usuario_id");
         builder.Property(f => f.CreadoEn).HasColumnName("creado_en");
+        builder.Property(f => f.EliminadaEn).HasColumnName("eliminada_en");
+        builder.Property(f => f.EliminadaPorUsuarioId).HasColumnName("eliminada_por_usuario_id");
+        builder.Ignore(f => f.EstaEliminada);
 
         builder.HasIndex(f => new { f.LocalId, f.OrdenId, f.CreadoEn });
         builder.HasOne<Local>().WithMany().HasForeignKey(f => f.LocalId).OnDelete(DeleteBehavior.Restrict);

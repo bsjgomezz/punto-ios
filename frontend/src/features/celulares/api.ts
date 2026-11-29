@@ -13,7 +13,7 @@ export const ESTADOS_DE_CELULAR = [
 
 /** Escala fija del estado físico (backend: `EstadosFisicos`). */
 export const ESTADOS_FISICOS = [
-  { codigo: "como_nuevo", nombre: "Como nuevo" },
+  { codigo: "sellado", nombre: "Sellado" },
   { codigo: "excelente", nombre: "Excelente" },
   { codigo: "muy_bueno", nombre: "Muy bueno" },
   { codigo: "bueno", nombre: "Bueno" },
@@ -30,7 +30,7 @@ export const ACCESORIOS = [
   { codigo: "auriculares", nombre: "Auriculares" },
 ] as const;
 
-/** Fotos por celular como máximo (backend: `CelularEnVenta.MaximoFotos`). La primera es la portada. */
+/** Fotos por celular como máximo (backend: `CelularEnVenta.MaximoFotos`). La primera es la foto principal (la portada). */
 export const MAXIMO_FOTOS = 6;
 
 export const TAMANO_PAGINA = 20;
@@ -43,6 +43,29 @@ export const nombreDeEstadoFisico = (codigo: string) => nombreEn(ESTADOS_FISICOS
 export const nombreDeAccesorio = (codigo: string) => nombreEn(ACCESORIOS, codigo);
 
 export type FotoCelular = { id: string; creadoEn: string };
+
+/** Tope del precio, del costo y de cada gasto (backend: `CelularEnVenta.MontoMaximo`, igual que los montos del presupuesto). */
+export const MONTO_MAXIMO = 99_999_999.99;
+
+/** Largo máximo del concepto de un gasto (backend: `GastoReacondicionamiento.LargoMaximoConcepto`). */
+export const LARGO_MAXIMO_CONCEPTO = 120;
+
+export type GastoReacondicionamiento = { id: string; concepto: string; monto: number; creadoEn: string };
+
+/**
+ * Costos y rentabilidad estimada (en pesos). Solo llegan con el permiso `celulares.ver_costos`; los calcula el backend.
+ * `gananciaEstimada` es null si falta el precio o el costo de compra; `margenSobreCosto` (en %, 1 decimal) también si el
+ * costo total es 0. `editables`: si se pueden cambiar el costo y los gastos (todo menos vendido y archivado).
+ */
+export type CostosCelular = {
+  costoCompra: number | null;
+  gastos: GastoReacondicionamiento[];
+  totalGastos: number;
+  costoTotal: number;
+  gananciaEstimada: number | null;
+  margenSobreCosto: number | null;
+  editables: boolean;
+};
 
 /** Ficha completa. El IMEI viene siempre enmascarado; el completo se pide aparte (queda registrado). */
 export type Celular = {
@@ -57,6 +80,8 @@ export type Celular = {
   defectos: string | null;
   accesorios: string[];
   otrosAccesorios: string | null;
+  /** Precio de venta en pesos (null = sin precio). Hace falta para publicar. */
+  precioVenta: number | null;
   estado: string;
   /** Estados a los que se puede pasar a mano desde el actual. */
   estadosDisponibles: string[];
@@ -64,6 +89,8 @@ export type Celular = {
   editable: boolean;
   fotos: FotoCelular[];
   creadoEn: string;
+  /** Solo con `celulares.ver_costos`; si no, null. */
+  costos: CostosCelular | null;
 };
 
 export type CelularResumen = {
@@ -75,6 +102,7 @@ export type CelularResumen = {
   estadoFisico: string;
   imeiEnmascarado: string;
   estado: string;
+  precioVenta: number | null;
   portadaFotoId: string | null;
   cantidadFotos: number;
   creadoEn: string;
@@ -93,6 +121,8 @@ export type DatosCelular = {
   defectos?: string;
   accesorios: string[];
   otrosAccesorios?: string;
+  /** En pesos; sin él queda sin precio. Al editar se manda siempre (la edición reemplaza todos los datos). */
+  precioVenta?: number;
 };
 
 export type NuevoCelular = DatosCelular & { imei: string };
@@ -146,6 +176,33 @@ export function subirFotoDeCelular(token: string, id: string, archivo: File): Pr
 
 export function quitarFotoDeCelular(token: string, id: string, fotoId: string): Promise<void> {
   return apiDelete(`${ruta(id)}/fotos/${encodeURIComponent(fotoId)}`, token);
+}
+
+/**
+ * Guarda el orden de las fotos: `fotoIds` lleva todas las fotos del celular, una vez cada una, en el orden nuevo (la
+ * primera es la foto principal). Devuelve las fotos ya ordenadas. Si no coinciden con las del celular el backend
+ * responde 400 `orden_de_fotos_invalido`.
+ */
+export function ordenarFotosDeCelular(token: string, id: string, fotoIds: string[]): Promise<FotoCelular[]> {
+  return apiPut<FotoCelular[]>(`${ruta(id)}/fotos/orden`, token, { fotoIds });
+}
+
+/** Cambia el costo de compra (null = sin cargar). Pide `celulares.gestionar` y `celulares.ver_costos`. */
+export function cambiarCostoDeCompra(token: string, id: string, costoCompra: number | null): Promise<CostosCelular> {
+  return apiPut<CostosCelular>(`${ruta(id)}/costo`, token, { costoCompra });
+}
+
+export function agregarGastoDeCelular(token: string, id: string, gasto: { concepto: string; monto: number }): Promise<CostosCelular> {
+  return apiPost<CostosCelular>(`${ruta(id)}/gastos`, token, gasto);
+}
+
+export function quitarGastoDeCelular(token: string, id: string, gastoId: string): Promise<void> {
+  return apiDelete(`${ruta(id)}/gastos/${encodeURIComponent(gastoId)}`, token);
+}
+
+/** Monto válido para el backend: hasta 2 decimales y sin superar el tope (el signo lo controla quien llama). */
+export function montoEnRango(monto: number): boolean {
+  return Number.isFinite(monto) && monto <= MONTO_MAXIMO && Math.round(monto * 100) / 100 === monto;
 }
 
 /** Descarga la foto y devuelve una URL de objeto local para mostrarla (hay que revocarla al dejar de usarla). */

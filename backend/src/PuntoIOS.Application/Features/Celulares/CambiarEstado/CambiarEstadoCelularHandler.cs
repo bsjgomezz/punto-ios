@@ -12,7 +12,8 @@ public sealed record CambiarEstadoCelularCommand(Guid CelularId, string? NuevoEs
 
 /// <summary>
 /// Cambio de estado manual (publicar, ocultar, archivar, restaurar…) según <see cref="MaquinaDeEstadosDeCelular"/>, con
-/// auditoría del estado anterior y el nuevo. Publicar exige al menos una foto (409 <c>faltan_fotos</c>). Restaurar un
+/// auditoría del estado anterior y el nuevo. Publicar exige al menos una foto (409 <c>faltan_fotos</c>) y el precio de venta
+/// (409 <c>celular_sin_precio</c>). Restaurar un
 /// archivado vuelve a contar su IMEI: si mientras tanto se cargó otro celular con el mismo, 409 <c>imei_duplicado</c>.
 /// Reservado y vendido no se alcanzan ni se dejan a mano (los manejará el sistema en la Fase 9). Corre con el celular
 /// bloqueado: la transición se valida contra el estado ya confirmado y no se cruza con quitar la última foto.
@@ -55,6 +56,11 @@ public sealed class CambiarEstadoCelularHandler(
             return Resultado<CelularDto>.Falla(CelularValidacion.FaltanFotos());
         }
 
+        if (nuevo == EstadosDeCelular.Disponible && celular.PrecioVenta is null)
+        {
+            return Resultado<CelularDto>.Falla(CelularValidacion.SinPrecio());
+        }
+
         if (celular.Estado == EstadosDeCelular.Archivado
             && await celulares.ObtenerNoArchivadoPorImeiAsync(celular.Imei, celular.Id, ct) is { } otro)
         {
@@ -73,6 +79,6 @@ public sealed class CambiarEstadoCelularHandler(
             [new CambioDeCampo("estado", anterior, nuevo)]));
         await celulares.GuardarCambiosAsync(ct);
 
-        return Resultado<CelularDto>.Ok(CelularDto.Desde(celular, fotos));
+        return Resultado<CelularDto>.Ok(await FichaDeCelular.ArmarAsync(celulares, celular, fotos, usuarioActual, ct));
     }
 }

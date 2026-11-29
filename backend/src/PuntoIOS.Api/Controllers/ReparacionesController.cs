@@ -86,6 +86,7 @@ public sealed class ReparacionesController(
     AgregarFotoHandler agregarFoto,
     ListarFotosHandler listarFotos,
     ObtenerFotoHandler obtenerFoto,
+    EliminarFotoHandler eliminarFoto,
     CambiarEstadoOrdenHandler cambiarEstado,
     ActualizarDatosTecnicosHandler actualizarDatosTecnicos,
     CrearVersionPresupuestoHandler crearPresupuesto,
@@ -318,5 +319,17 @@ public sealed class ReparacionesController(
         Response.Headers.XContentTypeOptions = "nosniff";
         Response.Headers.CacheControl = "private, max-age=3600";
         return File(resultado.Valor!.Contenido, resultado.Valor.TipoContenido);
+    }
+
+    /// <summary>
+    /// Quita una foto (borrado lógico: queda registrado quién y cuándo). Con la orden entregada o cancelada responde 409
+    /// <c>fotos_no_editables</c>.
+    /// </summary>
+    [HttpDelete("{id:guid}/fotos/{fotoId:guid}")]
+    [Authorize(Policy = Permisos.ReparacionesCrear)]
+    public async Task<IActionResult> EliminarFoto(Guid id, Guid fotoId, CancellationToken ct)
+    {
+        var resultado = await eliminarFoto.HandleAsync(id, fotoId, ct);
+        return resultado.EsExitoso ? NoContent() : resultado.Error!.ToProblem();
     }
 }

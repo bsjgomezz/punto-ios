@@ -35,6 +35,7 @@ import {
   nombreDeTipo,
   obtenerFotoUrl,
   obtenerOrden,
+  quitarFoto,
   responderPresupuesto,
   subirFoto,
   verDesbloqueo,
@@ -65,6 +66,7 @@ const ACCIONES: Record<string, string> = {
   presupuesto_respondido: "Presupuesto respondido",
   presupuesto_eliminado: "Presupuesto eliminado",
   entrega_registrada: "Registró la entrega",
+  foto_eliminada: "Quitó una foto",
 };
 
 /** Nombre para mostrar de cada campo auditado de la orden (snake_case en el backend). */
@@ -126,6 +128,12 @@ function mensajeDeErrorDeRespuesta(error: unknown): string {
   if (error instanceof ApiError && error.status === 403) return "Tu rol no permite aprobar o rechazar presupuestos.";
   if (error instanceof ApiError && error.problem?.title) return error.problem.title;
   return "No se pudo registrar la respuesta. Verificá la conexión e intentá de nuevo.";
+}
+
+function mensajeDeErrorDeQuitarFoto(error: unknown): string {
+  if (error instanceof ApiError && error.status === 403) return "Tu rol no permite quitar fotos de la orden.";
+  if (error instanceof ApiError && error.problem?.title) return error.problem.title;
+  return "No se pudo quitar la foto. Verificá la conexión e intentá de nuevo.";
 }
 
 function mensajeDeErrorDeEntrega(error: unknown): string {
@@ -423,6 +431,7 @@ export function OrdenDetalle({ id }: { id: string }) {
   const puedeEditarDatosTecnicos = me.kind === "listo" && me.me.permisos.includes("reparaciones.reparar");
   const puedePresupuestar = me.kind === "listo" && me.me.permisos.includes("presupuestos.gestionar");
   const puedeEntregar = me.kind === "listo" && me.me.permisos.includes("reparaciones.entregar");
+  const puedeQuitarFotos = me.kind === "listo" && me.me.permisos.includes("reparaciones.crear");
 
   const [estado, setEstado] = useState<Estado | null>(null);
   const [recarga, setRecarga] = useState(0);
@@ -431,6 +440,8 @@ export function OrdenDetalle({ id }: { id: string }) {
   const [fotos, setFotos] = useState<Foto[]>([]);
   const [subiendoFoto, setSubiendoFoto] = useState(false);
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
+  const [confirmandoQuitarFoto, setConfirmandoQuitarFoto] = useState<string | null>(null);
+  const [quitandoFoto, setQuitandoFoto] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [estadoElegido, setEstadoElegido] = useState("");
   const [cambiandoEstado, setCambiandoEstado] = useState(false);
@@ -509,13 +520,13 @@ export function OrdenDetalle({ id }: { id: string }) {
     return () => controller.abort();
   }, [token, id, idVigente]);
 
-  async function subirFotos(archivos: FileList | null) {
-    if (!archivos || archivos.length === 0 || !user) return;
+  async function subirFotos(archivos: File[]) {
+    if (archivos.length === 0 || !user) return;
     setErrorFoto(null);
     setSubiendoFoto(true);
     try {
       const t = token ?? (await user.getIdToken());
-      for (const archivo of Array.from(archivos)) {
+      for (const archivo of archivos) {
         const foto = await subirFoto(t, id, archivo);
         setFotos((actuales) => [...actuales, foto]);
       }
@@ -523,6 +534,25 @@ export function OrdenDetalle({ id }: { id: string }) {
       setErrorFoto("No se pudo subir alguna foto. Probá de nuevo.");
     } finally {
       setSubiendoFoto(false);
+    }
+  }
+
+  async function quitarFotoDeLaOrden(fotoId: string) {
+    if (!user) return;
+    setErrorFoto(null);
+    setQuitandoFoto(true);
+    try {
+      const t = token ?? (await user.getIdToken());
+      await quitarFoto(t, id, fotoId);
+      setFotos((actuales) => actuales.filter((f) => f.id !== fotoId));
+      setConfirmandoQuitarFoto(null);
+      // Quitarla queda en el historial: se recarga solo eso.
+      const historial = await historialDeOrden(t, id).catch(() => null);
+      if (historial) setEstado((actual) => (actual?.kind === "listo" ? { ...actual, historial: historial.items } : actual));
+    } catch (error) {
+      setErrorFoto(mensajeDeErrorDeQuitarFoto(error));
+    } finally {
+      setQuitandoFoto(false);
     }
   }
 
@@ -743,6 +773,8 @@ export function OrdenDetalle({ id }: { id: string }) {
   // `!= null`: una orden sin los campos de entrega (undefined) cuenta como no entregada.
   const yaEntregada = orden?.entregadoEn != null;
   const esEntregable = orden !== null && ESTADOS_ENTREGABLES.includes(orden.estado);
+  // Mismo criterio que el backend: las fotos se pueden quitar mientras la orden no esté entregada ni cancelada.
+  const fotosEditables = orden !== null && orden.estado !== "entregado" && orden.estado !== "cancelado";
   const puedeEnviarEntrega =
     !entregando && garantiaEntrega !== "" && metodoPagoEntrega !== "" && montoDeEntrega(montoEntrega) !== null;
 
@@ -1461,7 +1493,37 @@ export function OrdenDetalle({ id }: { id: string }) {
             <h2 className="client-form-title">Fotos</h2>
             {fotos.length > 0 && token && (
               <div className="fotos-galeria">
-                {fotos.map((foto) => <FotoMiniatura key={foto.id} token={token} ordenId={id} foto={foto} />)}
+                {fotos.map((foto, indice) => (
+                  <div key={foto.id}>
+                    <FotoMiniatura token={token} ordenId={id} foto={foto} />
+                    {puedeQuitarFotos &&
+                      fotosEditables &&
+                      (confirmandoQuitarFoto === foto.id ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-quiet btn-small"
+                            disabled={quitandoFoto}
+                            onClick={() => void quitarFotoDeLaOrden(foto.id)}
+                          >
+                            Sí, quitar
+                          </button>
+                          <button type="button" className="btn btn-quiet btn-small" onClick={() => setConfirmandoQuitarFoto(null)}>
+                            No
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-quiet btn-small"
+                          onClick={() => setConfirmandoQuitarFoto(foto.id)}
+                          aria-label={`Quitar la foto ${indice + 1}`}
+                        >
+                          Quitar
+                        </button>
+                      ))}
+                  </div>
+                ))}
               </div>
             )}
             <label className="btn btn-quiet fotos-boton">
@@ -1472,7 +1534,8 @@ export function OrdenDetalle({ id }: { id: string }) {
                 multiple
                 disabled={subiendoFoto}
                 onChange={(e) => {
-                  void subirFotos(e.target.files);
+                  // Se copian antes de vaciar el input: la FileList se vacía junto con él.
+                  void subirFotos(Array.from(e.target.files ?? []));
                   e.target.value = "";
                 }}
                 style={{ display: "none" }}

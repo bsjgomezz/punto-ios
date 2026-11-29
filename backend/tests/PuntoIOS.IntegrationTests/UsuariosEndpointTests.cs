@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PuntoIOS.Api.Controllers;
 using PuntoIOS.Application.Common.Pagination;
+using PuntoIOS.Application.Features.Celulares;
 using PuntoIOS.Application.Features.Clientes;
 using PuntoIOS.Application.Features.Identidad;
 using PuntoIOS.Domain.Identidad;
@@ -32,6 +33,8 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(esperados.Order(StringComparer.Ordinal), roles.Select(r => r.Nombre).Order(StringComparer.Ordinal));
         Assert.All(roles, r => Assert.True(r.EsDeSistema));
         Assert.Equal(Permisos.Catalogo.Count, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
+        Assert.Equal(22, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
+        Assert.Equal(22, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
 
         // Admin2: exactamente el catálogo completo, igual que el Administrador.
         var todos = Permisos.Catalogo.Keys.Order(StringComparer.Ordinal).ToList();
@@ -44,6 +47,7 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
             todos.Except(new[] { Permisos.UsuariosVer, Permisos.UsuariosGestionar, Permisos.RolesVer }),
             gestion.Permisos);
         Assert.Equal(Permisos.Catalogo.Count - 3, gestion.Permisos.Count);
+        Assert.Equal(19, gestion.Permisos.Count);
         Assert.DoesNotContain(Permisos.UsuariosVer, gestion.Permisos);
         Assert.DoesNotContain(Permisos.UsuariosGestionar, gestion.Permisos);
         Assert.DoesNotContain(Permisos.RolesVer, gestion.Permisos);
@@ -53,6 +57,11 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Contains(Permisos.CelularesVer, gestion.Permisos);
         Assert.Contains(Permisos.CelularesGestionar, gestion.Permisos);
         Assert.Contains(Permisos.CelularesVerImei, gestion.Permisos);
+        Assert.Contains(Permisos.CelularesVerCostos, gestion.Permisos);
+        Assert.Contains(Permisos.CelularesVerCostos, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos);
+        Assert.Contains(Permisos.CelularesVerCostos, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos);
+
+        // Técnico (9) y Recepción/Ventas (14) no ven costos de celulares: sus listas exactas no incluyen celulares.ver_costos.
         Assert.Equal(
             [
                 Permisos.CelularesVer, Permisos.ClientesVer, Permisos.DispositivosVer, Permisos.DispositivosVerImei,
@@ -302,6 +311,35 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         var pagina = await admin.GetFromJsonAsync<PagedResult<UsuarioDto>>("/api/v1/usuarios");
         Assert.Contains(pagina!.Items, u => u.Id == tecnico.Id);
         Assert.Contains(pagina.Items, u => u.Id == vendedor.Id);
+    }
+
+    [Fact]
+    public async Task Eliminar_un_usuario_que_cargo_un_gasto_de_reacondicionamiento_responde_409()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        await api.RegistrarUsuarioAsync("gestion@x.com", RolesDeSistema.GestionId);
+        var usuario = await BuscarAsync(admin, "gestion@x.com");
+        var alta = await admin.PostAsJsonAsync("/api/v1/celulares", new CrearCelularRequest(
+            "Apple", "iPhone 13", "128 GB", null, "excelente", null, "490154203237518", PrecioVenta: 450_000m));
+        Assert.Equal(HttpStatusCode.Created, alta.StatusCode);
+        var celularId = (await alta.Content.ReadFromJsonAsync<CelularDto>())!.Id;
+
+        // Solo el gasto lo vincula (sin registro de auditoría a su nombre): así se prueba ese control en particular.
+        await using (var scope = api.Servicios.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PuntoIosDbContext>();
+            var celular = await db.CelularesEnVenta.IgnoreQueryFilters().SingleAsync(c => c.Id == celularId);
+            db.GastosReacondicionamiento.Add(celular.RegistrarGasto("Batería", 10_000m, usuario.Id, DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+            Assert.False(await db.Auditoria.IgnoreQueryFilters().AnyAsync(r => r.UsuarioId == usuario.Id));
+        }
+
+        var response = await admin.DeleteAsync($"/api/v1/usuarios/{usuario.Id}");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("usuario_con_historial", await CodigoAsync(response));
+        Assert.Contains((await admin.GetFromJsonAsync<PagedResult<UsuarioDto>>("/api/v1/usuarios"))!.Items, u => u.Id == usuario.Id);
     }
 
     [Fact]

@@ -67,8 +67,8 @@ public sealed class AgregarFotoCelularHandler(
             return Resultado<FotoCelularDto>.Falla(CelularValidacion.NoEditable(celular.Estado));
         }
 
-        var cantidad = (await celulares.ListarFotosAsync(celularId, ct)).Count;
-        if (!celular.PuedeAgregarFoto(cantidad))
+        var actuales = await celulares.ListarFotosAsync(celularId, ct);
+        if (!celular.PuedeAgregarFoto(actuales.Count))
         {
             return Resultado<FotoCelularDto>.Falla(
                 TipoError.Conflicto, "maximo_fotos", $"Cada celular admite hasta {CelularEnVenta.MaximoFotos} fotos.");
@@ -76,7 +76,8 @@ public sealed class AgregarFotoCelularHandler(
 
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         var ahora = reloj.GetUtcNow();
-        var foto = FotoCelular.Registrar(local.LocalId, celularId, extension, tipoContenido, memoria.Length, usuarioId, ahora);
+        var foto = FotoCelular.Registrar(
+            local.LocalId, celularId, extension, tipoContenido, memoria.Length, usuarioId, ahora, FotoCelular.SiguienteOrden(actuales));
 
         memoria.Position = 0;
         await almacen.GuardarAsync(foto.Ruta, memoria, ct);
@@ -174,5 +175,73 @@ public sealed class EliminarFotoCelularHandler(
         await celulares.GuardarCambiosAsync(ct);
 
         return Resultado<bool>.Ok(true);
+    }
+}
+
+/// <summary>
+/// Reordena las fotos del celular: <paramref name="fotoIds"/> tiene que nombrar exactamente sus fotos sin quitar (ni una
+/// de menos, ni una de más, ni repetidas; si no, 400 <c>orden_de_fotos_invalido</c>) y la primera pasa a ser la foto
+/// principal. Solo mientras la ficha es editable (409 <c>celular_no_editable</c>), con el celular bloqueado. Devuelve las
+/// fotos en el orden nuevo. Si el orden visible no cambia no queda registro en el historial.
+/// </summary>
+public sealed class ReordenarFotosCelularHandler(
+    ICelularRepositorio celulares,
+    IAuditoriaRepositorio auditoria,
+    ILocalActual local,
+    ICurrentUserAccessor usuarioActual,
+    TimeProvider reloj)
+{
+    public Task<Resultado<IReadOnlyList<FotoCelularDto>>> HandleAsync(
+        Guid celularId, IReadOnlyList<Guid>? fotoIds, CancellationToken ct) =>
+        celulares.EjecutarConCelularBloqueadoAsync(celularId, token => ReordenarAsync(celularId, fotoIds, token), ct);
+
+    private async Task<Resultado<IReadOnlyList<FotoCelularDto>>> ReordenarAsync(
+        Guid celularId, IReadOnlyList<Guid>? fotoIds, CancellationToken ct)
+    {
+        var celular = await celulares.ObtenerPorIdAsync(celularId, ct);
+        if (celular is null)
+        {
+            return Resultado<IReadOnlyList<FotoCelularDto>>.Falla(CelularValidacion.Inexistente());
+        }
+
+        if (!celular.EsEditable)
+        {
+            return Resultado<IReadOnlyList<FotoCelularDto>>.Falla(CelularValidacion.NoEditable(celular.Estado));
+        }
+
+        var actuales = await celulares.ListarFotosAsync(celularId, ct);
+        if (fotoIds is null || !FotoCelular.EsOrdenValido(actuales.Select(f => f.Id).ToList(), fotoIds))
+        {
+            return Resultado<IReadOnlyList<FotoCelularDto>>.Falla(
+                TipoError.Validacion,
+                "orden_de_fotos_invalido",
+                "El orden tiene que incluir todas las fotos del celular, una sola vez cada una. Recargá la ficha y probá de nuevo.");
+        }
+
+        var porId = actuales.ToDictionary(f => f.Id);
+        var nuevas = fotoIds.Select(id => porId[id]).ToList();
+        for (var i = 0; i < nuevas.Count; i++)
+        {
+            nuevas[i].CambiarOrden(i);
+        }
+
+        var antes = string.Join(",", actuales.Select(f => f.Id));
+        var despues = string.Join(",", nuevas.Select(f => f.Id));
+        if (antes != despues)
+        {
+            var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
+            auditoria.Agregar(RegistroAuditoria.Registrar(
+                local.LocalId,
+                EntidadesAuditadas.Celular,
+                celularId,
+                AccionesAuditadas.FotosReordenadas,
+                usuarioId,
+                reloj.GetUtcNow(),
+                [new CambioDeCampo("orden", antes, despues)]));
+        }
+
+        await celulares.GuardarCambiosAsync(ct);
+
+        return Resultado<IReadOnlyList<FotoCelularDto>>.Ok(nuevas.Select(FotoCelularDto.Desde).ToList());
     }
 }

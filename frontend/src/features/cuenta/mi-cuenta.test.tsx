@@ -91,4 +91,11 @@ describe("MiCuenta", () => {
     await waitFor(() => expect(mocks.signOut).toHaveBeenCalled());
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/"));
   });
+  it("si el servidor no confirma la sesión, muestra el aviso sin redirigir", () => {
+    mocks.sesion = { estado: "error", sesion: null, recargar: vi.fn() } as typeof mocks.sesion;
+    render(<MiCuenta />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("No pudimos verificar tu cuenta");
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
 });

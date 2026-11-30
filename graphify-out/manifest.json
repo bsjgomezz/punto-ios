@@ -306,9 +306,9 @@
     "semantic_hash": ""
   },
   "frontend/src/app/ingresar/page.tsx": {
-    "mtime": 1796006599.436109,
-    "seen": 1796006916.2669883,
-    "ast_hash": "8e497cb4031872b66b51ea8d8b171d1d",
+    "mtime": 1796046782.9690485,
+    "seen": 1796047130.8839357,
+    "ast_hash": "8f4a77c0941c013d365e17c72c687e5c",
     "semantic_hash": ""
   },
   "frontend/src/app/panel/page.tsx": {
@@ -2814,9 +2814,9 @@
     "semantic_hash": ""
   },
   "docs/planes/PROGRESO-OPENCODE.md": {
-    "mtime": 1796010198.0679672,
-    "seen": 1796010239.5192618,
-    "ast_hash": "8f38e52ef25535779919deefcf722707",
+    "mtime": 1796010283.791198,
+    "seen": 1796047130.8839357,
+    "ast_hash": "7143d88cce24b778015f35675582e59b",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Common/Exceptions/ConflictosDePersistencia.cs": {
@@ -2943,6 +2943,12 @@
     "mtime": 1796009949.0143661,
     "seen": 1796010239.5192618,
     "ast_hash": "0f2ff1224cece2a913a1f9aa185a4a45",
+    "semantic_hash": ""
+  },
+  "docs/planes/F8c-AB-reporte.md": {
+    "mtime": 1796010265.002896,
+    "seen": 1796047130.8839357,
+    "ast_hash": "117e1561ec0b6c5f064d0bd21e92b0c9",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

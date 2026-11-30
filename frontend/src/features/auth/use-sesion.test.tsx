@@ -95,26 +95,26 @@ describe("useSesion", () => {
     expect(screen.getByTestId("nombre")).toHaveTextContent("Ana");
   });
 
-  it("un 401 termina en sin-sesion, nunca en personal", async () => {
+  it("un 401 termina en error, nunca en personal ni en sin-sesion", async () => {
     mocks.status = "signedIn";
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({ title: "No autorizado" }, 401))));
     render(<Probe />);
 
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("sin-sesion"));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("error"));
   });
 
-  it("un error del servidor o una respuesta rara también quedan en sin-sesion", async () => {
+  it("un error del servidor o una respuesta rara también quedan en error", async () => {
     mocks.status = "signedIn";
     const fetchMock = vi.fn(() => Promise.resolve(json({ tipo: "otro" })));
     vi.stubGlobal("fetch", fetchMock);
     render(<Probe />);
 
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("sin-sesion"));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("error"));
     fetchMock.mockImplementationOnce(() => Promise.reject(new Error("sin red")));
     await act(async () => {
       fireEventClickRecargar();
     });
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("sin-sesion"));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("error"));
   });
 
   it("recargar vuelve a consultar y cancela la pedida anterior al desmontar", async () => {

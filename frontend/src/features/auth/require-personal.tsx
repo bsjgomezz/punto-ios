@@ -2,6 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { SesionNoVerificada } from "./sesion-no-verificada";
 import { useSesion } from "./use-sesion";
 
 /**
@@ -11,7 +12,7 @@ import { useSesion } from "./use-sesion";
 export function RequirePersonal({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { estado } = useSesion();
+  const { estado, recargar } = useSesion();
 
   useEffect(() => {
     if (estado === "sin-sesion") {
@@ -20,6 +21,10 @@ export function RequirePersonal({ children }: { children: ReactNode }) {
       router.replace("/mi-cuenta");
     }
   }, [estado, pathname, router]);
+
+  if (estado === "error") {
+    return <SesionNoVerificada onReintentar={recargar} />;
+  }
 
   if (estado !== "personal") {
     return (

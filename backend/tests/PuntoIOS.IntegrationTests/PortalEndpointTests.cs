@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using PuntoIOS.Api.Controllers;
 using PuntoIOS.Application.Features.Clientes;
 using PuntoIOS.Application.Features.Clientes.SeguimientoCliente;
@@ -12,6 +14,8 @@ using PuntoIOS.Application.Features.Portal.ConsultarPortal;
 using PuntoIOS.Application.Features.Reparaciones;
 using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Identidad;
+using PuntoIOS.Domain.Reparaciones;
+using PuntoIOS.Infrastructure.Persistence;
 
 namespace PuntoIOS.IntegrationTests;
 
@@ -79,6 +83,23 @@ public class PortalEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
     };
 
     private Task<TestApi> CrearApiAsync() => TestApi.CrearAsync(postgres, LimitesAltos);
+
+    private static async Task<OrdenReparacionDto> CrearOrdenAsync(
+        HttpClient admin, Guid clienteId, Guid equipoId, string problema = "No carga")
+    {
+        var creada = await admin.PostAsJsonAsync(
+            "/api/v1/reparaciones",
+            new RecibirEquipoRequest(clienteId, equipoId, null, problema, ["conector_carga"]));
+        Assert.Equal(HttpStatusCode.Created, creada.StatusCode);
+        return (await creada.Content.ReadFromJsonAsync<OrdenReparacionDto>())!;
+    }
+
+    /// <summary>PostgreSQL guarda DateTimeOffset con precisión de microsegundos, no de ticks de .NET.</summary>
+    private static void AssertFechaCercana(DateTimeOffset esperada, DateTimeOffset? actual)
+    {
+        Assert.NotNull(actual);
+        Assert.InRange((esperada - actual.Value).Duration(), TimeSpan.Zero, TimeSpan.FromMilliseconds(1));
+    }
 
     /// <summary>
     /// Cuerpo del 404 sin <c>traceId</c>: ese campo lo agrega ASP.NET a los ProblemDetails, cambia en cada solicitud y no
@@ -272,7 +293,7 @@ public class PortalEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         var json = await respuesta.Content.ReadAsStringAsync();
         string[] marcadores =
         [
-            "ApellidoMarcador", "778899", "correo.marcador", "DireccionMarcador", "ObservacionMarcador", "490154203237518",
+            "778899", "correo.marcador", "DireccionMarcador", "ObservacionMarcador", "490154203237518",
             "PruebasMarcador", "DiagnosticoMarcador", "MedicionesMarcador", "ComponenteMarcador", "TrabajoMarcador",
             "NotasInternasMarcador", "tecnico.marcador", "864213", "12345.67", "45_dias", "tarjeta_credito",
             TestApi.EmailAdministrador, codigo, CodigoSeguimiento.Huella(codigo), "MarcaMarcador", "CalidadMarcador",
@@ -286,7 +307,7 @@ public class PortalEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
 
         string[] camposProhibidos =
         [
-            "\"id\"", "\"clienteId\"", "\"apellido\"", "\"telefono\"", "\"email\"", "\"direccion\"", "\"tecnico\"",
+            "\"id\"", "\"clienteId\"", "\"telefono\"", "\"email\"", "\"direccion\"", "\"tecnico\"",
             "\"imeiSerie\"", "\"imeiSerieEnmascarado\"", "\"notasInternas\"", "\"diagnostico\":", "\"pruebas\"",
             "\"mediciones\"", "\"trabajoRealizado\"", "\"montoCobrado\"", "\"metodoPago\"", "\"garantiaCodigo\"",
             "\"creadoPor\"", "\"respondidoPor\"", "\"desbloqueoTipo\"", "\"checklist\"", "\"calidad\"", "\"proveedorId\"",
@@ -299,6 +320,8 @@ public class PortalEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
 
         var portal = JsonSerializer.Deserialize<PortalDto>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         Assert.Equal("Marta", portal.Nombre);
+        // El apellido del propio cliente es público en su portal: el mensaje de WhatsApp lo necesita (S23.3).
+        Assert.Equal("ApellidoMarcador", portal.Apellido);
         Assert.Equal("7518", Assert.Single(portal.Equipos).ImeiUltimosDigitos);
         var reparacion = Assert.Single(portal.Reparaciones);
         Assert.Equal("entregado", reparacion.Estado);
@@ -306,6 +329,109 @@ public class PortalEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.NotNull(reparacion.EntregadoEn);
         Assert.Equal("aprobado", reparacion.Presupuesto!.Estado);
         Assert.Equal(8000m, reparacion.Presupuesto.Total);
+    }
+
+    [Fact]
+    public async Task El_portal_publica_apellido_plazo_y_vencimiento_de_listo_y_devolucion()
+    {
+        using var api = await CrearApiAsync();
+        var admin = api.ClienteAdministrador();
+        var ana = await AyudasPortal.CrearClienteAsync(admin, "Ana", "Pérez");
+        var equipo = await AyudasPortal.CrearEquipoAsync(admin, ana.Id);
+        var lista = await CrearOrdenAsync(admin, ana.Id, equipo.Id, "Lista para retirar");
+        var devolucion = await CrearOrdenAsync(admin, ana.Id, equipo.Id, "Sin solución");
+        var recibida = await CrearOrdenAsync(admin, ana.Id, equipo.Id, "Recién llegada");
+        await AyudasOrdenes.LlevarAsync(admin, lista.Id, EstadosDeReparacion.ListoParaRetirar);
+        await AyudasOrdenes.LlevarAsync(admin, devolucion.Id, EstadosDeReparacion.DevolucionSinReparar);
+        var codigo = await AyudasPortal.GenerarCodigoAsync(admin, ana.Id);
+        var anonimo = api.Cliente();
+
+        var portal = (await (await AyudasPortal.ConsultarAsync(anonimo, codigo)).Content.ReadFromJsonAsync<PortalDto>())!;
+        Assert.Equal("Pérez", portal.Apellido);
+        var listaPortal = portal.Reparaciones.Single(r => r.Numero == lista.Numero);
+        var devolucionPortal = portal.Reparaciones.Single(r => r.Numero == devolucion.Numero);
+        var recibidaPortal = portal.Reparaciones.Single(r => r.Numero == recibida.Numero);
+
+        await using var scope = api.Servicios.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PuntoIosDbContext>();
+        var plazos = await db.OrdenesReparacion
+            .Where(o => o.Id == lista.Id || o.Id == devolucion.Id)
+            .OrderBy(o => o.Numero)
+            .Select(o => o.PlazoRetiroDesde)
+            .ToListAsync();
+        Assert.Equal(2, plazos.Count);
+        Assert.All(plazos, plazo => Assert.NotNull(plazo));
+        AssertFechaCercana(plazos[0]!.Value.AddDays(PlazoDeRetiro.Dias), listaPortal.PlazoRetiroHasta);
+        AssertFechaCercana(plazos[1]!.Value.AddDays(PlazoDeRetiro.Dias), devolucionPortal.PlazoRetiroHasta);
+        Assert.False(listaPortal.PlazoVencido);
+        Assert.False(devolucionPortal.PlazoVencido);
+        Assert.Null(recibidaPortal.PlazoRetiroHasta);
+        Assert.False(recibidaPortal.PlazoVencido);
+
+        // El reloj del servidor decide el vencimiento: se fuerza un plazo viejo directamente en la base.
+        var vencidoDesde = DateTimeOffset.UtcNow.AddDays(-(PlazoDeRetiro.Dias + 1));
+        var actualizadas = await db.OrdenesReparacion
+            .Where(o => o.Id == lista.Id || o.Id == devolucion.Id)
+            .ExecuteUpdateAsync(cambios => cambios.SetProperty(o => o.PlazoRetiroDesde, vencidoDesde));
+        Assert.Equal(2, actualizadas);
+
+        var vencidas = (await (await AyudasPortal.ConsultarAsync(anonimo, codigo)).Content.ReadFromJsonAsync<PortalDto>())!;
+        foreach (var numero in new[] { lista.Numero, devolucion.Numero })
+        {
+            var reparacion = vencidas.Reparaciones.Single(r => r.Numero == numero);
+            Assert.True(reparacion.PlazoVencido);
+            AssertFechaCercana(vencidoDesde.AddDays(PlazoDeRetiro.Dias), reparacion.PlazoRetiroHasta);
+        }
+    }
+
+    [Fact]
+    public async Task El_portal_distingue_los_motivos_y_nunca_muestra_borradores_ni_el_informe_en_un_rechazo()
+    {
+        using var api = await CrearApiAsync();
+        var admin = api.ClienteAdministrador();
+        var ana = await AyudasPortal.CrearClienteAsync(admin);
+        var equipo = await AyudasPortal.CrearEquipoAsync(admin, ana.Id);
+
+        var sinSolucion = await CrearOrdenAsync(admin, ana.Id, equipo.Id, "Sin arreglo");
+        await AyudasOrdenes.LlevarAsync(admin, sinSolucion.Id, EstadosDeReparacion.Diagnosticando);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await AyudasOrdenes.NoRealizarAsync(admin, sinSolucion.Id, AyudasOrdenes.InformeValido)).StatusCode);
+
+        var rechazada = await CrearOrdenAsync(admin, ana.Id, equipo.Id, "Rechazada");
+        await AyudasOrdenes.LlevarAsync(admin, rechazada.Id, EstadosDeReparacion.EsperandoAprobacion);
+        Assert.Equal(HttpStatusCode.OK, (await AyudasOrdenes.ResponderAsync(admin, rechazada.Id, false)).StatusCode);
+
+        var conBorrador = await CrearOrdenAsync(admin, ana.Id, equipo.Id, "Con borrador");
+        await AyudasOrdenes.LlevarAsync(admin, conBorrador.Id, EstadosDeReparacion.EsperandoAprobacion);
+        var borrador = await admin.PostAsJsonAsync(
+            $"{AyudasOrdenes.Ruta}/{conBorrador.Id}/presupuestos",
+            new CrearVersionPresupuestoRequest(
+                [await AyudasProveedores.RepuestoAsync(admin, "BorradorSecreto", 1m)],
+                Enviar: false));
+        Assert.Equal(HttpStatusCode.OK, borrador.StatusCode);
+
+        var codigo = await AyudasPortal.GenerarCodigoAsync(admin, ana.Id);
+        var respuesta = await AyudasPortal.ConsultarAsync(api.Cliente(), codigo);
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        var json = await respuesta.Content.ReadAsStringAsync();
+        var opciones = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var portal = JsonSerializer.Deserialize<PortalDto>(json, opciones)!;
+
+        var sin = portal.Reparaciones.Single(r => r.Numero == sinSolucion.Numero);
+        var rech = portal.Reparaciones.Single(r => r.Numero == rechazada.Numero);
+        var conBorr = portal.Reparaciones.Single(r => r.Numero == conBorrador.Numero);
+        Assert.Equal(MotivosDeDevolucionDelPortal.SinSolucion, sin.MotivoDevolucion);
+        Assert.Equal(AyudasOrdenes.InformeValido, sin.InformeNoRealizado);
+        Assert.Contains(AyudasOrdenes.InformeValido, json);
+
+        Assert.Equal(MotivosDeDevolucionDelPortal.RechazadoPorCliente, rech.MotivoDevolucion);
+        Assert.Null(rech.InformeNoRealizado);
+        Assert.DoesNotContain(AyudasOrdenes.InformeValido, JsonSerializer.Serialize(rech, opciones));
+
+        Assert.Equal(1, conBorr.Presupuesto!.Numero);
+        Assert.DoesNotContain("BorradorSecreto", json);
+        Assert.DoesNotContain("BorradorSecreto", JsonSerializer.Serialize(conBorr, opciones));
     }
 
     [Fact]

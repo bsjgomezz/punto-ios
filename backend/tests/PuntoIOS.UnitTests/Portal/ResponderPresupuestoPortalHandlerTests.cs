@@ -63,7 +63,7 @@ public class ResponderPresupuestoPortalHandlerTests
         Crear(control).HandleAsync(new ResponderPresupuestoPortalCommand(codigo, numeroOrden, version, aprobado, ip), default);
 
     private Task<Resultado<PortalDto>> ConsultarAsync(string? codigo, string ip = Ip, IControlDeIntentosDelPortal? control = null) =>
-        new ConsultarPortalHandler(control ?? _control, _bitacora, _clientes, _dispositivos, _ordenes)
+        new ConsultarPortalHandler(control ?? _control, _bitacora, _clientes, _dispositivos, _ordenes, _reloj)
             .HandleAsync(new ConsultarPortalCommand(codigo, ip), default);
 
     /// <summary>Orden del cliente con ese número, llevada por la máquina de estados hasta <paramref name="hasta"/>.</summary>
@@ -545,7 +545,7 @@ public class ResponderPresupuestoPortalHandlerTests
 
         string[] marcadores =
         [
-            "ApellidoMarcador", "3498 778899", "778899", "correo.marcador", "DireccionMarcador", "ObservacionClienteMarcador",
+            "3498 778899", "778899", "correo.marcador", "DireccionMarcador", "ObservacionClienteMarcador",
             "ObservacionEquipoMarcador", "SERIEMARCA7Q9Z", "SERIEMARCA", "DesbloqueoCifradoMarcador", "NotasChecklistMarcador",
             "PruebasMarcador", "DiagnosticoMarcador", "MedicionesMarcador", "ComponenteMarcador", "TrabajoMarcador",
             "NotasInternasMarcador", "portal", codigo, CodigoSeguimiento.Huella(codigo),
@@ -559,13 +559,15 @@ public class ResponderPresupuestoPortalHandlerTests
 
         var permitidos = new HashSet<string>(StringComparer.Ordinal)
         {
-            "nombre", "equipos", "reparaciones", "marca", "modelo", "almacenamiento", "color", "imeiUltimosDigitos", "numero",
-            "estado", "activa", "equipo", "problemaInformado", "tiposReparacion", "otroTipoDescripcion",
+            "nombre", "apellido", "equipos", "reparaciones", "marca", "modelo", "almacenamiento", "color", "imeiUltimosDigitos",
+            "numero", "estado", "activa", "equipo", "problemaInformado", "tiposReparacion", "otroTipoDescripcion",
             "fechaEstimadaEntrega", "ingresoEn", "entregadoEn", "presupuesto", "items", "total", "respondidoEn",
-            "descripcion", "tipo", "monto", "informeNoRealizado",
+            "descripcion", "tipo", "monto", "plazoRetiroHasta", "plazoVencido", "motivoDevolucion", "informeNoRealizado",
         };
         Assert.Subset(permitidos, NombresDePropiedades(json));
-        Assert.Equal(EstadosDePresupuestoPortal.Aprobado, Assert.Single(respuesta.Valor!.Reparaciones).Presupuesto!.Estado);
+        // El apellido del propio cliente es público en su portal: el mensaje de WhatsApp lo necesita (S23.3).
+        Assert.Equal("ApellidoMarcador", respuesta.Valor!.Apellido);
+        Assert.Equal(EstadosDePresupuestoPortal.Aprobado, Assert.Single(respuesta.Valor.Reparaciones).Presupuesto!.Estado);
     }
 
     [Fact]

@@ -9,10 +9,12 @@ namespace PuntoIOS.Application.Features.Portal.ConsultarPortal;
 /// interno a esos DTO nunca lo publica por accidente. Ningún record del portal lleva identificadores internos (Id de
 /// cliente, orden, equipo o versión), ni datos del técnico, diagnóstico, pruebas, mediciones, componentes, trabajo
 /// realizado, notas internas, checklist, desbloqueo, garantía, cobro, fotos o quién creó o respondió algo.
-/// <c>Nombre</c> es solo el nombre de pila: nada de apellido, teléfono, email ni dirección.
+/// <c>Nombre</c> y <c>Apellido</c> son los del dueño del código (S23.3): el portal armará con ellos el mensaje de
+/// WhatsApp; nunca van teléfono, email ni dirección.
 /// </summary>
 public sealed record PortalDto(
     string Nombre,
+    string Apellido,
     IReadOnlyList<EquipoPortalDto> Equipos,
     IReadOnlyList<ReparacionPortalDto> Reparaciones);
 
@@ -43,8 +45,14 @@ public sealed record EquipoPortalDto(
 /// <summary>
 /// Una reparación del cliente. <c>Estado</c> es el código tal cual (el frontend lo traduce). <c>Activa</c>: todavía no
 /// se entregó ni se canceló. <c>IngresoEn</c>: cuándo entró el equipo al taller. <c>Presupuesto</c>: solo la versión
-/// enviada vigente (nunca un borrador), o null si todavía no se le envió ninguno. <c>InformeNoRealizado</c>: el informe del
-/// técnico cuando la reparación no se pudo realizar (es para el cliente, no es una nota interna); null si no hay.
+/// enviada vigente (nunca un borrador), o null si todavía no se le envió ninguno.
+/// <para>
+/// <c>PlazoRetiroHasta</c> es <c>PlazoRetiroDesde + 30 días</c> y <c>PlazoVencido</c> se calcula con la hora del servidor;
+/// ambos son null/false si la orden no está en un estado con plazo. <c>MotivoDevolucion</c> distingue "no se pudo reparar"
+/// de "rechazaste el presupuesto" (ver <see cref="MotivosDeDevolucionDelPortal"/>). <c>InformeNoRealizado</c> viaja solo
+/// cuando el motivo es "sin solución": el informe del técnico es para el cliente, no es una nota interna, pero un rechazo
+/// no debe mostrarlo.
+/// </para>
 /// </summary>
 public sealed record ReparacionPortalDto(
     long Numero,
@@ -58,6 +66,9 @@ public sealed record ReparacionPortalDto(
     DateTimeOffset IngresoEn,
     DateTimeOffset? EntregadoEn,
     PresupuestoPortalDto? Presupuesto,
+    DateTimeOffset? PlazoRetiroHasta = null,
+    bool PlazoVencido = false,
+    string? MotivoDevolucion = null,
     string? InformeNoRealizado = null);
 
 /// <summary>
@@ -97,4 +108,11 @@ public static class EstadosDePresupuestoPortal
     public const string Pendiente = "pendiente";
     public const string Aprobado = "aprobado";
     public const string Rechazado = "rechazado";
+}
+
+/// <summary>Por qué una orden quedó en "devolución sin reparar" (S23.3). Otros estados no llevan motivo.</summary>
+public static class MotivosDeDevolucionDelPortal
+{
+    public const string SinSolucion = "sin_solucion";
+    public const string RechazadoPorCliente = "rechazado_por_cliente";
 }

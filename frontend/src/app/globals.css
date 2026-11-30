@@ -1426,6 +1426,97 @@ a.orden-row:focus-visible .orden-row-numero {
   margin-top: 2.5rem;
 }
 
+/* S23.3: estados con plazo, devolución sin reparar y diálogo de respuesta del portal */
+.portal-orden-listo {
+  border-color: var(--ok);
+  box-shadow: 0 0 0 1px rgb(98 219 168 / 0.25);
+}
+
+.portal-frase-destacada {
+  font-size: 1.1rem;
+  color: var(--ok);
+}
+
+.portal-btn-aceptar,
+.portal-btn-aceptar:hover:not(:disabled) {
+  border-color: #1f9d55;
+  background: #1f9d55;
+}
+
+.portal-btn-aceptar:hover:not(:disabled) {
+  background: #23b061;
+}
+
+.portal-aviso-plazo {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  margin: 0.8rem 0;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--warn);
+  border-left: 4px solid var(--warn);
+  border-radius: 0.6rem;
+  background: rgb(255 182 72 / 0.1);
+  color: var(--text);
+}
+
+.portal-aviso-plazo > svg {
+  flex: none;
+  margin-top: 0.15rem;
+  color: var(--warn);
+}
+
+.portal-aviso-plazo p {
+  margin: 0;
+}
+
+.portal-aviso-devolucion {
+  border-color: var(--bad);
+  border-left-color: var(--bad);
+  background: rgb(255 133 148 / 0.14);
+}
+
+.portal-aviso-devolucion > svg {
+  color: var(--bad);
+}
+
+.portal-aviso-whatsapp {
+  margin-top: 0.7rem;
+}
+
+.portal-disculpa,
+.portal-motivo-devolucion {
+  margin: 0.8rem 0 0;
+  font-weight: 600;
+}
+
+.portal-informe {
+  margin: 0.8rem 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--bg);
+}
+
+.portal-informe h4 {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--violet);
+}
+
+.portal-informe p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.portal-dialogo {
+  margin-top: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--bg);
+}
+
 /* ---------- Notificaciones ---------- */
 .notif {
   position: relative;

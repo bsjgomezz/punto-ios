@@ -76,4 +76,24 @@ describe("ListaOrdenes", () => {
       expect(screen.getByText(estado.nombre, { selector: ".estado-chip" })).toHaveAttribute("data-estado", estado.codigo);
     }
   });
+
+  it("marca 'Pedido web' y 'Plazo vencido' junto al estado cuando corresponde", () => {
+    render(
+      <ListaOrdenes
+        ordenes={[
+          { ...ordenes[0], esPedidoWeb: true, plazoVencido: true },
+          { ...ordenes[1], esPedidoWeb: false, plazoVencido: false },
+        ]}
+      />,
+    );
+
+    const conAlertas = screen.getByRole("link", { name: /^Orden 25/ });
+    const etiquetas = within(conAlertas).getAllByText(/Pedido web|Plazo vencido/);
+    expect(etiquetas.map((e) => e.textContent)).toEqual(["Pedido web", "Plazo vencido"]);
+    expect(within(conAlertas).getByText("Plazo vencido")).toHaveAttribute("data-alerta", "plazo-vencido");
+
+    const sinAlertas = screen.getByRole("link", { name: /^Orden 26/ });
+    expect(within(sinAlertas).queryByText("Pedido web")).not.toBeInTheDocument();
+    expect(within(sinAlertas).queryByText("Plazo vencido")).not.toBeInTheDocument();
+  });
 });

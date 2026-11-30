@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using PuntoIOS.Api.Authentication;
+using PuntoIOS.Api.PedidosWeb;
 using PuntoIOS.Api.Portal;
 using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Application.Common.Security;
@@ -48,8 +49,11 @@ using PuntoIOS.Application.Features.Reparaciones.EntregarOrden;
 using PuntoIOS.Application.Features.Reparaciones.EnviarPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.Fotos;
 using PuntoIOS.Application.Features.Reparaciones.ListarVersionesPresupuesto;
+using PuntoIOS.Application.Features.Reparaciones.NotificarPlazosVencidos;
 using PuntoIOS.Application.Features.Reparaciones.RecibirEquipo;
+using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Application.Features.Reparaciones.ResponderPresupuesto;
+using PuntoIOS.Application.Features.Reparaciones.SolicitarReparacionWeb;
 using PuntoIOS.Application.Features.Reparaciones.VerDesbloqueo;
 using PuntoIOS.Application.Features.Identidad.IdentificarUsuario;
 using PuntoIOS.Application.Features.Identidad.ListarCuentasCliente;
@@ -100,6 +104,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<RevelarImeiHandler>();
         services.AddScoped<HistorialDispositivoHandler>();
         services.AddScoped<RecibirEquipoHandler>();
+        services.AddScoped<SolicitarReparacionWebHandler>();
+        services.AddScoped<NotificarPlazosVencidosHandler>();
         services.AddScoped<ObtenerOrdenHandler>();
         services.AddScoped<ListarOrdenesHandler>();
         services.AddScoped<ListarTecnicosHandler>();
@@ -148,6 +154,7 @@ public static class ServiceCollectionExtensions
         // Portal público: límites de la sección "Portal" (el control de intentos lo registra AddInfrastructure).
         services.AddOptions<PortalOptions>().BindConfiguration(PortalOptions.Seccion);
         services.AddSingleton<IBitacoraDelPortal, BitacoraDelPortalConLogger>();
+        services.AddSingleton<IBitacoraDePedidosWeb, BitacoraDePedidosWebConLogger>();
         services.AddScoped<ConsultarPortalHandler>();
         services.AddScoped<ResponderPresupuestoPortalHandler>();
 

@@ -4,6 +4,7 @@ using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.UnitTests.Clientes;
+using PuntoIOS.UnitTests.Identidad;
 
 namespace PuntoIOS.UnitTests.Reparaciones;
 
@@ -54,10 +55,12 @@ public class ListarOrdenesHandlerTests
 
     private static List<Guid> Ordenadas(params OrdenReparacion[] ordenes) => ordenes.Select(o => o.Id).Order().ToList();
 
-    private async Task<List<Guid>> ListarAsync(FiltroDeOrdenes filtro)
+    private async Task<List<Guid>> ListarAsync(FiltroDeOrdenes filtro, TimeProvider? reloj = null)
     {
         var handler = new ListarOrdenesHandler(
-            _ordenes, _clientes, _dispositivos, new DirectorioFijo(new Dictionary<Guid, string> { [TecnicoA] = "A", [TecnicoB] = "B" }));
+            _ordenes, _clientes, _dispositivos,
+            new DirectorioFijo(new Dictionary<Guid, string> { [TecnicoA] = "A", [TecnicoB] = "B" }),
+            reloj ?? new RelojFijo(Ahora));
         var resultado = await handler.HandleAsync(filtro, new PageRequest(1, PageRequest.MaxPageSize), default);
         return resultado.Items.Select(o => o.Id).Order().ToList();
     }
@@ -92,5 +95,21 @@ public class ListarOrdenesHandlerTests
         var ids = await ListarAsync(new FiltroDeOrdenes(TecnicoId: TecnicoA, SoloActivas: true));
 
         Assert.Equal(Ordenadas(_activaDeA), ids);
+    }
+
+    [Fact]
+    public async Task Plazo_vencido_solo_incluye_las_que_llegaron_a_los_30_dias()
+    {
+        var antes = await ListarAsync(new FiltroDeOrdenes(PlazoVencido: true),
+            new RelojFijo(Ahora.AddDays(30).AddSeconds(-1)));
+        Assert.Empty(antes);
+
+        var enElLimite = await ListarAsync(new FiltroDeOrdenes(PlazoVencido: true),
+            new RelojFijo(Ahora.AddDays(30)));
+        Assert.Equal(Ordenadas(_activaDeB), enElLimite);
+
+        var combinado = await ListarAsync(new FiltroDeOrdenes(TecnicoId: TecnicoB, PlazoVencido: true),
+            new RelojFijo(Ahora.AddDays(30)));
+        Assert.Equal(Ordenadas(_activaDeB), combinado);
     }
 }

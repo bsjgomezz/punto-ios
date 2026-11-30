@@ -18,6 +18,33 @@ public interface IOrdenReparacionRepositorio
     Task<IReadOnlyList<OrdenReparacion>> ListarPorClienteAsync(Guid clienteId, int maximo, CancellationToken ct);
 
     /// <summary>
+    /// Cantidad de órdenes "a la espera de recibir" de los clientes indicados. Lo usa el pedido web para limitar por
+    /// teléfono (S23.4): se buscan primero los clientes por teléfono normalizado y después se cuentan sus órdenes.
+    /// </summary>
+    Task<int> ContarPendientesDeRecepcionAsync(IEnumerable<Guid> clienteIds, CancellationToken ct);
+
+    /// <summary>
+    /// Toma el próximo número de la secuencia de órdenes SIN crear una orden. El pedido web descartado por anti-spam
+    /// devuelve un número igual que un pedido aceptado, pero no guarda nada (S23.4).
+    /// </summary>
+    Task<long> ReservarNumeroOrdenAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Órdenes en un estado con plazo de retiro cuyo plazo venció antes del corte y todavía no se notificó (S23.5),
+    /// de la más vieja a la más nueva. <paramref name="limite"/> evita procesar un lote enorme en una sola corrida.
+    /// </summary>
+    Task<IReadOnlyList<OrdenReparacion>> ListarPlazosVencidosSinNotificarAsync(
+        DateTimeOffset corte, int limite, CancellationToken ct);
+
+    /// <summary>
+    /// Marca condicionalmente (<c>UPDATE ... WHERE ... IS NULL</c>) las órdenes indicadas como notificadas. Devuelve los ids
+    /// que esta corrida reclamó: dos vigilantes simultáneos no pueden reclamar la misma orden. Los estados y el plazo se
+    /// vuelven a verificar en la base, con el mismo corte que se usó para listar.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ReclamarPlazosVencidosAsync(
+        IEnumerable<Guid> ordenIds, DateTimeOffset corte, DateTimeOffset ahora, CancellationToken ct);
+
+    /// <summary>
     /// Id de la orden con ese número, buscándola SOLO entre las órdenes del cliente indicado: si el número existe pero es
     /// de otro cliente, devuelve null igual que si no existiera (el portal público no debe revelar qué números existen).
     /// Devuelve solo el id, sin cargar la orden: la orden se lee después, dentro de <see cref="EjecutarConOrdenBloqueadaAsync{T}"/>.

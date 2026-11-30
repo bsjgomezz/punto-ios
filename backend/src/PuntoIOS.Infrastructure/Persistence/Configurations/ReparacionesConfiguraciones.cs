@@ -50,6 +50,8 @@ internal sealed class OrdenReparacionConfiguration : IEntityTypeConfiguration<Or
         builder.Property(o => o.InformeNoRealizado).HasColumnName("informe_no_realizado")
             .HasMaxLength(OrdenReparacion.LargoMaximoInformeNoRealizado);
         builder.Property(o => o.PlazoRetiroDesde).HasColumnName("plazo_retiro_desde");
+        builder.Property(o => o.PlazoVencidoNotificadoEn).HasColumnName("plazo_vencido_notificado_en");
+        builder.OwnsOne(o => o.SolicitudWeb, solicitud => solicitud.ToJson("solicitud_web"));
         builder.OwnsMany(o => o.ChecklistItems, items => items.ToJson("checklist_ingreso"));
         builder.Ignore(o => o.TieneDesbloqueo);
         builder.Ignore(o => o.NoEnciende);

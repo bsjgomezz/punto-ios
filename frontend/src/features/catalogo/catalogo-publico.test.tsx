@@ -34,6 +34,14 @@ afterEach(() => {
 });
 
 describe("CatalogoPublico", () => {
+  it("ofrece solicitar una reparación desde la portada", async () => {
+    stubFetch(async () => json(equipos));
+    render(<CatalogoPublico />);
+
+    expect(screen.getByRole("link", { name: "Solicitá tu reparación →" })).toHaveAttribute("href", "/reparar");
+    expect(await screen.findByRole("list", { name: "Equipos" })).toBeInTheDocument();
+  });
+
   it("pide el catálogo sin token y muestra todo lo que mandó el backend, en su orden", async () => {
     const fetchMock = stubFetch(async () => json(equipos));
     render(<CatalogoPublico />);

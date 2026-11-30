@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { obtenerCatalogo, type EquipoPublico } from "./api";
 import { BotonWhatsApp } from "./boton-whatsapp";
@@ -73,6 +74,11 @@ export function CatalogoPublico() {
           )}
         </h1>
         <p className="cat-bajada">Cada equipo pasa por nuestro taller en San Justo antes de publicarse.</p>
+      </div>
+
+      <div className="cat-reparar-cta">
+        <p>¿Tenés un iPhone con un problema? Contanos qué le pasa y coordinamos cuándo lo traés.</p>
+        <Link href="/reparar">Solicitá tu reparación →</Link>
       </div>
 
       {estado.tipo === "cargando" && (

@@ -38,6 +38,7 @@ export function ReparacionesPage() {
   // Filtros de la bandeja: por defecto solo las activas y, si es técnico, solo las suyas.
   const [soloMias, setSoloMias] = useState(true);
   const [soloActivas, setSoloActivas] = useState(true);
+  const [soloPlazoVencido, setSoloPlazoVencido] = useState(false);
   const tecnicoId = esTecnico && soloMias && me.kind === "listo" && me.me.usuarioId ? me.me.usuarioId : undefined;
 
   useEffect(() => {
@@ -46,14 +47,16 @@ export function ReparacionesPage() {
     const controller = new AbortController();
     user
       .getIdToken()
-      .then((token) => listarOrdenes(token, { page: pagina, tecnicoId, soloActivas }, controller.signal))
+      .then((token) =>
+        listarOrdenes(token, { page: pagina, tecnicoId, soloActivas, plazoVencido: soloPlazoVencido || undefined }, controller.signal),
+      )
       .then((r) => setLista({ pagina, kind: "listo", items: r.items, totalPages: r.totalPages, total: r.totalCount }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         setLista({ pagina, kind: error instanceof ApiError && error.status === 403 ? "sinPermiso" : "error" });
       });
     return () => controller.abort();
-  }, [user, perfilCargando, pagina, tecnicoId, soloActivas]);
+  }, [user, perfilCargando, pagina, tecnicoId, soloActivas, soloPlazoVencido]);
 
   function cambiarSoloMias(valor: boolean) {
     setSoloMias(valor);
@@ -62,6 +65,11 @@ export function ReparacionesPage() {
 
   function cambiarSoloActivas(valor: boolean) {
     setSoloActivas(valor);
+    setPagina(1);
+  }
+
+  function cambiarSoloPlazoVencido(valor: boolean) {
+    setSoloPlazoVencido(valor);
     setPagina(1);
   }
 
@@ -158,6 +166,14 @@ export function ReparacionesPage() {
         <label className="chip">
           <input type="checkbox" checked={soloActivas} onChange={(e) => cambiarSoloActivas(e.target.checked)} />
           <span>Solo activas</span>
+        </label>
+        <label className="chip">
+          <input
+            type="checkbox"
+            checked={soloPlazoVencido}
+            onChange={(e) => cambiarSoloPlazoVencido(e.target.checked)}
+          />
+          <span>Solo plazo vencido</span>
         </label>
       </div>
 

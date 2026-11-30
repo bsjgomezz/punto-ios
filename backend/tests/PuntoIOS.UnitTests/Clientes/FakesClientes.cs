@@ -122,6 +122,8 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
             .Where(o => !filtro.SoloActivas
                 || (o.Estado != PuntoIOS.Domain.Reparaciones.EstadosDeReparacion.Entregado
                     && o.Estado != PuntoIOS.Domain.Reparaciones.EstadosDeReparacion.Cancelado))
+            .Where(o => !filtro.PlazoVencido
+                || PuntoIOS.Domain.Reparaciones.PlazoDeRetiro.Vencido(o.PlazoRetiroDesde, filtro.Corte ?? DateTimeOffset.UtcNow))
             .ToList();
         return Task.FromResult(new PagedResult<PuntoIOS.Domain.Reparaciones.OrdenReparacion>(items, pagina.Page, pagina.PageSize, items.Count));
     }
@@ -138,6 +140,47 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
                 .OrderByDescending(o => o.CreadoEn).ThenByDescending(o => o.Numero)
                 .Take(maximo)
                 .ToList());
+    }
+
+    public Task<int> ContarPendientesDeRecepcionAsync(IEnumerable<Guid> clienteIds, CancellationToken ct)
+    {
+        var ids = clienteIds.ToHashSet();
+        return Task.FromResult(Ordenes.Count(o =>
+            ids.Contains(o.ClienteId)
+            && o.Estado == PuntoIOS.Domain.Reparaciones.EstadosDeReparacion.EsperandoRecepcion));
+    }
+
+    public Task<long> ReservarNumeroOrdenAsync(CancellationToken ct) =>
+        Task.FromResult(Ordenes.Count == 0 ? 1 : Ordenes.Max(o => o.Numero) + 1);
+
+    public Task<IReadOnlyList<PuntoIOS.Domain.Reparaciones.OrdenReparacion>> ListarPlazosVencidosSinNotificarAsync(
+        DateTimeOffset corte, int limite, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<PuntoIOS.Domain.Reparaciones.OrdenReparacion>>(
+            Ordenes
+                .Where(o => o.PlazoVencidoNotificadoEn is null
+                    && o.PlazoRetiroDesde <= corte
+                    && (o.Estado == PuntoIOS.Domain.Reparaciones.EstadosDeReparacion.ListoParaRetirar
+                        || o.Estado == PuntoIOS.Domain.Reparaciones.EstadosDeReparacion.DevolucionSinReparar))
+                .OrderBy(o => o.PlazoRetiroDesde)
+                .Take(limite)
+                .ToList());
+
+    public Task<IReadOnlyList<Guid>> ReclamarPlazosVencidosAsync(
+        IEnumerable<Guid> ordenIds, DateTimeOffset corte, DateTimeOffset ahora, CancellationToken ct)
+    {
+        var reclamadas = Ordenes
+            .Where(o => ordenIds.Contains(o.Id)
+                && o.PlazoVencidoNotificadoEn is null
+                && o.PlazoRetiroDesde <= corte
+                && (o.Estado == PuntoIOS.Domain.Reparaciones.EstadosDeReparacion.ListoParaRetirar
+                    || o.Estado == PuntoIOS.Domain.Reparaciones.EstadosDeReparacion.DevolucionSinReparar))
+            .ToList();
+        foreach (var orden in reclamadas)
+        {
+            orden.MarcarPlazoVencidoNotificado(ahora);
+        }
+
+        return Task.FromResult<IReadOnlyList<Guid>>(reclamadas.Select(o => o.Id).ToList());
     }
 
     public Task<Guid?> ObtenerIdPorNumeroDeClienteAsync(Guid clienteId, long numero, CancellationToken ct) =>

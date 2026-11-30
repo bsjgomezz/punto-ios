@@ -110,7 +110,8 @@ public sealed class ReparacionesController(
     /// <summary>
     /// Órdenes de la más nueva a la más vieja. Con <c>clienteId</c>, solo las de ese cliente; con <c>tecnicoId</c>,
     /// solo las asignadas a ese técnico; con <c>soloActivas=true</c>, sin las entregadas ni las canceladas.
-    /// Sin <c>soloActivas</c> (o en <c>false</c>) devuelve todas, incluidas las terminadas.
+    /// Sin <c>soloActivas</c> (o en <c>false</c>) devuelve todas, incluidas las terminadas. Con
+    /// <c>plazoVencido=true</c>, solo las que superaron los 30 días de plazo de retiro (S23.5).
     /// </summary>
     [HttpGet]
     [Authorize(Policy = Permisos.ReparacionesVer)]
@@ -118,10 +119,12 @@ public sealed class ReparacionesController(
         [FromQuery] Guid? clienteId,
         [FromQuery] Guid? tecnicoId,
         [FromQuery] bool soloActivas = false,
+        [FromQuery] bool plazoVencido = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = PageRequest.DefaultPageSize,
         CancellationToken ct = default) =>
-        Ok(await listar.HandleAsync(new FiltroDeOrdenes(clienteId, tecnicoId, soloActivas), new PageRequest(page, pageSize), ct));
+        Ok(await listar.HandleAsync(
+            new FiltroDeOrdenes(clienteId, tecnicoId, soloActivas, plazoVencido), new PageRequest(page, pageSize), ct));
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = Permisos.ReparacionesVer)]

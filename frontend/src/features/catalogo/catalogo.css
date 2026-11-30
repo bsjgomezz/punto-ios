@@ -1075,6 +1075,168 @@
   }
 }
 
+/* ---------- Pedido web (S23.4) ---------- */
+.cat-titular-formulario {
+  max-width: 22ch;
+}
+
+.cat-formulario {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 44rem;
+  margin-top: 2rem;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.cat-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem 1.25rem;
+}
+
+.cat-campo {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+}
+
+.cat-campo-ancho {
+  grid-column: 1 / -1;
+}
+
+.cat-campo label {
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.cat-campo input,
+.cat-campo textarea {
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.cat-campo input::placeholder {
+  color: var(--muted);
+}
+
+.cat-campo [aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+.cat-campo-hint,
+.cat-contador {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.cat-contador {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-campo-error {
+  color: var(--bad);
+  font-size: 0.9rem;
+}
+
+.cat-error-general {
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border-left: 3px solid var(--bad);
+  border-radius: 0.35rem;
+  background: rgb(255 133 148 / 0.08);
+}
+
+.cat-trampa {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.cat-form-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+.cat-boton {
+  min-height: 2.9rem;
+  padding: 0.65rem 1.4rem;
+  border: 1px solid var(--violet);
+  border-radius: 0.65rem;
+  background: var(--violet);
+  color: #150f22;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.cat-boton:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.cat-boton:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.cat-form-exito {
+  max-width: 44rem;
+}
+
+.cat-form-exito .cat-aviso-titulo {
+  font-family: inherit;
+  font-size: clamp(1.05rem, 2.5vw, 1.3rem);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Bloque de acceso al pedido en la portada del catálogo. */
+.cat-reparar-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-top: 1.75rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid rgb(160 123 255 / 0.45);
+  border-radius: 16px;
+  background: rgb(160 123 255 / 0.08);
+}
+
+.cat-reparar-cta p {
+  margin: 0;
+  color: var(--text);
+}
+
+.cat-reparar-cta a {
+  color: var(--violet);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.cat-reparar-cta a:hover {
+  text-decoration: underline;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cat-bateria-relleno[data-animar] {
     animation: none;

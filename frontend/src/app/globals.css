@@ -1088,6 +1088,22 @@ span.patron-celda {
 .estado-chip[data-estado="entregado"] { --chip: #7d7889; opacity: 0.85; }
 .estado-chip[data-estado="cancelado"] { --chip: #7d7889; opacity: 0.85; text-decoration: line-through; }
 
+.orden-row-estados {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.orden-etiqueta {
+  font-size: 0.78rem;
+}
+
+.orden-etiqueta[data-alerta="plazo-vencido"] {
+  --chip: var(--bad);
+  border-style: solid;
+  font-weight: 700;
+}
+
 .texto-largo {
   white-space: pre-wrap;
 }

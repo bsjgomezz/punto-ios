@@ -51,7 +51,23 @@ public sealed record OrdenReparacionDto(
     DateTimeOffset? EntregadoEn,
     VersionDePresupuestoDto? PresupuestoVigente,
     string? InformeNoRealizado,
-    DateTimeOffset? PlazoRetiroDesde);
+    DateTimeOffset? PlazoRetiroDesde,
+    DateTimeOffset? PlazoRetiroHasta,
+    bool PlazoVencido,
+    SolicitudWebDto? SolicitudWeb);
+
+/// <summary>Datos del pedido web para el personal (S23.4). NUNCA se copian al DTO público del portal.</summary>
+public sealed record SolicitudWebDto(
+    string Nombre,
+    string Apellido,
+    string Telefono,
+    string Marca,
+    string Modelo,
+    DateTimeOffset CreadaEn)
+{
+    public static SolicitudWebDto Desde(SolicitudWeb solicitud) =>
+        new(solicitud.Nombre, solicitud.Apellido, solicitud.Telefono, solicitud.Marca, solicitud.Modelo, solicitud.CreadaEn);
+}
 
 /// <summary>Checklist de ingreso. <c>Items</c>: código → resultado (solo los revisados).</summary>
 public sealed record ChecklistDto(IReadOnlyDictionary<string, bool> Items, int? SaludBateria, string? Notas);
@@ -137,7 +153,10 @@ public sealed record OrdenResumenDto(
     string Equipo,
     string? Tecnico,
     DateOnly? FechaEstimadaEntrega,
-    DateTimeOffset CreadoEn);
+    DateTimeOffset CreadoEn,
+    bool EsPedidoWeb,
+    DateTimeOffset? PlazoRetiroHasta,
+    bool PlazoVencido);
 
 /// <summary>
 /// Arma los DTO buscando en una sola consulta por tipo los clientes, equipos, presupuestos vigentes y usuarios involucrados.
@@ -146,10 +165,12 @@ internal sealed class ArmadorDeOrdenes(
     IOrdenReparacionRepositorio repositorioDeOrdenes,
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
-    IDirectorioDeUsuarios directorio)
+    IDirectorioDeUsuarios directorio,
+    TimeProvider? reloj = null)
 {
     public async Task<IReadOnlyList<OrdenReparacionDto>> CompletasAsync(IReadOnlyList<OrdenReparacion> ordenes, CancellationToken ct)
     {
+        var ahora = Reloj().GetUtcNow();
         var vigentes = (await repositorioDeOrdenes.ObtenerVersionesVigentesPresupuestoAsync(ordenes.Select(o => o.Id), ct))
             .ToDictionary(v => v.OrdenId);
         var (porCliente, porEquipo, nombres) = await BuscarAsync(ordenes, vigentes.Values.SelectMany(v => VersionDePresupuestoDto.UsuariosDe(v)), ct);
@@ -184,12 +205,16 @@ internal sealed class ArmadorDeOrdenes(
                 o.EntregadoEn,
                 vigentes.TryGetValue(o.Id, out var vigente) ? VersionDePresupuestoDto.Desde(vigente, nombres) : null,
                 o.InformeNoRealizado,
-                o.PlazoRetiroDesde))
+                o.PlazoRetiroDesde,
+                o.PlazoRetiroDesde is { } desde ? PlazoDeRetiro.Hasta(desde) : null,
+                PlazoDeRetiro.Vencido(o.PlazoRetiroDesde, ahora),
+                o.SolicitudWeb is { } solicitud ? SolicitudWebDto.Desde(solicitud) : null))
             .ToList();
     }
 
     public async Task<IReadOnlyList<OrdenResumenDto>> ResumenesAsync(IReadOnlyList<OrdenReparacion> ordenes, CancellationToken ct)
     {
+        var ahora = Reloj().GetUtcNow();
         var (porCliente, porEquipo, nombres) = await BuscarAsync(ordenes, [], ct);
         return ordenes
             .Select(o =>
@@ -205,10 +230,15 @@ internal sealed class ArmadorDeOrdenes(
                     $"{equipo.Marca} {equipo.Modelo}",
                     o.TecnicoUsuarioId is { } t ? nombres.GetValueOrDefault(t) : null,
                     o.FechaEstimadaEntrega,
-                    o.CreadoEn);
+                    o.CreadoEn,
+                    o.SolicitudWeb is not null,
+                    o.PlazoRetiroDesde is { } desde ? PlazoDeRetiro.Hasta(desde) : null,
+                    PlazoDeRetiro.Vencido(o.PlazoRetiroDesde, ahora));
             })
             .ToList();
     }
+
+    private TimeProvider Reloj() => reloj ?? TimeProvider.System;
 
     private async Task<(Dictionary<Guid, Domain.Clientes.Cliente>, Dictionary<Guid, Domain.Clientes.Dispositivo>, IReadOnlyDictionary<Guid, string>)>
         BuscarAsync(IReadOnlyList<OrdenReparacion> ordenes, IEnumerable<Guid?> otrosUsuarios, CancellationToken ct)

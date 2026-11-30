@@ -48,6 +48,8 @@ public sealed class TestApi : IDisposable
             ["Database:MigrateOnStartup"] = "true",
             ["Seed:AdminEmail"] = EmailAdministrador,
             ["Archivos:Carpeta"] = Path.Combine(Path.GetTempPath(), "puntoios-tests", Guid.NewGuid().ToString("N")),
+            // El vigilante de plazos corre al arrancar: en integración no debe generar avisos fuera de cada prueba.
+            ["PlazosDeRetiro:Habilitado"] = "false",
         };
         foreach (var (clave, valor) in configuracion ?? new Dictionary<string, string?>())
         {

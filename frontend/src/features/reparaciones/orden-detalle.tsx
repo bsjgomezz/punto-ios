@@ -34,6 +34,7 @@ import {
   entregarOrden,
   enviarPresupuesto,
   formatearFecha,
+  formatearFechaHora,
   formatearMonto,
   iniciarDiagnostico,
   listarFotos,
@@ -57,6 +58,7 @@ import {
   type ItemPresupuesto,
   type NuevoItemPresupuesto,
   type Orden,
+  type SolicitudWeb,
   type TipoDesbloqueo,
   type VersionDePresupuesto,
 } from "./api";
@@ -128,6 +130,67 @@ function esDelPortal(registro: Registro): boolean {
 function autorDeRegistro(registro: Registro): string | null {
   if (registro.usuario) return registro.usuario;
   return esDelPortal(registro) ? "el cliente" : null;
+}
+
+const AVISO_NOMBRE_PEDIDO_WEB =
+  "El nombre informado no coincide con el cliente registrado con ese teléfono. Verificalo al recibir el equipo.";
+
+function sinAcentos(texto: string): string {
+  return texto.trim().toLocaleLowerCase("es-AR").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+function coincideConElCliente(solicitud: SolicitudWeb, cliente: Orden["cliente"]): boolean {
+  return (
+    sinAcentos(solicitud.nombre) === sinAcentos(cliente.nombre) &&
+    sinAcentos(solicitud.apellido) === sinAcentos(cliente.apellido)
+  );
+}
+
+function DatosPedidoWeb({ orden }: { orden: Orden }) {
+  const solicitud = orden.solicitudWeb;
+  if (!solicitud) return null;
+  return (
+    <section className="client-form datos-pedido-web" aria-label="Datos del pedido web">
+      <h2 className="client-form-title">Datos del pedido web</h2>
+      <dl className="detail-list">
+        <div>
+          <dt>Nombre</dt>
+          <dd>{solicitud.nombre}</dd>
+        </div>
+        <div>
+          <dt>Apellido</dt>
+          <dd>{solicitud.apellido}</dd>
+        </div>
+        <div>
+          <dt>Teléfono informado</dt>
+          <dd>{solicitud.telefono}</dd>
+        </div>
+        <div>
+          <dt>Equipo informado</dt>
+          <dd>
+            {solicitud.marca} {solicitud.modelo}
+          </dd>
+        </div>
+        <div>
+          <dt>Fecha del pedido</dt>
+          <dd>{formatearFechaHora(solicitud.creadaEn)}</dd>
+        </div>
+      </dl>
+      {!coincideConElCliente(solicitud, orden.cliente) && (
+        <p className="aviso-destacado" role="alert">
+          {AVISO_NOMBRE_PEDIDO_WEB}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function avisoDePlazo(orden: Orden): { texto: string; vencido: boolean } | null {
+  if (!ESTADOS_ENTREGABLES.includes(orden.estado) || !orden.plazoRetiroHasta) return null;
+  const fecha = formatearFechaHora(orden.plazoRetiroHasta);
+  return orden.plazoVencido
+    ? { texto: `Plazo vencido el ${fecha}`, vencido: true }
+    : { texto: `Retirar antes del ${fecha}`, vencido: false };
 }
 
 function historialDeOrden(token: string, id: string, signal?: AbortSignal) {
@@ -852,6 +915,7 @@ export function OrdenDetalle({ id }: { id: string }) {
   }
 
   const orden = estado?.kind === "listo" ? estado.orden : null;
+  const plazo = orden ? avisoDePlazo(orden) : null;
   const presupuestoVigente = orden?.presupuestoVigente ?? null;
   // Sin vigente no se muestran (la sección solo ofrece crear); con vigente, todas las demás, eliminadas incluidas.
   const versionesAnteriores = presupuestoVigente ? (versiones?.filter((v) => v.id !== presupuestoVigente.id) ?? []) : [];
@@ -1019,8 +1083,17 @@ export function OrdenDetalle({ id }: { id: string }) {
             <Link href={`/clientes/${orden.cliente.id}`}>
               {orden.cliente.apellido}, {orden.cliente.nombre}
             </Link>{" "}
-            <span className="client-meta">{orden.cliente.telefono}</span>
+            <span className="client-meta">{orden.cliente.telefono}</span>{" "}
+            {orden.solicitudWeb && <span className="estado-chip orden-etiqueta">Pedido web</span>}
           </p>
+
+          {plazo && (
+            <p className={plazo.vencido ? "aviso-destacado" : "list-count"} role={plazo.vencido ? "alert" : undefined}>
+              {plazo.texto}
+            </p>
+          )}
+
+          <DatosPedidoWeb orden={orden} />
 
           {orden.noEnciende && (
             <p className="aviso-destacado" role="alert">

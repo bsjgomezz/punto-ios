@@ -80,6 +80,59 @@ public sealed class NotificadorDeReparaciones(
     }
 
     /// <summary>
+    /// Pedido de reparación desde la web (S23.4): avisa a Recepción y a quienes pueden cancelar órdenes (roles de
+    /// administración), una sola vez por persona. El texto usa lo que escribió quien hizo el pedido, no el nombre del
+    /// cliente que se haya reutilizado. No hay actor: viene de una persona sin cuenta.
+    /// </summary>
+    public async Task<bool> PedidoWebAsync(OrdenReparacion orden, DateTimeOffset ahora, CancellationToken ct)
+    {
+        var ids = await DestinatariosConPermisosAsync(
+            [PermisoRecepcion, Permisos.ReparacionesCancelar], actorId: null, ct);
+        if (ids.Count == 0)
+        {
+            return false;
+        }
+
+        var solicitud = orden.SolicitudWeb!;
+        Agregar(
+            orden,
+            ids,
+            TiposDeNotificacion.PedidoWeb,
+            "Nuevo pedido de reparación desde la web",
+            $"Nuevo pedido de reparación desde la web: {solicitud.Modelo} de {solicitud.Nombre} {solicitud.Apellido}",
+            ahora);
+        return true;
+    }
+
+    /// <summary>
+    /// Plazos de retiro vencidos (S23.5): un aviso por orden a Recepción y a los roles de administración, deduplicados.
+    /// El caso de uso ya se encarga de reclamar cada orden una sola vez; acá solo se arman los avisos.
+    /// </summary>
+    public async Task PlazosVencidosAsync(
+        IReadOnlyList<OrdenReparacion> ordenes, DateTimeOffset ahora, CancellationToken ct)
+    {
+        var ids = await DestinatariosConPermisosAsync(
+            [PermisoRecepcion, Permisos.ReparacionesCancelar], actorId: null, ct);
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var orden in ordenes)
+        {
+            var cliente = await clientes.ObtenerPorIdAsync(orden.ClienteId, ct);
+            var equipo = await dispositivos.ObtenerPorIdAsync(orden.DispositivoId, ct);
+            Agregar(
+                orden,
+                ids,
+                TiposDeNotificacion.PlazoVencido,
+                $"Venció el plazo de retiro de la orden N° {Numero(orden)} ({equipo?.Modelo ?? "Equipo"} de {NombreCliente(cliente)})",
+                $"La orden N° {Numero(orden)} superó los {PlazoDeRetiro.Dias} días sin retirar. Coordiná con el cliente.",
+                ahora);
+        }
+    }
+
+    /// <summary>
     /// Evento "respuesta del cliente desde el portal" (solo cuando la respuesta se aplicó): al técnico asignado y a
     /// Recepción. No hay actor (respondió el cliente). Reemplaza al aviso de cambio de estado: no se manda también ese.
     /// </summary>
@@ -196,6 +249,19 @@ public sealed class NotificadorDeReparaciones(
         }
 
         return resultado;
+    }
+
+    /// <summary>Usuarios activos con cualquiera de los permisos indicados, sin repetidos ni el actor.</summary>
+    private async Task<List<Guid>> DestinatariosConPermisosAsync(
+        IReadOnlyList<string> permisos, Guid? actorId, CancellationToken ct)
+    {
+        var ids = new List<Guid>();
+        foreach (var permiso in permisos)
+        {
+            ids.AddRange(await destinatarios.UsuariosConPermisoAsync(permiso, ct));
+        }
+
+        return ids.Where(id => id != actorId).Distinct().ToList();
     }
 
     private async Task<(string Equipo, string Cliente)> DatosAsync(OrdenReparacion orden, CancellationToken ct)

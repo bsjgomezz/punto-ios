@@ -48,6 +48,7 @@ describe("EncabezadoPublico", () => {
     render(<EncabezadoPublico />);
 
     expect(screen.getByRole("link", { name: "Seguí tu reparación" })).toHaveAttribute("href", "/seguimiento");
+    expect(screen.getByRole("link", { name: "Solicitá tu reparación" })).toHaveAttribute("href", "/reparar");
     expect(screen.getByRole("link", { name: "Punto iOS" })).toHaveAttribute("href", "/");
   });
 });

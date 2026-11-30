@@ -125,6 +125,15 @@ public sealed class OrdenReparacion
     /// </summary>
     public DateTimeOffset? PlazoRetiroDesde { get; private set; }
 
+    /// <summary>
+    /// Cuándo se avisó por primera vez que venció el plazo de retiro (S23.5). Evita avisos repetidos; se borra junto con
+    /// <see cref="PlazoRetiroDesde"/> al salir de "listo para retirar" o "devolución sin reparar" (por ejemplo al entregar).
+    /// </summary>
+    public DateTimeOffset? PlazoVencidoNotificadoEn { get; private set; }
+
+    /// <summary>Datos del formulario público si la orden nació de un pedido web (S23.4); null si se cargó en el local.</summary>
+    public SolicitudWeb? SolicitudWeb { get; private set; }
+
     public bool TieneDesbloqueo => DesbloqueoCifrado is not null;
 
     /// <summary>
@@ -231,12 +240,18 @@ public sealed class OrdenReparacion
     /// carga al recibirlo). El tipo de reparación queda en "diagnóstico".
     /// </summary>
     public static OrdenReparacion PendienteDeRecepcion(
-        Guid localId, Guid clienteId, Guid dispositivoId, string problemaInformado, DateTimeOffset ahora)
+        Guid localId,
+        Guid clienteId,
+        Guid dispositivoId,
+        string problemaInformado,
+        DateTimeOffset ahora,
+        SolicitudWeb? solicitudWeb = null)
     {
         var orden = Recibir(
             localId, clienteId, dispositivoId, problemaInformado, [TiposDeReparacion.Diagnostico], null, null, null, null, null,
             null, ahora);
         orden.Estado = EstadosDeReparacion.EsperandoRecepcion;
+        orden.SolicitudWeb = solicitudWeb;
         return orden;
     }
 
@@ -324,6 +339,7 @@ public sealed class OrdenReparacion
         if (!EstadosDeReparacion.ConPlazoDeRetiro.Contains(nuevoEstado))
         {
             PlazoRetiroDesde = null;
+            PlazoVencidoNotificadoEn = null;
         }
         else if (!teniaPlazo || PlazoRetiroDesde is null)
         {
@@ -339,6 +355,23 @@ public sealed class OrdenReparacion
     /// eliminada): ninguna o una rechazada → diagnosticando (hay que volver a presupuestar); aprobada → aprobado; sin
     /// respuesta → queda esperando aprobación (el cliente responde esa).
     /// </summary>
+    /// <summary>
+    /// Marca la primera vez que se avisó del vencimiento del plazo (S23.5). Devuelve false si ya estaba marcada o si la
+    /// orden no está en un estado con plazo: así dos corridas del vigilante no avisan dos veces.
+    /// </summary>
+    public bool MarcarPlazoVencidoNotificado(DateTimeOffset ahora)
+    {
+        if (PlazoVencidoNotificadoEn is not null
+            || !EstadosDeReparacion.ConPlazoDeRetiro.Contains(Estado)
+            || !PlazoDeRetiro.Vencido(PlazoRetiroDesde, ahora))
+        {
+            return false;
+        }
+
+        PlazoVencidoNotificadoEn = ahora;
+        return true;
+    }
+
     public string? EstadoTrasEliminarPresupuesto(VersionDePresupuesto eliminada, VersionDePresupuesto? nuevaEnviadaVigente)
     {
         if (!eliminada.EstaEnviada || Estado != EstadosDeReparacion.EsperandoAprobacion)

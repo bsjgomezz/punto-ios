@@ -417,6 +417,51 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.ToTable("dispositivos", (string)null);
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Cuentas.CuentaCliente", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creada_en");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<bool>("EmailVerificado")
+                        .HasColumnType("boolean")
+                        .HasColumnName("email_verificado");
+
+                    b.Property<string>("FirebaseUid")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("firebase_uid");
+
+                    b.Property<string>("Nombre")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("nombre");
+
+                    b.Property<DateTimeOffset>("UltimoIngresoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ultimo_ingreso_en");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email");
+
+                    b.HasIndex("FirebaseUid")
+                        .IsUnique();
+
+                    b.ToTable("cuentas_cliente", (string)null);
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Identidad.Permiso", b =>
                 {
                     b.Property<string>("Codigo")
@@ -449,6 +494,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             Codigo = "roles.ver",
                             Descripcion = "Ver roles y sus permisos"
+                        },
+                        new
+                        {
+                            Codigo = "roles.gestionar",
+                            Descripcion = "Crear, renombrar y eliminar roles y cambiar sus permisos"
                         },
                         new
                         {
@@ -560,8 +610,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Descripcion")
                         .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
                         .HasColumnName("descripcion");
 
                     b.Property<bool>("EsDeSistema")
@@ -570,13 +620,25 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Nombre")
                         .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
                         .HasColumnName("nombre");
+
+                    b.Property<string>("NombreNormalizado")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("nombre_normalizado");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Nombre")
+                    b.HasIndex("NombreNormalizado")
                         .IsUnique();
 
                     b.ToTable("roles", (string)null);
@@ -587,35 +649,45 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                             Id = new Guid("0195a000-0000-7000-8000-000000000001"),
                             Descripcion = "Acceso total al sistema",
                             EsDeSistema = true,
-                            Nombre = "Administrador"
+                            Nombre = "Administrador",
+                            NombreNormalizado = "administrador",
+                            Version = 0u
                         },
                         new
                         {
                             Id = new Guid("0195a000-0000-7000-8000-000000000002"),
                             Descripcion = "Atiende clientes, recibe equipos y registra ventas",
                             EsDeSistema = true,
-                            Nombre = "Recepción/Ventas"
+                            Nombre = "Recepción/Ventas",
+                            NombreNormalizado = "recepcion/ventas",
+                            Version = 0u
                         },
                         new
                         {
                             Id = new Guid("0195a000-0000-7000-8000-000000000003"),
                             Descripcion = "Diagnostica y repara los equipos asignados",
                             EsDeSistema = true,
-                            Nombre = "Técnico"
+                            Nombre = "Técnico",
+                            NombreNormalizado = "tecnico",
+                            Version = 0u
                         },
                         new
                         {
                             Id = new Guid("0195a000-0000-7000-8000-000000000004"),
                             Descripcion = "Opera clientes, equipos, reparaciones, presupuestos y entregas; no administra usuarios",
                             EsDeSistema = true,
-                            Nombre = "Gestión"
+                            Nombre = "Gestión",
+                            NombreNormalizado = "gestion",
+                            Version = 0u
                         },
                         new
                         {
                             Id = new Guid("0195a000-0000-7000-8000-000000000005"),
                             Descripcion = "Mismos permisos que el Administrador",
                             EsDeSistema = true,
-                            Nombre = "Admin2"
+                            Nombre = "Admin2",
+                            NombreNormalizado = "admin2",
+                            Version = 0u
                         });
                 });
 
@@ -655,6 +727,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "roles.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
                             PermisoCodigo = "clientes.ver"
                         },
                         new
@@ -1077,51 +1154,6 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "celulares.ver_costos"
                         });
-                });
-
-            modelBuilder.Entity("PuntoIOS.Domain.Identidad.SolicitudAcceso", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<DateTimeOffset>("CreadaEn")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("creada_en");
-
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasMaxLength(254)
-                        .HasColumnType("character varying(254)")
-                        .HasColumnName("email");
-
-                    b.Property<bool>("EmailVerificado")
-                        .HasColumnType("boolean")
-                        .HasColumnName("email_verificado");
-
-                    b.Property<string>("FirebaseUid")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
-                        .HasColumnName("firebase_uid");
-
-                    b.Property<string>("Nombre")
-                        .HasMaxLength(150)
-                        .HasColumnType("character varying(150)")
-                        .HasColumnName("nombre");
-
-                    b.Property<DateTimeOffset>("UltimaVezEn")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("ultima_vez_en");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Email");
-
-                    b.HasIndex("FirebaseUid")
-                        .IsUnique();
-
-                    b.ToTable("solicitudes_acceso", (string)null);
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Identidad.Usuario", b =>

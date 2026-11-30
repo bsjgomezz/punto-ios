@@ -11,12 +11,18 @@ public static class EntidadesAuditadas
 
     /// <summary>Celular en venta (catálogo de celulares).</summary>
     public const string Celular = "celular";
+
+    /// <summary>Rol del personal, con sus permisos (S23.7).</summary>
+    public const string Rol = "rol";
 }
 
 public static class AccionesAuditadas
 {
     public const string Creado = "creado";
     public const string Editado = "editado";
+
+    /// <summary>Se eliminó un rol (el alta y el cambio usan <see cref="Creado"/> y <see cref="Editado"/>).</summary>
+    public const string Eliminado = "eliminado";
 
     /// <summary>Alguien vio el IMEI o número de serie completo de un equipo.</summary>
     public const string ImeiConsultado = "imei_consultado";

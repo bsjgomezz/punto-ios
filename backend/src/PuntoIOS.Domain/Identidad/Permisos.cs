@@ -9,6 +9,7 @@ public static class Permisos
     public const string UsuariosVer = "usuarios.ver";
     public const string UsuariosGestionar = "usuarios.gestionar";
     public const string RolesVer = "roles.ver";
+    public const string RolesGestionar = "roles.gestionar";
     public const string ClientesVer = "clientes.ver";
     public const string ClientesCrear = "clientes.crear";
     public const string ClientesEditar = "clientes.editar";
@@ -48,6 +49,7 @@ public static class Permisos
         [UsuariosVer] = "Ver usuarios del sistema",
         [UsuariosGestionar] = "Registrar usuarios, cambiar su rol y activarlos o desactivarlos",
         [RolesVer] = "Ver roles y sus permisos",
+        [RolesGestionar] = "Crear, renombrar y eliminar roles y cambiar sus permisos",
         [ClientesVer] = "Ver y buscar clientes",
         [ClientesCrear] = "Registrar clientes nuevos",
         [ClientesEditar] = "Editar los datos de un cliente",
@@ -68,5 +70,52 @@ public static class Permisos
         [CelularesGestionar] = "Cargar y editar celulares en venta",
         [CelularesVerImei] = "Ver el IMEI completo de los celulares en venta (queda registrado)",
         [CelularesVerCostos] = "Ver el costo de compra, los gastos de reacondicionamiento y la ganancia estimada de los celulares en venta (con celulares.gestionar, también cargarlos)",
+    };
+
+    /// <summary>Secciones en las que se muestra el catálogo, en el orden acordado para la pantalla de roles.</summary>
+    public const string GrupoUsuariosYRoles = "Usuarios y roles";
+    public const string GrupoClientes = "Clientes";
+    public const string GrupoEquipos = "Equipos de clientes";
+    public const string GrupoReparaciones = "Reparaciones";
+    public const string GrupoPresupuestos = "Presupuestos";
+    public const string GrupoCelulares = "Celulares en venta";
+
+    public static readonly IReadOnlyList<string> OrdenDeGrupos =
+    [
+        GrupoUsuariosYRoles,
+        GrupoClientes,
+        GrupoEquipos,
+        GrupoReparaciones,
+        GrupoPresupuestos,
+        GrupoCelulares,
+    ];
+
+    /// <summary>Grupo al que pertenece cada permiso. Toda clave del catálogo tiene que estar acá.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Grupos = new Dictionary<string, string>
+    {
+        [UsuariosVer] = GrupoUsuariosYRoles,
+        [UsuariosGestionar] = GrupoUsuariosYRoles,
+        [RolesVer] = GrupoUsuariosYRoles,
+        [RolesGestionar] = GrupoUsuariosYRoles,
+        [ClientesVer] = GrupoClientes,
+        [ClientesCrear] = GrupoClientes,
+        [ClientesEditar] = GrupoClientes,
+        [ClientesSeguimiento] = GrupoClientes,
+        [DispositivosVer] = GrupoEquipos,
+        [DispositivosCrear] = GrupoEquipos,
+        [DispositivosEditar] = GrupoEquipos,
+        [DispositivosVerImei] = GrupoEquipos,
+        [ReparacionesVer] = GrupoReparaciones,
+        [ReparacionesCrear] = GrupoReparaciones,
+        [ReparacionesReparar] = GrupoReparaciones,
+        [ReparacionesVerDesbloqueo] = GrupoReparaciones,
+        [ReparacionesRecepcion] = GrupoReparaciones,
+        [ReparacionesTrabajoTecnico] = GrupoReparaciones,
+        [ReparacionesCancelar] = GrupoReparaciones,
+        [PresupuestosGestionar] = GrupoPresupuestos,
+        [CelularesVer] = GrupoCelulares,
+        [CelularesGestionar] = GrupoCelulares,
+        [CelularesVerImei] = GrupoCelulares,
+        [CelularesVerCostos] = GrupoCelulares,
     };
 }

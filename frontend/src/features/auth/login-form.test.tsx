@@ -1,18 +1,25 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  replace: vi.fn(),
-  signIn: vi.fn(),
-  signUp: vi.fn(),
-  signInWithGoogle: vi.fn(),
-  auth: { status: "signedOut" as string, configError: null as string | null },
-}));
+const mocks = vi.hoisted(() => {
+  const getIdToken = vi.fn();
+  return {
+    replace: vi.fn(),
+    getIdToken,
+    user: { getIdToken },
+    signIn: vi.fn(),
+    signUp: vi.fn(),
+    signInWithGoogle: vi.fn(),
+    auth: { status: "signedOut" as string, configError: null as string | null },
+    sesion: { tipo: "personal", nombre: "Gustavo", rol: "Administrador", permisos: [] } as Record<string, unknown>,
+  };
+});
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("./auth-provider", () => ({
   useAuth: () => ({
     ...mocks.auth,
+    user: mocks.user,
     signIn: mocks.signIn,
     signUp: mocks.signUp,
     signInWithGoogle: mocks.signInWithGoogle,
@@ -30,10 +37,17 @@ beforeEach(() => {
   localStorage.clear();
   mocks.auth.status = "signedOut";
   mocks.auth.configError = null;
+  mocks.sesion = { tipo: "personal", nombre: "Gustavo", rol: "Administrador", permisos: [] };
+  mocks.getIdToken.mockResolvedValue("token-viejo");
+  mocks.signIn.mockResolvedValue("token-nuevo");
+  mocks.signUp.mockResolvedValue("token-nuevo");
+  mocks.signInWithGoogle.mockResolvedValue("token-nuevo");
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(mocks.sesion), { status: 200 }))));
 });
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -48,7 +62,6 @@ describe("LoginForm", () => {
   });
 
   it("ingresa y lleva al panel con credenciales válidas", async () => {
-    mocks.signIn.mockResolvedValue(undefined);
     render(<LoginForm />);
 
     completar("  dueno@puntoios.com ", "secreta123");
@@ -58,8 +71,50 @@ describe("LoginForm", () => {
     expect(mocks.signIn).toHaveBeenCalledWith("dueno@puntoios.com", "secreta123", true);
   });
 
+  it("una cuenta de cliente va a mi cuenta, nunca al panel", async () => {
+    mocks.sesion = { tipo: "cliente", email: "ana@gmail.com", nombre: "Ana" };
+    render(<LoginForm />);
+
+    completar("ana@gmail.com", "secreta123");
+    fireEvent.click(screen.getByRole("button", { name: "Ingresar" }));
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/mi-cuenta"));
+    expect(mocks.replace).not.toHaveBeenCalledWith("/panel");
+  });
+
+  it("el personal vuelve a la ruta interna indicada en volver", async () => {
+    render(<LoginForm volver="/clientes/abc?buscar=ana" />);
+
+    completar("dueno@puntoios.com", "secreta123");
+    fireEvent.click(screen.getByRole("button", { name: "Ingresar" }));
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/clientes/abc?buscar=ana"));
+  });
+
+  it("ignora un volver malicioso o que no es del panel", async () => {
+    for (const volver of ["//sitio.com", "https://sitio.com", "/ingresar", "/\\sitio.com", "/panelitos"]) {
+      mocks.replace.mockClear();
+      render(<LoginForm volver={volver} />);
+
+      completar("dueno@puntoios.com", "secreta123");
+      fireEvent.click(screen.getByRole("button", { name: "Ingresar" }));
+
+      await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/panel"));
+      cleanup();
+    }
+  });
+
+  it("si /sesion falla después del ingreso, el panel queda protegido por RequirePersonal", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{}", { status: 500 }))));
+    render(<LoginForm />);
+
+    completar("dueno@puntoios.com", "secreta123");
+    fireEvent.click(screen.getByRole("button", { name: "Ingresar" }));
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/panel"));
+  });
+
   it("recuerda el email (nunca la contraseña) cuando el tick está marcado", async () => {
-    mocks.signIn.mockResolvedValue(undefined);
     render(<LoginForm />);
 
     completar("dueno@puntoios.com", "secreta123");
@@ -72,7 +127,6 @@ describe("LoginForm", () => {
 
   it("si se desmarca el tick, no mantiene la sesión y borra el email recordado", async () => {
     localStorage.setItem("puntoios.email", "viejo@puntoios.com");
-    mocks.signIn.mockResolvedValue(undefined);
     render(<LoginForm />);
 
     completar("dueno@puntoios.com", "secreta123");
@@ -104,7 +158,6 @@ describe("LoginForm", () => {
   });
 
   it("ingresa con Google y lleva al panel", async () => {
-    mocks.signInWithGoogle.mockResolvedValue(undefined);
     render(<LoginForm />);
 
     fireEvent.click(screen.getByRole("button", { name: "Continuar con Google" }));
@@ -132,11 +185,12 @@ describe("LoginForm", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Falta la configuración de Firebase.");
   });
 
-  it("si ya hay sesión, redirige al panel", async () => {
+  it("si ya hay sesión, respeta el tipo de cuenta", async () => {
     mocks.auth.status = "signedIn";
+    mocks.sesion = { tipo: "cliente", email: "ana@gmail.com", nombre: "Ana" };
     render(<LoginForm />);
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/panel"));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/mi-cuenta"));
   });
 
   describe("crear cuenta", () => {
@@ -163,7 +217,6 @@ describe("LoginForm", () => {
     });
 
     it("crea la cuenta y lleva al panel", async () => {
-      mocks.signUp.mockResolvedValue(undefined);
       render(<LoginForm />);
 
       abrirRegistro();

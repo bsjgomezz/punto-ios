@@ -40,7 +40,7 @@ public static class DependencyInjection
         });
         services.AddScoped<IUsuarioRepositorio, UsuarioRepositorio>();
         services.AddScoped<IRolRepositorio, RolRepositorio>();
-        services.AddScoped<ISolicitudAccesoRepositorio, SolicitudAccesoRepositorio>();
+        services.AddScoped<ICuentaClienteRepositorio, CuentaClienteRepositorio>();
         services.AddScoped<IClienteRepositorio, ClienteRepositorio>();
         services.AddScoped<IDispositivoRepositorio, DispositivoRepositorio>();
         services.AddScoped<IOrdenReparacionRepositorio, OrdenReparacionRepositorio>();

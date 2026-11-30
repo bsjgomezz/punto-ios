@@ -1,13 +1,13 @@
 import { Suspense } from "react";
-import { RequireAuth } from "@/features/auth/require-auth";
+import { RequirePersonal } from "@/features/auth/require-personal";
 import { CelularDetalle } from "@/features/celulares/celular-detalle";
 
 async function Detalle({ params }: PageProps<"/celulares/[id]">) {
   const { id } = await params;
   return (
-    <RequireAuth>
+    <RequirePersonal>
       <CelularDetalle id={id} />
-    </RequireAuth>
+    </RequirePersonal>
   );
 }
 

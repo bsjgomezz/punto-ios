@@ -14,21 +14,21 @@ vi.mock("@/features/auth/auth-provider", () => ({
 
 import { ReparacionesPage } from "./reparaciones-page";
 
-const me = (rol: string, usuarioId = "tec-1") => ({
+const me = (rol: string, permisos: string[], usuarioId = "tec-1") => ({
   uid: "u",
   email: "a@b.com",
   emailVerificado: true,
   nombre: null,
   usuarioId,
   rol,
-  permisos: ["reparaciones.ver"],
+  permisos,
 });
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
 
-function stubApi(rol: string) {
+function stubApi(rol: string, permisos = ["reparaciones.ver"]) {
   const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url) => {
-    if (url.includes("/api/v1/me")) return Promise.resolve(json(me(rol)));
+    if (url.includes("/api/v1/me")) return Promise.resolve(json(me(rol, permisos)));
     return Promise.resolve(json({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 }));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -47,7 +47,7 @@ afterEach(() => {
 describe("ReparacionesPage — filtros de la bandeja", () => {
   it("a un técnico le muestra solo sus órdenes activas por defecto", async () => {
     mocks.getIdToken.mockResolvedValue("t");
-    const fetchMock = stubApi("Técnico");
+    const fetchMock = stubApi("Técnico", ["reparaciones.ver", "reparaciones.trabajo_tecnico"]);
 
     render(<ReparacionesPage />);
 
@@ -61,7 +61,7 @@ describe("ReparacionesPage — filtros de la bandeja", () => {
 
   it("a un rol que no es técnico no le muestra 'Solo mis reparaciones' ni filtra por técnico", async () => {
     mocks.getIdToken.mockResolvedValue("t");
-    const fetchMock = stubApi("Recepción");
+    const fetchMock = stubApi("Recepción", ["reparaciones.ver", "reparaciones.recepcion"]);
 
     render(<ReparacionesPage />);
 
@@ -87,11 +87,34 @@ describe("ReparacionesPage — filtros de la bandeja", () => {
 
   it("si el técnico desmarca 'Solo mis reparaciones' pide sin filtrar por técnico", async () => {
     mocks.getIdToken.mockResolvedValue("t");
-    const fetchMock = stubApi("Técnico");
+    const fetchMock = stubApi("Técnico", ["reparaciones.ver", "reparaciones.trabajo_tecnico"]);
     render(<ReparacionesPage />);
     fireEvent.click(await screen.findByLabelText("Solo mis reparaciones"));
 
     await waitFor(() => expect(pedidosDeLista(fetchMock)).toHaveLength(2));
     expect(pedidosDeLista(fetchMock)[1]).not.toContain("tecnicoId");
+  });
+
+  it("no filtra por técnico aunque el rol se llame Técnico si no tiene los permisos de técnico", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi("Técnico", ["reparaciones.ver", "reparaciones.recepcion"]);
+
+    render(<ReparacionesPage />);
+
+    expect(await screen.findByLabelText("Solo activas")).toBeChecked();
+    await waitFor(() => expect(pedidosDeLista(fetchMock)).toHaveLength(1));
+    expect(screen.queryByLabelText("Solo mis reparaciones")).not.toBeInTheDocument();
+    expect(pedidosDeLista(fetchMock)[0]).not.toContain("tecnicoId");
+  });
+
+  it("filtra por técnico aunque el rol se llame de otra manera si tiene los permisos", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi("Armador de equipos", ["reparaciones.ver", "reparaciones.trabajo_tecnico"]);
+
+    render(<ReparacionesPage />);
+
+    expect(await screen.findByLabelText("Solo mis reparaciones")).toBeChecked();
+    await waitFor(() => expect(pedidosDeLista(fetchMock)).toHaveLength(1));
+    expect(pedidosDeLista(fetchMock)[0]).toContain("tecnicoId=tec-1");
   });
 });

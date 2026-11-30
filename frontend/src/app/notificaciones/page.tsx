@@ -1,10 +1,10 @@
-import { RequireAuth } from "@/features/auth/require-auth";
+import { RequirePersonal } from "@/features/auth/require-personal";
 import { NotificacionesPage } from "@/features/notificaciones/notificaciones-page";
 
 export default function NotificacionesRoute() {
   return (
-    <RequireAuth>
+    <RequirePersonal>
       <NotificacionesPage />
-    </RequireAuth>
+    </RequirePersonal>
   );
 }

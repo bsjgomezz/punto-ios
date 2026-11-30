@@ -1,10 +1,10 @@
-import { RequireAuth } from "@/features/auth/require-auth";
+import { RequirePersonal } from "@/features/auth/require-personal";
 import { CelularesPage } from "@/features/celulares/celulares-page";
 
 export default function CelularesRoute() {
   return (
-    <RequireAuth>
+    <RequirePersonal>
       <CelularesPage />
-    </RequireAuth>
+    </RequirePersonal>
   );
 }

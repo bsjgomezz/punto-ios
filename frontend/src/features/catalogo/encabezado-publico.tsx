@@ -1,11 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useAuth } from "@/features/auth/auth-provider";
+import { useSesion } from "@/features/auth/use-sesion";
 
-/** Encabezado de las páginas públicas: marca y accesos (seguimiento, y "Panel" si ya hay sesión o "Ingresar" si no). */
+/** Encabezado de las páginas públicas: marca y accesos según el tipo de sesión. */
 export function EncabezadoPublico() {
-  const { status } = useAuth();
+  const { estado } = useSesion();
+  const acceso =
+    estado === "personal"
+      ? { href: "/panel", texto: "Panel" }
+      : estado === "cliente"
+        ? { href: "/mi-cuenta", texto: "Mi cuenta" }
+        : { href: "/ingresar", texto: "Ingresar" };
+
   return (
     <header className="cat-encabezado">
       <Link href="/" className="cat-logo">
@@ -18,15 +25,9 @@ export function EncabezadoPublico() {
             <Link href="/seguimiento">Seguí tu reparación</Link>
           </li>
           <li>
-            {status === "signedIn" ? (
-              <Link href="/panel" className="cat-nav-acceso">
-                Panel
-              </Link>
-            ) : (
-              <Link href="/ingresar" className="cat-nav-acceso">
-                Ingresar
-              </Link>
-            )}
+            <Link href={acceso.href} className="cat-nav-acceso">
+              {acceso.texto}
+            </Link>
           </li>
         </ul>
       </nav>

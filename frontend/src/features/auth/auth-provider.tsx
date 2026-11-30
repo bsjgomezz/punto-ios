@@ -32,11 +32,12 @@ type AuthContextValue = {
   /** Mensaje cuando falta la configuración de Firebase; null si está todo bien. */
   configError: string | null;
   /** `remember`: true mantiene la sesión abierta en este dispositivo; false la cierra al cerrar el navegador. */
-  signIn: (email: string, password: string, remember: boolean) => Promise<void>;
+  /** Devuelve el ID Token flamante para poder consultar el tipo de sesión justo después de ingresar. */
+  signIn: (email: string, password: string, remember: boolean) => Promise<string>;
   /** Crea la cuenta con email y contraseña, deja la sesión abierta y manda el correo de verificación. */
-  signUp: (email: string, password: string, remember: boolean) => Promise<void>;
+  signUp: (email: string, password: string, remember: boolean) => Promise<string>;
   /** Con Google no hay registro aparte: si la cuenta no existe, Firebase la crea al ingresar. */
-  signInWithGoogle: (remember: boolean) => Promise<void>;
+  signInWithGoogle: (remember: boolean) => Promise<string>;
   signOut: () => Promise<void>;
 };
 
@@ -78,7 +79,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn: async (email, password, remember) => {
         if (!auth) throw new Error(configError ?? "Firebase no está disponible.");
         await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
-        await signInWithEmailAndPassword(auth, email, password);
+        const credencial = await signInWithEmailAndPassword(auth, email, password);
+        return credencial.user.getIdToken();
       },
       signUp: async (email, password, remember) => {
         if (!auth) throw new Error(configError ?? "Firebase no está disponible.");
@@ -86,11 +88,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const credencial = await createUserWithEmailAndPassword(auth, email, password);
         // Si el correo no sale (cuota, red), la cuenta igual queda creada: el aviso del panel permite reenviarlo.
         await sendEmailVerification(credencial.user).catch(() => undefined);
+        return credencial.user.getIdToken();
       },
       signInWithGoogle: async (remember) => {
         if (!auth) throw new Error(configError ?? "Firebase no está disponible.");
         await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
-        await signInWithPopup(auth, new GoogleAuthProvider());
+        const credencial = await signInWithPopup(auth, new GoogleAuthProvider());
+        return credencial.user.getIdToken();
       },
       signOut: async () => {
         if (auth) await firebaseSignOut(auth);

@@ -24,8 +24,11 @@ using PuntoIOS.Application.Features.Dispositivos.HistorialDispositivo;
 using PuntoIOS.Application.Features.Dispositivos.ListarDispositivos;
 using PuntoIOS.Application.Features.Dispositivos.ObtenerDispositivo;
 using PuntoIOS.Application.Features.Dispositivos.RevelarImei;
+using PuntoIOS.Application.Features.Identidad.ActualizarRol;
 using PuntoIOS.Application.Features.Identidad.ActualizarUsuario;
-using PuntoIOS.Application.Features.Identidad.DescartarSolicitudAcceso;
+using PuntoIOS.Application.Features.Identidad.CrearRol;
+using PuntoIOS.Application.Features.Identidad.CrearUsuarioDesdeCuenta;
+using PuntoIOS.Application.Features.Identidad.EliminarRol;
 using PuntoIOS.Application.Features.Identidad.EliminarUsuario;
 using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Notificaciones.ConsultarNotificaciones;
@@ -49,9 +52,11 @@ using PuntoIOS.Application.Features.Reparaciones.RecibirEquipo;
 using PuntoIOS.Application.Features.Reparaciones.ResponderPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.VerDesbloqueo;
 using PuntoIOS.Application.Features.Identidad.IdentificarUsuario;
+using PuntoIOS.Application.Features.Identidad.ListarCuentasCliente;
+using PuntoIOS.Application.Features.Identidad.ListarPermisos;
 using PuntoIOS.Application.Features.Identidad.ListarRoles;
-using PuntoIOS.Application.Features.Identidad.ListarSolicitudesAcceso;
 using PuntoIOS.Application.Features.Identidad.ListarUsuarios;
+using PuntoIOS.Application.Features.Identidad.ObtenerSesion;
 using PuntoIOS.Application.Features.Identidad.ObtenerUsuarioActual;
 using PuntoIOS.Application.Features.Identidad.RegistrarUsuario;
 using PuntoIOS.Domain.Identidad;
@@ -71,11 +76,16 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ObtenerUsuarioActualHandler>();
         services.AddScoped<ListarUsuariosHandler>();
         services.AddScoped<ListarRolesHandler>();
+        services.AddScoped<ListarPermisosHandler>();
+        services.AddScoped<CrearRolHandler>();
+        services.AddScoped<ActualizarRolHandler>();
+        services.AddScoped<EliminarRolHandler>();
         services.AddScoped<RegistrarUsuarioHandler>();
         services.AddScoped<ActualizarUsuarioHandler>();
         services.AddScoped<EliminarUsuarioHandler>();
-        services.AddScoped<ListarSolicitudesAccesoHandler>();
-        services.AddScoped<DescartarSolicitudAccesoHandler>();
+        services.AddScoped<ObtenerSesionHandler>();
+        services.AddScoped<ListarCuentasClienteHandler>();
+        services.AddScoped<CrearUsuarioDesdeCuentaHandler>();
         services.AddScoped<CrearClienteHandler>();
         services.AddScoped<BuscarClientesHandler>();
         services.AddScoped<ObtenerClienteHandler>();
@@ -158,7 +168,9 @@ public static class ServiceCollectionExtensions
             .SetDefaultPolicy(new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()
                 .RequireClaim(FirebaseClaims.UsuarioId)
-                .Build());
+                .Build())
+            // /sesion responde también a las cuentas de cliente, que no tienen claim de usuario local.
+            .AddPolicy(Politicas.SesionValida, policy => policy.RequireAuthenticatedUser());
 
         foreach (var codigo in Permisos.Catalogo.Keys)
         {

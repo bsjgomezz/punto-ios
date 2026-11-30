@@ -9,12 +9,11 @@ public sealed record RegistrarUsuarioCommand(string Email, string Nombre, Guid R
 
 /// <summary>
 /// Da de alta un usuario por email. Podrá ingresar cuando inicie sesión con ese email verificado.
-/// Las solicitudes de acceso pendientes con ese email se borran en el mismo guardado: ya no hay nada que habilitar.
+/// Las cuentas de cliente con ese email siguen existiendo; solo dejan de figurar en el listado al ser personal.
 /// </summary>
 public sealed class RegistrarUsuarioHandler(
     IUsuarioRepositorio usuarios,
     IRolRepositorio roles,
-    ISolicitudAccesoRepositorio solicitudes,
     TimeProvider reloj)
 {
     public async Task<Resultado<UsuarioDto>> HandleAsync(RegistrarUsuarioCommand comando, CancellationToken ct)
@@ -43,7 +42,6 @@ public sealed class RegistrarUsuarioHandler(
 
         var usuario = Usuario.Registrar(email, comando.Nombre, rol, reloj.GetUtcNow());
         usuarios.Agregar(usuario);
-        await solicitudes.EliminarPorEmailAsync(email, ct);
         await usuarios.GuardarCambiosAsync(ct);
 
         return Resultado<UsuarioDto>.Ok(UsuarioDto.Desde(usuario));

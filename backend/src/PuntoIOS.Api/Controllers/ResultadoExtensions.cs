@@ -17,6 +17,7 @@ public static class ResultadoExtensions
         {
             TipoError.NoEncontrado => StatusCodes.Status404NotFound,
             TipoError.Conflicto => StatusCodes.Status409Conflict,
+            TipoError.EntidadNoProcesable => StatusCodes.Status422UnprocessableEntity,
             TipoError.DemasiadasSolicitudes => StatusCodes.Status429TooManyRequests,
             _ => StatusCodes.Status400BadRequest,
         };

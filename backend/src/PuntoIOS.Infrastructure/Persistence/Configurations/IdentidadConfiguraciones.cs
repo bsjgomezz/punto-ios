@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using PuntoIOS.Domain.Cuentas;
 using PuntoIOS.Domain.Identidad;
 
 namespace PuntoIOS.Infrastructure.Persistence.Configurations;
@@ -24,10 +25,19 @@ internal sealed class RolConfiguration : IEntityTypeConfiguration<Rol>
         builder.ToTable("roles");
         builder.HasKey(r => r.Id);
         builder.Property(r => r.Id).HasColumnName("id").ValueGeneratedNever();
-        builder.Property(r => r.Nombre).HasColumnName("nombre").HasMaxLength(80).IsRequired();
-        builder.Property(r => r.Descripcion).HasColumnName("descripcion").HasMaxLength(300).IsRequired();
+        builder.Property(r => r.Nombre).HasColumnName("nombre").HasMaxLength(Rol.NombreMaximo).IsRequired();
+        builder.Property(r => r.NombreNormalizado).HasColumnName("nombre_normalizado")
+            .HasMaxLength(Rol.NombreMaximo).IsRequired();
+        builder.Property(r => r.Descripcion).HasColumnName("descripcion")
+            .HasMaxLength(Rol.DescripcionMaxima).IsRequired();
         builder.Property(r => r.EsDeSistema).HasColumnName("es_de_sistema");
-        builder.HasIndex(r => r.Nombre).IsUnique();
+
+        // xmin es la columna de sistema de PostgreSQL que identifica la versión de la fila. Npgsql la actualiza
+        // sola y la usa en el WHERE de los UPDATE/DELETE como token de concurrencia optimista.
+        builder.Property(r => r.Version).HasColumnName("xmin")
+            .ValueGeneratedOnAddOrUpdate().IsConcurrencyToken();
+
+        builder.HasIndex(r => r.NombreNormalizado).IsUnique();
 
         builder.HasMany(r => r.Permisos).WithOne().HasForeignKey(rp => rp.RolId).OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(r => r.Permisos).UsePropertyAccessMode(PropertyAccessMode.Field);
@@ -83,20 +93,22 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         // queda para Administrador, Admin2 y Gestión (los tres reciben todo el catálogo, ver abajo).
         // Costos de celulares (S22, celulares.ver_costos): igual, solo Administrador, Admin2 y Gestión; Recepción y Técnico no.
 
-        // Gestión opera todo el taller (todo el catálogo) salvo la administración de usuarios y roles. Se calcula desde el
-        // catálogo: un permiso nuevo que no sea de administración también le llega en la próxima migración.
-        string[] administracion = [Permisos.UsuariosVer, Permisos.UsuariosGestionar, Permisos.RolesVer];
+        // Gestión opera todo el taller salvo la administración de usuarios y roles. Admin2 hace todo lo que hace el
+        // Administrador excepto gestionar roles (S23.7): ese permiso es exclusivo del Administrador. Se calcula desde el
+        // catálogo: un permiso nuevo que no sea de administración también les llega en la próxima migración.
+        string[] administracion =
+        [
+            Permisos.UsuariosVer, Permisos.UsuariosGestionar, Permisos.RolesVer, Permisos.RolesGestionar,
+        ];
         var gestion = Permisos.Catalogo.Keys.Except(administracion);
+        var admin2 = Permisos.Catalogo.Keys.Except([Permisos.RolesGestionar]);
 
-        // Admin2 tiene exactamente los mismos permisos que el Administrador: se siembra desde el catálogo completo (igual
-        // que el Administrador), así cualquier permiso que se agregue en el futuro se le concede automáticamente en la
-        // migración que lo siembra, sin tener que acordarse de sumarlo a mano.
         builder.HasData(
             Permisos.Catalogo.Keys.Select(c => new RolPermiso(RolesDeSistema.AdministradorId, c))
                 .Concat(recepcion.Select(c => new RolPermiso(RolesDeSistema.RecepcionVentasId, c)))
                 .Concat(tecnico.Select(c => new RolPermiso(RolesDeSistema.TecnicoId, c)))
                 .Concat(gestion.Select(c => new RolPermiso(RolesDeSistema.GestionId, c)))
-                .Concat(Permisos.Catalogo.Keys.Select(c => new RolPermiso(RolesDeSistema.Admin2Id, c))));
+                .Concat(admin2.Select(c => new RolPermiso(RolesDeSistema.Admin2Id, c))));
     }
 }
 
@@ -124,25 +136,25 @@ internal sealed class UsuarioConfiguration : IEntityTypeConfiguration<Usuario>
 }
 
 /// <summary>
-/// Solicitudes de acceso: del sistema entero (sin local ni filtro global, igual que <see cref="Usuario"/>).
-/// Una por cuenta de Firebase (uid único); el email se indexa para excluir los ya registrados y borrarlas al registrar.
+/// Cuentas de cliente: del sistema entero (sin local ni filtro global, igual que <see cref="Usuario"/>).
+/// Una por cuenta de Firebase (uid único); el email se indexa para buscar y excluir las que ya son personal.
 /// </summary>
-internal sealed class SolicitudAccesoConfiguration : IEntityTypeConfiguration<SolicitudAcceso>
+internal sealed class CuentaClienteConfiguration : IEntityTypeConfiguration<CuentaCliente>
 {
-    public void Configure(EntityTypeBuilder<SolicitudAcceso> builder)
+    public void Configure(EntityTypeBuilder<CuentaCliente> builder)
     {
-        builder.ToTable("solicitudes_acceso");
-        builder.HasKey(s => s.Id);
-        builder.Property(s => s.Id).HasColumnName("id").ValueGeneratedNever();
-        builder.Property(s => s.FirebaseUid).HasColumnName("firebase_uid")
-            .HasMaxLength(SolicitudAcceso.LargoMaximoFirebaseUid).IsRequired();
-        builder.Property(s => s.Email).HasColumnName("email").HasMaxLength(SolicitudAcceso.LargoMaximoEmail).IsRequired();
-        builder.Property(s => s.EmailVerificado).HasColumnName("email_verificado");
-        builder.Property(s => s.Nombre).HasColumnName("nombre").HasMaxLength(SolicitudAcceso.LargoMaximoNombre);
-        builder.Property(s => s.CreadaEn).HasColumnName("creada_en");
-        builder.Property(s => s.UltimaVezEn).HasColumnName("ultima_vez_en");
+        builder.ToTable("cuentas_cliente");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(c => c.FirebaseUid).HasColumnName("firebase_uid")
+            .HasMaxLength(CuentaCliente.LargoMaximoFirebaseUid).IsRequired();
+        builder.Property(c => c.Email).HasColumnName("email").HasMaxLength(CuentaCliente.LargoMaximoEmail).IsRequired();
+        builder.Property(c => c.EmailVerificado).HasColumnName("email_verificado");
+        builder.Property(c => c.Nombre).HasColumnName("nombre").HasMaxLength(CuentaCliente.LargoMaximoNombre);
+        builder.Property(c => c.CreadaEn).HasColumnName("creada_en");
+        builder.Property(c => c.UltimoIngresoEn).HasColumnName("ultimo_ingreso_en");
 
-        builder.HasIndex(s => s.FirebaseUid).IsUnique();
-        builder.HasIndex(s => s.Email);
+        builder.HasIndex(c => c.FirebaseUid).IsUnique();
+        builder.HasIndex(c => c.Email);
     }
 }

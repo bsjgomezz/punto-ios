@@ -6,6 +6,7 @@ import { PasswordInput } from "@/components/password-input";
 import { describeAuthError } from "./auth-errors";
 import { useAuth } from "./auth-provider";
 import { readRememberedEmail, writeRememberedEmail } from "./remembered-email";
+import { consultarSesion, destinoTrasIngresar, type Sesion } from "./use-sesion";
 
 const noSubscribe = () => () => {};
 
@@ -14,8 +15,17 @@ const LARGO_MINIMO_CONTRASENA = 6;
 
 type Modo = "ingresar" | "registrarse";
 
-export function LoginForm() {
-  const { status, signIn, signUp, signInWithGoogle, configError } = useAuth();
+/** Si /sesion falla, el panel igual está protegido por RequirePersonal: no bloqueamos el ingreso por eso. */
+async function sesionTrasIngresar(token: string): Promise<Sesion | null> {
+  try {
+    return await consultarSesion(token);
+  } catch {
+    return null;
+  }
+}
+
+export function LoginForm({ volver }: { volver?: string } = {}) {
+  const { status, user, signIn, signUp, signInWithGoogle, configError } = useAuth();
   const router = useRouter();
   const [modo, setModo] = useState<Modo>("ingresar");
   const [error, setError] = useState<string | null>(null);
@@ -24,9 +34,23 @@ export function LoginForm() {
   const rememberedEmail = useSyncExternalStore(noSubscribe, readRememberedEmail, () => "");
   const registrando = modo === "registrarse";
 
+  // Si ya venía con sesión (por ejemplo desde el encabezado), también respeta el tipo de cuenta y el "volver".
   useEffect(() => {
-    if (status === "signedIn") router.replace("/panel");
-  }, [status, router]);
+    if (status !== "signedIn" || !user) return;
+    let activo = true;
+    user
+      .getIdToken()
+      .then((token: string) => consultarSesion(token))
+      .then((sesion) => {
+        if (activo) router.replace(destinoTrasIngresar(sesion, volver));
+      })
+      .catch(() => {
+        if (activo) router.replace(destinoTrasIngresar(null, volver));
+      });
+    return () => {
+      activo = false;
+    };
+  }, [status, user, volver, router]);
 
   function cambiarModo() {
     setModo(registrando ? "ingresar" : "registrarse");
@@ -58,10 +82,12 @@ export function LoginForm() {
     setError(null);
     setSubmitting(true);
     try {
-      if (registrando) await signUp(email, password, remember);
-      else await signIn(email, password, remember);
+      const token = registrando
+        ? await signUp(email, password, remember)
+        : await signIn(email, password, remember);
       writeRememberedEmail(remember ? email : null);
-      router.replace("/panel");
+      const sesion = await sesionTrasIngresar(token);
+      router.replace(destinoTrasIngresar(sesion, volver));
     } catch (caught) {
       setError(describeAuthError(caught));
       setSubmitting(false);
@@ -75,9 +101,10 @@ export function LoginForm() {
     setError(null);
     setSubmitting(true);
     try {
-      await signInWithGoogle(remember);
+      const token = await signInWithGoogle(remember);
       if (!remember) writeRememberedEmail(null);
-      router.replace("/panel");
+      const sesion = await sesionTrasIngresar(token);
+      router.replace(destinoTrasIngresar(sesion, volver));
     } catch (caught) {
       setError(describeAuthError(caught));
       setSubmitting(false);

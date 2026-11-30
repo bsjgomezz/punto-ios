@@ -1,14 +1,15 @@
 import Link from "next/link";
-import { RequireAuth } from "@/features/auth/require-auth";
+import { RequirePersonal } from "@/features/auth/require-personal";
 import { ServerIdentity } from "@/features/auth/server-identity";
 import { SessionBar } from "@/features/auth/session-bar";
 import { TuCuenta } from "@/features/auth/tu-cuenta";
 import { LinkCelulares } from "@/features/celulares/link-celulares";
+import { LinkRoles } from "@/features/roles/link-roles";
 import { LinkUsuarios } from "@/features/usuarios/link-usuarios";
 
 export default function PanelPage() {
   return (
-    <RequireAuth>
+    <RequirePersonal>
       <main className="shell shell-wide">
         <header className="panel-head">
           <p className="brand">
@@ -40,6 +41,7 @@ export default function PanelPage() {
                 <span className="panel-link-hint">Avisos de presupuestos y reparaciones</span>
               </Link>
               <LinkUsuarios />
+              <LinkRoles />
             </nav>
 
             <ServerIdentity />
@@ -48,6 +50,6 @@ export default function PanelPage() {
           <TuCuenta />
         </div>
       </main>
-    </RequireAuth>
+    </RequirePersonal>
   );
 }

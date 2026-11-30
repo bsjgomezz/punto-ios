@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RequirePersonal } from "@/features/auth/require-personal";
 import { StatusBoard } from "@/features/sistema/status-board";
 
 export const metadata: Metadata = {
@@ -10,7 +11,8 @@ export const metadata: Metadata = {
 /** Estado del servidor y de la base (era la página inicial antes del catálogo público, S23). */
 export default function EstadoPage() {
   return (
-    <main className="shell">
+    <RequirePersonal>
+      <main className="shell">
       <p className="brand">
         <span className="brand-mark" aria-hidden="true" />
         Taller y local de iPhone
@@ -30,6 +32,7 @@ export default function EstadoPage() {
       <p className="footnote">
         Esta pantalla confirma que el servidor y la base de datos responden.
       </p>
-    </main>
+      </main>
+    </RequirePersonal>
   );
 }

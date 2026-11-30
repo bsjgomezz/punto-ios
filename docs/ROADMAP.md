@@ -80,6 +80,14 @@ Reemplaza los 15 estados por 9 (ver SDD §6). Cada botón de cambio de estado ll
 - S23.5 Plazo de retiro vencido: marca "Plazo vencido" en el panel y notificación interna al cumplirse los 30 días.
 **Aceptación:** una reparación recorre pedido web → recibido → diagnóstico → presupuesto enviado → aprobado desde el portal → terminada → entregada, y también los caminos de rechazo y "no realizarlo", con historial y avisos al cliente.
 
+### Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)
+Orden acordado: S23.6 → S23.7 → S23.4/S23.5 (Fase 8b) → S23.8 → S23.9 → S23.10. Decisiones: pedido sin pago online (pago y retiro/envío se coordinan por WhatsApp; Mercado Pago después); retiro en el local o envío con costo a coordinar. Plan: `docs/planes/F8c-cuentas-roles-tienda.md`.
+- S23.6 Separar clientes y personal: toda cuenta que no es del personal es cuenta de cliente (`/mi-cuenta`), nunca ve el panel; el admin pasa una cuenta a personal; se retiran las solicitudes de acceso. ✅ *Verificado 2026-11-29: `dotnet test -c Release` 889/889 (682 unitarias, 3 arquitectura, 204 integración); `npx vitest run` 447/447; `npm run lint` y `npx tsc --noEmit` sin errores. Migración `CuentasDeCliente` generada (no aplicada a mano).*
+- S23.7 Gestión de roles y permisos: crear, renombrar y eliminar roles y elegir sus permisos (`roles.gestionar`); Administrador protegido; auditado. ✅ *Verificado 2026-11-30: `dotnet test -c Release` 905/905 (690 unitarias, 3 arquitectura, 212 integración); `npx vitest run` 462/462; `npm run lint` y `npx tsc --noEmit` sin errores. Migración `GestionDeRoles` generada (no aplicada a mano).*
+- S23.8 Perfil del cliente: foto, nombre, apellido, teléfono, localidad y provincia; vincular reparaciones con el código de seguimiento; historial de compras.
+- S23.9 Accesorios (adelanta S27/S28): productos y variantes (tipo, modelo compatible, precio, costo, stock, stock mínimo, fotos), movimientos de stock y catálogo público de accesorios.
+- S23.10 Carrito y pedidos: carrito (navegador sin sesión, cuenta con sesión), pedido que reserva stock con vencimiento, notificación interna, sección Pedidos en el panel (pendiente → preparado → entregado / cancelado).
+
 ### Fase 9 — Reservas y ventas → Hito B
 - S24 Reserva con seña (duración configurable, saldo, vencimiento) con control de concurrencia.
 - S25 Vencimiento automático y notificaciones de reserva.

@@ -17,6 +17,9 @@ public interface IUsuarioRepositorio
     /// <summary>Cantidad de usuarios activos cuyo rol concede el permiso indicado.</summary>
     Task<int> ContarActivosConPermisoAsync(string permiso, CancellationToken ct);
 
+    /// <summary>Cantidad de usuarios activos que tienen asignado el rol indicado (ID fijo de roles de sistema).</summary>
+    Task<int> ContarActivosConRolAsync(Guid rolId, CancellationToken ct);
+
     void Agregar(Usuario usuario);
 
     /// <summary>

@@ -1,4 +1,5 @@
 using PuntoIOS.Application.Common.Results;
+using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Identidad.ActualizarUsuario;
 using PuntoIOS.Application.Features.Identidad.RegistrarUsuario;
 using PuntoIOS.Domain.Identidad;
@@ -13,12 +14,17 @@ public class GestionDeUsuariosTests
     private readonly Rol _tecnico = Roles.Tecnico();
     private readonly UsuarioRepositorioEnMemoria _repo = new();
 
-    private readonly SolicitudAccesoRepositorioEnMemoria _solicitudes = new();
-
     private RegistrarUsuarioHandler Registrar() =>
-        new(_repo, new RolRepositorioEnMemoria(_admin, _tecnico), _solicitudes, new RelojFijo(Ahora));
+        new(_repo, new RolRepositorioEnMemoria(_admin, _tecnico), new RelojFijo(Ahora));
 
-    private ActualizarUsuarioHandler Actualizar() => new(_repo, new RolRepositorioEnMemoria(_admin, _tecnico));
+    private ActualizarUsuarioHandler Actualizar(Guid? usuarioActual = null) =>
+        new(_repo, new RolRepositorioEnMemoria(_admin, _tecnico), new UsuarioActualFijo(usuarioActual));
+
+    private sealed class UsuarioActualFijo(Guid? usuarioId) : ICurrentUserAccessor
+    {
+        public CurrentUser? GetCurrentUser() =>
+            new("uid", "a@b.com", true, null, usuarioId, RolesDeSistema.Administrador);
+    }
 
     [Fact]
     public async Task Registrar_crea_el_usuario_con_email_normalizado()
@@ -30,19 +36,6 @@ public class GestionDeUsuariosTests
         Assert.Equal(RolesDeSistema.Tecnico, resultado.Valor.Rol);
         Assert.False(resultado.Valor.Vinculado);
         Assert.Single(_repo.Usuarios);
-    }
-
-    [Fact]
-    public async Task Registrar_borra_las_solicitudes_de_acceso_con_ese_email()
-    {
-        _solicitudes.Agregar(SolicitudAcceso.Registrar("uid-ana", "ana@taller.com", true, "Ana", Ahora));
-        _solicitudes.Agregar(SolicitudAcceso.Registrar("uid-otro", "otro@taller.com", false, null, Ahora));
-
-        var resultado = await Registrar().HandleAsync(new RegistrarUsuarioCommand("Ana@Taller.com", "Ana", _tecnico.Id), default);
-
-        Assert.True(resultado.EsExitoso);
-        Assert.Equal("uid-otro", Assert.Single(_solicitudes.Solicitudes).FirebaseUid);
-        Assert.Equal(1, _repo.Guardados);
     }
 
     [Theory]
@@ -117,5 +110,43 @@ public class GestionDeUsuariosTests
 
         Assert.True(resultado.EsExitoso);
         Assert.False(a.Activo);
+    }
+
+    [Fact]
+    public async Task Un_administrador_no_puede_cambiar_su_propio_rol_ni_desactivarse()
+    {
+        var a = Usuario.Registrar("a@x.com", "A", _admin, Ahora);
+        var b = Usuario.Registrar("b@x.com", "B", _admin, Ahora);
+        _repo.Usuarios.AddRange([a, b]);
+
+        var degradar = await Actualizar(a.Id).HandleAsync(
+            new ActualizarUsuarioCommand(a.Id, _tecnico.Id, null), default);
+        var desactivar = await Actualizar(a.Id).HandleAsync(
+            new ActualizarUsuarioCommand(a.Id, null, false), default);
+
+        Assert.Equal("administrador_protegido", degradar.Error!.Codigo);
+        Assert.Equal("administrador_protegido", desactivar.Error!.Codigo);
+        Assert.True(a.Activo);
+        Assert.Equal(RolesDeSistema.AdministradorId, a.RolId);
+    }
+
+    [Fact]
+    public async Task El_ultimo_administrador_por_rol_no_se_puede_degradar_aunque_haya_admin2()
+    {
+        var admin = Usuario.Registrar("admin@x.com", "Admin", _admin, Ahora);
+        var rolAdmin2 = new Rol(RolesDeSistema.Admin2Id, RolesDeSistema.Admin2, "Todo", true);
+        foreach (var permiso in Permisos.Catalogo.Keys)
+        {
+            rolAdmin2.Conceder(permiso);
+        }
+
+        var segundo = Usuario.Registrar("admin2@x.com", "Admin2", rolAdmin2, Ahora);
+        _repo.Usuarios.AddRange([admin, segundo]);
+
+        var resultado = await Actualizar(segundo.Id).HandleAsync(
+            new ActualizarUsuarioCommand(admin.Id, _tecnico.Id, null), default);
+
+        Assert.Equal("ultimo_administrador", resultado.Error!.Codigo);
+        Assert.Equal(RolesDeSistema.AdministradorId, admin.RolId);
     }
 }

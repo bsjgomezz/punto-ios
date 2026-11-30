@@ -8,6 +8,7 @@ using PuntoIOS.Api.CatalogoPublico;
 using PuntoIOS.Api.Configuration;
 using PuntoIOS.Api.Extensions;
 using PuntoIOS.Api.Health;
+using PuntoIOS.Api.Sesion;
 using PuntoIOS.Infrastructure;
 using PuntoIOS.Infrastructure.Persistence;
 
@@ -81,6 +82,7 @@ builder.Services.AddInfrastructure(
     sp => sp.GetRequiredService<IConfiguration>()["Archivos:Carpeta"]);
 builder.Services.AddCasosDeUso();
 builder.Services.AddLimitesDelCatalogoPublico();
+builder.Services.AddLimitesDeSesion();
 
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresReadyCheck>("postgres", tags: ["ready"]);

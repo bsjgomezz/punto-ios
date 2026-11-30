@@ -1,0 +1,122 @@
+/* Roles y permisos: se importa desde la ruta /roles para no cargarlo en el catálogo público. */
+.roles-lista .rol-fila {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+
+.rol-encabezado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  min-width: 0;
+}
+
+.rol-insignia {
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.rol-personas {
+  color: var(--muted);
+  font-size: 0.92rem;
+  text-align: right;
+}
+
+.rol-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  grid-column: 1 / -1;
+}
+
+.rol-ayuda {
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.rol-editor {
+  margin-top: 1.5rem;
+}
+
+.rol-grupos {
+  display: grid;
+  gap: 1rem;
+}
+
+.rol-grupo {
+  margin: 0;
+  padding: 0.85rem 1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.rol-grupo legend {
+  padding: 0 0.35rem;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-weight: 700;
+}
+
+.rol-grupo-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.rol-permisos {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.rol-permiso label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-weight: 600;
+}
+
+.rol-permiso input {
+  margin-top: 0.15rem;
+  accent-color: var(--violet-strong);
+}
+
+.rol-permiso input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.rol-permiso input:disabled + span {
+  color: var(--muted);
+}
+
+.permiso-descripcion {
+  margin: 0.15rem 0 0 1.6rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.dialogo-roles {
+  padding: 1rem 1.15rem;
+}
+
+.dialogo-roles h3 {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+}
+
+@media (max-width: 640px) {
+  .roles-lista .rol-fila {
+    grid-template-columns: 1fr;
+  }
+
+  .rol-personas {
+    text-align: left;
+  }
+}

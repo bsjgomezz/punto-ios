@@ -3,6 +3,7 @@ using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Clientes;
+using PuntoIOS.Domain.Cuentas;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Notificaciones;
@@ -23,7 +24,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<RolPermiso> RolesPermisos => Set<RolPermiso>();
 
-    public DbSet<SolicitudAcceso> SolicitudesAcceso => Set<SolicitudAcceso>();
+    public DbSet<CuentaCliente> CuentasCliente => Set<CuentaCliente>();
 
     public DbSet<Local> Locales => Set<Local>();
 

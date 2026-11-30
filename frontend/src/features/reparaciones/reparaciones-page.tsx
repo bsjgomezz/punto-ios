@@ -23,7 +23,10 @@ export function ReparacionesPage() {
   const me = useMe();
   const router = useRouter();
   const puedeRecibir = me.kind === "listo" && me.me.permisos.includes("reparaciones.crear");
-  const esTecnico = me.kind === "listo" && me.me.rol === "Técnico";
+  const permisos = me.kind === "listo" ? me.me.permisos : [];
+  // La bandeja depende de permisos, no del nombre del rol: se puede renombrar sin cambiar el filtro.
+  const esTecnico =
+    permisos.includes("reparaciones.trabajo_tecnico") && !permisos.includes("reparaciones.recepcion");
   const perfilCargando = me.kind === "cargando";
 
   const [pagina, setPagina] = useState(1);

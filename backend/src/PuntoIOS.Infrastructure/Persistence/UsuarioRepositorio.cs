@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using PuntoIOS.Application.Common.Exceptions;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Domain.Identidad;
@@ -33,6 +35,9 @@ internal sealed class UsuarioRepositorio(PuntoIosDbContext db) : IUsuarioReposit
         db.Usuarios.CountAsync(
             u => u.Activo && db.RolesPermisos.Any(rp => rp.RolId == u.RolId && rp.PermisoCodigo == permiso),
             ct);
+
+    public Task<int> ContarActivosConRolAsync(Guid rolId, CancellationToken ct) =>
+        db.Usuarios.CountAsync(u => u.Activo && u.RolId == rolId, ct);
 
     public void Agregar(Usuario usuario) => db.Usuarios.Add(usuario);
 
@@ -82,4 +87,35 @@ internal sealed class RolRepositorio(PuntoIosDbContext db) : IRolRepositorio
 
     public Task<Rol?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
         db.Roles.Include(r => r.Permisos).FirstOrDefaultAsync(r => r.Id == id, ct);
+
+    public Task<bool> ExisteNombreNormalizadoAsync(string nombreNormalizado, Guid? excluirId, CancellationToken ct) =>
+        db.Roles.AnyAsync(
+            r => r.NombreNormalizado == nombreNormalizado && (!excluirId.HasValue || r.Id != excluirId.Value), ct);
+
+    public Task<int> ContarUsuariosAsync(Guid rolId, CancellationToken ct) =>
+        db.Usuarios.CountAsync(u => u.RolId == rolId, ct);
+
+    public void Agregar(Rol rol) => db.Roles.Add(rol);
+
+    public void Eliminar(Rol rol) => db.Roles.Remove(rol);
+
+    public async Task GuardarCambiosAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictoDeConcurrenciaException();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "IX_roles_nombre_normalizado",
+        })
+        {
+            throw new ConflictoDeNombreDeRolException();
+        }
+    }
 }

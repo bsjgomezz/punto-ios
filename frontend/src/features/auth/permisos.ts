@@ -6,6 +6,7 @@ export const NOMBRES_DE_PERMISO: Record<string, string> = {
   "usuarios.ver": "Ver usuarios del sistema",
   "usuarios.gestionar": "Registrar usuarios, cambiar su rol y activarlos o desactivarlos",
   "roles.ver": "Ver roles y sus permisos",
+  "roles.gestionar": "Crear, renombrar y eliminar roles y cambiar sus permisos",
   "clientes.ver": "Ver y buscar clientes",
   "clientes.crear": "Registrar clientes nuevos",
   "clientes.editar": "Editar los datos de un cliente",

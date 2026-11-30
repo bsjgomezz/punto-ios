@@ -6,6 +6,9 @@ public enum TipoError
     NoEncontrado,
     Conflicto,
 
+    /// <summary>La solicitud está bien formada pero no se puede procesar con los datos indicados (HTTP 422).</summary>
+    EntidadNoProcesable,
+
     /// <summary>
     /// Se superó un límite de solicitudes o quien llama está bloqueado temporalmente (HTTP 429). Si en
     /// <see cref="Error.Datos"/> viene <c>reintentarEnSegundos</c> (int), la API lo devuelve también en el encabezado Retry-After.

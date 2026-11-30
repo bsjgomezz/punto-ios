@@ -32,7 +32,15 @@ Roles iniciales (sembrados en PostgreSQL, **editables**):
 - **Recepción/Ventas:** clientes, recepción de equipos, estados, presupuestos y consultas, ventas, reservas, cobros autorizados. Sin acceso por defecto a costos internos, márgenes ni finanzas globales.
 - **Técnico:** reparaciones asignadas, pruebas, diagnósticos, estados técnicos, trabajos, repuestos usados, fotos y notas técnicas.
 
-Modelo: `Role` ↔ `Permission` (códigos como `repairs.diagnose`, `finance.view`, `devices.view_imei`) ↔ `UserRole`. Los permisos se verifican **siempre en backend** con políticas de autorización; el frontend solo oculta UI.
+Modelo: `Role` ↔ `Permission` (códigos como `repairs.diagnose`, `finance.view`, `devices.view_imei`) ↔ `UserRole`. Los permisos se verifican **siempre en backend** con políticas de autorización; el frontend solo oculta UI. Los roles de sistema tienen IDs fijos (`RolesDeSistema.*Id`); la lógica nunca depende del nombre del rol, que se puede renombrar.
+
+Gestión (Fase 8c, S23.7): el catálogo de códigos y sus descripciones vive en `Permisos.Catalogo` y sus grupos en `Permisos.Grupos` ("Usuarios y roles", "Clientes", "Equipos de clientes", "Reparaciones", "Presupuestos", "Celulares en venta"); se edita qué permisos tiene cada rol, nunca el catálogo. `roles.ver` permite consultar roles y el catálogo agrupado; `roles.gestionar` (solo Administrador) permite crear, renombrar, eliminar y cambiar permisos. Nombre 2–50 caracteres, único sin mayúsculas ni acentos (índice sobre `nombre_normalizado`); descripción hasta 200. Concurrencia optimista con `xmin` (`version` en el DTO; conflicto 409 `rol_modificado`). El rol Administrador no se elimina ni se renombra y siempre conserva todos los permisos; los demás roles de sistema no se eliminan; un rol con usuarios asignados no se elimina. No se puede desactivar ni cambiar el rol al último administrador activo, ni hacérselo a uno mismo. Toda alta, edición y baja se audita (entidad `rol`). Los permisos se releen de la base en cada solicitud, así que un cambio rige desde la próxima acción sin volver a ingresar.
+
+## 3bis. Cuentas de cliente (Fase 8c, S23.6)
+
+Toda cuenta de Firebase válida que **no** corresponde a un usuario activo del personal es una **cuenta de cliente** (`cuentas_cliente`, clave única `firebase_uid`). `GET /api/v1/sesion` la busca o crea, refresca email/verificación/nombre informados por Firebase y registra el último ingreso como máximo cada 15 minutos; responde `{ tipo: "personal", nombre, rol, permisos }` o `{ tipo: "cliente", email, nombre }`. Límite por IP 30/minuto (sección `Sesion`, 429 `demasiadas_consultas` con `Retry-After`).
+
+Las cuentas de cliente **nunca** ven el panel: `RequirePersonal` envía a `/mi-cuenta` a quien no es personal y a `/ingresar` a quien no tiene sesión, sin mostrar menú ni datos mientras se verifica. El administrador las lista con `GET /api/v1/usuarios/cuentas-cliente` y las convierte en personal con `POST /api/v1/usuarios/desde-cuenta/{id}` (auditado). La fila de la cuenta se conserva: si el usuario se desactiva o elimina, esa persona vuelve a ser cliente. Se retiraron las solicitudes de acceso (`solicitudes_acceso`); la migración copió sus filas a cuentas de cliente.
 
 ## 4. Arquitectura
 

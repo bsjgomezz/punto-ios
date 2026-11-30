@@ -20,6 +20,10 @@ export type Rol = {
   descripcion: string;
   esDeSistema: boolean;
   permisos: string[];
+  /** Campos nuevos de la gestión de roles; opcionales para no romper listados antiguos. */
+  esAdministrador?: boolean;
+  cantidadUsuarios?: number;
+  version?: string;
 };
 
 export type NuevoUsuario = { email: string; nombre: string; rolId: string };
@@ -66,28 +70,54 @@ export function mensajeDeErrorAlEliminar(error: unknown): string {
   return "No se pudo eliminar el usuario. Verificá que el backend esté corriendo e intentá de nuevo.";
 }
 
-/**
- * Cuenta pendiente de habilitar: alguien que inició sesión con Firebase y todavía no está registrado como usuario.
- * El backend no lista las que ya tienen un usuario con ese email.
- */
-export type SolicitudAcceso = {
+/** Cuenta de Firebase que todavía no pertenece al personal. */
+export type CuentaCliente = {
   id: string;
   email: string;
-  /** Sin verificar se puede registrar, pero la persona no entra hasta verificar su email. */
   emailVerificado: boolean;
   nombre: string | null;
   creadaEn: string;
-  ultimaVezEn: string;
+  ultimoIngresoEn: string | null;
 };
 
-/** Cuentas pendientes de habilitar, las más recientes primero (como mucho 100). */
-export function listarSolicitudes(token: string, signal?: AbortSignal): Promise<SolicitudAcceso[]> {
-  return apiGet<SolicitudAcceso[]>("/api/v1/usuarios/solicitudes", token, signal);
+export const TAMANO_PAGINA_CUENTAS_CLIENTE = 20;
+
+/** Cuentas de clientes, con búsqueda y paginado. El backend excluye a quienes ya son personal. */
+export function listarCuentasCliente(
+  token: string,
+  filtros: { buscar?: string; pagina?: number },
+  signal?: AbortSignal,
+): Promise<Pagina<CuentaCliente>> {
+  const params = new URLSearchParams({
+    buscar: filtros.buscar ?? "",
+    pagina: String(filtros.pagina ?? 1),
+    tamano: String(TAMANO_PAGINA_CUENTAS_CLIENTE),
+  });
+  return apiGet<Pagina<CuentaCliente>>(`/api/v1/usuarios/cuentas-cliente?${params}`, token, signal);
 }
 
-/** Descarta una cuenta pendiente. Si esa persona vuelve a intentar ingresar, aparece de nuevo. */
-export function descartarSolicitud(token: string, id: string): Promise<void> {
-  return apiDelete(`/api/v1/usuarios/solicitudes/${encodeURIComponent(id)}`, token);
+/** Crea un usuario del personal a partir de una cuenta de cliente. */
+export function pasarCuentaAPersonal(
+  token: string,
+  cuentaId: string,
+  datos: { rolId: string; nombre?: string },
+): Promise<Usuario> {
+  return apiPost<Usuario>(`/api/v1/usuarios/desde-cuenta/${encodeURIComponent(cuentaId)}`, token, datos);
+}
+
+/** Explica en castellano por qué no se pudo pasar la cuenta a personal. */
+export function mensajeDeErrorAlPasarCuenta(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.problem?.codigo) {
+      case "cuenta_inexistente":
+        return "Esa cuenta ya no existe. Recargá la lista para ver las cuentas actuales.";
+      case "ya_es_personal":
+        return "Esa persona ya es personal. Recargá la lista de usuarios.";
+      case "rol_inexistente":
+        return "Ese rol ya no existe. Elegí otro rol e intentá de nuevo.";
+    }
+  }
+  return "No se pudo pasar la cuenta a personal. Intentá de nuevo.";
 }
 
 export function listarRoles(token: string, signal?: AbortSignal): Promise<Rol[]> {

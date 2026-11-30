@@ -1,10 +1,10 @@
-import { RequireAuth } from "@/features/auth/require-auth";
+import { RequirePersonal } from "@/features/auth/require-personal";
 import { ReparacionesPage } from "@/features/reparaciones/reparaciones-page";
 
 export default function ReparacionesRoute() {
   return (
-    <RequireAuth>
+    <RequirePersonal>
       <ReparacionesPage />
-    </RequireAuth>
+    </RequirePersonal>
   );
 }

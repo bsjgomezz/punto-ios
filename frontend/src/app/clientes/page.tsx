@@ -1,10 +1,10 @@
-import { RequireAuth } from "@/features/auth/require-auth";
+import { RequirePersonal } from "@/features/auth/require-personal";
 import { ClientesPage } from "@/features/clientes/clientes-page";
 
 export default function ClientesRoute() {
   return (
-    <RequireAuth>
+    <RequirePersonal>
       <ClientesPage />
-    </RequireAuth>
+    </RequirePersonal>
   );
 }

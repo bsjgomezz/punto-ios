@@ -1,5 +1,8 @@
+using PuntoIOS.Application.Common.Exceptions;
 using PuntoIOS.Application.Common.Pagination;
+using PuntoIOS.Application.Features.Identidad.ObtenerSesion;
 using PuntoIOS.Application.Features.Identidad.Puertos;
+using PuntoIOS.Domain.Cuentas;
 using PuntoIOS.Domain.Identidad;
 
 namespace PuntoIOS.UnitTests.Identidad;
@@ -36,6 +39,9 @@ internal sealed class UsuarioRepositorioEnMemoria : IUsuarioRepositorio
     public Task<int> ContarActivosConPermisoAsync(string permiso, CancellationToken ct) =>
         Task.FromResult(Usuarios.Count(u => u.Activo && u.Rol.Concede(permiso)));
 
+    public Task<int> ContarActivosConRolAsync(Guid rolId, CancellationToken ct) =>
+        Task.FromResult(Usuarios.Count(u => u.Activo && u.RolId == rolId));
+
     public void Agregar(Usuario usuario) => Usuarios.Add(usuario);
 
     public Task<bool> TieneActividadAsync(Guid usuarioId, CancellationToken ct) =>
@@ -54,50 +60,74 @@ internal sealed class UsuarioRepositorioEnMemoria : IUsuarioRepositorio
     }
 }
 
-internal sealed class SolicitudAccesoRepositorioEnMemoria : ISolicitudAccesoRepositorio
+/// <summary>
+/// Fake de cuentas de cliente. <see cref="FallaAlGuardar"/> simula la violación del índice único (carrera de creación)
+/// y <see cref="UidGanador"/> la cuenta que ya guardó otra solicitud.
+/// </summary>
+internal sealed class CuentaClienteRepositorioEnMemoria : ICuentaClienteRepositorio
 {
-    public List<SolicitudAcceso> Solicitudes { get; } = [];
+    public List<CuentaCliente> Cuentas { get; } = [];
 
     public int Guardados { get; private set; }
 
-    /// <summary>Si se indica, reemplaza la cantidad real (para probar el tope sin crear cientos de solicitudes).</summary>
-    public int? CantidadSimulada { get; set; }
+    public bool FallaAlGuardar { get; set; }
 
-    /// <summary>Si se indica, todas las operaciones fallan con esta excepción (simula una base caída).</summary>
-    public Exception? Falla { get; set; }
+    public CuentaCliente? UidGanador { get; set; }
 
-    /// <summary>Emails de usuarios ya registrados (simula la exclusión de <see cref="ListarPendientesAsync"/>).</summary>
-    public HashSet<string> EmailsRegistrados { get; } = [];
-
-    public Task<SolicitudAcceso?> ObtenerPorFirebaseUidAsync(string uid, CancellationToken ct) =>
-        Falla is not null
-            ? Task.FromException<SolicitudAcceso?>(Falla)
-            : Task.FromResult(Solicitudes.FirstOrDefault(s => s.FirebaseUid == uid));
-
-    public Task<SolicitudAcceso?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
-        Task.FromResult(Solicitudes.FirstOrDefault(s => s.Id == id));
-
-    public Task<int> ContarAsync(CancellationToken ct) => Task.FromResult(CantidadSimulada ?? Solicitudes.Count);
-
-    public Task<IReadOnlyList<SolicitudAcceso>> ListarPendientesAsync(int maximo, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<SolicitudAcceso>>(Solicitudes
-            .Where(s => !EmailsRegistrados.Contains(s.Email))
-            .OrderByDescending(s => s.UltimaVezEn)
-            .Take(maximo)
-            .ToList());
-
-    public void Agregar(SolicitudAcceso solicitud) => Solicitudes.Add(solicitud);
-
-    public void Eliminar(SolicitudAcceso solicitud) => Solicitudes.Remove(solicitud);
-
-    public Task EliminarPorEmailAsync(string emailNormalizado, CancellationToken ct)
+    public Task<CuentaCliente?> ObtenerPorFirebaseUidAsync(string uid, CancellationToken ct)
     {
-        Solicitudes.RemoveAll(s => s.Email == emailNormalizado);
-        return Task.CompletedTask;
+        if (UidGanador is { } ganador && ganador.FirebaseUid == uid && !Cuentas.Contains(ganador))
+        {
+            Cuentas.Add(ganador);
+        }
+
+        return Task.FromResult(Cuentas.FirstOrDefault(c => c.FirebaseUid == uid));
     }
+
+    public Task<CuentaCliente?> ObtenerPorEmailAsync(string emailNormalizado, CancellationToken ct) =>
+        Task.FromResult(Cuentas.FirstOrDefault(c => c.Email == emailNormalizado));
+
+    public Task<CuentaCliente?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(Cuentas.FirstOrDefault(c => c.Id == id));
+
+    public Task<PagedResult<CuentaCliente>> ListarAsync(
+        string buscar,
+        PageRequest pagina,
+        OrdenCuentasCliente.OpcionesOrden orden,
+        CancellationToken ct)
+    {
+        var consulta = Cuentas.AsQueryable();
+        if (!string.IsNullOrWhiteSpace(buscar))
+        {
+            var texto = buscar.Trim().ToLowerInvariant();
+            consulta = consulta.Where(c => c.Email.Contains(texto) || c.Nombre != null && c.Nombre.ToLower().Contains(texto));
+        }
+
+        consulta = orden.Campo switch
+        {
+            OrdenCuentasCliente.Email => consulta.OrderBy(c => c.Email),
+            OrdenCuentasCliente.Nombre => consulta.OrderBy(c => c.Nombre),
+            OrdenCuentasCliente.UltimoIngreso => consulta.OrderBy(c => c.UltimoIngresoEn),
+            _ => consulta.OrderBy(c => c.CreadaEn),
+        };
+        if (orden.Descendente)
+        {
+            consulta = consulta.Reverse();
+        }
+
+        return Task.FromResult(new PagedResult<CuentaCliente>(
+            consulta.Skip(pagina.Skip).Take(pagina.PageSize).ToList(), pagina.Page, pagina.PageSize, consulta.Count()));
+    }
+
+    public void Agregar(CuentaCliente cuenta) => Cuentas.Add(cuenta);
 
     public Task GuardarCambiosAsync(CancellationToken ct)
     {
+        if (FallaAlGuardar)
+        {
+            throw new ConflictoDeCuentaException();
+        }
+
         Guardados++;
         return Task.CompletedTask;
     }
@@ -105,10 +135,50 @@ internal sealed class SolicitudAccesoRepositorioEnMemoria : ISolicitudAccesoRepo
 
 internal sealed class RolRepositorioEnMemoria(params Rol[] roles) : IRolRepositorio
 {
-    public Task<IReadOnlyList<Rol>> ListarAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Rol>>(roles);
+    private readonly List<Rol> _roles = [.. roles];
+
+    public List<Rol> Roles => _roles;
+
+    public int Guardados { get; private set; }
+
+    public bool FallaPorConcurrencia { get; set; }
+
+    public bool FallaPorNombreDuplicado { get; set; }
+
+    public Dictionary<Guid, int> CantidadesDeUsuarios { get; } = [];
+
+    public Task<IReadOnlyList<Rol>> ListarAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Rol>>(_roles.OrderBy(r => r.Nombre).ToList());
 
     public Task<Rol?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
-        Task.FromResult(roles.FirstOrDefault(r => r.Id == id));
+        Task.FromResult(_roles.FirstOrDefault(r => r.Id == id));
+
+    public Task<bool> ExisteNombreNormalizadoAsync(string nombreNormalizado, Guid? excluirId, CancellationToken ct) =>
+        Task.FromResult(_roles.Any(r =>
+            r.NombreNormalizado == nombreNormalizado && (!excluirId.HasValue || r.Id != excluirId.Value)));
+
+    public Task<int> ContarUsuariosAsync(Guid rolId, CancellationToken ct) =>
+        Task.FromResult(CantidadesDeUsuarios.GetValueOrDefault(rolId));
+
+    public void Agregar(Rol rol) => _roles.Add(rol);
+
+    public void Eliminar(Rol rol) => _roles.Remove(rol);
+
+    public Task GuardarCambiosAsync(CancellationToken ct)
+    {
+        if (FallaPorConcurrencia)
+        {
+            throw new ConflictoDeConcurrenciaException();
+        }
+
+        if (FallaPorNombreDuplicado)
+        {
+            throw new ConflictoDeNombreDeRolException();
+        }
+
+        Guardados++;
+        return Task.CompletedTask;
+    }
 }
 
 internal static class Roles

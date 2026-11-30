@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { PasswordInput } from "@/components/password-input";
 import { describeAuthError } from "./auth-errors";
@@ -27,7 +27,7 @@ async function sesionTrasIngresar(token: string): Promise<Sesion | null> {
 }
 
 export function LoginForm({ volver }: { volver?: string } = {}) {
-  const { status, user, signIn, signUp, signInWithGoogle, configError } = useAuth();
+  const { signIn, signUp, signInWithGoogle, configError } = useAuth();
   const router = useRouter();
   const [modo, setModo] = useState<Modo>("ingresar");
   const [error, setError] = useState<string | null>(null);
@@ -35,25 +35,6 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
   const formRef = useRef<HTMLFormElement>(null);
   const rememberedEmail = useSyncExternalStore(noSubscribe, readRememberedEmail, () => "");
   const registrando = modo === "registrarse";
-
-  // Si ya venía con sesión (por ejemplo desde el encabezado), también respeta el tipo de cuenta y el "volver".
-  useEffect(() => {
-    if (status !== "signedIn" || !user) return;
-    let activo = true;
-    user
-      .getIdToken()
-      .then((token: string) => consultarSesion(token))
-      .then((sesion) => {
-        if (activo) router.replace(destinoTrasIngresar(sesion, volver));
-      })
-      .catch(() => {
-        // Sin confirmación del servidor no se redirige: ir al panel rebotaría de vuelta acá sin fin.
-        if (activo) setError(ERROR_SESION);
-      });
-    return () => {
-      activo = false;
-    };
-  }, [status, user, volver, router]);
 
   function cambiarModo() {
     setModo(registrando ? "ingresar" : "registrarse");

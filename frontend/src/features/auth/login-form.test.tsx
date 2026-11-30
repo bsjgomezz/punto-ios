@@ -186,12 +186,13 @@ describe("LoginForm", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Falta la configuración de Firebase.");
   });
 
-  it("si ya hay sesión, respeta el tipo de cuenta", async () => {
+  it("aunque ya haya sesión, no ingresa solo: espera a que se toque el botón", () => {
     mocks.auth.status = "signedIn";
-    mocks.sesion = { tipo: "cliente", email: "ana@gmail.com", nombre: "Ana" };
     render(<LoginForm />);
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/mi-cuenta"));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Ingresar" })).toBeEnabled();
   });
 
   describe("crear cuenta", () => {

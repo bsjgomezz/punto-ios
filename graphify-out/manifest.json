@@ -1422,9 +1422,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/reparaciones/reparaciones-page.test.tsx": {
-    "mtime": 1796051133.3844674,
-    "seen": 1796051407.0987897,
-    "ast_hash": "ee19a059a36d57ac8dd15393964986b5",
+    "mtime": 1796053986.7276294,
+    "seen": 1796055514.0864928,
+    "ast_hash": "cf86e9a65eecc4eebb40ff286ae5f4fd",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Reparaciones/ActualizarDatosTecnicos/ActualizarDatosTecnicosHandler.cs": {

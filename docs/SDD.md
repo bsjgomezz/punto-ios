@@ -86,6 +86,10 @@ Toda entidad operativa lleva `LocalId` (en la etapa 1 hay un único local sembra
 **Producto de inventario:** SKU, producto, variante (p. ej. modelo de iPhone + color), stock actual/mínimo, costo, precio. Categorías: fundas, protectores, cargadores, cables, repuestos, otros. Todo cambio de stock genera un `MovimientoStock` (compra, venta, devolución, consumo en reparación, ajuste con motivo).
 **Compra/Proveedor, Pago, Gasto, Retiro personal, Notificación, Auditoría.**
 
+**Pedido web (S23.4):** la orden guarda `SolicitudWeb` (jsonb: nombre, apellido, teléfono, marca, modelo y fecha informados por quien completó el formulario), aunque el cliente ya exista y no se modifique. Es dato interno: nunca viaja en los DTO públicos del portal.
+
+**Plazo de retiro vencido (S23.5):** la orden guarda `PlazoVencidoNotificadoEn` para que el aviso interno se genere una sola vez; se borra junto con `PlazoRetiroDesde` al entregar o cancelar.
+
 ## 6. Estados de reparación y transiciones
 
 Flujo simplificado definido por el dueño (2026-11-29). Reemplaza los 15 estados originales; implementación en la Fase 8b del roadmap.
@@ -113,7 +117,7 @@ Portal del cliente:
 - Plazo de retiro de 30 días desde que la orden pasa a Listo para retirar o Devolución sin reparar, con la fecha límite visible.
   - Devolución sin reparar: cartel de advertencia destacado: pasados los 30 días el local se reserva el derecho de admisión del equipo.
   - Listo para retirar: aviso de que, si no se retira en 30 días, las piezas empleadas se retirarán para cubrir los gastos, y que el precio final tendrá un recargo por el espacio ocupado y la devaluación de la moneda (texto informativo; el monto se define al cobrar).
-- Al vencer el plazo, la orden se marca "Plazo vencido" en el panel y se genera una notificación interna.
+- Al vencer el plazo (30 días exactos en el límite), la orden se marca "Plazo vencido" en el panel y se genera una notificación interna. `VigilanteDePlazosDeRetiro` corre al arrancar y cada `PlazosDeRetiro:IntervaloMinutos` (60 por defecto; `Habilitado=false` lo desactiva en integración). El caso de uso `NotificarPlazosVencidos` reclama las ordenes pendientes con un `UPDATE ... WHERE plazo_vencido_notificado_en IS NULL` (seguro ante dos instancias o corridas superpuestas) y avisa a quienes tienen `reparaciones.recepcion` o `reparaciones.cancelar`. Al entregar se borran `PlazoRetiroDesde` y la marca de aviso.
 
 Migración de órdenes existentes: Recibido → Recibido · En pruebas, En diagnóstico, Esperando presupuesto → Diagnosticando · Presupuesto enviado, Esperando aprobación → Esperando aprobación · Aprobado, En reparación, Esperando repuesto, Reparación completada → Aprobado · Listo para retirar → Listo para retirar · Presupuesto rechazado, Irreparable → Devolución sin reparar · Entregado → Entregado · Cancelado → Cancelado.
 
@@ -126,6 +130,14 @@ Cada transición exige permiso, se audita (quién, cuándo, desde/hacia) y puede
 - **Nunca** se expone: notas privadas, costos internos, márgenes, IMEI completo (solo últimos dígitos), datos de otros clientes, finanzas.
 - DTOs públicos separados de los privados. Rate limiting estricto por IP y por código, respuestas uniformes ante código inválido, bloqueo progresivo, sin enumeración, registro de intentos sin guardar el código completo.
 - Aprobar/rechazar es una mutación crítica: idempotente, con timestamp de servidor y protección contra repetición.
+
+## 7bis. Pedido público de reparación (S23.4)
+
+- `POST /api/v1/publico/solicitudes-reparacion` es anónimo y valida en backend: nombre y apellido 1–60, teléfono con 8–15 dígitos, modelo 2–60, problema 10–1000; marca opcional (por defecto "Apple").
+- Anti-spam invisible: `sitioWeb` es campo trampa y `abiertoHaceMs < 3000` (o ausente) se descarta igual que un éxito —202 con número reservado— sin crear cliente, equipo ni orden; la bitácora registra solo IP y motivo.
+- Límites por IP: 3 cada 10 minutos y 10 por día (`PedidosWeb:...`); el 429 es `demasiados_pedidos` con `Retry-After`. Límite por teléfono: 409 `pedido_pendiente` al existir 2 órdenes en "A la espera de recibir".
+- El cliente con ese teléfono se reutiliza sin modificar sus datos; si no existe se crea sin `CreadoPorUsuarioId`. Se crea un dispositivo sin IMEI y la orden en "A la espera de recibir", con auditoría `canal = web` y aviso a Recepción/Administración.
+- La única respuesta es `{ numeroOrden }`. El código de seguimiento se entrega en el local; el DTO público del portal no expone `solicitudWeb`.
 
 ## 8. Reservas, ventas y concurrencia
 
@@ -146,7 +158,7 @@ Cada transición exige permiso, se audita (quién, cuándo, desde/hacia) y puede
 
 ## 10. Notificaciones internas
 
-Presupuesto pendiente/aprobado/rechazado · reparación recibida/en diagnóstico/en reparación/esperando repuesto/lista/entregada · reserva por vencer/vencida · stock bajo · pago registrado · error o conflicto de sincronización. Se pueden marcar leídas y enlazan al registro. WhatsApp y email quedan fuera de la primera versión.
+Presupuesto pendiente/aprobado/rechazado · reparación recibida/en diagnóstico/en reparación/esperando repuesto/lista/entregada · **pedido web** (`pedido_web`) y **plazo de retiro vencido** (`plazo_vencido`) · reserva por vencer/vencida · stock bajo · pago registrado · error o conflicto de sincronización. Se pueden marcar leídas y enlazan al registro. WhatsApp y email quedan fuera de la primera versión.
 
 ## 11. PWA y offline
 
@@ -160,6 +172,7 @@ Presupuesto pendiente/aprobado/rechazado · reparación recibida/en diagnóstico
 ## 12. API
 
 - REST bajo `/api/v1`. DTOs específicos; nunca se devuelven entidades de EF.
+- Endpoints públicos propios: `POST /publico/solicitudes-reparacion` (pedido web, 202 con solo `{ numeroOrden }`) y filtros del panel como `GET /reparaciones?plazoVencido=true`. Los DTO del panel incluyen plazo y pedido web; los del portal son separados y no incluyen datos internos.
 - Toda colección: `page`, `pageSize` (máximo definido, p. ej. 100), `sortBy`, `sortDirection` (lista blanca) y filtros específicos. Respuesta: `{ items, page, pageSize, totalCount, totalPages }`.
 - Validación en backend. Errores con **ProblemDetails** (RFC 9457) consistentes.
 - Mutaciones críticas aceptan `Idempotency-Key`.

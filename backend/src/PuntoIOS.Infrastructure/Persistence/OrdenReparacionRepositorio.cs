@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Domain.Reparaciones;
+using PuntoIOS.Infrastructure.Persistence.Configurations;
 
 namespace PuntoIOS.Infrastructure.Persistence;
 
@@ -28,6 +29,12 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
             consulta = consulta.Where(o => o.Estado != EstadosDeReparacion.Entregado && o.Estado != EstadosDeReparacion.Cancelado);
         }
 
+        if (filtro.PlazoVencido && filtro.Corte is { } corte)
+        {
+            var limite = PlazoDeRetiro.Hasta(corte);
+            consulta = consulta.Where(o => o.PlazoRetiroDesde <= limite);
+        }
+
         var total = await consulta.CountAsync(ct);
         var items = await consulta
             .OrderByDescending(o => o.Numero)
@@ -42,6 +49,61 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
             .OrderByDescending(o => o.CreadoEn).ThenByDescending(o => o.Numero)
             .Take(maximo)
             .ToListAsync(ct);
+
+    public Task<int> ContarPendientesDeRecepcionAsync(IEnumerable<Guid> clienteIds, CancellationToken ct)
+    {
+        var ids = clienteIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return Task.FromResult(0);
+        }
+
+        return db.OrdenesReparacion.CountAsync(
+            o => o.Estado == EstadosDeReparacion.EsperandoRecepcion && ids.Contains(o.ClienteId), ct);
+    }
+
+    public Task<long> ReservarNumeroOrdenAsync(CancellationToken ct) =>
+        db.Database.SqlQueryRaw<long>(
+            $"SELECT nextval('{OrdenReparacionConfiguration.SecuenciaNumero}') AS \"Value\"").SingleAsync(ct);
+
+    public async Task<IReadOnlyList<OrdenReparacion>> ListarPlazosVencidosSinNotificarAsync(
+        DateTimeOffset corte, int limite, CancellationToken ct) =>
+        await db.OrdenesReparacion
+            .Where(o => o.PlazoVencidoNotificadoEn == null
+                && o.PlazoRetiroDesde <= corte
+                && (o.Estado == EstadosDeReparacion.ListoParaRetirar
+                    || o.Estado == EstadosDeReparacion.DevolucionSinReparar))
+            .OrderBy(o => o.PlazoRetiroDesde)
+            .Take(limite)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Guid>> ReclamarPlazosVencidosAsync(
+        IEnumerable<Guid> ordenIds, DateTimeOffset corte, DateTimeOffset ahora, CancellationToken ct)
+    {
+        var reclamadas = new List<Guid>();
+        foreach (var id in ordenIds.Distinct())
+        {
+            // UPDATE condicional: solo quien cambia la fila desde NULL se queda con el aviso (dos instancias o dos
+            // corridas superpuestas nunca avisan dos veces). La transacción del caso de uso cubre este UPDATE y las
+            // notificaciones, así un aviso sin guardar no deja la fila marcada.
+            var filas = await db.OrdenesReparacion
+                .Where(o => o.Id == id
+                    && o.PlazoVencidoNotificadoEn == null
+                    && o.PlazoRetiroDesde <= corte
+                    && (o.Estado == EstadosDeReparacion.ListoParaRetirar
+                    || o.Estado == EstadosDeReparacion.DevolucionSinReparar))
+                .ExecuteUpdateAsync(cambios => cambios.SetProperty(o => o.PlazoVencidoNotificadoEn, ahora), ct);
+            if (filas == 1)
+            {
+                reclamadas.Add(id);
+            }
+        }
+
+        // ExecuteUpdate no actualiza las entidades ya cargadas en el contexto: se descartan para que una lectura posterior
+        // dentro de la misma transacción vea la marca recién escrita.
+        db.ChangeTracker.Clear();
+        return reclamadas;
+    }
 
     public async Task<Guid?> ObtenerIdPorNumeroDeClienteAsync(Guid clienteId, long numero, CancellationToken ct) =>
         await db.OrdenesReparacion

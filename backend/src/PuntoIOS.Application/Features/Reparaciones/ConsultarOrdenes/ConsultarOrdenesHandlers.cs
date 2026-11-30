@@ -12,7 +12,8 @@ public sealed class ObtenerOrdenHandler(
     IOrdenReparacionRepositorio ordenes,
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
-    IDirectorioDeUsuarios directorio)
+    IDirectorioDeUsuarios directorio,
+    TimeProvider reloj)
 {
     public async Task<Resultado<OrdenReparacionDto>> HandleAsync(Guid id, CancellationToken ct)
     {
@@ -22,7 +23,7 @@ public sealed class ObtenerOrdenHandler(
             return Resultado<OrdenReparacionDto>.Falla(TipoError.NoEncontrado, "orden_inexistente", "La orden no existe.");
         }
 
-        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio);
+        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, reloj);
         return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([orden], ct))[0]);
     }
 }
@@ -31,12 +32,14 @@ public sealed class ListarOrdenesHandler(
     IOrdenReparacionRepositorio ordenes,
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
-    IDirectorioDeUsuarios directorio)
+    IDirectorioDeUsuarios directorio,
+    TimeProvider reloj)
 {
     public async Task<PagedResult<OrdenResumenDto>> HandleAsync(FiltroDeOrdenes filtro, PageRequest pagina, CancellationToken ct)
     {
-        var resultado = await ordenes.ListarAsync(filtro, pagina, ct);
-        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio);
+        var resultado = await ordenes.ListarAsync(
+            filtro.PlazoVencido ? filtro with { Corte = reloj.GetUtcNow() } : filtro, pagina, ct);
+        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, reloj);
         var items = await armador.ResumenesAsync(resultado.Items, ct);
         return new PagedResult<OrdenResumenDto>(items, resultado.Page, resultado.PageSize, resultado.TotalCount);
     }

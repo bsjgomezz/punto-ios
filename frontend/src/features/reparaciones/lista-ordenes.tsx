@@ -30,8 +30,16 @@ export function ListaOrdenes({ ordenes, mostrarCliente = true }: { ordenes: Orde
                 {o.fechaEstimadaEntrega ? ` · entrega estimada ${formatearFecha(o.fechaEstimadaEntrega)}` : ""}
               </span>
             </span>{" "}
-            <span className="estado-chip" data-estado={o.estado}>
-              {nombreDeEstado(o.estado)}
+            <span className="orden-row-estados">
+              <span className="estado-chip" data-estado={o.estado}>
+                {nombreDeEstado(o.estado)}
+              </span>
+              {o.esPedidoWeb && <span className="estado-chip orden-etiqueta">Pedido web</span>}
+              {o.plazoVencido && (
+                <span className="estado-chip orden-etiqueta" data-alerta="plazo-vencido">
+                  Plazo vencido
+                </span>
+              )}
             </span>
           </Link>
         </li>

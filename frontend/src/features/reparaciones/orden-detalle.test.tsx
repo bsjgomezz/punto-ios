@@ -2057,4 +2057,77 @@ describe("OrdenDetalle", () => {
       expect(within(seccion).getAllByRole("img", { name: "Foto del equipo" })).toHaveLength(2);
     });
   });
+
+  describe("pedido web (S23.4)", () => {
+    const solicitudWeb = {
+      nombre: "Ana",
+      apellido: "Pérez",
+      telefono: "3498 111111",
+      marca: "Apple",
+      modelo: "iPhone 13 Pro",
+      creadaEn: "2026-11-30T15:00:00Z",
+    };
+
+    it("muestra el recuadro con lo que informó la persona y la etiqueta Pedido web", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubApi(["reparaciones.ver"], { ...orden, solicitudWeb });
+
+      render(<OrdenDetalle id="o1" />);
+
+      const seccion = await screen.findByRole("region", { name: "Datos del pedido web" });
+      expect(within(seccion).getByRole("heading", { name: "Datos del pedido web" })).toBeInTheDocument();
+      expect(within(seccion).getByText("3498 111111")).toBeInTheDocument();
+      expect(within(seccion).getByText("Apple iPhone 13 Pro")).toBeInTheDocument();
+      expect(within(seccion).getByText("30 de noviembre de 2026")).toBeInTheDocument();
+      expect(screen.getByText("Pedido web")).toBeInTheDocument();
+      expect(seccion).not.toHaveTextContent("El nombre informado no coincide");
+    });
+
+    it("avisa cuando el nombre informado difiere del cliente registrado (sin importar tildes)", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubApi(["reparaciones.ver"], { ...orden, solicitudWeb: { ...solicitudWeb, nombre: "Ana Maria" } });
+
+      render(<OrdenDetalle id="o1" />);
+
+      const seccion = await screen.findByRole("region", { name: "Datos del pedido web" });
+      expect(within(seccion).getByRole("alert")).toHaveTextContent(
+        "El nombre informado no coincide con el cliente registrado con ese teléfono. Verificalo al recibir el equipo.",
+      );
+    });
+  });
+
+  describe("plazo de retiro (S23.5)", () => {
+    const plazo = { plazoRetiroDesde: "2026-10-31T15:00:00Z", plazoRetiroHasta: "2026-11-30T15:00:00Z" };
+
+    it("en listo para retirar muestra la fecha de vencimiento mientras el plazo está vigente", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubApi(["reparaciones.ver"], { ...orden, estado: "listo_para_retirar", ...plazo, plazoVencido: false });
+
+      render(<OrdenDetalle id="o1" />);
+
+      expect(await screen.findByText("Retirar antes del 30 de noviembre de 2026")).toBeInTheDocument();
+      expect(screen.queryByText(/Plazo vencido el/)).not.toBeInTheDocument();
+    });
+
+    it("en devolución sin reparar destaca el plazo vencido", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubApi(["reparaciones.ver"], { ...orden, estado: "devolucion_sin_reparar", ...plazo, plazoVencido: true });
+
+      render(<OrdenDetalle id="o1" />);
+
+      const aviso = await screen.findByRole("alert");
+      expect(aviso).toHaveTextContent("Plazo vencido el 30 de noviembre de 2026");
+      expect(aviso).toHaveClass("aviso-destacado");
+    });
+
+    it("no muestra el aviso fuera de los estados de retiro", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      stubApi(["reparaciones.ver"], { ...orden, ...plazo, plazoVencido: false });
+
+      render(<OrdenDetalle id="o1" />);
+
+      await screen.findByRole("heading", { name: "Orden 25" });
+      expect(screen.queryByText(/Retirar antes del|Plazo vencido el/)).not.toBeInTheDocument();
+    });
+  });
 });

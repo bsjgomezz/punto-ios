@@ -17,9 +17,15 @@ public static class TiposDeNotificacion
     /// <summary>Se recibió un equipo y se le asignó a un técnico.</summary>
     public const string EquipoRecibido = "equipo_recibido";
 
+    /// <summary>Llegó un pedido de reparación desde la web (S23.4).</summary>
+    public const string PedidoWeb = "pedido_web";
+
+    /// <summary>Venció el plazo de retiro de una orden (S23.5).</summary>
+    public const string PlazoVencido = "plazo_vencido";
+
     public static readonly IReadOnlySet<string> Todos = new HashSet<string>(StringComparer.Ordinal)
     {
-        PresupuestoRespondidoPortal, PresupuestoCreado, EstadoCambiado, EquipoRecibido,
+        PresupuestoRespondidoPortal, PresupuestoCreado, EstadoCambiado, EquipoRecibido, PedidoWeb, PlazoVencido,
     };
 }
 

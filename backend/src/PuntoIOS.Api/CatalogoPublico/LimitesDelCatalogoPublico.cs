@@ -4,6 +4,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using PuntoIOS.Api.PedidosWeb;
 using PuntoIOS.Application.Common.Results;
 
 namespace PuntoIOS.Api.CatalogoPublico;
@@ -81,12 +82,16 @@ public static class LimitesDelCatalogoPublico
     private static async ValueTask ResponderRechazoAsync(OnRejectedContext context, CancellationToken ct)
     {
         var respuesta = context.HttpContext.Response;
+        var esPedidoWeb = context.HttpContext.Request.Path.StartsWithSegments(
+            "/api/v1/publico/solicitudes-reparacion");
         var problema = new ProblemDetails
         {
             Status = StatusCodes.Status429TooManyRequests,
-            Title = "Hiciste demasiadas consultas. Esperá un momento y volvé a intentar.",
+            Title = esPedidoWeb
+                ? "Hiciste demasiados pedidos. Esperá un momento y volvé a intentar."
+                : "Hiciste demasiadas consultas. Esperá un momento y volvé a intentar.",
         };
-        problema.Extensions["codigo"] = DemasiadasConsultas;
+        problema.Extensions["codigo"] = esPedidoWeb ? LimitesDePedidosWeb.DemasiadosPedidos : DemasiadasConsultas;
 
         if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var espera))
         {

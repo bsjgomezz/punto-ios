@@ -234,6 +234,20 @@ export type Orden = {
   informeNoRealizado?: string | null;
   /** Desde cuándo (ISO) corre el plazo de retiro de 30 días; null fuera de listo para retirar o devolución sin reparar. */
   plazoRetiroDesde?: string | null;
+  /** Hasta cuándo (ISO) se puede retirar (30 días desde `plazoRetiroDesde`); null si no corre el plazo. */
+  plazoRetiroHasta?: string | null;
+  plazoVencido?: boolean;
+  /** Datos que escribió la persona al pedir la reparación por la web (S23.4); solo para el personal. */
+  solicitudWeb?: SolicitudWeb | null;
+};
+
+export type SolicitudWeb = {
+  nombre: string;
+  apellido: string;
+  telefono: string;
+  marca: string;
+  modelo: string;
+  creadaEn: string;
 };
 
 /** Datos técnicos que carga el técnico. El backend los reemplaza todos juntos: un campo en `null` se borra. */
@@ -256,6 +270,9 @@ export type OrdenResumen = {
   tecnico: string | null;
   fechaEstimadaEntrega: string | null;
   creadoEn: string;
+  esPedidoWeb?: boolean;
+  plazoRetiroHasta?: string | null;
+  plazoVencido?: boolean;
 };
 
 export type NuevaOrden = {
@@ -279,13 +296,15 @@ export function listarOrdenes(
     page = 1,
     tecnicoId,
     soloActivas,
-  }: { clienteId?: string; page?: number; tecnicoId?: string; soloActivas?: boolean },
+    plazoVencido,
+  }: { clienteId?: string; page?: number; tecnicoId?: string; soloActivas?: boolean; plazoVencido?: boolean },
   signal?: AbortSignal,
 ): Promise<Pagina<OrdenResumen>> {
   const params = new URLSearchParams({ page: String(page), pageSize: "20" });
   if (clienteId) params.set("clienteId", clienteId);
   if (tecnicoId) params.set("tecnicoId", tecnicoId);
   if (soloActivas !== undefined) params.set("soloActivas", String(soloActivas));
+  if (plazoVencido !== undefined) params.set("plazoVencido", String(plazoVencido));
   return apiGet<Pagina<OrdenResumen>>(`/api/v1/reparaciones?${params}`, token, signal);
 }
 
@@ -419,6 +438,11 @@ export async function obtenerFotoUrl(token: string, ordenId: string, fotoId: str
 export function formatearFecha(fecha: string): string {
   const [anio, mes, dia] = fecha.split("-").map(Number);
   return new Intl.DateTimeFormat("es-AR", { dateStyle: "long" }).format(new Date(anio, mes - 1, dia));
+}
+
+/** Fecha de un timestamp ISO (plazo de retiro y alta del pedido web) en la zona del navegador. */
+export function formatearFechaHora(iso: string): string {
+  return new Intl.DateTimeFormat("es-AR", { dateStyle: "long" }).format(new Date(iso));
 }
 
 export const AVISO_FECHA_ESTIMADA =

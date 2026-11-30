@@ -8,8 +8,10 @@ using PuntoIOS.Api.CatalogoPublico;
 using PuntoIOS.Api.Configuration;
 using PuntoIOS.Api.Extensions;
 using PuntoIOS.Api.Health;
+using PuntoIOS.Api.PedidosWeb;
 using PuntoIOS.Api.Sesion;
 using PuntoIOS.Infrastructure;
+using PuntoIOS.Api.Plazos;
 using PuntoIOS.Infrastructure.Persistence;
 
 DotEnv.LoadForDevelopment();
@@ -81,8 +83,11 @@ builder.Services.AddInfrastructure(
     sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("Default"),
     sp => sp.GetRequiredService<IConfiguration>()["Archivos:Carpeta"]);
 builder.Services.AddCasosDeUso();
+builder.Services.AddOptions<PlazosDeRetiroOptions>().BindConfiguration(PlazosDeRetiroOptions.Seccion);
+builder.Services.AddHostedService<VigilanteDePlazosDeRetiro>();
 builder.Services.AddLimitesDelCatalogoPublico();
 builder.Services.AddLimitesDeSesion();
+builder.Services.AddLimitesDePedidosWeb();
 
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresReadyCheck>("postgres", tags: ["ready"]);

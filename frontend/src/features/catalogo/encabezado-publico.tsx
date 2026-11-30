@@ -25,6 +25,9 @@ export function EncabezadoPublico() {
             <Link href="/seguimiento">Seguí tu reparación</Link>
           </li>
           <li>
+            <Link href="/reparar">Solicitá tu reparación</Link>
+          </li>
+          <li>
             <Link href={acceso.href} className="cat-nav-acceso">
               {acceso.texto}
             </Link>

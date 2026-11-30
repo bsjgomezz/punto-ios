@@ -1503,6 +1503,10 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("plazo_retiro_desde");
 
+                    b.Property<DateTimeOffset?>("PlazoVencidoNotificadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("plazo_vencido_notificado_en");
+
                     b.Property<string>("ProblemaInformado")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -1814,7 +1818,42 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                                 .HasForeignKey("OrdenReparacionId");
                         });
 
+                    b.OwnsOne("PuntoIOS.Domain.Reparaciones.SolicitudWeb", "SolicitudWeb", b1 =>
+                        {
+                            b1.Property<Guid>("OrdenReparacionId");
+
+                            b1.Property<string>("Apellido")
+                                .IsRequired();
+
+                            b1.Property<DateTimeOffset>("CreadaEn");
+
+                            b1.Property<string>("Marca")
+                                .IsRequired();
+
+                            b1.Property<string>("Modelo")
+                                .IsRequired();
+
+                            b1.Property<string>("Nombre")
+                                .IsRequired();
+
+                            b1.Property<string>("Telefono")
+                                .IsRequired();
+
+                            b1.HasKey("OrdenReparacionId");
+
+                            b1.ToTable("ordenes_reparacion");
+
+                            b1
+                                .ToJson("solicitud_web")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrdenReparacionId");
+                        });
+
                     b.Navigation("ChecklistItems");
+
+                    b.Navigation("SolicitudWeb");
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Reparaciones.VersionDePresupuesto", b =>

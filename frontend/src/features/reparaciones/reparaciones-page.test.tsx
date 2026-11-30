@@ -117,4 +117,33 @@ describe("ReparacionesPage — filtros de la bandeja", () => {
     await waitFor(() => expect(pedidosDeLista(fetchMock)).toHaveLength(1));
     expect(pedidosDeLista(fetchMock)[0]).toContain("tecnicoId=tec-1");
   });
+
+  it("'Solo plazo vencido' envía plazoVencido=true y vuelve a la página 1 desde la página 2", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url) => {
+      if (url.includes("/api/v1/me")) return Promise.resolve(json(me("Recepción", ["reparaciones.ver"])));
+      return Promise.resolve(json({ items: [], page: 1, pageSize: 20, totalCount: 30, totalPages: 2 }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ReparacionesPage />);
+
+    const casilla = await screen.findByLabelText("Solo plazo vencido");
+    expect(casilla).not.toBeChecked();
+    // Con toda la suite corriendo en paralelo la primera carga puede pasar el segundo por defecto.
+    expect(await screen.findByRole("button", { name: "Siguiente" }, { timeout: 5000 })).toBeEnabled();
+    await waitFor(() => expect(pedidosDeLista(fetchMock)).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+    await waitFor(() => expect(pedidosDeLista(fetchMock)).toHaveLength(2));
+    expect(pedidosDeLista(fetchMock)[1]).toContain("page=2");
+
+    fireEvent.click(casilla);
+    await waitFor(() => expect(pedidosDeLista(fetchMock)).toHaveLength(3));
+    expect(pedidosDeLista(fetchMock)[2]).toContain("plazoVencido=true");
+    expect(pedidosDeLista(fetchMock)[2]).toContain("page=1");
+
+    fireEvent.click(casilla);
+    await waitFor(() => expect(pedidosDeLista(fetchMock)).toHaveLength(4));
+    expect(pedidosDeLista(fetchMock)[3]).not.toContain("plazoVencido");
+  });
 });

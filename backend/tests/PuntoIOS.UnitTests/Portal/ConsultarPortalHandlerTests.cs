@@ -74,11 +74,12 @@ public class ConsultarPortalHandlerTests
         return codigo;
     }
 
-    private ConsultarPortalHandler Crear(IControlDeIntentosDelPortal? control = null) =>
-        new(control ?? _control, _bitacora, _clientes, _dispositivos, _ordenes);
+    private ConsultarPortalHandler Crear(IControlDeIntentosDelPortal? control = null, TimeProvider? reloj = null) =>
+        new(control ?? _control, _bitacora, _clientes, _dispositivos, _ordenes, reloj ?? _reloj);
 
-    private Task<Resultado<PortalDto>> ConsultarAsync(string? codigo, string ip = Ip, IControlDeIntentosDelPortal? control = null) =>
-        Crear(control).HandleAsync(new ConsultarPortalCommand(codigo, ip), default);
+    private Task<Resultado<PortalDto>> ConsultarAsync(
+        string? codigo, string ip = Ip, IControlDeIntentosDelPortal? control = null, TimeProvider? reloj = null) =>
+        Crear(control, reloj).HandleAsync(new ConsultarPortalCommand(codigo, ip), default);
 
     private Dispositivo Equipo(Cliente cliente, string marca = "Apple", string modelo = "iPhone 13", string? imei = null)
     {
@@ -330,6 +331,57 @@ public class ConsultarPortalHandlerTests
     }
 
     [Fact]
+    public async Task El_plazo_de_retiro_y_su_vencimiento_se_calculan_con_la_hora_del_servidor()
+    {
+        var equipo = Equipo(_ana);
+        var listo = Orden(_ana, equipo, "Lista para retirar", Ahora, EstadosDeReparacion.ListoParaRetirar);
+        var sinPlazo = Orden(_ana, equipo, "Recibida", Ahora, EstadosDeReparacion.Recibido);
+        Assert.Equal(Ahora, listo.PlazoRetiroDesde);
+        Assert.Null(sinPlazo.PlazoRetiroDesde);
+
+        var antesDelVencimiento = (await ConsultarAsync(_codigo, reloj: new RelojFijo(Ahora.AddDays(30).AddSeconds(-1)))).Valor!;
+        var listoAntes = antesDelVencimiento.Reparaciones.Single(r => r.ProblemaInformado == "Lista para retirar");
+        var recibida = antesDelVencimiento.Reparaciones.Single(r => r.ProblemaInformado == "Recibida");
+        Assert.Equal(Ahora.AddDays(PlazoDeRetiro.Dias), listoAntes.PlazoRetiroHasta);
+        Assert.False(listoAntes.PlazoVencido);
+        Assert.Null(recibida.PlazoRetiroHasta);
+        Assert.False(recibida.PlazoVencido);
+
+        var enElLimite = (await ConsultarAsync(_codigo, reloj: new RelojFijo(Ahora.AddDays(30)))).Valor!;
+        var listoVencido = enElLimite.Reparaciones.Single(r => r.ProblemaInformado == "Lista para retirar");
+        Assert.True(listoVencido.PlazoVencido);
+        Assert.Equal(Ahora.AddDays(PlazoDeRetiro.Dias), listoVencido.PlazoRetiroHasta);
+    }
+
+    [Fact]
+    public async Task El_motivo_de_devolucion_distingue_sin_solucion_de_rechazo_del_cliente()
+    {
+        const string informe = "La placa tiene un corto que no se puede reparar.";
+        var equipo = Equipo(_ana);
+        var sinSolucion = Orden(_ana, equipo, "Sin solución", Ahora, EstadosDeReparacion.Diagnosticando);
+        sinSolucion.NoRealizar(informe, Ahora);
+        var rechazada = Orden(_ana, equipo, "Rechazada", Ahora, EstadosDeReparacion.EsperandoAprobacion);
+        var version = Presupuesto(rechazada, 1, "Conector", 8000m);
+        version.RegistrarRespuesta(false, null, Ahora);
+        OrdenesDePrueba.En(rechazada, EstadosDeReparacion.DevolucionSinReparar, Ahora);
+        var aprobada = Orden(_ana, equipo, "Aprobada", Ahora, EstadosDeReparacion.Aprobado);
+
+        var reparaciones = (await ConsultarAsync(_codigo)).Valor!.Reparaciones;
+        var sin = reparaciones.Single(r => r.ProblemaInformado == "Sin solución");
+        var rech = reparaciones.Single(r => r.ProblemaInformado == "Rechazada");
+        var aprob = reparaciones.Single(r => r.ProblemaInformado == "Aprobada");
+
+        Assert.Equal(MotivosDeDevolucionDelPortal.SinSolucion, sin.MotivoDevolucion);
+        Assert.Equal(informe, sin.InformeNoRealizado);
+        Assert.Equal(MotivosDeDevolucionDelPortal.RechazadoPorCliente, rech.MotivoDevolucion);
+        Assert.Null(rech.InformeNoRealizado);
+        Assert.DoesNotContain(informe, JsonSerializer.Serialize(rech, OpcionesJson));
+        Assert.Null(aprob.MotivoDevolucion);
+        Assert.Null(aprob.InformeNoRealizado);
+        Assert.Null(aprob.PlazoRetiroHasta);
+    }
+
+    [Fact]
     public async Task Una_orden_sin_presupuesto_lo_devuelve_en_null()
     {
         Orden(_ana, Equipo(_ana), "No enciende", Ahora);
@@ -440,7 +492,7 @@ public class ConsultarPortalHandlerTests
         // Valores marcador: ninguno puede aparecer.
         string[] marcadores =
         [
-            "ApellidoMarcador", "3498 778899", "3498778899", "778899", "correo.marcador", "DireccionMarcador",
+            "3498 778899", "3498778899", "778899", "correo.marcador", "DireccionMarcador",
             "ObservacionClienteMarcador", "ObservacionEquipoMarcador", "SERIEMARCA7Q9Z", "SERIEMARCA",
             "DesbloqueoCifradoMarcador", "NotasChecklistMarcador", "PruebasMarcador", "DiagnosticoMarcador", "MedicionesMarcador",
             "ComponenteMarcador", "TrabajoMarcador", "NotasInternasMarcador", "12345.67", "45_dias", "tarjeta_credito",
@@ -457,7 +509,7 @@ public class ConsultarPortalHandlerTests
         var nombres = NombresDePropiedades(json);
         string[] prohibidos =
         [
-            "id", "clienteId", "dispositivoId", "apellido", "telefono", "email", "direccion", "observaciones", "imeiSerie",
+            "id", "clienteId", "dispositivoId", "telefono", "email", "direccion", "observaciones", "imeiSerie",
             "imeiSerieEnmascarado", "tecnico", "creadoPor", "respondidoPor", "desbloqueoTipo", "checklist", "notasChecklist",
             "pruebas", "diagnostico", "mediciones", "componentesAfectados", "trabajoRealizado", "notasInternas",
             "garantiaCodigo", "garantiaDias", "garantiaVenceEn", "montoCobrado", "metodoPago", "fotos", "estadosDisponibles",
@@ -470,15 +522,17 @@ public class ConsultarPortalHandlerTests
 
         var permitidos = new HashSet<string>(StringComparer.Ordinal)
         {
-            "nombre", "equipos", "reparaciones", "marca", "modelo", "almacenamiento", "color", "imeiUltimosDigitos", "numero",
-            "estado", "activa", "equipo", "problemaInformado", "tiposReparacion", "otroTipoDescripcion",
+            "nombre", "apellido", "equipos", "reparaciones", "marca", "modelo", "almacenamiento", "color", "imeiUltimosDigitos",
+            "numero", "estado", "activa", "equipo", "problemaInformado", "tiposReparacion", "otroTipoDescripcion",
             "fechaEstimadaEntrega", "ingresoEn", "entregadoEn", "presupuesto", "items", "total", "respondidoEn",
-            "descripcion", "tipo", "monto", "informeNoRealizado",
+            "descripcion", "tipo", "monto", "plazoRetiroHasta", "plazoVencido", "motivoDevolucion", "informeNoRealizado",
         };
         Assert.Subset(permitidos, nombres);
 
         // Lo que sí tiene que viajar.
         Assert.Equal("Marta", portal.Nombre);
+        // El apellido del propio cliente es público en su portal: el mensaje de WhatsApp lo necesita (S23.3).
+        Assert.Equal("ApellidoMarcador", portal.Apellido);
         Assert.Equal("7Q9Z", Assert.Single(portal.Equipos).ImeiUltimosDigitos);
         var reparacion = Assert.Single(portal.Reparaciones);
         Assert.Equal(EstadosDeReparacion.Entregado, reparacion.Estado);

@@ -2,12 +2,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import { ESTADOS } from "@/features/reparaciones/api";
 import {
+  avisoDePlazoDevolucion,
+  avisoDePlazoListo,
+  avisoDePlazoVencido,
   consultarPortal,
   convieneActualizarTrasResponder,
   esCodigoInvalido,
   esCodigoInvalidoAlResponder,
+  formatearFechaPlazo,
+  formatearMontoPortal,
   mensajeDeErrorDelPortal,
   mensajeDeErrorDeRespuesta,
+  mensajeDeRepuestoMasBarato,
   responderPresupuestoPortal,
   textoDeEstadoParaCliente,
 } from "./api";
@@ -258,14 +264,15 @@ describe("textoDeEstadoParaCliente", () => {
   });
 
   it("frases clave", () => {
-    expect(textoDeEstadoParaCliente("recibido")).toBe("Recibimos tu equipo");
+    expect(textoDeEstadoParaCliente("recibido")).toBe("Recibimos tu equipo.");
     expect(textoDeEstadoParaCliente("listo_para_retirar")).toBe("¡Tu equipo está listo para retirar!");
-    expect(textoDeEstadoParaCliente("esperando_aprobacion")).toBe("Te enviamos el presupuesto: esperamos tu respuesta");
-    expect(textoDeEstadoParaCliente("entregado")).toBe("Entregado");
-    expect(textoDeEstadoParaCliente("cancelado")).toBe("Cancelada");
-    expect(textoDeEstadoParaCliente("diagnosticando")).toBe("Estamos revisando tu equipo para encontrar la falla");
+    expect(textoDeEstadoParaCliente("esperando_aprobacion")).toBe("Te enviamos el presupuesto: esperamos tu respuesta.");
+    expect(textoDeEstadoParaCliente("entregado")).toBe("Entregado.");
+    expect(textoDeEstadoParaCliente("cancelado")).toBe("Cancelada.");
+    expect(textoDeEstadoParaCliente("diagnosticando")).toBe("Nuestro técnico está revisando tu equipo.");
+    expect(textoDeEstadoParaCliente("aprobado")).toBe("Aprobaste el presupuesto. Estamos reparando tu equipo.");
     expect(textoDeEstadoParaCliente("devolucion_sin_reparar")).toBe(
-      "Tu equipo no se va a reparar. Escribinos para coordinar el retiro",
+      "Tu equipo no se va a reparar. Escribinos para coordinar el retiro.",
     );
   });
 
@@ -276,5 +283,30 @@ describe("textoDeEstadoParaCliente", () => {
   it("con un estado desconocido devuelve algo (el código tal cual, como nombreDeEstado)", () => {
     expect(textoDeEstadoParaCliente("estado_nuevo")).toBe("estado_nuevo");
     expect(textoDeEstadoParaCliente("toString")).toBe("toString");
+  });
+});
+
+describe("textos y formatos del portal (S23.3)", () => {
+  it("muestra pesos sin centavos y la fecha del plazo en es-AR", () => {
+    expect(formatearMontoPortal(100000).replace(/\s+/g, " ")).toBe("$ 100.000");
+    expect(formatearFechaPlazo(new Date(2026, 10, 28, 12).toISOString())).toBe("28 de noviembre de 2026");
+  });
+
+  it("arma los tres avisos del plazo con la fecha que recibe", () => {
+    expect(avisoDePlazoListo("28 de noviembre de 2026")).toBe(
+      "Tenés hasta el 28 de noviembre de 2026 para retirarlo. Si no lo retirás dentro de los 30 días, las piezas empleadas en la reparación se retirarán para cubrir los gastos, y el precio final tendrá un recargo por el espacio que ocupa tu dispositivo y la devaluación de la moneda.",
+    );
+    expect(avisoDePlazoDevolucion("28 de noviembre de 2026")).toBe(
+      "Tenés tiempo de retirar tu dispositivo hasta el 28 de noviembre de 2026. Pasados los 30 días, el local se reserva el derecho de admisión del mismo.",
+    );
+    expect(avisoDePlazoVencido("28 de noviembre de 2026")).toBe(
+      "El plazo de retiro venció el 28 de noviembre de 2026. Comunicate con el local.",
+    );
+  });
+
+  it("el mensaje de WhatsApp usa nombre, apellido y modelo exactos", () => {
+    expect(mensajeDeRepuestoMasBarato("Ana", "Gómez", "iPhone 13")).toBe(
+      "Hola, buenas. Soy el cliente Ana Gómez que dejó el dispositivo iPhone 13. Necesito saber si se puede gestionar un repuesto más barato para mi dispositivo. Quedo a la espera.",
+    );
   });
 });

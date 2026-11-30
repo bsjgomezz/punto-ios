@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AVISO_FECHA_ESTIMADA, formatearMonto } from "@/features/reparaciones/api";
-import type { PortalData, ReparacionPortal } from "./api";
+import { AVISO_FECHA_ESTIMADA } from "@/features/reparaciones/api";
+import { formatearMontoPortal, type PortalData, type ReparacionPortal } from "./api";
 import { PortalSeguimiento } from "./portal-seguimiento";
 
 const iphone = { marca: "Apple", modelo: "iPhone 13", almacenamiento: "128 GB", color: "Azul", imeiUltimosDigitos: "4321" };
@@ -44,7 +44,12 @@ const cerrada: ReparacionPortal = {
   presupuesto: null,
 };
 
-const datos: PortalData = { nombre: "Ana", equipos: [iphone, iphoneViejo], reparaciones: [activa, cerrada] };
+const datos: PortalData = {
+  nombre: "Ana",
+  apellido: "Gómez",
+  equipos: [iphone, iphoneViejo],
+  reparaciones: [activa, cerrada],
+};
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
 
@@ -62,11 +67,12 @@ function stubFetch(...respuestas: (() => Promise<Response>)[]) {
 const ok = (cuerpo: unknown) => () => Promise.resolve(json(cuerpo));
 
 /** Testing Library normaliza los espacios (Intl usa espacio duro entre "$" y el número). */
-const monto = (valor: number) => formatearMonto(valor).replace(/\s+/g, " ");
+const monto = (valor: number) => formatearMontoPortal(valor).replace(/\s+/g, " ");
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -106,7 +112,7 @@ describe("PortalSeguimiento", () => {
     const enCurso = screen.getByRole("region", { name: "En curso" });
     const tarjeta = within(enCurso).getByRole("article", { name: "Orden 101" });
     expect(within(tarjeta).getByText("Esperando aprobación")).toHaveAttribute("data-estado", "esperando_aprobacion");
-    expect(within(tarjeta).getByText("Te enviamos el presupuesto: esperamos tu respuesta")).toBeInTheDocument();
+    expect(within(tarjeta).getByText("Te enviamos el presupuesto: esperamos tu respuesta.")).toBeInTheDocument();
     expect(within(tarjeta).getByText("Apple iPhone 13 · 128 GB · Azul · IMEI …4321")).toBeInTheDocument();
     expect(within(tarjeta).getByText("Se cayó y no da imagen")).toBeInTheDocument();
     expect(within(tarjeta).getByText("Pantalla, Otro: Cambio de vidrio trasero")).toBeInTheDocument();
@@ -132,8 +138,8 @@ describe("PortalSeguimiento", () => {
     expect(within(presupuesto).getByText("Pendiente de tu respuesta")).toBeInTheDocument();
     // S19: con la orden esperando aprobación la leyenda de WhatsApp se reemplazó por los botones.
     expect(within(presupuesto).queryByText("Para responder, comunicate con nosotros por WhatsApp.")).not.toBeInTheDocument();
-    expect(within(presupuesto).getByRole("button", { name: "Aprobar presupuesto" })).toBeEnabled();
-    expect(within(presupuesto).getByRole("button", { name: "Rechazar presupuesto" })).toBeEnabled();
+    expect(within(presupuesto).getByRole("button", { name: "Aceptar reparación" })).toBeEnabled();
+    expect(within(presupuesto).getByRole("button", { name: "Rechazar" })).toBeEnabled();
   });
 
   it("muestra el presupuesto aprobado y el rechazado", async () => {
@@ -282,10 +288,10 @@ describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
 
   it.each([
     {
-      boton: "Aprobar presupuesto",
-      confirmar: "Sí, aprobar",
+      boton: "Aceptar reparación",
+      confirmar: "Sí, aceptar",
       grupo: "Confirmar aprobación",
-      pregunta: `¿Confirmás que aprobás el presupuesto de ${monto(100000)}?`,
+      pregunta: `¿Confirmás que aceptás la reparación de ${monto(100000)}?`,
       aprobado: true,
       estadoOrden: "aprobado",
       estadoPresupuesto: "aprobado" as const,
@@ -293,7 +299,7 @@ describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
       textoEstado: /^Aprobado/,
     },
     {
-      boton: "Rechazar presupuesto",
+      boton: "Rechazar",
       confirmar: "Sí, rechazar",
       grupo: "Confirmar rechazo",
       pregunta: `¿Confirmás que rechazás el presupuesto de ${monto(100000)}? Vamos a avisarle al taller que no querés avanzar con la reparación.`,
@@ -314,7 +320,7 @@ describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
     const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
     fireEvent.click(within(tarjeta).getByRole("button", { name: caso.boton }));
 
-    const confirmacion = within(tarjeta).getByRole("group", { name: caso.grupo });
+    const confirmacion = within(tarjeta).getByRole("dialog", { name: caso.grupo });
     expect(confirmacion).toHaveTextContent(caso.pregunta);
     expect(llamadasA(fetchMock, RUTA_RESPUESTA)).toHaveLength(0);
 
@@ -339,7 +345,7 @@ describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
     );
     expect(within(tarjeta).getByText(caso.estadoOrden === "aprobado" ? "Aprobado" : "Devolución sin reparar", { selector: ".estado-chip" })).toBeInTheDocument();
     expect(within(tarjeta).queryByRole("button", { name: caso.boton })).not.toBeInTheDocument();
-    expect(within(tarjeta).queryByRole("group")).not.toBeInTheDocument();
+    expect(within(tarjeta).queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     // Nunca se manda Authorization: ni en la consulta ni en la respuesta.
@@ -351,12 +357,12 @@ describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
     render(<PortalSeguimiento codigo="S19-VOLVER" />);
 
     const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
-    fireEvent.click(within(tarjeta).getByRole("button", { name: "Rechazar presupuesto" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Rechazar" }));
     fireEvent.click(within(tarjeta).getByRole("button", { name: "Volver" }));
 
-    expect(within(tarjeta).queryByRole("group")).not.toBeInTheDocument();
+    expect(within(tarjeta).queryByRole("dialog")).not.toBeInTheDocument();
     expect(llamadasA(fetchMock, RUTA_RESPUESTA)).toHaveLength(0);
-    expect(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" })).toBeEnabled();
+    expect(within(tarjeta).getByRole("button", { name: "Aceptar reparación" })).toBeEnabled();
   });
 
   it("solo hay una confirmación abierta: tocar el otro botón la reemplaza", async () => {
@@ -364,11 +370,11 @@ describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
     render(<PortalSeguimiento codigo="S19-UNA-SOLA" />);
 
     const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
-    fireEvent.click(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" }));
-    fireEvent.click(within(tarjeta).getByRole("button", { name: "Rechazar presupuesto" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Aceptar reparación" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Rechazar" }));
 
-    expect(within(tarjeta).getAllByRole("group")).toHaveLength(1);
-    expect(within(tarjeta).getByRole("group", { name: "Confirmar rechazo" })).toBeInTheDocument();
+    expect(within(tarjeta).getAllByRole("dialog")).toHaveLength(1);
+    expect(within(tarjeta).getByRole("dialog", { name: "Confirmar rechazo" })).toBeInTheDocument();
   });
 
   it("mientras envía deshabilita todos los botones y un doble clic manda una sola respuesta", async () => {
@@ -380,17 +386,17 @@ describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
     render(<PortalSeguimiento codigo="S19-DOBLE" />);
 
     const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
-    fireEvent.click(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" }));
-    const confirmar = within(tarjeta).getByRole("button", { name: "Sí, aprobar" });
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Aceptar reparación" }));
+    const confirmar = within(tarjeta).getByRole("button", { name: "Sí, aceptar" });
     fireEvent.click(confirmar);
     fireEvent.click(confirmar);
 
     expect(within(tarjeta).getByRole("status")).toHaveTextContent("Enviando…");
-    for (const nombre of ["Aprobar presupuesto", "Rechazar presupuesto", "Sí, aprobar", "Volver"]) {
+    for (const nombre of ["Aceptar reparación", "Rechazar", "Sí, aceptar", "Volver"]) {
       expect(within(tarjeta).getByRole("button", { name: nombre })).toBeDisabled();
     }
     // Ni siquiera reabrir la confirmación con el botón deshabilitado vuelve a enviar.
-    fireEvent.click(within(tarjeta).getByRole("button", { name: "Rechazar presupuesto" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Rechazar" }));
     expect(llamadasA(fetchMock, RUTA_RESPUESTA)).toHaveLength(1);
 
     responder(json(datosConRespuesta("aprobado", "aprobado")));
@@ -413,15 +419,15 @@ describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
     render(<PortalSeguimiento codigo="S19-DESACT" />);
 
     const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
-    fireEvent.click(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" }));
-    fireEvent.click(within(tarjeta).getByRole("button", { name: "Sí, aprobar" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Aceptar reparación" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Sí, aceptar" }));
 
     expect(await within(tarjeta).findByRole("alert")).toHaveTextContent(
       "El presupuesto cambió mientras lo mirabas. Actualizá la información para ver el nuevo antes de responder.",
     );
     // Responder de nuevo lo mismo no tiene sentido: los botones quedan deshabilitados hasta actualizar.
-    expect(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" })).toBeDisabled();
-    expect(within(tarjeta).getByRole("button", { name: "Rechazar presupuesto" })).toBeDisabled();
+    expect(within(tarjeta).getByRole("button", { name: "Aceptar reparación" })).toBeDisabled();
+    expect(within(tarjeta).getByRole("button", { name: "Rechazar" })).toBeDisabled();
     expect(llamadasA(fetchMock, RUTA_CONSULTA)).toHaveLength(1);
 
     fireEvent.click(within(tarjeta).getByRole("button", { name: "Actualizar información" }));
@@ -430,7 +436,7 @@ describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
     expect(within(tarjeta).getByText(monto(120000))).toBeInTheDocument();
     expect(llamadasA(fetchMock, RUTA_CONSULTA)).toHaveLength(2);
     expect(within(tarjeta).queryByRole("alert")).not.toBeInTheDocument();
-    expect(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" })).toBeEnabled();
+    expect(within(tarjeta).getByRole("button", { name: "Aceptar reparación" })).toBeEnabled();
     expect(llamadasA(fetchMock, RUTA_RESPUESTA)).toHaveLength(1);
   });
 
@@ -442,18 +448,18 @@ describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
     render(<PortalSeguimiento codigo="S19-RED" />);
 
     const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
-    fireEvent.click(within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" }));
-    fireEvent.click(within(tarjeta).getByRole("button", { name: "Sí, aprobar" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Aceptar reparación" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Sí, aceptar" }));
 
     expect(await within(tarjeta).findByRole("alert")).toHaveTextContent(
       "No pudimos registrar tu respuesta. Verificá tu conexión e intentá de nuevo.",
     );
     expect(within(tarjeta).queryByRole("button", { name: "Actualizar información" })).not.toBeInTheDocument();
 
-    const aprobar = within(tarjeta).getByRole("button", { name: "Aprobar presupuesto" });
+    const aprobar = within(tarjeta).getByRole("button", { name: "Aceptar reparación" });
     expect(aprobar).toBeEnabled();
     fireEvent.click(aprobar);
-    fireEvent.click(within(tarjeta).getByRole("button", { name: "Sí, aprobar" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Sí, aceptar" }));
 
     expect(await within(tarjeta).findByText("¡Listo! Registramos tu aprobación del presupuesto.")).toBeInTheDocument();
     expect(llamadasA(fetchMock, RUTA_RESPUESTA)).toHaveLength(2);
@@ -468,11 +474,166 @@ describe("PortalSeguimiento: responder el presupuesto (S19)", () => {
     render(<PortalSeguimiento codigo="S19-LIMITE" />);
 
     const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
-    fireEvent.click(within(tarjeta).getByRole("button", { name: "Rechazar presupuesto" }));
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Rechazar" }));
     fireEvent.click(within(tarjeta).getByRole("button", { name: "Sí, rechazar" }));
 
-    expect(await within(tarjeta).findByRole("alert")).toHaveTextContent("Hiciste demasiadas consultas. Probá de nuevo en 2 minutos.");
+    expect(
+      await within(tarjeta).findByText("Hiciste demasiadas consultas. Probá de nuevo en 2 minutos."),
+    ).toHaveAttribute("role", "alert");
     expect(within(tarjeta).queryByRole("button", { name: "Actualizar información" })).not.toBeInTheDocument();
     expect(llamadasA(fetchMock, RUTA_CONSULTA)).toHaveLength(1);
+  });
+});
+
+describe("PortalSeguimiento: S23.3 (plazo de retiro, devolución y WhatsApp)", () => {
+  const fechaPlazo = new Date(2026, 10, 28, 12).toISOString();
+  const fechaTexto = "28 de noviembre de 2026";
+  const avisoListo = `Tenés hasta el ${fechaTexto} para retirarlo. Si no lo retirás dentro de los 30 días, las piezas empleadas en la reparación se retirarán para cubrir los gastos, y el precio final tendrá un recargo por el espacio que ocupa tu dispositivo y la devaluación de la moneda.`;
+  const avisoDevolucion = `Tenés tiempo de retirar tu dispositivo hasta el ${fechaTexto}. Pasados los 30 días, el local se reserva el derecho de admisión del mismo.`;
+  const avisoVencido = `El plazo de retiro venció el ${fechaTexto}. Comunicate con el local.`;
+  const mensajeRepuesto =
+    "Hola, buenas. Soy el cliente Ana Gómez que dejó el dispositivo iPhone 13. Necesito saber si se puede gestionar un repuesto más barato para mi dispositivo. Quedo a la espera.";
+
+  const solo = (reparacion: ReparacionPortal): PortalData => ({ ...datos, reparaciones: [reparacion] });
+
+  const listo: ReparacionPortal = {
+    ...activa,
+    numero: 102,
+    estado: "listo_para_retirar",
+    presupuesto: null,
+    plazoRetiroHasta: fechaPlazo,
+    plazoVencido: false,
+  };
+
+  it("muestra el pedido de repuesto más barato con el mensaje exacto y codificado", async () => {
+    vi.stubEnv("NEXT_PUBLIC_WHATSAPP_NUMERO", "+54 9 3498 52-2613");
+    const fetchMock = stubFetch(ok(solo(activa)));
+    render(<PortalSeguimiento codigo="S23-WHATSAPP" />);
+
+    const enlace = await screen.findByRole("link", { name: "Gestionar una reparación más barata" });
+    expect(enlace).toHaveAttribute("href", `https://wa.me/5493498522613?text=${encodeURIComponent(mensajeRepuesto)}`);
+    expect(enlace).toHaveClass("btn-whatsapp");
+    expect(within(screen.getByRole("article", { name: "Orden 101" })).getByRole("button", { name: "Aceptar reparación" })).toHaveClass(
+      "portal-btn-aceptar",
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("oculta el enlace de WhatsApp si el local no tiene número", async () => {
+    vi.stubEnv("NEXT_PUBLIC_WHATSAPP_NUMERO", "");
+    stubFetch(ok(solo(activa)));
+    render(<PortalSeguimiento codigo="S23-SIN-NUMERO" />);
+
+    await screen.findByRole("button", { name: "Aceptar reparación" });
+    expect(screen.queryByRole("link", { name: "Gestionar una reparación más barata" })).not.toBeInTheDocument();
+  });
+
+  it("destaca 'listo para retirar' y muestra el aviso con la fecha límite", async () => {
+    stubFetch(ok(solo(listo)));
+    render(<PortalSeguimiento codigo="S23-LISTO" />);
+
+    const tarjeta = await screen.findByRole("article", { name: "Orden 102" });
+    expect(tarjeta).toHaveClass("portal-orden-listo");
+    expect(within(tarjeta).getByText("¡Tu equipo está listo para retirar!")).toHaveClass("portal-frase-destacada");
+    expect(within(tarjeta).getByText(avisoListo)).toBeInTheDocument();
+    expect(within(tarjeta).getByRole("alert")).toHaveTextContent(avisoListo);
+    const fecha = within(tarjeta).getByText(fechaTexto, { exact: false });
+    expect(fecha.tagName).toBe("P");
+  });
+
+  it("con el plazo vencido reemplaza la fecha y ofrece WhatsApp", async () => {
+    vi.stubEnv("NEXT_PUBLIC_WHATSAPP_NUMERO", "5493498522613");
+    stubFetch(ok(solo({ ...listo, plazoVencido: true })));
+    render(<PortalSeguimiento codigo="S23-VENCIDO" />);
+
+    const tarjeta = await screen.findByRole("article", { name: "Orden 102" });
+    expect(within(tarjeta).getByText(avisoVencido)).toBeInTheDocument();
+    expect(within(tarjeta).queryByText(/Tenés hasta el/)).not.toBeInTheDocument();
+    expect(within(tarjeta).getByRole("link", { name: "Comunicate por WhatsApp" })).toHaveAttribute(
+      "href",
+      `https://wa.me/5493498522613?text=${encodeURIComponent(avisoVencido)}`,
+    );
+  });
+
+  it("sin solución: disculpa, informe del técnico y aviso de devolución", async () => {
+    stubFetch(
+      ok(
+        solo({
+          ...listo,
+          numero: 103,
+          estado: "devolucion_sin_reparar",
+          motivoDevolucion: "sin_solucion",
+          informeNoRealizado: "No enciende ni con cargador externo.",
+        }),
+      ),
+    );
+    render(<PortalSeguimiento codigo="S23-SIN-SOLUCION" />);
+
+    const tarjeta = await screen.findByRole("article", { name: "Orden 103" });
+    expect(within(tarjeta).getByText("Lamentamos informarte que no pudimos darle solución a tu dispositivo.")).toBeInTheDocument();
+    expect(within(tarjeta).getByRole("region", { name: "Informe del técnico" })).toHaveTextContent(
+      "No enciende ni con cargador externo.",
+    );
+    expect(within(tarjeta).getByText(avisoDevolucion)).toBeInTheDocument();
+    expect(within(tarjeta).getByRole("alert")).toHaveTextContent(avisoDevolucion);
+  });
+
+  it("rechazo del cliente: texto propio y nunca el informe del técnico", async () => {
+    stubFetch(
+      ok(
+        solo({
+          ...listo,
+          numero: 104,
+          estado: "devolucion_sin_reparar",
+          presupuesto: { ...activa.presupuesto!, estado: "rechazado" },
+          motivoDevolucion: "rechazado_por_cliente",
+          informeNoRealizado: "Nota que no debe mostrarse",
+        }),
+      ),
+    );
+    render(<PortalSeguimiento codigo="S23-RECHAZO" />);
+
+    const tarjeta = await screen.findByRole("article", { name: "Orden 104" });
+    expect(
+      within(tarjeta).getByText("Rechazaste el presupuesto. Tu equipo está listo para que lo retires sin reparar."),
+    ).toBeInTheDocument();
+    expect(within(tarjeta).queryByText("Informe del técnico")).not.toBeInTheDocument();
+    expect(within(tarjeta).queryByText("Nota que no debe mostrarse")).not.toBeInTheDocument();
+    expect(within(tarjeta).getByRole("alert")).toHaveTextContent(avisoDevolucion);
+  });
+
+  it("el diálogo de rechazo avisa sobre los 30 días, atrapa el foco y Escape lo cierra", async () => {
+    const fetchMock = stubPortal({ consulta: [ok(solo(activa))] });
+    render(<PortalSeguimiento codigo="S23-DIALOGO" />);
+
+    const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
+    fireEvent.click(within(tarjeta).getByRole("button", { name: "Rechazar" }));
+
+    const dialogo = within(tarjeta).getByRole("dialog", { name: "Confirmar rechazo" });
+    expect(dialogo).toHaveAttribute("aria-modal", "true");
+    expect(dialogo).toHaveTextContent("Pasados los 30 días, el local se reserva el derecho de admisión del mismo.");
+    const confirmar = within(dialogo).getByRole("button", { name: "Sí, rechazar" });
+    const volver = within(dialogo).getByRole("button", { name: "Volver" });
+    expect(document.activeElement).toBe(confirmar);
+
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(volver);
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
+    expect(document.activeElement).toBe(confirmar);
+
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(within(tarjeta).queryByRole("dialog")).not.toBeInTheDocument();
+    expect(llamadasA(fetchMock, RUTA_RESPUESTA)).toHaveLength(0);
+  });
+
+  it.each([
+    ["diagnosticando", "Nuestro técnico está revisando tu equipo."],
+    ["aprobado", "Aprobaste el presupuesto. Estamos reparando tu equipo."],
+  ])("en %s muestra la frase en lenguaje de cliente", async (estado, frase) => {
+    stubFetch(ok(solo({ ...activa, estado, presupuesto: null })));
+    render(<PortalSeguimiento codigo={`S23-${estado}`} />);
+
+    const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
+    expect(within(tarjeta).getByText(frase)).toBeInTheDocument();
   });
 });

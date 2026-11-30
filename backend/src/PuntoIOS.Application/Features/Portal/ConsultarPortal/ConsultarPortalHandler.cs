@@ -35,7 +35,8 @@ public sealed class ConsultarPortalHandler(
     IBitacoraDelPortal bitacora,
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
-    IOrdenReparacionRepositorio ordenes)
+    IOrdenReparacionRepositorio ordenes,
+    TimeProvider reloj)
 {
     public const int MaximoReparaciones = 200;
 
@@ -92,7 +93,7 @@ public sealed class ConsultarPortalHandler(
         }
 
         bitacora.ConsultaValida(ip, huella[..CaracteresDeHuellaEnBitacora]);
-        return Resultado<PortalDto>.Ok(await new ArmadorDelPortal(dispositivos, ordenes).ArmarAsync(cliente, ct));
+        return Resultado<PortalDto>.Ok(await new ArmadorDelPortal(dispositivos, ordenes, reloj).ArmarAsync(cliente, ct));
     }
 
     /// <summary>Activa = todavía no se entregó ni se canceló (los dos estados terminales).</summary>

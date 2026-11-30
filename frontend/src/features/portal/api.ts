@@ -1,4 +1,5 @@
 import { ApiError, apiPostPublico } from "@/lib/api/client";
+import { linkDeWhatsApp as linkDeMensajeWhatsApp } from "@/lib/whatsapp";
 import { nombreDeEstado } from "@/features/reparaciones/api";
 
 /** Equipo tal como lo ve el cliente: del IMEI/serie solo los últimos dígitos. */
@@ -39,14 +40,69 @@ export type ReparacionPortal = {
   presupuesto: PresupuestoPortal | null;
   /** Informe del técnico cuando la reparación no se pudo realizar (S23.3 lo muestra); null si no hay. */
   informeNoRealizado?: string | null;
+  /** ISO; `PlazoRetiroDesde + 30 días`. Solo en estados con plazo de retiro. */
+  plazoRetiroHasta?: string | null;
+  /** Calculado por el backend con la hora del servidor. */
+  plazoVencido?: boolean;
+  /** Por qué quedó en devolución; null en otros estados. */
+  motivoDevolucion?: MotivoDevolucionPortal | null;
 };
 
-/** Lo que devuelve el portal: solo el nombre del cliente, sus equipos y sus reparaciones (activas primero). */
+export type MotivoDevolucionPortal = "sin_solucion" | "rechazado_por_cliente";
+
+/** Lo que devuelve el portal: nombre y apellido del cliente, sus equipos y sus reparaciones (activas primero). */
 export type PortalData = {
   nombre: string;
+  apellido: string;
   equipos: EquipoPortal[];
   reparaciones: ReparacionPortal[];
 };
+
+const formatoMontoPortal = new Intl.NumberFormat("es-AR", {
+  style: "currency",
+  currency: "ARS",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+
+/** Igual que el catálogo: pesos argentinos sin centavos. */
+export function formatearMontoPortal(monto: number): string {
+  return formatoMontoPortal.format(monto);
+}
+
+const formatoFechaPlazo = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "long", year: "numeric" });
+
+/** "28 de noviembre de 2026", en la zona horaria del celular del cliente. */
+export function formatearFechaPlazo(iso: string): string {
+  return formatoFechaPlazo.format(new Date(iso));
+}
+
+export const AVISO_RECHAZO_30_DIAS =
+  "Si rechazás el presupuesto, tu equipo queda listo para retirar sin reparar. Pasados los 30 días, el local se reserva el derecho de admisión del mismo.";
+
+export function avisoDePlazoListo(fecha: string): string {
+  return `Tenés hasta el ${fecha} para retirarlo. Si no lo retirás dentro de los 30 días, las piezas empleadas en la reparación se retirarán para cubrir los gastos, y el precio final tendrá un recargo por el espacio que ocupa tu dispositivo y la devaluación de la moneda.`;
+}
+
+export function avisoDePlazoDevolucion(fecha: string): string {
+  return `Tenés tiempo de retirar tu dispositivo hasta el ${fecha}. Pasados los 30 días, el local se reserva el derecho de admisión del mismo.`;
+}
+
+export function avisoDePlazoVencido(fecha: string): string {
+  return `El plazo de retiro venció el ${fecha}. Comunicate con el local.`;
+}
+
+export const TEXTO_SIN_SOLUCION = "Lamentamos informarte que no pudimos darle solución a tu dispositivo.";
+export const TEXTO_RECHAZO_CLIENTE = "Rechazaste el presupuesto. Tu equipo está listo para que lo retires sin reparar.";
+
+/** Texto exacto del pedido de un repuesto más barato (S23.3). */
+export function mensajeDeRepuestoMasBarato(nombre: string, apellido: string, modelo: string): string {
+  return `Hola, buenas. Soy el cliente ${nombre} ${apellido} que dejó el dispositivo ${modelo}. Necesito saber si se puede gestionar un repuesto más barato para mi dispositivo. Quedo a la espera.`;
+}
+
+export function enlaceDeRepuestoMasBarato(datos: PortalData, equipo: EquipoPortal): string | null {
+  return linkDeMensajeWhatsApp(mensajeDeRepuestoMasBarato(datos.nombre, datos.apellido, equipo.modelo));
+}
 
 const RUTA_CONSULTA = "/api/v1/portal/consulta";
 
@@ -193,18 +249,18 @@ export function mensajeDeErrorDeRespuesta(error: unknown): string {
 
 /**
  * Frases para el cliente, una por estado del flujo simplificado (SDD §6); para los estados técnicos son neutras y no
- * prometen plazos. Los avisos del plazo de retiro y el informe de "No realizarlo" llegan con S23.3.
+ * prometen plazos. Los avisos del plazo de retiro y el informe de "No realizarlo" se muestran además en la tarjeta (S23.3).
  */
 const TEXTOS_POR_ESTADO = new Map<string, string>(Object.entries({
-  esperando_recepcion: "Esperamos tu equipo en el local",
-  recibido: "Recibimos tu equipo",
-  diagnosticando: "Estamos revisando tu equipo para encontrar la falla",
-  esperando_aprobacion: "Te enviamos el presupuesto: esperamos tu respuesta",
-  aprobado: "Recibimos tu aprobación del presupuesto: estamos reparando tu equipo",
+  esperando_recepcion: "Esperamos tu equipo en el local.",
+  recibido: "Recibimos tu equipo.",
+  diagnosticando: "Nuestro técnico está revisando tu equipo.",
+  esperando_aprobacion: "Te enviamos el presupuesto: esperamos tu respuesta.",
+  aprobado: "Aprobaste el presupuesto. Estamos reparando tu equipo.",
   listo_para_retirar: "¡Tu equipo está listo para retirar!",
-  devolucion_sin_reparar: "Tu equipo no se va a reparar. Escribinos para coordinar el retiro",
-  entregado: "Entregado",
-  cancelado: "Cancelada",
+  devolucion_sin_reparar: "Tu equipo no se va a reparar. Escribinos para coordinar el retiro.",
+  entregado: "Entregado.",
+  cancelado: "Cancelada.",
 }));
 
 export function textoDeEstadoParaCliente(estado: string): string {

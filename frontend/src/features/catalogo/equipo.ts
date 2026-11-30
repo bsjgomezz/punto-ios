@@ -1,4 +1,10 @@
 import type { EquipoPublico } from "./api";
+import {
+  linkDeWhatsApp as linkDeMensajeWhatsApp,
+  numeroDeWhatsAppDelLocal as numeroDeWhatsAppDelLocalImportado,
+} from "@/lib/whatsapp";
+
+export { numeroDeWhatsAppDelLocal } from "@/lib/whatsapp";
 
 type DatosDeNombre = Pick<EquipoPublico, "marca" | "modelo" | "almacenamiento" | "color">;
 
@@ -130,27 +136,19 @@ export function titularDelCatalogo(equipos: Pick<EquipoPublico, "marca" | "model
 
 // ---------- WhatsApp ----------
 
-/** Número de WhatsApp del local (NEXT_PUBLIC_WHATSAPP_NUMERO, solo dígitos), o null si no está configurado. */
-export function numeroDeWhatsAppDelLocal(): string | null {
-  const digitos = (process.env.NEXT_PUBLIC_WHATSAPP_NUMERO ?? "").replace(/\D/g, "");
-  return digitos.length >= 8 ? digitos : null;
-}
-
 export function mensajeDeInteres(equipo: DatosDeNombre): string {
   return `Hola, me interesa el ${nombreCompleto(equipo)} que vi en el catálogo`;
 }
 
 /** Link para consultar por un equipo, o null si no hay número configurado (entonces no se muestra el botón). */
-export function linkDeWhatsApp(equipo: DatosDeNombre, numero: string | null = numeroDeWhatsAppDelLocal()): string | null {
-  if (!numero) return null;
-  return `https://wa.me/${numero}?text=${encodeURIComponent(mensajeDeInteres(equipo))}`;
+export function linkDeWhatsApp(equipo: DatosDeNombre, numero: string | null = numeroDeWhatsAppDelLocalImportado()): string | null {
+  return linkDeMensajeWhatsApp(mensajeDeInteres(equipo), numero);
 }
 
 /** Link general (pie y catálogo vacío), o null si no hay número configurado. */
 export function linkDeWhatsAppGeneral(
   mensaje = "Hola, quería consultar por los equipos del catálogo",
-  numero: string | null = numeroDeWhatsAppDelLocal(),
+  numero: string | null = numeroDeWhatsAppDelLocalImportado(),
 ): string | null {
-  if (!numero) return null;
-  return `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`;
+  return linkDeMensajeWhatsApp(mensaje, numero);
 }

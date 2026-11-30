@@ -4,17 +4,26 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AVISO_FECHA_ESTIMADA,
   formatearFecha,
-  formatearMonto,
   nombreDeEstado,
   nombreDeTipo,
   nombreDeTipoItemPresupuesto,
 } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
+import { linkDeWhatsApp } from "@/lib/whatsapp";
 import {
+  AVISO_RECHAZO_30_DIAS,
+  TEXTO_RECHAZO_CLIENTE,
+  TEXTO_SIN_SOLUCION,
+  avisoDePlazoDevolucion,
+  avisoDePlazoListo,
+  avisoDePlazoVencido,
   consultarPortal,
   convieneActualizarTrasResponder,
+  enlaceDeRepuestoMasBarato,
   esCodigoInvalido,
   esCodigoInvalidoAlResponder,
+  formatearFechaPlazo,
+  formatearMontoPortal,
   MENSAJE_CODIGO_INVALIDO,
   mensajeDeErrorDelPortal,
   mensajeDeErrorDeRespuesta,
@@ -60,6 +69,39 @@ function FechaDia({ valor }: { valor: string }) {
   return <time dateTime={valor}>{formatearFecha(valor)}</time>;
 }
 
+function IconoWhatsApp() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+      <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.8-1.2.2-.6.2-1.1.1-1.2l-.5-.3Z" />
+    </svg>
+  );
+}
+
+function IconoAdvertencia() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 3 2.5 20h19L12 3Z" />
+      <path strokeLinecap="round" d="M12 9v5" />
+      <circle cx="12" cy="17.5" r="0.8" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function EnlaceWhatsApp({ href, texto }: { href: string; texto: string }) {
+  return (
+    <a
+      className="btn btn-whatsapp portal-aviso-whatsapp"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={texto}
+    >
+      <IconoWhatsApp />
+      {texto}
+    </a>
+  );
+}
+
 function textoDeEquipo(equipo: EquipoPortal): string {
   const partes = [`${equipo.marca} ${equipo.modelo}`.trim()];
   if (equipo.almacenamiento) partes.push(equipo.almacenamiento);
@@ -89,15 +131,71 @@ function ConfirmacionRespuesta({
   onConfirmar: () => void;
   onVolver: () => void;
 }) {
+  const dialogo = useRef<HTMLDivElement>(null);
+  const onVolverRef = useRef(onVolver);
+  useEffect(() => {
+    onVolverRef.current = onVolver;
+  }, [onVolver]);
+
+  // Diálogo accesible: al abrir, el foco entra; Tab y Shift+Tab no salen; Escape vuelve sin enviar.
+  useEffect(() => {
+    dialogo.current?.querySelector<HTMLElement>("button:not([disabled])")?.focus();
+    function alTeclear(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onVolverRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !dialogo.current) return;
+      const focusables = Array.from(
+        dialogo.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusables.length === 0) {
+        event.preventDefault();
+        dialogo.current.focus();
+        return;
+      }
+      const primero = focusables[0];
+      const ultimo = focusables[focusables.length - 1];
+      const activo = document.activeElement;
+      if (!dialogo.current.contains(activo)) {
+        event.preventDefault();
+        primero.focus();
+      } else if (event.shiftKey && activo === primero) {
+        event.preventDefault();
+        ultimo.focus();
+      } else if (!event.shiftKey && activo === ultimo) {
+        event.preventDefault();
+        primero.focus();
+      }
+    }
+    document.addEventListener("keydown", alTeclear);
+    return () => document.removeEventListener("keydown", alTeclear);
+  }, []);
+
+  const etiqueta = aprobado ? "Confirmar aprobación" : "Confirmar rechazo";
   const pregunta = aprobado
-    ? `¿Confirmás que aprobás el presupuesto de ${formatearMonto(total)}?`
-    : `¿Confirmás que rechazás el presupuesto de ${formatearMonto(total)}? Vamos a avisarle al taller que no querés avanzar con la reparación.`;
+    ? `¿Confirmás que aceptás la reparación de ${formatearMontoPortal(total)}?`
+    : `¿Confirmás que rechazás el presupuesto de ${formatearMontoPortal(total)}? Vamos a avisarle al taller que no querés avanzar con la reparación.`;
   return (
-    <div className="dup-warning" role="group" aria-label={aprobado ? "Confirmar aprobación" : "Confirmar rechazo"}>
+    <div ref={dialogo} className="dup-warning portal-dialogo" role="dialog" aria-modal="true" aria-label={etiqueta} tabIndex={-1}>
       <p>{pregunta}</p>
+      {aprobado ? null : (
+        <p className="portal-aviso-plazo portal-aviso-devolucion" role="alert">
+          <IconoAdvertencia />
+          <span>{AVISO_RECHAZO_30_DIAS}</span>
+        </p>
+      )}
       <div className="form-actions">
-        <button type="button" className={aprobado ? "btn" : "btn btn-quiet"} disabled={enviando} onClick={onConfirmar}>
-          {aprobado ? "Sí, aprobar" : "Sí, rechazar"}
+        <button
+          type="button"
+          className={aprobado ? "btn portal-btn-aceptar" : "btn btn-quiet"}
+          disabled={enviando}
+          onClick={onConfirmar}
+        >
+          {aprobado ? "Sí, aceptar" : "Sí, rechazar"}
         </button>
         <button type="button" className="btn btn-quiet" disabled={enviando} onClick={onVolver}>
           Volver
@@ -110,6 +208,50 @@ function ConfirmacionRespuesta({
       ) : null}
     </div>
   );
+}
+
+function AvisoDePlazo({ reparacion }: { reparacion: ReparacionPortal }) {
+  const fecha = reparacion.plazoRetiroHasta;
+  if (!fecha) return null;
+  const fechaTexto = formatearFechaPlazo(fecha);
+  const vencido = reparacion.plazoVencido === true;
+  const esDevolucion = reparacion.estado === "devolucion_sin_reparar";
+  const texto = vencido
+    ? avisoDePlazoVencido(fechaTexto)
+    : esDevolucion
+      ? avisoDePlazoDevolucion(fechaTexto)
+      : avisoDePlazoListo(fechaTexto);
+  const whatsapp = vencido ? linkDeWhatsApp(texto) : null;
+  return (
+    <div className={`portal-aviso-plazo${esDevolucion ? " portal-aviso-devolucion" : ""}`} role="alert">
+      <IconoAdvertencia />
+      <div>
+        <p>{texto}</p>
+        {whatsapp ? <EnlaceWhatsApp href={whatsapp} texto="Comunicate por WhatsApp" /> : null}
+      </div>
+    </div>
+  );
+}
+
+function AvisosDeDevolucion({ reparacion }: { reparacion: ReparacionPortal }) {
+  if (reparacion.estado !== "devolucion_sin_reparar") return null;
+  if (reparacion.motivoDevolucion === "sin_solucion") {
+    return (
+      <>
+        <p className="portal-disculpa">{TEXTO_SIN_SOLUCION}</p>
+        {reparacion.informeNoRealizado ? (
+          <section className="portal-informe" aria-label="Informe del técnico">
+            <h4>Informe del técnico</h4>
+            <p className="texto-largo">{reparacion.informeNoRealizado}</p>
+          </section>
+        ) : null}
+      </>
+    );
+  }
+  if (reparacion.motivoDevolucion === "rechazado_por_cliente") {
+    return <p className="portal-motivo-devolucion">{TEXTO_RECHAZO_CLIENTE}</p>;
+  }
+  return null;
 }
 
 function AvisoDeRespuesta({
@@ -167,6 +309,7 @@ function BloquePresupuesto({
   puedeResponder,
   respuesta,
   acciones,
+  enlaceRepuesto,
 }: {
   presupuesto: PresupuestoPortal;
   numeroOrden: number;
@@ -174,6 +317,8 @@ function BloquePresupuesto({
   puedeResponder: boolean;
   respuesta: EstadoRespuesta | undefined;
   acciones: AccionesRespuesta;
+  /** Pedido de un repuesto más barato; null si el local no tiene WhatsApp configurado. */
+  enlaceRepuesto: string | null;
 }) {
   const idTitulo = `presupuesto-${numeroOrden}`;
   const ocupado = respuesta?.tipo === "enviando" || respuesta?.tipo === "actualizando";
@@ -194,13 +339,13 @@ function BloquePresupuesto({
               {item.descripcion}
               <span className="client-meta"> · {nombreDeTipoItemPresupuesto(item.tipo)}</span>
             </span>
-            <span className="portal-monto">{formatearMonto(item.monto)}</span>
+            <span className="portal-monto">{formatearMontoPortal(item.monto)}</span>
           </li>
         ))}
       </ul>
       <p className="portal-total">
         <span>Total</span>
-        <span className="portal-monto">{formatearMonto(presupuesto.total)}</span>
+        <span className="portal-monto">{formatearMontoPortal(presupuesto.total)}</span>
       </p>
       {presupuesto.estado === "pendiente" && puedeResponder ? (
         <>
@@ -210,11 +355,11 @@ function BloquePresupuesto({
           <div className="form-actions">
             <button
               type="button"
-              className="btn"
+              className="btn portal-btn-aceptar"
               disabled={bloqueado}
               onClick={() => acciones.pedirConfirmacion(numeroOrden, true)}
             >
-              Aprobar presupuesto
+              Aceptar reparación
             </button>
             <button
               type="button"
@@ -222,9 +367,10 @@ function BloquePresupuesto({
               disabled={bloqueado}
               onClick={() => acciones.pedirConfirmacion(numeroOrden, false)}
             >
-              Rechazar presupuesto
+              Rechazar
             </button>
           </div>
+          {enlaceRepuesto ? <EnlaceWhatsApp href={enlaceRepuesto} texto="Gestionar una reparación más barata" /> : null}
           {confirmacion ? (
             <ConfirmacionRespuesta
               aprobado={confirmacion.aprobado}
@@ -257,17 +403,20 @@ function BloquePresupuesto({
 }
 
 function TarjetaActiva({
+  datos,
   reparacion,
   respuesta,
   acciones,
 }: {
+  datos: PortalData;
   reparacion: ReparacionPortal;
   respuesta: EstadoRespuesta | undefined;
   acciones: AccionesRespuesta;
 }) {
   const idTitulo = `orden-${reparacion.numero}`;
+  const listo = reparacion.estado === "listo_para_retirar";
   return (
-    <article className="portal-orden" aria-labelledby={idTitulo}>
+    <article className={`portal-orden${listo ? " portal-orden-listo" : ""}`} aria-labelledby={idTitulo}>
       <div className="portal-orden-head">
         <h3 id={idTitulo} className="portal-orden-titulo">
           Orden {reparacion.numero}
@@ -276,7 +425,11 @@ function TarjetaActiva({
           {nombreDeEstado(reparacion.estado)}
         </span>
       </div>
-      <p className="portal-frase">{textoDeEstadoParaCliente(reparacion.estado)}</p>
+      <p className={`portal-frase${listo ? " portal-frase-destacada" : ""}`}>
+        {textoDeEstadoParaCliente(reparacion.estado)}
+      </p>
+      <AvisosDeDevolucion reparacion={reparacion} />
+      <AvisoDePlazo reparacion={reparacion} />
       <dl className="detail-list">
         <div>
           <dt>Equipo</dt>
@@ -315,6 +468,7 @@ function TarjetaActiva({
           puedeResponder={reparacion.estado === "esperando_aprobacion"}
           respuesta={respuesta}
           acciones={acciones}
+          enlaceRepuesto={enlaceDeRepuestoMasBarato(datos, reparacion.equipo)}
         />
       ) : null}
     </article>
@@ -371,7 +525,13 @@ function Contenido({
           </h2>
           <div className="portal-ordenes">
             {activas.map((r) => (
-              <TarjetaActiva key={r.numero} reparacion={r} respuesta={respuestas.get(r.numero)} acciones={acciones} />
+              <TarjetaActiva
+                key={r.numero}
+                datos={datos}
+                reparacion={r}
+                respuesta={respuestas.get(r.numero)}
+                acciones={acciones}
+              />
             ))}
           </div>
         </section>

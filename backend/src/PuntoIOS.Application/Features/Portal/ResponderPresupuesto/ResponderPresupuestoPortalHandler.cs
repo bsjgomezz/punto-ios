@@ -174,7 +174,7 @@ public sealed class ResponderPresupuestoPortalHandler(
         }
 
         // 9. El portal tal como lo devuelve la consulta (mismo armador), ya con la respuesta aplicada.
-        return Resultado<PortalDto>.Ok(await new ArmadorDelPortal(dispositivos, ordenes).ArmarAsync(cliente, ct));
+        return Resultado<PortalDto>.Ok(await new ArmadorDelPortal(dispositivos, ordenes, reloj).ArmarAsync(cliente, ct));
     }
 
     /// <summary>

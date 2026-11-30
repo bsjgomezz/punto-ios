@@ -20,7 +20,7 @@ export type SesionCliente = {
 export type Sesion = SesionPersonal | SesionCliente;
 
 export type EstadoSesion = {
-  estado: "cargando" | "sin-sesion" | "personal" | "cliente";
+  estado: "cargando" | "sin-sesion" | "error" | "personal" | "cliente";
   sesion: Sesion | null;
 };
 
@@ -80,7 +80,8 @@ export function destinoTrasIngresar(sesion: Sesion | null, volver?: string | nul
 
 /**
  * Tipo de sesión del backend. Mientras Firebase o `/sesion` responden, `estado` es `cargando`.
- * Ante cualquier error se queda en `sin-sesion`: nunca habilita la interfaz del panel por accidente.
+ * Ante cualquier error (servidor caído, 401, respuesta rara) queda en `error`: nunca habilita el panel por accidente
+ * y tampoco manda a ingresar, porque Firebase ya tiene la sesión y eso armaría un ida y vuelta sin fin.
  */
 type ResultadoInterno = EstadoSesion & { clave: string };
 
@@ -119,7 +120,7 @@ export function useSesion(): ResultadoSesion {
         if (activo) setResultado({ clave, estado: sesion.tipo, sesion });
       })
       .catch(() => {
-        if (activo && !controller.signal.aborted) setResultado({ clave, estado: "sin-sesion", sesion: null });
+        if (activo && !controller.signal.aborted) setResultado({ clave, estado: "error", sesion: null });
       });
 
     return () => {

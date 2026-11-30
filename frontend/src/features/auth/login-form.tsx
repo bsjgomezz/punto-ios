@@ -16,6 +16,8 @@ const LARGO_MINIMO_CONTRASENA = 6;
 type Modo = "ingresar" | "registrarse";
 
 /** Si /sesion falla, el panel igual está protegido por RequirePersonal: no bloqueamos el ingreso por eso. */
+const ERROR_SESION = "No pudimos verificar tu cuenta con el servidor. Probá de nuevo en unos minutos.";
+
 async function sesionTrasIngresar(token: string): Promise<Sesion | null> {
   try {
     return await consultarSesion(token);
@@ -45,7 +47,8 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
         if (activo) router.replace(destinoTrasIngresar(sesion, volver));
       })
       .catch(() => {
-        if (activo) router.replace(destinoTrasIngresar(null, volver));
+        // Sin confirmación del servidor no se redirige: ir al panel rebotaría de vuelta acá sin fin.
+        if (activo) setError(ERROR_SESION);
       });
     return () => {
       activo = false;
@@ -87,6 +90,11 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
         : await signIn(email, password, remember);
       writeRememberedEmail(remember ? email : null);
       const sesion = await sesionTrasIngresar(token);
+      if (!sesion) {
+        setError(ERROR_SESION);
+        setSubmitting(false);
+        return;
+      }
       router.replace(destinoTrasIngresar(sesion, volver));
     } catch (caught) {
       setError(describeAuthError(caught));
@@ -104,6 +112,11 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
       const token = await signInWithGoogle(remember);
       if (!remember) writeRememberedEmail(null);
       const sesion = await sesionTrasIngresar(token);
+      if (!sesion) {
+        setError(ERROR_SESION);
+        setSubmitting(false);
+        return;
+      }
       router.replace(destinoTrasIngresar(sesion, volver));
     } catch (caught) {
       setError(describeAuthError(caught));

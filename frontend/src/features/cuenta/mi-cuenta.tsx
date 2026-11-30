@@ -6,17 +6,22 @@ import { useRouter } from "next/navigation";
 import { EncabezadoPublico } from "@/features/catalogo/encabezado-publico";
 import { PiePublico } from "@/features/catalogo/pie-publico";
 import { useAuth } from "@/features/auth/auth-provider";
+import { SesionNoVerificada } from "@/features/auth/sesion-no-verificada";
 import { useSesion } from "@/features/auth/use-sesion";
 
 /** Pantalla de la cuenta del cliente: mismo estilo del catálogo, sin menú ni datos del panel. */
 export function MiCuenta() {
-  const { estado, sesion } = useSesion();
+  const { estado, sesion, recargar } = useSesion();
   const { user, signOut } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
     if (estado === "sin-sesion") router.replace("/ingresar?volver=%2Fmi-cuenta");
   }, [estado, router]);
+
+  if (estado === "error") {
+    return <SesionNoVerificada onReintentar={recargar} />;
+  }
 
   if (estado !== "personal" && estado !== "cliente") {
     return (

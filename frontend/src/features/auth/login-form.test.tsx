@@ -104,14 +104,15 @@ describe("LoginForm", () => {
     }
   });
 
-  it("si /sesion falla después del ingreso, el panel queda protegido por RequirePersonal", async () => {
+  it("si /sesion falla después del ingreso, avisa y no redirige (evita el ida y vuelta con el panel)", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{}", { status: 500 }))));
-    render(<LoginForm />);
+    render(<LoginForm volver="/panel" />);
 
     completar("dueno@puntoios.com", "secreta123");
     fireEvent.click(screen.getByRole("button", { name: "Ingresar" }));
 
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/panel"));
+    expect(await screen.findByText(/No pudimos verificar tu cuenta con el servidor/)).toBeInTheDocument();
+    expect(mocks.replace).not.toHaveBeenCalled();
   });
 
   it("recuerda el email (nunca la contraseña) cuando el tick está marcado", async () => {

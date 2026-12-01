@@ -94,7 +94,7 @@ export function useSesion(): ResultadoSesion {
   const clave = `${fase}|${version}`;
   const [resultado, setResultado] = useState<ResultadoInterno>(() => ({
     clave,
-    estado: fase === "cargando" ? "cargando" : "sin-sesion",
+    estado: fase === "sin-sesion" ? "sin-sesion" : "cargando",
     sesion: null,
   }));
 

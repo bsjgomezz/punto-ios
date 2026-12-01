@@ -1,10 +1,10 @@
 "use client";
 
 import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { PasswordInput } from "@/components/password-input";
 import { describeAuthError } from "./auth-errors";
 import { useAuth } from "./auth-provider";
+import { irConCargaCompleta } from "./navegacion";
 import { readRememberedEmail, writeRememberedEmail } from "./remembered-email";
 import { consultarSesion, destinoTrasIngresar, type Sesion } from "./use-sesion";
 
@@ -28,7 +28,6 @@ async function sesionTrasIngresar(token: string): Promise<Sesion | null> {
 
 export function LoginForm({ volver }: { volver?: string } = {}) {
   const { signIn, signUp, signInWithGoogle, configError } = useAuth();
-  const router = useRouter();
   const [modo, setModo] = useState<Modo>("ingresar");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -76,7 +75,7 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
         setSubmitting(false);
         return;
       }
-      router.replace(destinoTrasIngresar(sesion, volver));
+      irConCargaCompleta(destinoTrasIngresar(sesion, volver));
     } catch (caught) {
       setError(describeAuthError(caught));
       setSubmitting(false);
@@ -98,7 +97,7 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
         setSubmitting(false);
         return;
       }
-      router.replace(destinoTrasIngresar(sesion, volver));
+      irConCargaCompleta(destinoTrasIngresar(sesion, volver));
     } catch (caught) {
       setError(describeAuthError(caught));
       setSubmitting(false);

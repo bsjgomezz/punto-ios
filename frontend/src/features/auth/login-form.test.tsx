@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
+vi.mock("./navegacion", () => ({ irConCargaCompleta: mocks.replace }));
 vi.mock("./auth-provider", () => ({
   useAuth: () => ({
     ...mocks.auth,

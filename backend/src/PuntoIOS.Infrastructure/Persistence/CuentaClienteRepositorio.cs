@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using PuntoIOS.Application.Common.Exceptions;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Identidad.ObtenerSesion;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Domain.Cuentas;
+using PuntoIOS.Infrastructure.Persistence.Configurations;
 
 namespace PuntoIOS.Infrastructure.Persistence;
 
@@ -23,6 +25,9 @@ internal sealed class CuentaClienteRepositorio(PuntoIosDbContext db) : ICuentaCl
 
     public Task<CuentaCliente?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
         db.CuentasCliente.FirstOrDefaultAsync(c => c.Id == id, ct);
+
+    public Task<CuentaCliente?> ObtenerPorClienteIdAsync(Guid clienteId, CancellationToken ct) =>
+        db.CuentasCliente.FirstOrDefaultAsync(c => c.ClienteId == clienteId, ct);
 
     public async Task<PagedResult<CuentaCliente>> ListarAsync(
         string buscar,
@@ -84,6 +89,15 @@ internal sealed class CuentaClienteRepositorio(PuntoIosDbContext db) : ICuentaCl
         try
         {
             await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException
+        {
+            SqlState: Npgsql.PostgresErrorCodes.UniqueViolation,
+            ConstraintName: CuentaClienteConfiguration.IndiceClienteVinculado,
+        })
+        {
+            // Dos cuentas vincularon la misma ficha a la vez: el índice único filtrado deja pasar una sola (S23.8).
+            throw new ConflictoDeClienteVinculadoException();
         }
         catch (DbUpdateException ex) when (
             ex.InnerException is Npgsql.NpgsqlException { SqlState: "23505" }

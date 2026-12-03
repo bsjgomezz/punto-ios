@@ -77,9 +77,25 @@ export function apiPostPublico<T>(path: string, body: unknown, signal?: AbortSig
 }
 
 /** POST autenticado con `multipart/form-data` (subida de archivos). */
-export async function apiPostForm<T>(path: string, token: string, datos: FormData, signal?: AbortSignal): Promise<T> {
+export function apiPostForm<T>(path: string, token: string, datos: FormData, signal?: AbortSignal): Promise<T> {
+  return enviarFormulario<T>("POST", path, token, datos, signal);
+}
+
+/** PUT autenticado con `multipart/form-data` (reemplazar un archivo). */
+export function apiPutForm<T>(path: string, token: string, datos: FormData, signal?: AbortSignal): Promise<T> {
+  return enviarFormulario<T>("PUT", path, token, datos, signal);
+}
+
+async function enviarFormulario<T>(
+  method: "POST" | "PUT",
+  path: string,
+  token: string,
+  datos: FormData,
+  signal?: AbortSignal,
+): Promise<T> {
+  // Sin Content-Type: el navegador arma el multipart con su boundary.
   const response = await fetch(`${API_BASE_URL}${path}`, {
-    method: "POST",
+    method,
     headers: { Authorization: `Bearer ${token}` },
     body: datos,
     cache: "no-store",

@@ -40,6 +40,9 @@ public interface ICuentaClienteRepositorio
 
     Task<CuentaCliente?> ObtenerPorIdAsync(Guid id, CancellationToken ct);
 
+    /// <summary>Cuenta vinculada con esa ficha de cliente (como mucho una, por el índice único), o null.</summary>
+    Task<CuentaCliente?> ObtenerPorClienteIdAsync(Guid clienteId, CancellationToken ct);
+
     /// <summary>
     /// Cuentas que no son personal (ni por uid ni por email de un <see cref="Domain.Identidad.Usuario"/>), con
     /// búsqueda opcional por email o nombre y orden por la lista blanca del repositorio.
@@ -52,5 +55,10 @@ public interface ICuentaClienteRepositorio
 
     void Agregar(CuentaCliente cuenta);
 
+    /// <summary>
+    /// Guarda los cambios pendientes (también los registros de auditoría agregados en la misma unidad de trabajo).
+    /// Lanza <see cref="ObtenerSesion.ConflictoDeCuentaException"/> si choca con el uid único y
+    /// <see cref="Common.Exceptions.ConflictoDeClienteVinculadoException"/> si la ficha ya quedó vinculada a otra cuenta.
+    /// </summary>
     Task GuardarCambiosAsync(CancellationToken ct);
 }

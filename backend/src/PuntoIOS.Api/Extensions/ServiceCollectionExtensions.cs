@@ -31,6 +31,14 @@ using PuntoIOS.Application.Features.Identidad.CrearRol;
 using PuntoIOS.Application.Features.Identidad.CrearUsuarioDesdeCuenta;
 using PuntoIOS.Application.Features.Identidad.EliminarRol;
 using PuntoIOS.Application.Features.Identidad.EliminarUsuario;
+using PuntoIOS.Application.Features.MiCuenta.ActualizarPerfil;
+using PuntoIOS.Application.Features.MiCuenta.ConsultarMisReparaciones;
+using PuntoIOS.Application.Features.MiCuenta.DesvincularReparaciones;
+using PuntoIOS.Application.Features.MiCuenta.FotoDePerfil;
+using PuntoIOS.Application.Features.MiCuenta.ListarProvincias;
+using PuntoIOS.Application.Features.MiCuenta.ObtenerPerfil;
+using PuntoIOS.Application.Features.MiCuenta.ResponderPresupuesto;
+using PuntoIOS.Application.Features.MiCuenta.VincularReparaciones;
 using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Notificaciones.ConsultarNotificaciones;
 using PuntoIOS.Application.Features.Notificaciones.MarcarLeidas;
@@ -162,6 +170,20 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ListarCatalogoPublicoHandler>();
         services.AddScoped<ObtenerCelularPublicoHandler>();
         services.AddScoped<ObtenerFotoPublicaHandler>();
+
+        // Mi cuenta del cliente (S23.8): perfil, foto, vínculo con la ficha y sus reparaciones. Vincular usa el control de
+        // intentos y la bitácora del portal (registrados arriba y en AddInfrastructure); el límite de escrituras lo
+        // registra AddLimitesDeMiCuenta.
+        services.AddScoped<ObtenerPerfilHandler>();
+        services.AddScoped<ActualizarPerfilHandler>();
+        services.AddSingleton<ListarProvinciasHandler>();
+        services.AddScoped<CambiarFotoDePerfilHandler>();
+        services.AddScoped<QuitarFotoDePerfilHandler>();
+        services.AddScoped<ObtenerFotoDePerfilHandler>();
+        services.AddScoped<VincularReparacionesHandler>();
+        services.AddScoped<DesvincularReparacionesHandler>();
+        services.AddScoped<ConsultarMisReparacionesHandler>();
+        services.AddScoped<ResponderPresupuestoDesdeCuentaHandler>();
         return services;
     }
 

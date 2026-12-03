@@ -8,6 +8,7 @@ using PuntoIOS.Api.CatalogoPublico;
 using PuntoIOS.Api.Configuration;
 using PuntoIOS.Api.Extensions;
 using PuntoIOS.Api.Health;
+using PuntoIOS.Api.MiCuenta;
 using PuntoIOS.Api.PedidosWeb;
 using PuntoIOS.Api.Sesion;
 using PuntoIOS.Infrastructure;
@@ -88,6 +89,7 @@ builder.Services.AddHostedService<VigilanteDePlazosDeRetiro>();
 builder.Services.AddLimitesDelCatalogoPublico();
 builder.Services.AddLimitesDeSesion();
 builder.Services.AddLimitesDePedidosWeb();
+builder.Services.AddLimitesDeMiCuenta();
 
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresReadyCheck>("postgres", tags: ["ready"]);

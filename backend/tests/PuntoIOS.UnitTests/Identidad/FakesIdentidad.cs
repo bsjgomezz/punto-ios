@@ -74,6 +74,9 @@ internal sealed class CuentaClienteRepositorioEnMemoria : ICuentaClienteReposito
 
     public CuentaCliente? UidGanador { get; set; }
 
+    /// <summary>Simula que otra cuenta vinculó la misma ficha justo antes de guardar (índice único de cliente_id).</summary>
+    public bool FallaPorClienteVinculado { get; set; }
+
     public Task<CuentaCliente?> ObtenerPorFirebaseUidAsync(string uid, CancellationToken ct)
     {
         if (UidGanador is { } ganador && ganador.FirebaseUid == uid && !Cuentas.Contains(ganador))
@@ -89,6 +92,9 @@ internal sealed class CuentaClienteRepositorioEnMemoria : ICuentaClienteReposito
 
     public Task<CuentaCliente?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
         Task.FromResult(Cuentas.FirstOrDefault(c => c.Id == id));
+
+    public Task<CuentaCliente?> ObtenerPorClienteIdAsync(Guid clienteId, CancellationToken ct) =>
+        Task.FromResult(Cuentas.FirstOrDefault(c => c.ClienteId == clienteId));
 
     public Task<PagedResult<CuentaCliente>> ListarAsync(
         string buscar,
@@ -126,6 +132,11 @@ internal sealed class CuentaClienteRepositorioEnMemoria : ICuentaClienteReposito
         if (FallaAlGuardar)
         {
             throw new ConflictoDeCuentaException();
+        }
+
+        if (FallaPorClienteVinculado)
+        {
+            throw new ConflictoDeClienteVinculadoException();
         }
 
         Guardados++;

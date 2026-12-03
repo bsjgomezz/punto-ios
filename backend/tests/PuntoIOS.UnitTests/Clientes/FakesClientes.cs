@@ -280,4 +280,14 @@ internal sealed class AlmacenEnMemoria : PuntoIOS.Application.Common.Archivos.IA
 
     public Task<Stream?> AbrirAsync(string ruta, CancellationToken ct) =>
         Task.FromResult<Stream?>(Archivos.TryGetValue(ruta, out var bytes) ? new MemoryStream(bytes) : null);
+
+    /// <summary>Rutas borradas, en orden (para verificar que se borra el archivo anterior).</summary>
+    public List<string> Eliminados { get; } = [];
+
+    public Task EliminarAsync(string ruta, CancellationToken ct)
+    {
+        Eliminados.Add(ruta);
+        Archivos.Remove(ruta);
+        return Task.CompletedTask;
+    }
 }

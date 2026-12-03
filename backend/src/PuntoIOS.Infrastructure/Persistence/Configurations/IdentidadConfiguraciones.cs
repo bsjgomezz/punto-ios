@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Cuentas;
 using PuntoIOS.Domain.Identidad;
 
@@ -138,9 +139,13 @@ internal sealed class UsuarioConfiguration : IEntityTypeConfiguration<Usuario>
 /// <summary>
 /// Cuentas de cliente: del sistema entero (sin local ni filtro global, igual que <see cref="Usuario"/>).
 /// Una por cuenta de Firebase (uid único); el email se indexa para buscar y excluir las que ya son personal.
+/// Perfil (S23.8): columnas opcionales y el vínculo con la ficha de cliente (una ficha, a lo sumo una cuenta).
 /// </summary>
 internal sealed class CuentaClienteConfiguration : IEntityTypeConfiguration<CuentaCliente>
 {
+    /// <summary>Nombre del índice único filtrado de <c>cliente_id</c>; el repositorio lo usa para reconocer la violación.</summary>
+    public const string IndiceClienteVinculado = "IX_cuentas_cliente_cliente_id";
+
     public void Configure(EntityTypeBuilder<CuentaCliente> builder)
     {
         builder.ToTable("cuentas_cliente");
@@ -153,8 +158,25 @@ internal sealed class CuentaClienteConfiguration : IEntityTypeConfiguration<Cuen
         builder.Property(c => c.Nombre).HasColumnName("nombre").HasMaxLength(CuentaCliente.LargoMaximoNombre);
         builder.Property(c => c.CreadaEn).HasColumnName("creada_en");
         builder.Property(c => c.UltimoIngresoEn).HasColumnName("ultimo_ingreso_en");
+        builder.Property(c => c.Apellido).HasColumnName("apellido").HasMaxLength(CuentaCliente.LargoMaximoApellido);
+        builder.Property(c => c.Telefono).HasColumnName("telefono").HasMaxLength(CuentaCliente.LargoMaximoTelefono);
+        builder.Property(c => c.Localidad).HasColumnName("localidad").HasMaxLength(CuentaCliente.LargoMaximoLocalidad);
+        builder.Property(c => c.Provincia).HasColumnName("provincia").HasMaxLength(Provincias.LargoMaximoCodigo);
+        builder.Property(c => c.FotoClave).HasColumnName("foto_clave").HasMaxLength(CuentaCliente.LargoMaximoFotoClave);
+        builder.Property(c => c.FotoActualizadaEn).HasColumnName("foto_actualizada_en");
+        builder.Property(c => c.PerfilEditadoEn).HasColumnName("perfil_editado_en");
+        builder.Property(c => c.ClienteId).HasColumnName("cliente_id");
+        builder.Property(c => c.VinculadaEn).HasColumnName("vinculada_en");
 
         builder.HasIndex(c => c.FirebaseUid).IsUnique();
         builder.HasIndex(c => c.Email);
+
+        // Una ficha de cliente se vincula con una sola cuenta; las cuentas sin vincular (null) no cuentan.
+        builder.HasIndex(c => c.ClienteId)
+            .IsUnique()
+            .HasFilter("cliente_id IS NOT NULL")
+            .HasDatabaseName(IndiceClienteVinculado);
+
+        builder.HasOne<Cliente>().WithMany().HasForeignKey(c => c.ClienteId).OnDelete(DeleteBehavior.Restrict);
     }
 }

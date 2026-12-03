@@ -1,97 +1,344 @@
 /*
- * Mi cuenta: misma paleta y tipografía que el catálogo público, con prefijo cuenta- para no mezclarla con el panel.
- * Se usa dentro de .cat-pagina, así que hereda los tokens de catálogo/globales.
+ * Mi cuenta (S23.8): misma paleta y tipografía que el catálogo público, con prefijo cuenta- para no mezclarla con el
+ * panel. Se usa dentro de .cat-pagina (fondo de banco de trabajo), así que hereda los tokens de catálogo/globales.
+ * Lo único que llama la atención es la cabecera de identidad (avatar + saludo); todo lo demás queda en segundo plano.
  */
 .cuenta-principal {
-  width: min(100% - 2rem, 46rem);
+  width: min(100% - 2rem, 52rem);
   margin-inline: auto;
-  padding-block: 2rem 5rem;
+  padding-block: 2.5rem 4rem;
 }
 
-.cuenta-etiqueta {
-  margin: 0 0 0.5rem;
-  color: var(--muted);
+/* ---------- Cabecera de identidad ---------- */
+.cuenta-identidad {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 1.75rem;
+  margin-bottom: 2rem;
+}
+
+.cuenta-avatar-columna {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+}
+
+.cuenta-avatar {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--violet-strong) 30%, transparent);
+  /* El mismo halo que la marca: una lámpara violeta sobre el banco. */
+  box-shadow:
+    0 0 0 1px rgb(201 181 255 / 0.25),
+    0 0 0 6px rgb(124 77 255 / 0.14);
+  transition: opacity 0.2s ease;
+}
+
+.cuenta-avatar[data-subiendo="true"] {
+  opacity: 0.45;
+}
+
+.cuenta-avatar-foto {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cuenta-avatar-iniciales {
+  color: var(--text);
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 2.1rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.cuenta-foto-acciones {
+  display: grid;
+  justify-items: center;
+  gap: 0.1rem;
+}
+
+/* El input de archivo queda fuera de la vista: lo abre el botón "Cambiar foto". */
+.cuenta-foto-entrada {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.cuenta-foto-boton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.4rem;
+  border: 0;
+  background: none;
+  color: var(--violet);
+  font: inherit;
   font-size: 0.9rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  cursor: pointer;
 }
 
-.cuenta-titulo {
-  margin: 0 0 2rem;
-  font-family: var(--font-bricolage), system-ui, sans-serif;
-  font-size: clamp(2rem, 4vw, 2.75rem);
-  letter-spacing: -0.02em;
+.cuenta-foto-boton:hover:not(:disabled) {
+  text-decoration: underline;
 }
 
-.cuenta-datos,
-.cuenta-destacado {
-  margin-bottom: 1.5rem;
-  padding: 1.5rem;
-  border: 1px solid var(--line);
-  border-radius: 1rem;
-  background: var(--surface);
+.cuenta-foto-boton:disabled,
+.cuenta-foto-quitar:disabled {
+  color: var(--muted);
+  cursor: progress;
 }
 
-.cuenta-datos h2,
-.cuenta-destacado h2 {
-  margin: 0 0 1rem;
-  font-size: 1.15rem;
+.cuenta-foto-quitar {
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
 }
 
-.cuenta-datos dl {
-  display: grid;
-  gap: 0.75rem;
+.cuenta-foto-estado {
   margin: 0;
-}
-
-.cuenta-datos dl > div {
-  display: grid;
-  gap: 0.15rem;
-}
-
-.cuenta-datos dt {
   color: var(--muted);
   font-size: 0.85rem;
 }
 
-.cuenta-datos dd {
+.cuenta-identidad-texto {
+  min-width: 0;
+}
+
+.cuenta-saludo {
   margin: 0;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: clamp(2rem, 6vw, 2.9rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
 
-.cuenta-destacado {
-  border-color: var(--violet);
-  background: color-mix(in srgb, var(--violet) 10%, var(--surface));
+.cuenta-linea {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
-.cuenta-destacado p {
+.cuenta-foto-error {
+  margin-top: 0.75rem;
+}
+
+/* ---------- Aviso de datos incompletos ---------- */
+.cuenta-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.75rem;
+  padding: 0.8rem 1rem;
+  border-left: 3px solid var(--violet);
+  border-radius: 0.35rem;
+  background: rgb(160 123 255 / 0.1);
+}
+
+.cuenta-aviso p {
   margin: 0;
-  line-height: 1.6;
+}
+
+/* ---------- Pestañas ---------- */
+.cuenta-pestanas {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+
+.cuenta-pestana {
+  flex: none;
+  min-height: 2.75rem;
+  margin-bottom: -1px;
+  padding: 0.6rem 0.9rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.cuenta-pestana:hover {
+  color: var(--text);
+}
+
+.cuenta-pestana[aria-selected="true"] {
+  border-bottom-color: var(--violet);
+  color: var(--text);
+}
+
+/* Dentro del contenedor con scroll el contorno de afuera se cortaría: va hacia adentro. */
+.cuenta-pestana:focus-visible {
+  outline-offset: -3px;
 }
 
 .cuenta-panel {
-  margin: 0 0 1.5rem;
+  padding-top: 1.75rem;
 }
 
-.cuenta-accesos {
+.cuenta-panel:focus-visible {
+  outline-offset: 6px;
+}
+
+/* ---------- Contenido de las pestañas ---------- */
+.cuenta-seccion-titulo {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+}
+
+.cuenta-texto {
+  max-width: 52ch;
+  margin: 0 0 1.25rem;
+  color: var(--muted);
+}
+
+.cuenta-nota {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.cuenta-vincular-form {
   display: grid;
+  gap: 0.9rem;
+  max-width: 24rem;
+  margin-bottom: 1rem;
+}
+
+.cuenta-vinculada {
+  margin-bottom: 0.5rem;
+}
+
+/* El portal reutilizado arranca con un h2: sin el margen grande de su página propia. */
+.cuenta-portal > .history:first-child {
+  margin-top: 0;
+}
+
+.cuenta-desvincular {
+  display: grid;
+  justify-items: start;
   gap: 0.75rem;
-  margin-bottom: 2rem;
+  margin-top: 2.5rem;
 }
 
-.cuenta-acceso {
-  display: block;
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: 0.85rem;
-  background: var(--surface);
-  color: var(--text);
+.cuenta-enlace-discreto {
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.cuenta-vacio {
+  padding-block: 1rem 0.5rem;
+}
+
+.cuenta-vacio-titulo {
+  margin: 0 0 0.35rem;
+  font-size: 1.1rem;
   font-weight: 600;
-  text-decoration: none;
-  transition: border-color 0.15s ease;
 }
 
-.cuenta-acceso:hover {
-  border-color: var(--violet);
+.cuenta-vacio .cuenta-texto {
+  margin-bottom: 1rem;
+}
+
+.cuenta-enlace {
+  color: var(--violet);
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+}
+
+.cuenta-form {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.cuenta-form-grilla {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 1.25rem;
+}
+
+.cuenta-form .field input,
+.cuenta-form .field select {
+  width: 100%;
+  min-width: 0;
+}
+
+.cuenta-obligatorio {
+  color: var(--violet);
+}
+
+.cuenta-form .field input.cuenta-solo-lectura {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.cuenta-guardado {
+  margin: 0;
+}
+
+.cuenta-error-carga {
+  margin-top: 1rem;
+}
+
+/* ---------- Pie de la cuenta ---------- */
+.cuenta-pie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 40rem) {
+  .cuenta-principal {
+    padding-top: 1.75rem;
+  }
+
+  .cuenta-identidad {
+    gap: 1.1rem;
+  }
+
+  .cuenta-avatar {
+    width: 72px;
+    height: 72px;
+  }
+
+  .cuenta-avatar-iniciales {
+    font-size: 1.6rem;
+  }
+
+  .cuenta-form-grilla {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cuenta-avatar,
+  .cuenta-pestana {
+    transition: none;
+  }
 }

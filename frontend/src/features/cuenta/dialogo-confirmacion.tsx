@@ -1,0 +1,100 @@
+"use client";
+
+import { useEffect, useId, useRef, type ReactNode } from "react";
+
+/**
+ * Confirmación en línea con el mismo patrón y estilo que la del portal (rechazo de presupuesto) y la de usuarios:
+ * al abrir, el foco entra; Tab y Shift+Tab no salen; Escape cierra sin hacer nada.
+ */
+export function DialogoConfirmacion({
+  titulo,
+  children,
+  textoConfirmar,
+  ocupado,
+  textoOcupado,
+  onConfirmar,
+  onVolver,
+}: {
+  titulo: string;
+  children?: ReactNode;
+  textoConfirmar: string;
+  ocupado: boolean;
+  textoOcupado: string;
+  onConfirmar: () => void;
+  onVolver: () => void;
+}) {
+  const dialogo = useRef<HTMLDivElement>(null);
+  const idTitulo = useId();
+  const onVolverRef = useRef(onVolver);
+  const ocupadoRef = useRef(ocupado);
+  useEffect(() => {
+    onVolverRef.current = onVolver;
+    ocupadoRef.current = ocupado;
+  }, [onVolver, ocupado]);
+
+  useEffect(() => {
+    dialogo.current?.querySelector<HTMLElement>("button:not([disabled])")?.focus();
+    function alTeclear(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (!ocupadoRef.current) onVolverRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !dialogo.current) return;
+      const focusables = Array.from(
+        dialogo.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusables.length === 0) {
+        event.preventDefault();
+        dialogo.current.focus();
+        return;
+      }
+      const primero = focusables[0];
+      const ultimo = focusables[focusables.length - 1];
+      const activo = document.activeElement;
+      if (!dialogo.current.contains(activo)) {
+        event.preventDefault();
+        primero.focus();
+      } else if (event.shiftKey && activo === primero) {
+        event.preventDefault();
+        ultimo.focus();
+      } else if (!event.shiftKey && activo === ultimo) {
+        event.preventDefault();
+        primero.focus();
+      }
+    }
+    document.addEventListener("keydown", alTeclear);
+    return () => document.removeEventListener("keydown", alTeclear);
+  }, []);
+
+  return (
+    <div
+      ref={dialogo}
+      className="dup-warning portal-dialogo"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={idTitulo}
+      tabIndex={-1}
+    >
+      <p id={idTitulo}>
+        <strong>{titulo}</strong>
+      </p>
+      {children}
+      <div className="form-actions">
+        <button type="button" className="btn" disabled={ocupado} onClick={onConfirmar}>
+          {textoConfirmar}
+        </button>
+        <button type="button" className="btn btn-quiet" disabled={ocupado} onClick={onVolver}>
+          Volver
+        </button>
+      </div>
+      {ocupado ? (
+        <p className="client-meta" role="status">
+          {textoOcupado}
+        </p>
+      ) : null}
+    </div>
+  );
+}

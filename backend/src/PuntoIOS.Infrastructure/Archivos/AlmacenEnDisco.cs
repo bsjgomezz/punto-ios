@@ -43,6 +43,13 @@ public sealed class AlmacenEnDisco : IAlmacenDeArchivos
         return Task.FromResult(stream);
     }
 
+    public Task EliminarAsync(string ruta, CancellationToken ct)
+    {
+        // File.Delete no falla si el archivo no existe.
+        File.Delete(RutaCompleta(ruta));
+        return Task.CompletedTask;
+    }
+
     /// <summary>Resuelve la ruta y verifica que no se salga de la carpeta raíz.</summary>
     private string RutaCompleta(string ruta)
     {

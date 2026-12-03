@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AVISO_FECHA_ESTIMADA,
   formatearFecha,
@@ -501,18 +501,24 @@ function Contenido({
   datos,
   respuestas,
   acciones,
+  conSaludo,
 }: {
   datos: PortalData;
   respuestas: ReadonlyMap<number, EstadoRespuesta>;
   acciones: AccionesRespuesta;
+  conSaludo: boolean;
 }) {
   const activas = datos.reparaciones.filter((r) => r.activa);
   const cerradas = datos.reparaciones.filter((r) => !r.activa);
 
   return (
     <>
-      <h1 className="page-title">Hola, {datos.nombre}</h1>
-      <p className="hero-lead">Acá podés seguir el estado de tus equipos.</p>
+      {conSaludo ? (
+        <>
+          <h1 className="page-title">Hola, {datos.nombre}</h1>
+          <p className="hero-lead">Acá podés seguir el estado de tus equipos.</p>
+        </>
+      ) : null}
 
       {datos.reparaciones.length === 0 ? (
         <p className="list-count">Todavía no tenés reparaciones registradas.</p>
@@ -568,12 +574,20 @@ function Contenido({
   );
 }
 
+/** De dónde salen los datos del portal y cómo se responde un presupuesto. */
+export type FuentePortal = {
+  /** Consulta los equipos y reparaciones. Debe ser estable (useCallback): cambiarla vuelve a consultar. */
+  consultar: (signal?: AbortSignal) => Promise<PortalData>;
+  /** Aprueba o rechaza la versión `versionPresupuesto` del presupuesto de la orden; devuelve el portal actualizado. */
+  responder: (numeroOrden: number, versionPresupuesto: number, aprobado: boolean) => Promise<PortalData>;
+};
+
 /**
- * Portal público: el cliente entra con el link de seguimiento, sin cuenta. Consulta una sola vez al
- * montar: nada de reintentos automáticos ni polling, porque cada consulta cuenta contra el límite.
+ * Equipos y reparaciones del cliente con la respuesta al presupuesto. Lo usan el portal público (por código) y
+ * "Mi cuenta" (con la sesión). Consulta una sola vez al montar: nada de reintentos automáticos ni polling.
+ * `conSaludo` = false omite el título "Hola, …" (Mi cuenta ya tiene su propia cabecera).
  */
-export function PortalSeguimiento({ codigo }: { codigo: string }) {
-  const codigoLimpio = codigo.trim();
+export function VistaPortal({ consultar, responder, conSaludo = true }: FuentePortal & { conSaludo?: boolean }) {
   const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
   const [intento, setIntento] = useState(0);
   // Por número de orden: así el aviso de éxito o error sobrevive al reemplazo de los datos.
@@ -582,9 +596,8 @@ export function PortalSeguimiento({ codigo }: { codigo: string }) {
   const ocupadas = useRef(new Set<number>());
 
   useEffect(() => {
-    if (!codigoLimpio) return;
     const control = new AbortController();
-    consultarPortal(codigoLimpio, control.signal).then(
+    consultar(control.signal).then(
       (datos) => {
         if (!control.signal.aborted) setEstado({ tipo: "listo", datos });
       },
@@ -593,7 +606,7 @@ export function PortalSeguimiento({ codigo }: { codigo: string }) {
       },
     );
     return () => control.abort();
-  }, [codigoLimpio, intento]);
+  }, [consultar, intento]);
 
   function reintentar() {
     setEstado({ tipo: "cargando" });
@@ -622,7 +635,7 @@ export function PortalSeguimiento({ codigo }: { codigo: string }) {
       if (ocupadas.current.has(numeroOrden)) return;
       ocupadas.current.add(numeroOrden);
       fijarRespuesta(numeroOrden, { tipo: "enviando", aprobado });
-      responderPresupuestoPortal(codigoLimpio, numeroOrden, versionPresupuesto, aprobado)
+      responder(numeroOrden, versionPresupuesto, aprobado)
         .then(
           (datos) => {
             setEstado({ tipo: "listo", datos });
@@ -636,7 +649,7 @@ export function PortalSeguimiento({ codigo }: { codigo: string }) {
       if (ocupadas.current.has(numeroOrden)) return;
       ocupadas.current.add(numeroOrden);
       fijarRespuesta(numeroOrden, { tipo: "actualizando" });
-      consultarPortal(codigoLimpio)
+      consultar()
         .then(
           (datos) => {
             setEstado({ tipo: "listo", datos });
@@ -648,27 +661,17 @@ export function PortalSeguimiento({ codigo }: { codigo: string }) {
     },
   };
 
-  let cuerpo: ReactNode;
-  if (!codigoLimpio) {
-    // Sin código no hay nada que consultar: no gastamos una consulta del límite.
-    cuerpo = (
-      <>
-        <h1 className="page-title">Seguimiento de tus equipos</h1>
-        <p className="form-error" role="alert">
-          {MENSAJE_CODIGO_INVALIDO}
-        </p>
-      </>
-    );
-  } else if (estado.tipo === "cargando") {
-    cuerpo = (
+  if (estado.tipo === "cargando") {
+    return (
       <p className="gate-message" role="status">
         Cargando tus equipos…
       </p>
     );
-  } else if (estado.tipo === "error") {
-    cuerpo = (
+  }
+  if (estado.tipo === "error") {
+    return (
       <>
-        <h1 className="page-title">Seguimiento de tus equipos</h1>
+        {conSaludo ? <h1 className="page-title">Seguimiento de tus equipos</h1> : null}
         <p className="form-error" role="alert">
           {mensajeDeErrorDelPortal(estado.error)}
         </p>
@@ -681,8 +684,35 @@ export function PortalSeguimiento({ codigo }: { codigo: string }) {
         )}
       </>
     );
+  }
+  return <Contenido datos={estado.datos} respuestas={respuestas} acciones={acciones} conSaludo={conSaludo} />;
+}
+
+/**
+ * Portal público: el cliente entra con el link de seguimiento, sin cuenta. Cada consulta cuenta contra el límite.
+ */
+export function PortalSeguimiento({ codigo }: { codigo: string }) {
+  const codigoLimpio = codigo.trim();
+  const consultar = useCallback((signal?: AbortSignal) => consultarPortal(codigoLimpio, signal), [codigoLimpio]);
+  const responder = useCallback(
+    (numeroOrden: number, versionPresupuesto: number, aprobado: boolean) =>
+      responderPresupuestoPortal(codigoLimpio, numeroOrden, versionPresupuesto, aprobado),
+    [codigoLimpio],
+  );
+
+  let cuerpo: ReactNode;
+  if (!codigoLimpio) {
+    // Sin código no hay nada que consultar: no gastamos una consulta del límite.
+    cuerpo = (
+      <>
+        <h1 className="page-title">Seguimiento de tus equipos</h1>
+        <p className="form-error" role="alert">
+          {MENSAJE_CODIGO_INVALIDO}
+        </p>
+      </>
+    );
   } else {
-    cuerpo = <Contenido datos={estado.datos} respuestas={respuestas} acciones={acciones} />;
+    cuerpo = <VistaPortal consultar={consultar} responder={responder} />;
   }
 
   return (

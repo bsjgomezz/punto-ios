@@ -14,6 +14,9 @@ public static class EntidadesAuditadas
 
     /// <summary>Rol del personal, con sus permisos (S23.7).</summary>
     public const string Rol = "rol";
+
+    /// <summary>Cuenta de cliente: alta como personal (S23.6) y cambios del perfil, la foto y el vínculo (S23.8).</summary>
+    public const string CuentaCliente = "cuenta_cliente";
 }
 
 public static class AccionesAuditadas
@@ -78,6 +81,21 @@ public static class AccionesAuditadas
 
     /// <summary>Se quitó (borró) un gasto de reacondicionamiento (cambios "concepto" y "monto" anteriores; sensible).</summary>
     public const string GastoEliminado = "gasto_eliminado";
+
+    /// <summary>La persona guardó su perfil de cliente (los cambios llevan solo los campos que cambiaron).</summary>
+    public const string PerfilEditado = "perfil_editado";
+
+    /// <summary>La persona subió o reemplazó la foto de su perfil de cliente.</summary>
+    public const string FotoCambiada = "foto_cambiada";
+
+    /// <summary>La persona quitó la foto de su perfil de cliente.</summary>
+    public const string FotoQuitada = "foto_quitada";
+
+    /// <summary>La cuenta de cliente se vinculó con una ficha de cliente (el cambio "cliente" guarda el id de la ficha).</summary>
+    public const string Vinculada = "vinculada";
+
+    /// <summary>La cuenta de cliente dejó de estar vinculada (el cambio "cliente" guarda el id de la ficha anterior).</summary>
+    public const string Desvinculada = "desvinculada";
 }
 
 /// <summary>

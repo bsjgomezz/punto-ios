@@ -423,6 +423,15 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Apellido")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("apellido");
+
+                    b.Property<Guid?>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
                     b.Property<DateTimeOffset>("CreadaEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creada_en");
@@ -443,16 +452,53 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("firebase_uid");
 
+                    b.Property<DateTimeOffset?>("FotoActualizadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("foto_actualizada_en");
+
+                    b.Property<string>("FotoClave")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("foto_clave");
+
+                    b.Property<string>("Localidad")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("localidad");
+
                     b.Property<string>("Nombre")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("nombre");
 
+                    b.Property<DateTimeOffset?>("PerfilEditadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("perfil_editado_en");
+
+                    b.Property<string>("Provincia")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("provincia");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("telefono");
+
                     b.Property<DateTimeOffset>("UltimoIngresoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("ultimo_ingreso_en");
 
+                    b.Property<DateTimeOffset?>("VinculadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("vinculada_en");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("ClienteId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_cuentas_cliente_cliente_id")
+                        .HasFilter("cliente_id IS NOT NULL");
 
                     b.HasIndex("Email");
 
@@ -1717,6 +1763,14 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("LocalId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Cuentas.CuentaCliente", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Clientes.Cliente", null)
+                        .WithMany()
+                        .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Identidad.RolPermiso", b =>

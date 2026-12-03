@@ -17,3 +17,15 @@ public sealed class ConflictoDeNombreDeRolException : Exception
     {
     }
 }
+
+/// <summary>
+/// Violación del índice único de <c>cuentas_cliente.cliente_id</c>: otra cuenta vinculó la misma ficha de cliente al mismo
+/// tiempo (S23.8). Infrastructure traduce la violación de PostgreSQL a esta excepción.
+/// </summary>
+public sealed class ConflictoDeClienteVinculadoException : Exception
+{
+    public ConflictoDeClienteVinculadoException()
+        : base("Esa ficha de cliente ya está vinculada a otra cuenta.")
+    {
+    }
+}

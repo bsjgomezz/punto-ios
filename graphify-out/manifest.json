@@ -78,9 +78,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/appsettings.Development.json": {
-    "mtime": 1795811776.7868662,
-    "seen": 1795814678.860284,
-    "ast_hash": "0ea5a49077ca8f4a53cf13469b1d8d8a",
+    "mtime": 1796076066.82057,
+    "seen": 1796092051.0442047,
+    "ast_hash": "23ddf16cfb3416c68548a1f12e6ec381",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/appsettings.json": {
@@ -336,15 +336,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/auth/login-form.test.tsx": {
-    "mtime": 1796047320.9525883,
-    "seen": 1796047817.4994,
-    "ast_hash": "cb5f97e20dbf31111da7fcb49d94b456",
+    "mtime": 1796091938.4854162,
+    "seen": 1796092051.0442047,
+    "ast_hash": "9f5ae1fe09978313ef7d08e0973700bf",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/login-form.tsx": {
-    "mtime": 1796047287.4802039,
-    "seen": 1796047817.4994,
-    "ast_hash": "d45782e6b401cd2dac495663f5c1e80b",
+    "mtime": 1796091938.4854162,
+    "seen": 1796092051.0442047,
+    "ast_hash": "a2a4064b334e6a930cd1be6c27f18def",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/require-auth.test.tsx": {
@@ -2772,9 +2772,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/auth/require-personal.tsx": {
-    "mtime": 1796047287.2995024,
-    "seen": 1796047817.4994,
-    "ast_hash": "dff1da50bde3116743c2fdd806fc6adb",
+    "mtime": 1796093331.6164412,
+    "seen": 1796093519.503968,
+    "ast_hash": "25f6b57ca4d81f023bdbdf0a486064ef",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/use-sesion.test.tsx": {
@@ -2784,9 +2784,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/auth/use-sesion.ts": {
-    "mtime": 1796047287.1606002,
-    "seen": 1796047817.4994,
-    "ast_hash": "594a1d9f3ced1200eee8d24ee231255d",
+    "mtime": 1796093319.7864738,
+    "seen": 1796093519.503968,
+    "ast_hash": "d31de212ad7b557ad243a1c8feb25af6",
     "semantic_hash": ""
   },
   "frontend/src/features/catalogo/encabezado-publico.test.tsx": {
@@ -3081,6 +3081,12 @@
     "mtime": 1796051433.0805638,
     "seen": 1796051466.7466245,
     "ast_hash": "1dffc0410adf0611bcd3bb2b4ac335a0",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/auth/navegacion.ts": {
+    "mtime": 1796091938.4854162,
+    "seen": 1796092051.0442047,
+    "ast_hash": "e78863b3d57941967ae4cd51b069949d",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

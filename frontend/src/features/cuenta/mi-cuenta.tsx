@@ -1,13 +1,36 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import type { User } from "firebase/auth";
 import { EncabezadoPublico } from "@/features/catalogo/encabezado-publico";
 import { PiePublico } from "@/features/catalogo/pie-publico";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SesionNoVerificada } from "@/features/auth/sesion-no-verificada";
 import { useSesion } from "@/features/auth/use-sesion";
+import { CabeceraIdentidad } from "./cabecera-identidad";
+import { PestanaDatos } from "./pestana-datos";
+import { PestanaReparaciones } from "./pestana-reparaciones";
+import { codigoDeError, obtenerPerfil, type PerfilDto } from "./api";
+
+type Pestana = "reparaciones" | "compras" | "datos";
+
+const PESTANAS: { id: Pestana; texto: string }[] = [
+  { id: "reparaciones", texto: "Reparaciones" },
+  { id: "compras", texto: "Compras" },
+  { id: "datos", texto: "Mis datos" },
+];
+
+function pestanaDe(valor: string | null): Pestana {
+  return valor === "datos" || valor === "compras" ? valor : "reparaciones";
+}
+
+type EstadoPerfil =
+  | { tipo: "cargando" }
+  | { tipo: "sin-cuenta" }
+  | { tipo: "error"; error: unknown }
+  | { tipo: "listo"; perfil: PerfilDto };
 
 /** Pantalla de la cuenta del cliente: mismo estilo del catálogo, sin menú ni datos del panel. */
 export function MiCuenta() {
@@ -23,7 +46,7 @@ export function MiCuenta() {
     return <SesionNoVerificada onReintentar={recargar} />;
   }
 
-  if (estado !== "personal" && estado !== "cliente") {
+  if ((estado !== "personal" && estado !== "cliente") || !user) {
     return (
       <p className="gate-message" role="status">
         Cargando tu cuenta…
@@ -31,63 +54,256 @@ export function MiCuenta() {
     );
   }
 
-  const esPersonal = estado === "personal";
-  const email = sesion?.tipo === "cliente" ? sesion.email : (user?.email ?? null);
-  const nombre = sesion?.nombre ?? user?.displayName ?? null;
-
   async function cerrarSesion() {
     await signOut();
     router.replace("/");
   }
 
   return (
+    <PaginaCuenta
+      user={user}
+      esPersonal={estado === "personal"}
+      nombreSesion={sesion?.nombre ?? user.displayName ?? null}
+      emailSesion={sesion?.tipo === "cliente" ? sesion.email : (user.email ?? "")}
+      onCerrarSesion={cerrarSesion}
+    />
+  );
+}
+
+function PaginaCuenta({
+  user,
+  esPersonal,
+  nombreSesion,
+  emailSesion,
+  onCerrarSesion,
+}: {
+  user: User;
+  esPersonal: boolean;
+  nombreSesion: string | null;
+  emailSesion: string;
+  onCerrarSesion: () => void;
+}) {
+  const parametros = useSearchParams();
+  const [pestana, setPestana] = useState<Pestana>(() => pestanaDe(parametros.get("pestana")));
+  const [estado, setEstado] = useState<EstadoPerfil>({ tipo: "cargando" });
+  const [intento, setIntento] = useState(0);
+
+  const obtenerToken = useCallback(() => user.getIdToken(), [user]);
+
+  useEffect(() => {
+    const control = new AbortController();
+    obtenerToken()
+      .then((token) => obtenerPerfil(token, control.signal))
+      .then(
+        (perfil) => {
+          if (!control.signal.aborted) setEstado({ tipo: "listo", perfil });
+        },
+        (error: unknown) => {
+          if (control.signal.aborted) return;
+          setEstado(codigoDeError(error) === "cuenta_inexistente" ? { tipo: "sin-cuenta" } : { tipo: "error", error });
+        },
+      );
+    return () => control.abort();
+  }, [obtenerToken, intento]);
+
+  const fijarPerfil = useCallback((perfil: PerfilDto) => setEstado({ tipo: "listo", perfil }), []);
+
+  /** Relee el perfil sin pasar por "Cargando" (p. ej. si la cuenta se desvinculó desde otro lado). */
+  const refrescarPerfil = useCallback(() => {
+    obtenerToken()
+      .then((token) => obtenerPerfil(token))
+      .then(fijarPerfil, () => undefined);
+  }, [obtenerToken, fijarPerfil]);
+
+  function reintentar() {
+    setEstado({ tipo: "cargando" });
+    setIntento((n) => n + 1);
+  }
+
+  let cuerpo: ReactNode;
+  if (estado.tipo === "cargando") {
+    cuerpo = (
+      <p className="gate-message" role="status">
+        Cargando tu cuenta…
+      </p>
+    );
+  } else if (estado.tipo === "error") {
+    cuerpo = (
+      <>
+        <p className="form-error cuenta-error-carga" role="alert">
+          No pudimos cargar tu cuenta. Verificá tu conexión e intentá de nuevo.
+        </p>
+        <p className="hero-actions">
+          <button type="button" className="btn" onClick={reintentar}>
+            Reintentar
+          </button>
+        </p>
+      </>
+    );
+  } else if (estado.tipo === "sin-cuenta") {
+    // Sin cuenta de cliente (p. ej. personal del local): solo el saludo y los accesos del pie.
+    cuerpo = (
+      <CabeceraIdentidad
+        perfil={{
+          email: emailSesion,
+          nombre: nombreSesion,
+          apellido: null,
+          localidad: null,
+          provinciaNombre: null,
+          tieneFoto: false,
+          fotoVersion: null,
+        }}
+        linea={emailSesion}
+      />
+    );
+  } else {
+    cuerpo = (
+      <CuentaConPerfil
+        perfil={estado.perfil}
+        pestana={pestana}
+        onPestana={setPestana}
+        obtenerToken={obtenerToken}
+        onPerfil={fijarPerfil}
+        onSinVincular={refrescarPerfil}
+      />
+    );
+  }
+
+  return (
     <div className="cat-pagina">
       <EncabezadoPublico />
       <main className="cat-principal cuenta-principal">
-        <p className="cuenta-etiqueta">Mi cuenta</p>
-        <h1 className="cuenta-titulo">Hola{nombre ? `, ${nombre}` : ""}</h1>
-
-        <section className="cuenta-datos" aria-labelledby="cuenta-datos-titulo">
-          <h2 id="cuenta-datos-titulo">Tus datos</h2>
-          <dl>
-            <div>
-              <dt>Email</dt>
-              <dd>{email ?? "—"}</dd>
-            </div>
-            <div>
-              <dt>Nombre</dt>
-              <dd>{nombre ?? "—"}</dd>
-            </div>
-          </dl>
-        </section>
-
-        {esPersonal ? (
-          <p className="cuenta-panel">
+        {cuerpo}
+        <div className="cuenta-pie">
+          {esPersonal ? (
             <Link href="/panel" className="btn">
               Ir al panel
             </Link>
-          </p>
-        ) : (
-          <section className="cuenta-destacado" aria-labelledby="cuenta-cliente-titulo">
-            <h2 id="cuenta-cliente-titulo">Cuenta de cliente</h2>
-            <p>Con tu cuenta vas a poder seguir tus reparaciones y ver tus compras.</p>
-          </section>
-        )}
-
-        <nav className="cuenta-accesos" aria-label="Accesos de tu cuenta">
-          <Link href="/" className="cuenta-acceso">
-            Ver celulares en venta
-          </Link>
-          <Link href="/seguimiento" className="cuenta-acceso">
-            Seguir una reparación
-          </Link>
-        </nav>
-
-        <button type="button" className="btn btn-quiet" onClick={cerrarSesion}>
-          Cerrar sesión
-        </button>
+          ) : null}
+          <button type="button" className="btn btn-quiet" onClick={onCerrarSesion}>
+            Cerrar sesión
+          </button>
+        </div>
       </main>
       <PiePublico />
     </div>
+  );
+}
+
+function CuentaConPerfil({
+  perfil,
+  pestana,
+  onPestana,
+  obtenerToken,
+  onPerfil,
+  onSinVincular,
+}: {
+  perfil: PerfilDto;
+  pestana: Pestana;
+  onPestana: (pestana: Pestana) => void;
+  obtenerToken: () => Promise<string>;
+  onPerfil: (perfil: PerfilDto) => void;
+  onSinVincular: () => void;
+}) {
+  const botones = useRef<Partial<Record<Pestana, HTMLButtonElement | null>>>({});
+  const faltanDatos = !perfil.apellido?.trim();
+
+  function elegir(id: Pestana, enfocar: boolean) {
+    onPestana(id);
+    if (enfocar) botones.current[id]?.focus();
+  }
+
+  function alTeclear(evento: KeyboardEvent<HTMLDivElement>) {
+    const actual = PESTANAS.findIndex((p) => p.id === pestana);
+    let siguiente: number | null = null;
+    if (evento.key === "ArrowRight") siguiente = (actual + 1) % PESTANAS.length;
+    else if (evento.key === "ArrowLeft") siguiente = (actual - 1 + PESTANAS.length) % PESTANAS.length;
+    else if (evento.key === "Home") siguiente = 0;
+    else if (evento.key === "End") siguiente = PESTANAS.length - 1;
+    if (siguiente === null) return;
+    evento.preventDefault();
+    elegir(PESTANAS[siguiente].id, true);
+  }
+
+  return (
+    <>
+      <CabeceraIdentidad perfil={perfil} linea="Cuenta de cliente" foto={{ obtenerToken, onPerfil }} />
+
+      {faltanDatos ? (
+        <div className="cuenta-aviso">
+          <p>Completá tus datos para que podamos ubicarte rápido.</p>
+          <button type="button" className="btn btn-quiet btn-small" onClick={() => elegir("datos", true)}>
+            Completar mis datos
+          </button>
+        </div>
+      ) : null}
+
+      <div className="cuenta-pestanas" role="tablist" aria-label="Tu cuenta" onKeyDown={alTeclear}>
+        {PESTANAS.map(({ id, texto }) => {
+          const activa = pestana === id;
+          return (
+            <button
+              key={id}
+              ref={(el) => {
+                botones.current[id] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`cuenta-pestana-${id}`}
+              aria-selected={activa}
+              aria-controls={`cuenta-panel-${id}`}
+              tabIndex={activa ? 0 : -1}
+              className="cuenta-pestana"
+              onClick={() => elegir(id, false)}
+            >
+              {texto}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Los tres paneles quedan montados (ocultos) para no perder lo escrito ni volver a consultar al cambiar. */}
+      <div
+        role="tabpanel"
+        id="cuenta-panel-reparaciones"
+        aria-labelledby="cuenta-pestana-reparaciones"
+        hidden={pestana !== "reparaciones"}
+        tabIndex={0}
+        className="cuenta-panel"
+      >
+        <PestanaReparaciones
+          perfil={perfil}
+          obtenerToken={obtenerToken}
+          onPerfil={onPerfil}
+          onSinVincular={onSinVincular}
+        />
+      </div>
+      <div
+        role="tabpanel"
+        id="cuenta-panel-compras"
+        aria-labelledby="cuenta-pestana-compras"
+        hidden={pestana !== "compras"}
+        tabIndex={0}
+        className="cuenta-panel"
+      >
+        <div className="cuenta-vacio">
+          <p className="cuenta-vacio-titulo">Todavía no hiciste compras.</p>
+          <p className="cuenta-texto">Pronto vas a poder comprar accesorios desde acá.</p>
+          <Link href="/" className="cuenta-enlace">
+            Ver celulares en venta
+          </Link>
+        </div>
+      </div>
+      <div
+        role="tabpanel"
+        id="cuenta-panel-datos"
+        aria-labelledby="cuenta-pestana-datos"
+        hidden={pestana !== "datos"}
+        tabIndex={0}
+        className="cuenta-panel"
+      >
+        <PestanaDatos perfil={perfil} obtenerToken={obtenerToken} onPerfil={onPerfil} />
+      </div>
+    </>
   );
 }

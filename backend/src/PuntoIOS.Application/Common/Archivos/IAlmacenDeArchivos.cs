@@ -7,6 +7,9 @@ public interface IAlmacenDeArchivos
 
     /// <summary>Abre el archivo para leerlo, o null si no existe.</summary>
     Task<Stream?> AbrirAsync(string ruta, CancellationToken ct);
+
+    /// <summary>Borra el archivo. Si no existe no hace nada (no es un error).</summary>
+    Task EliminarAsync(string ruta, CancellationToken ct);
 }
 
 /// <summary>Reconoce el formato real de una imagen por sus primeros bytes (no confía en el nombre ni en el tipo declarado).</summary>

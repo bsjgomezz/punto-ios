@@ -33,9 +33,9 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(esperados.Order(StringComparer.Ordinal), roles.Select(r => r.Nombre).Order(StringComparer.Ordinal));
         Assert.All(roles, r => Assert.True(r.EsDeSistema));
         Assert.Equal(Permisos.Catalogo.Count, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
-        Assert.Equal(24, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
+        Assert.Equal(25, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
         Assert.Equal(Permisos.Catalogo.Count - 1, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
-        Assert.Equal(23, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
+        Assert.Equal(24, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
 
         // Admin2: todo el catálogo excepto la gestión de roles (S23.7).
         var todos = Permisos.Catalogo.Keys.Order(StringComparer.Ordinal).ToList();
@@ -53,7 +53,7 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
             }),
             gestion.Permisos);
         Assert.Equal(Permisos.Catalogo.Count - 4, gestion.Permisos.Count);
-        Assert.Equal(20, gestion.Permisos.Count);
+        Assert.Equal(21, gestion.Permisos.Count);
         Assert.DoesNotContain(Permisos.UsuariosVer, gestion.Permisos);
         Assert.DoesNotContain(Permisos.UsuariosGestionar, gestion.Permisos);
         Assert.DoesNotContain(Permisos.RolesVer, gestion.Permisos);
@@ -78,7 +78,7 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Contains(Permisos.CelularesVerCostos, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos);
         Assert.Contains(Permisos.CelularesVerCostos, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos);
 
-        // Técnico (9) y Recepción/Ventas (13) no ven costos de celulares: sus listas exactas no incluyen celulares.ver_costos.
+        // Técnico (9) y Recepción/Ventas (14, con clientes.anular desde S23.8b) no ven costos de celulares: sus listas exactas no incluyen celulares.ver_costos.
         // Ninguno de los dos cancela órdenes; el técnico no recibe ni entrega y Recepción no hace el trabajo técnico.
         Assert.Equal(
             [
@@ -90,8 +90,8 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
             roles.Single(r => r.Id == RolesDeSistema.TecnicoId).Permisos);
         Assert.Equal(
             [
-                Permisos.CelularesVer, Permisos.ClientesCrear, Permisos.ClientesEditar, Permisos.ClientesSeguimiento,
-                Permisos.ClientesVer,
+                Permisos.CelularesVer, Permisos.ClientesAnular, Permisos.ClientesCrear, Permisos.ClientesEditar,
+                Permisos.ClientesSeguimiento, Permisos.ClientesVer,
                 Permisos.DispositivosCrear, Permisos.DispositivosEditar, Permisos.DispositivosVer, Permisos.DispositivosVerImei,
                 Permisos.PresupuestosGestionar, Permisos.ReparacionesCrear, Permisos.ReparacionesRecepcion,
                 Permisos.ReparacionesVer,

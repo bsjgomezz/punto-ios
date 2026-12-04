@@ -168,4 +168,113 @@ describe("ClienteDetalle", () => {
 
     expect(await screen.findByText("No se encontró el cliente.")).toBeInTheDocument();
   });
+
+  it("muestra la cuenta web unida y permite desvincularla con confirmación", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    let unida = true;
+    const fetchMock = stubApi((url, init) => {
+      if (url.includes("/api/v1/me")) return json(me(["clientes.ver", "clientes.editar"]));
+      if (init?.method === "DELETE") {
+        unida = false;
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes("/historial")) return json(historial);
+      return json({ ...ana, cuentaWeb: unida ? { id: "w1", email: "ana.web@mail.com" } : null });
+    });
+
+    render(<ClienteDetalle id="c1" />);
+    await screen.findByRole("heading", { name: "Pérez, Ana" });
+    const datos = within(screen.getByRole("region", { name: "Datos del cliente" }));
+    expect(datos.getByText("Cuenta web")).toBeInTheDocument();
+    expect(datos.getByText("ana.web@mail.com")).toBeInTheDocument();
+
+    fireEvent.click(datos.getByRole("button", { name: "Desvincular" }));
+    const dialogo = await screen.findByRole("dialog", { name: "¿Desvincular la cuenta web ana.web@mail.com?" });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Sí, desvincular" }));
+
+    expect(await screen.findByText("La ficha ya no está unida a la cuenta web.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("ana.web@mail.com")).not.toBeInTheDocument());
+    const borrado = fetchMock.mock.calls.find(([, init]) => init?.method === "DELETE")!;
+    expect(borrado[0]).toMatch(/\/api\/v1\/clientes\/c1\/cuenta-web$/);
+  });
+
+  it("'Volver' en la confirmación no desvincula; sin permiso de edición no hay 'Desvincular'", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    let permisos = ["clientes.ver", "clientes.editar"];
+    const fetchMock = stubApi((url) => {
+      if (url.includes("/api/v1/me")) return json(me(permisos));
+      if (url.includes("/historial")) return json(historial);
+      return json({ ...ana, cuentaWeb: { id: "w1", email: "ana.web@mail.com" } });
+    });
+
+    const { unmount } = render(<ClienteDetalle id="c1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Desvincular" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Volver" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+    unmount();
+
+    permisos = ["clientes.ver"];
+    render(<ClienteDetalle id="c1" />);
+    expect(await screen.findByText("ana.web@mail.com")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Desvincular" })).not.toBeInTheDocument();
+  });
+
+  it("una ficha anulada muestra el aviso con enlace a la nueva y ninguna acción de edición", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const todos = [
+      "clientes.ver",
+      "clientes.editar",
+      "clientes.seguimiento",
+      "dispositivos.ver",
+      "dispositivos.crear",
+      "dispositivos.editar",
+      "reparaciones.ver",
+      "reparaciones.crear",
+    ];
+    stubApi((url) => {
+      if (url.includes("/api/v1/me")) return json(me(todos));
+      if (url.includes("/historial")) return json(historial);
+      if (url.includes("/dispositivos")) return json([]);
+      if (url.includes("/api/v1/reparaciones")) return json({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 });
+      return json({
+        ...ana,
+        cuentaWeb: { id: "w1", email: "ana.web@mail.com" },
+        anulada: { en: "2026-12-02T12:00:00Z", reemplazadaPorId: "c9", reemplazadaPorNombre: "Pérez, Ana María" },
+      });
+    });
+
+    render(<ClienteDetalle id="c1" />);
+    await screen.findByRole("heading", { name: "Pérez, Ana" });
+
+    expect(screen.getByText("Ficha anulada")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Pérez, Ana María" })).toHaveAttribute("href", "/clientes/c9");
+    await screen.findByRole("region", { name: "Equipos del cliente" });
+    expect(screen.queryByRole("button", { name: "Editar cliente" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Desvincular" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Agregar equipo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Recibir equipo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Seguimiento del cliente" })).not.toBeInTheDocument();
+  });
+
+  it("una ficha vigente con los mismos permisos sí muestra las acciones", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi((url) => {
+      if (url.includes("/api/v1/me"))
+        return json(me(["clientes.ver", "clientes.editar", "clientes.seguimiento", "dispositivos.ver", "dispositivos.crear", "reparaciones.ver", "reparaciones.crear"]));
+      if (url.includes("/historial")) return json(historial);
+      if (url.includes("/dispositivos")) return json([]);
+      if (url.includes("/api/v1/reparaciones")) return json({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 });
+      return json(ana);
+    });
+
+    render(<ClienteDetalle id="c1" />);
+    await screen.findByRole("heading", { name: "Pérez, Ana" });
+
+    expect(screen.queryByText("Ficha anulada")).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Agregar equipo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar cliente" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Recibir equipo" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Seguimiento del cliente" })).toBeInTheDocument();
+  });
 });

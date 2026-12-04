@@ -61,14 +61,27 @@ internal static class ClienteValidacion
         return null;
     }
 
+    public const string CodigoFichaAnulada = "ficha_anulada";
+
+    /// <summary>Mutación sobre una ficha anulada (editar, agregar equipo, crear orden, código de seguimiento, anularla otra vez).</summary>
+    public static readonly Error FichaAnulada =
+        new(TipoError.Conflicto, CodigoFichaAnulada, "La ficha está anulada. Usá la ficha que la reemplazó.");
+
+    public static readonly Error ClienteInexistente =
+        new(TipoError.NoEncontrado, "cliente_inexistente", "El cliente no existe.");
+
     public static Error TelefonoDuplicado(IEnumerable<Cliente> coincidencias) =>
+        TelefonoDuplicado(coincidencias.Select(c => ClienteResumenDto.Desde(c)).ToList());
+
+    /// <summary>Con los resúmenes ya armados (p. ej. con la cuenta web de cada coincidencia, S23.8b).</summary>
+    public static Error TelefonoDuplicado(IReadOnlyList<ClienteResumenDto> coincidencias) =>
         new(
             TipoError.Conflicto,
             "telefono_duplicado",
             "Ya hay un cliente con ese teléfono.",
             new Dictionary<string, object?>
             {
-                ["coincidencias"] = coincidencias.Select(ClienteResumenDto.Desde).ToList(),
+                ["coincidencias"] = coincidencias.ToList(),
             });
 
     private static Error Invalido(string codigo, string mensaje) => new(TipoError.Validacion, codigo, mensaje);

@@ -162,6 +162,12 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
         });
     }
 
+    // UPDATE directo en la base: no toca las entidades ya cargadas en el contexto (el caso de uso no carga las órdenes).
+    public Task<int> ReasignarClienteAsync(Guid desdeClienteId, Guid haciaClienteId, CancellationToken ct) =>
+        db.OrdenesReparacion
+            .Where(o => o.ClienteId == desdeClienteId)
+            .ExecuteUpdateAsync(cambios => cambios.SetProperty(o => o.ClienteId, haciaClienteId), ct);
+
     public void Agregar(OrdenReparacion orden) => db.OrdenesReparacion.Add(orden);
 
     public void AgregarFoto(FotoOrden foto) => db.FotosOrden.Add(foto);

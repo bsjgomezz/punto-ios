@@ -15,6 +15,12 @@ public interface IDispositivoRepositorio
     /// <summary>Equipo con ese IMEI o número de serie normalizado, si existe.</summary>
     Task<Dispositivo?> ObtenerPorImeiAsync(string imeiNormalizado, CancellationToken ct);
 
+    /// <summary>
+    /// Pasa todos los equipos de una ficha a otra en la base (sin cargarlos) y devuelve cuántos movió (S23.8b, anular una
+    /// ficha duplicada). Las dos fichas tienen que existir ya guardadas.
+    /// </summary>
+    Task<int> ReasignarClienteAsync(Guid desdeClienteId, Guid haciaClienteId, CancellationToken ct);
+
     void Agregar(Dispositivo dispositivo);
 
     Task GuardarCambiosAsync(CancellationToken ct);

@@ -96,6 +96,37 @@ internal sealed class CuentaClienteRepositorioEnMemoria : ICuentaClienteReposito
     public Task<CuentaCliente?> ObtenerPorClienteIdAsync(Guid clienteId, CancellationToken ct) =>
         Task.FromResult(Cuentas.FirstOrDefault(c => c.ClienteId == clienteId));
 
+    /// <summary>Emails del personal: simulan la exclusión <c>SinPersonal</c> del repositorio de EF (S23.8b).</summary>
+    public HashSet<string> EmailsDelPersonal { get; } = [];
+
+    public Task<IReadOnlyList<CuentaCliente>> ListarPorClienteIdsAsync(IEnumerable<Guid> clienteIds, CancellationToken ct)
+    {
+        var ids = clienteIds.ToHashSet();
+        return Task.FromResult<IReadOnlyList<CuentaCliente>>(
+            Cuentas.Where(c => c.ClienteId is { } id && ids.Contains(id)).ToList());
+    }
+
+    public Task<CuentaCliente?> ObtenerCuentaWebAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(Cuentas.FirstOrDefault(c => c.Id == id && !EmailsDelPersonal.Contains(c.Email)));
+
+    /// <summary>Búsqueda simplificada: cada palabra en email, nombre, apellido o teléfono (sin distinguir mayúsculas).</summary>
+    public Task<PagedResult<CuentaCliente>> ListarSinFichaAsync(string? buscar, PageRequest pagina, CancellationToken ct)
+    {
+        var consulta = Cuentas.Where(c => c.ClienteId is null && !EmailsDelPersonal.Contains(c.Email));
+        foreach (var palabra in (buscar ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            consulta = consulta.Where(c =>
+                c.Email.Contains(palabra, StringComparison.OrdinalIgnoreCase)
+                || (c.Nombre?.Contains(palabra, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (c.Apellido?.Contains(palabra, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (c.Telefono?.Contains(palabra, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        var lista = consulta.OrderByDescending(c => c.CreadaEn).ThenBy(c => c.Id).ToList();
+        return Task.FromResult(new PagedResult<CuentaCliente>(
+            lista.Skip(pagina.Skip).Take(pagina.PageSize).ToList(), pagina.Page, pagina.PageSize, lista.Count));
+    }
+
     public Task<PagedResult<CuentaCliente>> ListarAsync(
         string buscar,
         PageRequest pagina,

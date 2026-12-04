@@ -10,6 +10,7 @@ export const NOMBRES_DE_PERMISO: Record<string, string> = {
   "clientes.ver": "Ver y buscar clientes",
   "clientes.crear": "Registrar clientes nuevos",
   "clientes.editar": "Editar los datos de un cliente",
+  "clientes.anular": "Anular fichas duplicadas",
   "clientes.seguimiento": "Ver, enviar y regenerar el código de seguimiento del cliente",
   "dispositivos.ver": "Ver los equipos de los clientes",
   "dispositivos.crear": "Registrar equipos de clientes",

@@ -1,11 +1,13 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PuntoIOS.Application.Common.Pagination;
+using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Features.Auditoria;
 using PuntoIOS.Application.Features.Clientes;
 using PuntoIOS.Application.Features.Clientes.ActualizarCliente;
 using PuntoIOS.Application.Features.Clientes.BuscarClientes;
 using PuntoIOS.Application.Features.Clientes.CrearCliente;
+using PuntoIOS.Application.Features.Clientes.CuentasWeb;
 using PuntoIOS.Application.Features.Clientes.HistorialCliente;
 using PuntoIOS.Application.Features.Clientes.ObtenerCliente;
 using PuntoIOS.Application.Features.Clientes.SeguimientoCliente;
@@ -29,7 +31,12 @@ public sealed record CrearClienteRequest(
     string? Direccion,
     string? Observaciones,
     bool PermitirDuplicado = false,
-    EquipoNuevoRequest? Equipo = null);
+    EquipoNuevoRequest? Equipo = null,
+    Guid? CuentaWebId = null,
+    Guid? AnularClienteId = null);
+
+/// <summary>Cuenta web que se vincula con la ficha ("tomar la ficha existente", S23.8b).</summary>
+public sealed record VincularCuentaWebRequest(Guid? CuentaWebId);
 
 public sealed record ActualizarClienteRequest(
     string? Nombre,
@@ -49,7 +56,11 @@ public sealed class ClientesController(
     ActualizarClienteHandler actualizar,
     HistorialClienteHandler historial,
     GenerarCodigoSeguimientoHandler generarCodigo,
-    ConsultarCodigoSeguimientoHandler consultarCodigo) : ControllerBase
+    ConsultarCodigoSeguimientoHandler consultarCodigo,
+    ListarCuentasWebHandler listarCuentasWeb,
+    ObtenerCuentaWebHandler obtenerCuentaWeb,
+    VincularCuentaWebHandler vincularCuentaWeb,
+    DesvincularCuentaWebHandler desvincularCuentaWeb) : ControllerBase
 {
     /// <summary>Lista paginada. <c>q</c> busca por nombre, apellido, email o teléfono.</summary>
     [HttpGet]
@@ -82,7 +93,9 @@ public sealed class ClientesController(
                 request.Direccion,
                 request.Observaciones,
                 request.PermitirDuplicado,
-                request.Equipo is { } e ? new EquipoNuevo(e.Marca, e.Modelo, e.Almacenamiento, e.Color, e.ImeiSerie) : null),
+                request.Equipo is { } e ? new EquipoNuevo(e.Marca, e.Modelo, e.Almacenamiento, e.Color, e.ImeiSerie) : null,
+                request.CuentaWebId,
+                request.AnularClienteId),
             ct);
 
         return resultado.EsExitoso
@@ -129,6 +142,52 @@ public sealed class ClientesController(
     public async Task<ActionResult<CodigoSeguimientoDto>> GenerarCodigo(Guid id, CancellationToken ct)
     {
         var resultado = await generarCodigo.HandleAsync(id, ct);
+        return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>
+    /// Cuentas web sin ficha (S23.8b): registradas en la web, que no son personal ni tienen ficha. <c>buscar</c> busca por
+    /// email, nombre, apellido o teléfono. Paginado como el listado de clientes.
+    /// </summary>
+    [HttpGet("cuentas-web")]
+    [Authorize(Policy = Permisos.ClientesVer)]
+    public async Task<ActionResult<PagedResult<CuentaWebDto>>> ListarCuentasWeb(
+        [FromQuery] string? buscar,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = PageRequest.DefaultPageSize,
+        CancellationToken ct = default) =>
+        Ok(await listarCuentasWeb.HandleAsync(buscar, new PageRequest(page, pageSize), ct));
+
+    /// <summary>Una cuenta web (para precargar "Crear ficha"). 404 <c>cuenta_inexistente</c>.</summary>
+    [HttpGet("cuentas-web/{id:guid}")]
+    [Authorize(Policy = Permisos.ClientesVer)]
+    public async Task<ActionResult<CuentaWebDto>> ObtenerCuentaWeb(Guid id, CancellationToken ct)
+    {
+        var resultado = await obtenerCuentaWeb.HandleAsync(id, ct);
+        return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>Vincula la ficha con una cuenta web, sin código (S23.8b). Queda auditado en las dos.</summary>
+    [HttpPost("{id:guid}/cuenta-web")]
+    [Authorize(Policy = Permisos.ClientesEditar)]
+    public async Task<ActionResult<ClienteDto>> VincularCuentaWeb(
+        Guid id, VincularCuentaWebRequest request, CancellationToken ct)
+    {
+        if (request.CuentaWebId is not { } cuentaWebId)
+        {
+            return new Error(TipoError.Validacion, "cuenta_obligatoria", "Elegí la cuenta web.").ToProblem();
+        }
+
+        var resultado = await vincularCuentaWeb.HandleAsync(new VincularCuentaWebCommand(id, cuentaWebId), ct);
+        return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>Desvincula la ficha de su cuenta web (sin vínculo no hace nada). Queda auditado en las dos.</summary>
+    [HttpDelete("{id:guid}/cuenta-web")]
+    [Authorize(Policy = Permisos.ClientesEditar)]
+    public async Task<ActionResult<ClienteDto>> DesvincularCuentaWeb(Guid id, CancellationToken ct)
+    {
+        var resultado = await desvincularCuentaWeb.HandleAsync(id, ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 

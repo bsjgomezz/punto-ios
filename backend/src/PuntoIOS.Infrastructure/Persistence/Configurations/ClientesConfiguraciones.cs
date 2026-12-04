@@ -39,6 +39,12 @@ internal sealed class ClienteConfiguration : IEntityTypeConfiguration<Cliente>
         builder.Property(c => c.CodigoSeguimientoCifrado).HasColumnName("codigo_seguimiento_cifrado").HasMaxLength(500);
         builder.Property(c => c.CodigoSeguimientoGeneradoEn).HasColumnName("codigo_seguimiento_generado_en");
 
+        // Ficha anulada (S23.8b): no se borra; queda reemplazada por otra ficha del mismo local.
+        builder.Property(c => c.AnuladaEn).HasColumnName("anulada_en");
+        builder.Property(c => c.AnuladaPorUsuarioId).HasColumnName("anulada_por_usuario_id");
+        builder.Property(c => c.ReemplazadaPorClienteId).HasColumnName("reemplazada_por_cliente_id");
+        builder.Ignore(c => c.EstaAnulada);
+
         // El portal busca al cliente por la huella del código: única en todo el sistema.
         builder.HasIndex(c => c.CodigoSeguimientoHuella)
             .IsUnique()
@@ -49,6 +55,7 @@ internal sealed class ClienteConfiguration : IEntityTypeConfiguration<Cliente>
         builder.HasIndex(c => new { c.LocalId, c.Apellido, c.Nombre });
 
         builder.HasOne<Local>().WithMany().HasForeignKey(c => c.LocalId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Cliente>().WithMany().HasForeignKey(c => c.ReemplazadaPorClienteId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

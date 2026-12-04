@@ -125,7 +125,7 @@ public class GestionDeRolesTests
             CancellationToken.None);
 
         Assert.True(descripcion.EsExitoso);
-        Assert.Equal(24, descripcion.Valor!.Permisos.Count);
+        Assert.Equal(25, descripcion.Valor!.Permisos.Count);
         Assert.Contains(new CambioDeCampo("descripcion", "Todo", "Acceso total (revisado)"),
             auditoria.Registros.Single().Cambios);
 

@@ -629,6 +629,29 @@ a.btn {
   padding-left: 1.1rem;
 }
 
+/* Teléfono duplicado en el alta: cada ficha que coincide con sus opciones debajo. */
+.dup-opciones li {
+  margin: 0.6rem 0;
+}
+
+.dup-opciones .form-actions {
+  margin-top: 0.4rem;
+}
+
+/* Cuentas web sin ficha (Clientes): el diálogo para vincular ocupa todo el ancho de la fila. */
+.cuenta-web-dialogo {
+  grid-column: 1 / -1;
+}
+
+/* Ficha anulada: solo lectura, con el aviso destacado arriba. */
+.ficha-anulada {
+  margin: 0.5rem 0 1.25rem;
+}
+
+.ficha-anulada a {
+  color: var(--violet);
+}
+
 /* Detalle de cliente e historial */
 .detail-list {
   display: grid;

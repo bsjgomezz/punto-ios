@@ -16,6 +16,7 @@ using PuntoIOS.Application.Features.Celulares.RevelarImei;
 using PuntoIOS.Application.Features.Clientes.ActualizarCliente;
 using PuntoIOS.Application.Features.Clientes.BuscarClientes;
 using PuntoIOS.Application.Features.Clientes.CrearCliente;
+using PuntoIOS.Application.Features.Clientes.CuentasWeb;
 using PuntoIOS.Application.Features.Clientes.HistorialCliente;
 using PuntoIOS.Application.Features.Clientes.ObtenerCliente;
 using PuntoIOS.Application.Features.Clientes.SeguimientoCliente;
@@ -105,6 +106,12 @@ public static class ServiceCollectionExtensions
         services.AddScoped<HistorialClienteHandler>();
         services.AddScoped<GenerarCodigoSeguimientoHandler>();
         services.AddScoped<ConsultarCodigoSeguimientoHandler>();
+
+        // Cuentas web en Clientes (S23.8b): listar las que no tienen ficha y vincular o desvincular una ficha.
+        services.AddScoped<ListarCuentasWebHandler>();
+        services.AddScoped<ObtenerCuentaWebHandler>();
+        services.AddScoped<VincularCuentaWebHandler>();
+        services.AddScoped<DesvincularCuentaWebHandler>();
         services.AddScoped<ListarDispositivosHandler>();
         services.AddScoped<ObtenerDispositivoHandler>();
         services.AddScoped<CrearDispositivoHandler>();

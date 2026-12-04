@@ -30,6 +30,12 @@ public sealed class GenerarCodigoSeguimientoHandler(
             return Resultado<CodigoSeguimientoDto>.Falla(TipoError.NoEncontrado, "cliente_inexistente", "El cliente no existe.");
         }
 
+        // Una ficha anulada cedió su código a la que la reemplazó: no se genera ni se consulta (S23.8b).
+        if (cliente.EstaAnulada)
+        {
+            return Resultado<CodigoSeguimientoDto>.Falla(ClienteValidacion.FichaAnulada);
+        }
+
         var codigo = CodigoSeguimiento.Generar();
         var ahora = reloj.GetUtcNow();
         var regenerado = cliente.AsignarCodigoSeguimiento(
@@ -64,6 +70,12 @@ public sealed class ConsultarCodigoSeguimientoHandler(
         if (cliente is null)
         {
             return Resultado<CodigoSeguimientoDto>.Falla(TipoError.NoEncontrado, "cliente_inexistente", "El cliente no existe.");
+        }
+
+        // Una ficha anulada cedió su código a la que la reemplazó: no se genera ni se consulta (S23.8b).
+        if (cliente.EstaAnulada)
+        {
+            return Resultado<CodigoSeguimientoDto>.Falla(ClienteValidacion.FichaAnulada);
         }
 
         if (cliente.CodigoSeguimientoCifrado is null || cliente.CodigoSeguimientoGeneradoEn is null)

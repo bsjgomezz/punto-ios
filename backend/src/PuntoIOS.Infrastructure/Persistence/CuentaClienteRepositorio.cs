@@ -3,6 +3,7 @@ using PuntoIOS.Application.Common.Exceptions;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Identidad.ObtenerSesion;
 using PuntoIOS.Application.Features.Identidad.Puertos;
+using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Cuentas;
 using PuntoIOS.Infrastructure.Persistence.Configurations;
 
@@ -14,6 +15,9 @@ namespace PuntoIOS.Infrastructure.Persistence;
 /// </summary>
 internal sealed class CuentaClienteRepositorio(PuntoIosDbContext db) : ICuentaClienteRepositorio
 {
+    /// <summary>Dígitos mínimos para tratar la búsqueda de cuentas web como un teléfono (igual que en clientes).</summary>
+    private const int MinimoDigitosParaBuscarTelefono = 3;
+
     private IQueryable<CuentaCliente> SinPersonal => db.CuentasCliente.Where(c =>
         !db.Usuarios.Any(u => u.FirebaseUid == c.FirebaseUid || u.Email == c.Email));
 
@@ -28,6 +32,71 @@ internal sealed class CuentaClienteRepositorio(PuntoIosDbContext db) : ICuentaCl
 
     public Task<CuentaCliente?> ObtenerPorClienteIdAsync(Guid clienteId, CancellationToken ct) =>
         db.CuentasCliente.FirstOrDefaultAsync(c => c.ClienteId == clienteId, ct);
+
+    public async Task<IReadOnlyList<CuentaCliente>> ListarPorClienteIdsAsync(IEnumerable<Guid> clienteIds, CancellationToken ct)
+    {
+        var ids = clienteIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.CuentasCliente
+            .Where(c => c.ClienteId != null && ids.Contains(c.ClienteId.Value))
+            .ToListAsync(ct);
+    }
+
+    public Task<CuentaCliente?> ObtenerCuentaWebAsync(Guid id, CancellationToken ct) =>
+        SinPersonal.FirstOrDefaultAsync(c => c.Id == id, ct);
+
+    public async Task<PagedResult<CuentaCliente>> ListarSinFichaAsync(string? buscar, PageRequest pagina, CancellationToken ct)
+    {
+        var consulta = SinPersonal.Where(c => c.ClienteId == null);
+
+        var busqueda = buscar?.Trim() ?? string.Empty;
+        var esBusquedaDeTelefono = busqueda.All(ch => !char.IsLetter(ch))
+            && Cliente.ContarDigitos(busqueda) >= MinimoDigitosParaBuscarTelefono;
+
+        if (esBusquedaDeTelefono)
+        {
+            // El teléfono de la cuenta se guarda tal como lo escribió la persona: se le sacan los separadores habituales
+            // en la consulta y se busca la parte comparable (últimos 10 dígitos) de lo que escribió el personal.
+            var digitos = Cliente.NormalizarTelefono(busqueda);
+            consulta = consulta.Where(c => c.Telefono != null
+                && c.Telefono
+                    .Replace(" ", string.Empty)
+                    .Replace("-", string.Empty)
+                    .Replace("(", string.Empty)
+                    .Replace(")", string.Empty)
+                    .Replace("+", string.Empty)
+                    .Replace(".", string.Empty)
+                    .Replace("/", string.Empty)
+                    .Contains(digitos));
+        }
+        else
+        {
+            // Cada palabra tiene que aparecer en el email, el nombre, el apellido o el teléfono.
+            foreach (var palabra in busqueda.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var patron = $"%{EscaparLike(palabra)}%";
+                consulta = consulta.Where(c =>
+                    EF.Functions.ILike(c.Email, patron)
+                    || (c.Nombre != null && EF.Functions.ILike(c.Nombre, patron))
+                    || (c.Apellido != null && EF.Functions.ILike(c.Apellido, patron))
+                    || (c.Telefono != null && EF.Functions.ILike(c.Telefono, patron)));
+            }
+        }
+
+        var total = await consulta.CountAsync(ct);
+        var items = await consulta
+            .OrderByDescending(c => c.CreadaEn).ThenBy(c => c.Id)
+            .Skip(pagina.Skip).Take(pagina.PageSize)
+            .ToListAsync(ct);
+        return new PagedResult<CuentaCliente>(items, pagina.Page, pagina.PageSize, total);
+    }
+
+    private static string EscaparLike(string valor) =>
+        valor.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
     public async Task<PagedResult<CuentaCliente>> ListarAsync(
         string buscar,

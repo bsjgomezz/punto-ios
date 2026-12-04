@@ -18,19 +18,21 @@ internal sealed class ClienteRepositorio(PuntoIosDbContext db) : IClienteReposit
         return await db.Clientes.Where(c => lista.Contains(c.Id)).ToListAsync(ct);
     }
 
+    // Una ficha anulada ya no tiene código (lo cedió a la que la reemplazó), pero se filtra igual (S23.8b).
     public Task<Cliente?> ObtenerPorHuellaDeCodigoAsync(string huella, CancellationToken ct) =>
-        db.Clientes.FirstOrDefaultAsync(c => c.CodigoSeguimientoHuella == huella, ct);
+        db.Clientes.FirstOrDefaultAsync(c => c.CodigoSeguimientoHuella == huella && c.AnuladaEn == null, ct);
 
     public async Task<IReadOnlyList<Cliente>> BuscarPorTelefonoAsync(string telefonoNormalizado, CancellationToken ct) =>
         await db.Clientes
-            .Where(c => c.TelefonoNormalizado == telefonoNormalizado)
+            .Where(c => c.TelefonoNormalizado == telefonoNormalizado && c.AnuladaEn == null)
             .OrderBy(c => c.Apellido).ThenBy(c => c.Nombre)
             .Take(5)
             .ToListAsync(ct);
 
     public async Task<PagedResult<Cliente>> BuscarAsync(string? texto, PageRequest pagina, CancellationToken ct)
     {
-        IQueryable<Cliente> consulta = db.Clientes;
+        // Las fichas anuladas no aparecen en el listado ni en la búsqueda (S23.8b).
+        IQueryable<Cliente> consulta = db.Clientes.Where(c => c.AnuladaEn == null);
 
         var busqueda = texto ?? string.Empty;
         var esBusquedaDeTelefono = busqueda.All(c => !char.IsLetter(c))
@@ -62,6 +64,46 @@ internal sealed class ClienteRepositorio(PuntoIosDbContext db) : IClienteReposit
             .ToListAsync(ct);
 
         return new PagedResult<Cliente>(items, pagina.Page, pagina.PageSize, total);
+    }
+
+    /// <summary>
+    /// Mismo mecanismo que <see cref="OrdenReparacionRepositorio.EjecutarConOrdenBloqueadaAsync{T}"/>: estrategia de
+    /// ejecución, seguimiento limpio, transacción explícita y <c>SELECT ... FOR UPDATE</c>. Se bloquean primero las fichas y
+    /// después las cuentas (las pedidas y las vinculadas con esas fichas), cada grupo en orden de id, para que dos
+    /// operaciones cruzadas no se traben entre sí. Las filas que no existen no se bloquean: la operación las verá como
+    /// inexistentes.
+    /// </summary>
+    public Task<T> EjecutarConFichasBloqueadasAsync<T>(
+        IReadOnlyCollection<Guid> clienteIds,
+        IReadOnlyCollection<Guid> cuentaIds,
+        Func<CancellationToken, Task<T>> operacion,
+        CancellationToken ct)
+    {
+        var fichas = clienteIds.Distinct().ToArray();
+        var cuentas = cuentaIds.Distinct().ToArray();
+        var estrategia = db.Database.CreateExecutionStrategy();
+        return estrategia.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+
+            if (fichas.Length > 0)
+            {
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT id FROM clientes WHERE id = ANY({fichas}) ORDER BY id FOR UPDATE", ct);
+            }
+
+            if (fichas.Length > 0 || cuentas.Length > 0)
+            {
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT id FROM cuentas_cliente WHERE id = ANY({cuentas}) OR cliente_id = ANY({fichas}) ORDER BY id FOR UPDATE",
+                    ct);
+            }
+
+            var resultado = await operacion(ct);
+            await transaccion.CommitAsync(ct);
+            return resultado;
+        });
     }
 
     public void Agregar(Cliente cliente) => db.Clientes.Add(cliente);

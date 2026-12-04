@@ -2,6 +2,7 @@ using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
+using PuntoIOS.Application.Features.Clientes;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Domain.Auditoria;
@@ -29,9 +30,16 @@ public sealed class CrearDispositivoHandler(
 {
     public async Task<Resultado<DispositivoDto>> HandleAsync(CrearDispositivoCommand comando, CancellationToken ct)
     {
-        if (await clientes.ObtenerPorIdAsync(comando.ClienteId, ct) is null)
+        var cliente = await clientes.ObtenerPorIdAsync(comando.ClienteId, ct);
+        if (cliente is null)
         {
             return Resultado<DispositivoDto>.Falla(TipoError.NoEncontrado, "cliente_inexistente", "El cliente no existe.");
+        }
+
+        // A una ficha anulada no se le agregan equipos: van a la ficha que la reemplazó (S23.8b).
+        if (cliente.EstaAnulada)
+        {
+            return Resultado<DispositivoDto>.Falla(ClienteValidacion.FichaAnulada);
         }
 
         var error = DispositivoValidacion.Validar(

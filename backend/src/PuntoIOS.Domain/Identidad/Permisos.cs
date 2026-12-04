@@ -14,6 +14,12 @@ public static class Permisos
     public const string ClientesCrear = "clientes.crear";
     public const string ClientesEditar = "clientes.editar";
     public const string ClientesSeguimiento = "clientes.seguimiento";
+
+    /// <summary>
+    /// Anular una ficha duplicada al crear la nueva (S23.8b): sus equipos, reparaciones, código de seguimiento y cuenta web
+    /// pasan a la ficha nueva. Lo tienen los roles que editan clientes.
+    /// </summary>
+    public const string ClientesAnular = "clientes.anular";
     public const string DispositivosVer = "dispositivos.ver";
     public const string DispositivosCrear = "dispositivos.crear";
     public const string DispositivosEditar = "dispositivos.editar";
@@ -54,6 +60,7 @@ public static class Permisos
         [ClientesCrear] = "Registrar clientes nuevos",
         [ClientesEditar] = "Editar los datos de un cliente",
         [ClientesSeguimiento] = "Ver, enviar y regenerar el código de seguimiento del cliente (queda registrado)",
+        [ClientesAnular] = "Anular una ficha duplicada y pasar sus equipos y reparaciones a otra",
         [DispositivosVer] = "Ver los equipos de los clientes (IMEI enmascarado)",
         [DispositivosCrear] = "Registrar equipos de clientes",
         [DispositivosEditar] = "Editar los datos de un equipo",
@@ -101,6 +108,7 @@ public static class Permisos
         [ClientesCrear] = GrupoClientes,
         [ClientesEditar] = GrupoClientes,
         [ClientesSeguimiento] = GrupoClientes,
+        [ClientesAnular] = GrupoClientes,
         [DispositivosVer] = GrupoEquipos,
         [DispositivosCrear] = GrupoEquipos,
         [DispositivosEditar] = GrupoEquipos,

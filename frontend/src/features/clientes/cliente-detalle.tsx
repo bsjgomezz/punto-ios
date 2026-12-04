@@ -1,13 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { BackLink } from "@/components/back-link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
+import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
 import { ApiError } from "@/lib/api/client";
 import {
   actualizarCliente,
+  desvincularCuentaWeb,
   historialDeCliente,
   obtenerCliente,
   type Cliente,
@@ -39,6 +42,10 @@ const ACCIONES: Record<string, string> = {
   codigo_generado: "Código de seguimiento generado",
   codigo_regenerado: "Código de seguimiento regenerado",
   codigo_consultado: "Código de seguimiento consultado o enviado",
+  anulada: "Ficha anulada",
+  reemplaza_anulada: "Reemplaza una ficha anulada (recibió sus equipos, reparaciones y código)",
+  cuenta_web_vinculada: "Cuenta web unida",
+  cuenta_web_desvinculada: "Cuenta web desvinculada",
 };
 
 const formatoFecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" });
@@ -58,6 +65,9 @@ export function ClienteDetalle({ id }: { id: string }) {
   const [datos, setDatos] = useState<Datos | null>(null);
   const [editando, setEditando] = useState(false);
   const [guardado, setGuardado] = useState<string | null>(null);
+  const [desvinculando, setDesvinculando] = useState(false);
+  const [enviandoDesvincular, setEnviandoDesvincular] = useState(false);
+  const [errorCuenta, setErrorCuenta] = useState<string | null>(null);
 
   const clave = `${id}|${recarga}`;
 
@@ -86,6 +96,35 @@ export function ClienteDetalle({ id }: { id: string }) {
 
   const actual = datos?.clave === clave ? datos : null;
   const cliente = datos?.kind === "listo" ? datos.cliente : null;
+  const anulada = cliente?.anulada ?? null;
+  /** Una ficha anulada es de solo lectura: sin editar, agregar equipos, recibir equipos ni código de seguimiento. */
+  const permisosDeFicha = anulada
+    ? permisos.filter((p) => p !== "dispositivos.crear" && p !== "dispositivos.editar")
+    : permisos;
+
+  async function desvincular() {
+    if (!user) return;
+    setEnviandoDesvincular(true);
+    setErrorCuenta(null);
+    try {
+      const token = await user.getIdToken();
+      await desvincularCuentaWeb(token, id);
+      setDesvinculando(false);
+      setGuardado("La ficha ya no está unida a la cuenta web.");
+      setRecarga((n) => n + 1);
+    } catch (error) {
+      setDesvinculando(false);
+      setErrorCuenta(
+        error instanceof ApiError && error.status === 403
+          ? "Tu rol no permite desvincular la cuenta web."
+          : error instanceof ApiError && error.problem?.title
+            ? error.problem.title
+            : "No se pudo desvincular la cuenta web. Verificá la conexión e intentá de nuevo.",
+      );
+    } finally {
+      setEnviandoDesvincular(false);
+    }
+  }
 
   function alGuardar(actualizado: Cliente) {
     setEditando(false);
@@ -132,13 +171,27 @@ export function ClienteDetalle({ id }: { id: string }) {
             {cliente.apellido}, {cliente.nombre}
           </h1>
 
+          {anulada && (
+            <p className="identity ficha-anulada" data-state="rejected" role="note">
+              <strong>Ficha anulada</strong>
+              {anulada.reemplazadaPorId ? (
+                <>
+                  {" — reemplazada por "}
+                  <Link href={`/clientes/${anulada.reemplazadaPorId}`}>
+                    {anulada.reemplazadaPorNombre ?? "la ficha nueva"}
+                  </Link>
+                </>
+              ) : null}
+            </p>
+          )}
+
           {guardado && (
             <p className="identity" data-state="ok" role="status">
               {guardado}
             </p>
           )}
 
-          {editando ? (
+          {editando && !anulada ? (
             <ClienteForm
               titulo="Editar cliente"
               etiqueta="Editar cliente"
@@ -172,8 +225,49 @@ export function ClienteDetalle({ id }: { id: string }) {
                   <dt>Cliente desde</dt>
                   <dd>{fecha(cliente.creadoEn)}</dd>
                 </div>
+                {cliente.cuentaWeb && (
+                  <div>
+                    <dt>Cuenta web</dt>
+                    <dd>
+                      {cliente.cuentaWeb.email}
+                      {puedeEditar && !anulada && !desvinculando && (
+                        <>
+                          {" "}
+                          <button
+                            type="button"
+                            className="btn btn-quiet btn-small"
+                            onClick={() => {
+                              setGuardado(null);
+                              setErrorCuenta(null);
+                              setDesvinculando(true);
+                            }}
+                          >
+                            Desvincular
+                          </button>
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                )}
               </dl>
-              {puedeEditar && (
+              {desvinculando && cliente.cuentaWeb && (
+                <DialogoConfirmacion
+                  titulo={`¿Desvincular la cuenta web ${cliente.cuentaWeb.email}?`}
+                  textoConfirmar="Sí, desvincular"
+                  ocupado={enviandoDesvincular}
+                  textoOcupado="Desvinculando…"
+                  onConfirmar={() => void desvincular()}
+                  onVolver={() => setDesvinculando(false)}
+                >
+                  <p>Va a dejar de ver las reparaciones de esta ficha desde su cuenta.</p>
+                </DialogoConfirmacion>
+              )}
+              {errorCuenta && (
+                <p className="form-error" role="alert">
+                  {errorCuenta}
+                </p>
+              )}
+              {puedeEditar && !anulada && (
                 <button type="button" className="btn" onClick={() => { setGuardado(null); setEditando(true); }}>
                   Editar cliente
                 </button>
@@ -182,12 +276,12 @@ export function ClienteDetalle({ id }: { id: string }) {
           )}
 
           {permisos.includes("reparaciones.ver") && (
-            <OrdenesCliente cliente={cliente} puedeRecibir={permisos.includes("reparaciones.crear")} />
+            <OrdenesCliente cliente={cliente} puedeRecibir={!anulada && permisos.includes("reparaciones.crear")} />
           )}
 
-          {permisos.includes("dispositivos.ver") && <EquiposCliente clienteId={id} permisos={permisos} />}
+          {permisos.includes("dispositivos.ver") && <EquiposCliente clienteId={id} permisos={permisosDeFicha} />}
 
-          {permisos.includes("clientes.seguimiento") && (
+          {!anulada && permisos.includes("clientes.seguimiento") && (
             <SeguimientoCliente cliente={cliente} onCambio={() => setRecarga((n) => n + 1)} />
           )}
 

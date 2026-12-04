@@ -19,6 +19,7 @@ public static class ResultadoExtensions
             TipoError.Conflicto => StatusCodes.Status409Conflict,
             TipoError.EntidadNoProcesable => StatusCodes.Status422UnprocessableEntity,
             TipoError.DemasiadasSolicitudes => StatusCodes.Status429TooManyRequests,
+            TipoError.Prohibido => StatusCodes.Status403Forbidden,
             _ => StatusCodes.Status400BadRequest,
         };
 

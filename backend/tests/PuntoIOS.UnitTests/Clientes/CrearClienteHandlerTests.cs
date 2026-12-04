@@ -15,9 +15,11 @@ public class CrearClienteHandlerTests
     private readonly ClienteRepoEnMemoria _repo = new();
     private readonly AuditoriaRepoEnMemoria _auditoria = new();
     private readonly DispositivoRepoEnMemoria _dispositivos = new();
+    private readonly OrdenRepoEnMemoria _ordenes = new();
+    private readonly CuentaClienteRepositorioEnMemoria _cuentas = new();
 
     private CrearClienteHandler Crear() =>
-        new(_repo, _dispositivos, _auditoria, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora));
+        new(_repo, _dispositivos, _ordenes, _cuentas, _auditoria, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora));
 
     private static CrearClienteCommand Comando(
         string? nombre = "Ana",

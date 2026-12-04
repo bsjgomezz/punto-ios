@@ -3,6 +3,7 @@ using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
+using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Clientes;
 
@@ -21,9 +22,11 @@ public sealed record ActualizarClienteCommand(
 /// <summary>
 /// Edita los datos de un cliente y deja constancia de qué campos cambiaron, quién y cuándo.
 /// Si no cambió nada no se registra nada. Si cambia el teléfono se avisa de coincidencias con otros clientes.
+/// Una ficha anulada no se edita (409 <c>ficha_anulada</c>, S23.8b).
 /// </summary>
 public sealed class ActualizarClienteHandler(
     IClienteRepositorio clientes,
+    ICuentaClienteRepositorio cuentas,
     IAuditoriaRepositorio auditoria,
     ILocalActual local,
     ICurrentUserAccessor usuarioActual,
@@ -34,7 +37,12 @@ public sealed class ActualizarClienteHandler(
         var cliente = await clientes.ObtenerPorIdAsync(comando.ClienteId, ct);
         if (cliente is null)
         {
-            return Resultado<ClienteDto>.Falla(TipoError.NoEncontrado, "cliente_inexistente", "El cliente no existe.");
+            return Resultado<ClienteDto>.Falla(ClienteValidacion.ClienteInexistente);
+        }
+
+        if (cliente.EstaAnulada)
+        {
+            return Resultado<ClienteDto>.Falla(ClienteValidacion.FichaAnulada);
         }
 
         var error = ClienteValidacion.Validar(
@@ -52,7 +60,8 @@ public sealed class ActualizarClienteHandler(
                 .ToList();
             if (coincidencias.Count > 0)
             {
-                return Resultado<ClienteDto>.Falla(ClienteValidacion.TelefonoDuplicado(coincidencias));
+                return Resultado<ClienteDto>.Falla(ClienteValidacion.TelefonoDuplicado(
+                    await FichasDeClientes.ResumenesAsync(coincidencias, clientes, cuentas, ct)));
             }
         }
 
@@ -72,6 +81,6 @@ public sealed class ActualizarClienteHandler(
             await clientes.GuardarCambiosAsync(ct);
         }
 
-        return Resultado<ClienteDto>.Ok(ClienteDto.Desde(cliente));
+        return Resultado<ClienteDto>.Ok(await FichasDeClientes.ArmarAsync(cliente, clientes, cuentas, ct));
     }
 }

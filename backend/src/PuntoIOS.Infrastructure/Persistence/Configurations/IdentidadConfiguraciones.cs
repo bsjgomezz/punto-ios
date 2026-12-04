@@ -71,9 +71,12 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         // es de Recepción/Ventas, no del técnico); el técnico diagnostica, no realiza y termina; cancelar es solo de
         // los roles de administración (Administrador, Admin2 y Gestión, que reciben todo el catálogo). Presupuestar
         // (presupuestos.gestionar) lo siguen teniendo Recepción y Técnico, como antes.
+        // Anular una ficha duplicada (S23.8b, clientes.anular) lo tienen los roles que editan clientes: Recepción y los tres
+        // de administración (que reciben todo el catálogo).
         var recepcion = new[]
         {
             Permisos.ClientesVer, Permisos.ClientesCrear, Permisos.ClientesEditar, Permisos.ClientesSeguimiento,
+            Permisos.ClientesAnular,
             Permisos.DispositivosVer, Permisos.DispositivosCrear, Permisos.DispositivosEditar, Permisos.DispositivosVerImei,
             Permisos.ReparacionesVer, Permisos.ReparacionesCrear, Permisos.ReparacionesRecepcion,
             Permisos.PresupuestosGestionar,

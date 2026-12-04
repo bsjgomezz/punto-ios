@@ -52,6 +52,19 @@ public sealed class Cliente
     public DateTimeOffset? CodigoSeguimientoGeneradoEn { get; private set; }
 
     /// <summary>
+    /// Cuándo se anuló la ficha (S23.8b), o null si está vigente. Una ficha anulada no se borra: queda en solo lectura,
+    /// sin código de seguimiento y fuera de listados, búsquedas, detección de duplicados y del portal.
+    /// </summary>
+    public DateTimeOffset? AnuladaEn { get; private set; }
+
+    public Guid? AnuladaPorUsuarioId { get; private set; }
+
+    /// <summary>Ficha que reemplazó a esta al anularla (recibió sus equipos, reparaciones, código y cuenta web).</summary>
+    public Guid? ReemplazadaPorClienteId { get; private set; }
+
+    public bool EstaAnulada => AnuladaEn is not null;
+
+    /// <summary>
     /// Asigna un código nuevo. Si ya tenía uno, el anterior deja de funcionar. Devuelve si fue una regeneración.
     /// </summary>
     public bool AsignarCodigoSeguimiento(string huella, string cifrado, DateTimeOffset ahora)
@@ -61,11 +74,91 @@ public sealed class Cliente
             throw new ArgumentException("El código de seguimiento es obligatorio.");
         }
 
+        ExigirVigente();
         var regenerado = CodigoSeguimientoHuella is not null;
         CodigoSeguimientoHuella = huella;
         CodigoSeguimientoCifrado = cifrado;
         CodigoSeguimientoGeneradoEn = ahora;
         return regenerado;
+    }
+
+    /// <summary>
+    /// Quita el código de seguimiento de esta ficha y lo devuelve tal cual (huella, cifrado y fecha) para pasarlo a la ficha
+    /// que la reemplaza (<see cref="RecibirCodigoSeguimiento"/>), o null si no tenía. Desde acá el código ya no encuentra
+    /// esta ficha.
+    /// </summary>
+    public CodigoSeguimientoGuardado? CederCodigoSeguimiento()
+    {
+        if (CodigoSeguimientoHuella is null || CodigoSeguimientoCifrado is null || CodigoSeguimientoGeneradoEn is null)
+        {
+            return null;
+        }
+
+        var codigo = new CodigoSeguimientoGuardado(
+            CodigoSeguimientoHuella, CodigoSeguimientoCifrado, CodigoSeguimientoGeneradoEn.Value);
+        CodigoSeguimientoHuella = null;
+        CodigoSeguimientoCifrado = null;
+        CodigoSeguimientoGeneradoEn = null;
+        return codigo;
+    }
+
+    /// <summary>
+    /// Toma el código que cedió la ficha anulada (misma huella, mismo cifrado y misma fecha): el cliente sigue usando el
+    /// mismo código. Reemplaza el que tuviera esta ficha.
+    /// </summary>
+    public void RecibirCodigoSeguimiento(CodigoSeguimientoGuardado codigo)
+    {
+        ArgumentNullException.ThrowIfNull(codigo);
+        if (string.IsNullOrWhiteSpace(codigo.Huella) || string.IsNullOrWhiteSpace(codigo.Cifrado))
+        {
+            throw new ArgumentException("El código de seguimiento es obligatorio.", nameof(codigo));
+        }
+
+        ExigirVigente();
+        CodigoSeguimientoHuella = codigo.Huella;
+        CodigoSeguimientoCifrado = codigo.Cifrado;
+        CodigoSeguimientoGeneradoEn = codigo.GeneradoEn;
+    }
+
+    /// <summary>
+    /// Pasa el código de seguimiento de <paramref name="otra"/> a esta ficha (la otra queda sin código). Devuelve si había
+    /// código para pasar. En la base conviene guardar primero la ficha que cede (índice único de la huella): por eso el
+    /// caso de uso usa <see cref="CederCodigoSeguimiento"/> y <see cref="RecibirCodigoSeguimiento"/> con un guardado en
+    /// el medio.
+    /// </summary>
+    public bool TomarCodigoDe(Cliente otra)
+    {
+        ArgumentNullException.ThrowIfNull(otra);
+        if (ReferenceEquals(otra, this) || otra.Id == Id)
+        {
+            throw new InvalidOperationException("Una ficha no puede tomar su propio código.");
+        }
+
+        ExigirVigente();
+        if (otra.CederCodigoSeguimiento() is not { } codigo)
+        {
+            return false;
+        }
+
+        RecibirCodigoSeguimiento(codigo);
+        return true;
+    }
+
+    /// <summary>
+    /// Anula la ficha porque es un duplicado de <paramref name="reemplazadaPorId"/> (S23.8b). No se puede anular dos veces
+    /// ni reemplazarla por sí misma. Los equipos, reparaciones, código y cuenta web los mueve el caso de uso.
+    /// </summary>
+    public void Anular(Guid reemplazadaPorId, Guid? usuarioId, DateTimeOffset ahora)
+    {
+        if (reemplazadaPorId == Guid.Empty || reemplazadaPorId == Id)
+        {
+            throw new ArgumentException("La ficha que reemplaza no es válida.", nameof(reemplazadaPorId));
+        }
+
+        ExigirVigente();
+        AnuladaEn = ahora;
+        AnuladaPorUsuarioId = usuarioId;
+        ReemplazadaPorClienteId = reemplazadaPorId;
     }
 
     /// <summary>Deja solo los dígitos y conserva los últimos 10, para que "+54 9 3498 12-3456" y "3498123456" coincidan.</summary>
@@ -144,6 +237,7 @@ public sealed class Cliente
             throw new ArgumentException("El teléfono no es válido.", nameof(telefono));
         }
 
+        ExigirVigente();
         var cambios = new List<CambioDeCampo>();
 
         var nombreNuevo = nombre.Trim();
@@ -193,4 +287,15 @@ public sealed class Cliente
     }
 
     private static string? VacioANulo(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
+
+    private void ExigirVigente()
+    {
+        if (EstaAnulada)
+        {
+            throw new InvalidOperationException("La ficha está anulada.");
+        }
+    }
 }
+
+/// <summary>Código de seguimiento tal como está guardado en la ficha: huella, cifrado y fecha de generación.</summary>
+public sealed record CodigoSeguimientoGuardado(string Huella, string Cifrado, DateTimeOffset GeneradoEn);

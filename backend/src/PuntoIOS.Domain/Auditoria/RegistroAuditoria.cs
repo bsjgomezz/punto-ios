@@ -15,7 +15,10 @@ public static class EntidadesAuditadas
     /// <summary>Rol del personal, con sus permisos (S23.7).</summary>
     public const string Rol = "rol";
 
-    /// <summary>Cuenta de cliente: alta como personal (S23.6) y cambios del perfil, la foto y el vínculo (S23.8).</summary>
+    /// <summary>
+    /// Cuenta de cliente: alta como personal (S23.6), cambios del perfil, la foto y el vínculo (S23.8) y el vínculo que hace
+    /// el personal desde Clientes (S23.8b, con el usuario que lo hizo).
+    /// </summary>
     public const string CuentaCliente = "cuenta_cliente";
 }
 
@@ -96,6 +99,24 @@ public static class AccionesAuditadas
 
     /// <summary>La cuenta de cliente dejó de estar vinculada (el cambio "cliente" guarda el id de la ficha anterior).</summary>
     public const string Desvinculada = "desvinculada";
+
+    /// <summary>
+    /// Se anuló la ficha de cliente por duplicada (S23.8b). Cambios: "reemplazada_por" (id de la ficha nueva),
+    /// "equipos_movidos" y "reparaciones_movidas" (cantidades) y, si tenía, "codigo_seguimiento" y "cuenta_web" (email).
+    /// </summary>
+    public const string Anulada = "anulada";
+
+    /// <summary>
+    /// La ficha nueva recibió lo de la ficha que se anuló al crearla (S23.8b). Cambios: "anulada" (id de la ficha anulada),
+    /// "equipos_recibidos" y "reparaciones_recibidas" (cantidades) y, si había, "codigo_seguimiento" y "cuenta_web" (email).
+    /// </summary>
+    public const string ReemplazaAnulada = "reemplaza_anulada";
+
+    /// <summary>El personal vinculó la ficha con una cuenta web (el cambio "cuenta_web" guarda el email de la cuenta).</summary>
+    public const string CuentaWebVinculada = "cuenta_web_vinculada";
+
+    /// <summary>El personal desvinculó la ficha de su cuenta web (el cambio "cuenta_web" guarda el email anterior).</summary>
+    public const string CuentaWebDesvinculada = "cuenta_web_desvinculada";
 }
 
 /// <summary>

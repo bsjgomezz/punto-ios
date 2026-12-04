@@ -72,6 +72,12 @@ public interface IOrdenReparacionRepositorio
     /// </summary>
     Task<T> EjecutarEnTransaccionAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct);
 
+    /// <summary>
+    /// Pasa todas las órdenes de una ficha a otra en la base (sin cargarlas) y devuelve cuántas movió (S23.8b, anular una
+    /// ficha duplicada). Las dos fichas tienen que existir ya guardadas.
+    /// </summary>
+    Task<int> ReasignarClienteAsync(Guid desdeClienteId, Guid haciaClienteId, CancellationToken ct);
+
     void Agregar(OrdenReparacion orden);
 
     void AgregarFoto(FotoOrden foto);

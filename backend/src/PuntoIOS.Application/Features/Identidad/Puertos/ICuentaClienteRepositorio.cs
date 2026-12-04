@@ -43,6 +43,21 @@ public interface ICuentaClienteRepositorio
     /// <summary>Cuenta vinculada con esa ficha de cliente (como mucho una, por el índice único), o null.</summary>
     Task<CuentaCliente?> ObtenerPorClienteIdAsync(Guid clienteId, CancellationToken ct);
 
+    /// <summary>Cuentas vinculadas con alguna de esas fichas (a lo sumo una por ficha), para armar los DTO de clientes.</summary>
+    Task<IReadOnlyList<CuentaCliente>> ListarPorClienteIdsAsync(IEnumerable<Guid> clienteIds, CancellationToken ct);
+
+    /// <summary>
+    /// Cuenta web (S23.8b): la cuenta con ese id si NO es personal (misma exclusión que <see cref="ListarAsync"/>), o null.
+    /// </summary>
+    Task<CuentaCliente?> ObtenerCuentaWebAsync(Guid id, CancellationToken ct);
+
+    /// <summary>
+    /// Cuentas web sin ficha (S23.8b): no son personal y no están vinculadas con ninguna ficha. <paramref name="buscar"/>
+    /// filtra por email, nombre, apellido o teléfono (cada palabra en alguno de ellos; solo números y símbolos se compara
+    /// con los dígitos del teléfono). Orden: la más nueva primero.
+    /// </summary>
+    Task<PagedResult<CuentaCliente>> ListarSinFichaAsync(string? buscar, PageRequest pagina, CancellationToken ct);
+
     /// <summary>
     /// Cuentas que no son personal (ni por uid ni por email de un <see cref="Domain.Identidad.Usuario"/>), con
     /// búsqueda opcional por email o nombre y orden por la lista blanca del repositorio.

@@ -19,7 +19,7 @@ public class ActualizarClienteHandlerTests
     private readonly AuditoriaRepoEnMemoria _auditoria = new();
 
     private ActualizarClienteHandler Crear() =>
-        new(_repo, _auditoria, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora));
+        new(_repo, new CuentaClienteRepositorioEnMemoria(), _auditoria, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora));
 
     private Cliente Existente(string nombre = "Ana", string apellido = "Pérez", string telefono = "3498 111111")
     {

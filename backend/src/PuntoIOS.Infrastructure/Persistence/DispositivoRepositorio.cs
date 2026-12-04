@@ -24,6 +24,12 @@ internal sealed class DispositivoRepositorio(PuntoIosDbContext db) : IDispositiv
     public Task<Dispositivo?> ObtenerPorImeiAsync(string imeiNormalizado, CancellationToken ct) =>
         db.Dispositivos.FirstOrDefaultAsync(d => d.ImeiSerie == imeiNormalizado, ct);
 
+    // UPDATE directo en la base: no toca las entidades ya cargadas en el contexto (el caso de uso no carga los equipos).
+    public Task<int> ReasignarClienteAsync(Guid desdeClienteId, Guid haciaClienteId, CancellationToken ct) =>
+        db.Dispositivos
+            .Where(d => d.ClienteId == desdeClienteId)
+            .ExecuteUpdateAsync(cambios => cambios.SetProperty(d => d.ClienteId, haciaClienteId), ct);
+
     public void Agregar(Dispositivo dispositivo) => db.Dispositivos.Add(dispositivo);
 
     public Task GuardarCambiosAsync(CancellationToken ct) => db.SaveChangesAsync(ct);

@@ -22,13 +22,31 @@ internal sealed class ClienteRepoEnMemoria : IClienteRepositorio
         Task.FromResult<IReadOnlyList<Cliente>>(Clientes.Where(c => ids.Contains(c.Id)).ToList());
 
     public Task<Cliente?> ObtenerPorHuellaDeCodigoAsync(string huella, CancellationToken ct) =>
-        Task.FromResult(Clientes.FirstOrDefault(c => c.CodigoSeguimientoHuella == huella));
+        Task.FromResult(Clientes.FirstOrDefault(c => c.CodigoSeguimientoHuella == huella && !c.EstaAnulada));
 
     public Task<IReadOnlyList<Cliente>> BuscarPorTelefonoAsync(string telefonoNormalizado, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<Cliente>>(Clientes.Where(c => c.TelefonoNormalizado == telefonoNormalizado).ToList());
+        Task.FromResult<IReadOnlyList<Cliente>>(
+            Clientes.Where(c => c.TelefonoNormalizado == telefonoNormalizado && !c.EstaAnulada).ToList());
 
-    public Task<PagedResult<Cliente>> BuscarAsync(string? texto, PageRequest pagina, CancellationToken ct) =>
-        Task.FromResult(new PagedResult<Cliente>(Clientes, pagina.Page, pagina.PageSize, Clientes.Count));
+    /// <summary>Sin búsqueda real: devuelve las fichas no anuladas (como el repositorio de EF).</summary>
+    public Task<PagedResult<Cliente>> BuscarAsync(string? texto, PageRequest pagina, CancellationToken ct)
+    {
+        var vigentes = Clientes.Where(c => !c.EstaAnulada).ToList();
+        return Task.FromResult(new PagedResult<Cliente>(vigentes, pagina.Page, pagina.PageSize, vigentes.Count));
+    }
+
+    /// <summary>Fichas y cuentas pedidas en cada ejecución con bloqueo (en memoria no hay concurrencia: solo se registra).</summary>
+    public List<(IReadOnlyCollection<Guid> Clientes, IReadOnlyCollection<Guid> Cuentas)> Bloqueos { get; } = [];
+
+    public Task<T> EjecutarConFichasBloqueadasAsync<T>(
+        IReadOnlyCollection<Guid> clienteIds,
+        IReadOnlyCollection<Guid> cuentaIds,
+        Func<CancellationToken, Task<T>> operacion,
+        CancellationToken ct)
+    {
+        Bloqueos.Add((clienteIds, cuentaIds));
+        return operacion(ct);
+    }
 
     public void Agregar(Cliente cliente) => Clientes.Add(cliente);
 
@@ -94,6 +112,18 @@ internal sealed class DispositivoRepoEnMemoria : PuntoIOS.Application.Features.D
 
     public Task<Dispositivo?> ObtenerPorImeiAsync(string imeiNormalizado, CancellationToken ct) =>
         Task.FromResult(Dispositivos.FirstOrDefault(d => d.ImeiSerie == imeiNormalizado));
+
+    /// <summary>Simula el UPDATE directo del repositorio de EF (el setter de ClienteId es privado).</summary>
+    public Task<int> ReasignarClienteAsync(Guid desdeClienteId, Guid haciaClienteId, CancellationToken ct)
+    {
+        var movidos = Dispositivos.Where(d => d.ClienteId == desdeClienteId).ToList();
+        foreach (var dispositivo in movidos)
+        {
+            typeof(Dispositivo).GetProperty(nameof(Dispositivo.ClienteId))!.SetValue(dispositivo, haciaClienteId);
+        }
+
+        return Task.FromResult(movidos.Count);
+    }
 
     public void Agregar(Dispositivo dispositivo) => Dispositivos.Add(dispositivo);
 
@@ -202,6 +232,20 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
     {
         EjecucionesEnTransaccion++;
         return operacion(ct);
+    }
+
+    /// <summary>Simula el UPDATE directo del repositorio de EF (el setter de ClienteId es privado).</summary>
+    public Task<int> ReasignarClienteAsync(Guid desdeClienteId, Guid haciaClienteId, CancellationToken ct)
+    {
+        var movidas = Ordenes.Where(o => o.ClienteId == desdeClienteId).ToList();
+        foreach (var orden in movidas)
+        {
+            typeof(PuntoIOS.Domain.Reparaciones.OrdenReparacion)
+                .GetProperty(nameof(PuntoIOS.Domain.Reparaciones.OrdenReparacion.ClienteId))!
+                .SetValue(orden, haciaClienteId);
+        }
+
+        return Task.FromResult(movidas.Count);
     }
 
     public void Agregar(PuntoIOS.Domain.Reparaciones.OrdenReparacion orden) => Ordenes.Add(orden);

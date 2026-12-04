@@ -14,6 +14,12 @@ public enum TipoError
     /// <see cref="Error.Datos"/> viene <c>reintentarEnSegundos</c> (int), la API lo devuelve también en el encabezado Retry-After.
     /// </summary>
     DemasiadasSolicitudes,
+
+    /// <summary>
+    /// Quien llama tiene sesión y puede usar el endpoint, pero le falta un permiso que exige un dato puntual del pedido
+    /// (HTTP 403; p. ej. <c>anularClienteId</c> al crear un cliente sin <c>clientes.anular</c>).
+    /// </summary>
+    Prohibido,
 }
 
 /// <summary>Error de negocio. <c>Datos</c> agrega información útil para quien consume la API (p. ej. coincidencias).</summary>

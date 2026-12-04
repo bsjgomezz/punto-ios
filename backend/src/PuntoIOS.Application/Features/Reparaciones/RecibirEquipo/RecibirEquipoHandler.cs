@@ -2,6 +2,7 @@ using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
+using PuntoIOS.Application.Features.Clientes;
 using PuntoIOS.Application.Features.Clientes.CrearCliente;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos;
@@ -60,6 +61,12 @@ public sealed class RecibirEquipoHandler(
         if (cliente is null)
         {
             return Resultado<OrdenReparacionDto>.Falla(TipoError.NoEncontrado, "cliente_inexistente", "El cliente no existe.");
+        }
+
+        // Una ficha anulada no recibe órdenes nuevas: van a la ficha que la reemplazó (S23.8b).
+        if (cliente.EstaAnulada)
+        {
+            return Resultado<OrdenReparacionDto>.Falla(ClienteValidacion.FichaAnulada);
         }
 
         if (comando.TecnicoId is { } tecnicoId

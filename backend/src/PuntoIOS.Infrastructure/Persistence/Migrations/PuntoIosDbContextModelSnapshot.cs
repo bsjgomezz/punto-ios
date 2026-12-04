@@ -272,6 +272,14 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("AnuladaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("anulada_en");
+
+                    b.Property<Guid?>("AnuladaPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("anulada_por_usuario_id");
+
                     b.Property<string>("Apellido")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -325,6 +333,10 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("observaciones");
 
+                    b.Property<Guid?>("ReemplazadaPorClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reemplazada_por_cliente_id");
+
                     b.Property<string>("Telefono")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -342,6 +354,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.HasIndex("CodigoSeguimientoHuella")
                         .IsUnique()
                         .HasFilter("codigo_seguimiento_huella IS NOT NULL");
+
+                    b.HasIndex("ReemplazadaPorClienteId");
 
                     b.HasIndex("LocalId", "TelefonoNormalizado");
 
@@ -565,6 +579,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             Codigo = "clientes.seguimiento",
                             Descripcion = "Ver, enviar y regenerar el código de seguimiento del cliente (queda registrado)"
+                        },
+                        new
+                        {
+                            Codigo = "clientes.anular",
+                            Descripcion = "Anular una ficha duplicada y pasar sus equipos y reparaciones a otra"
                         },
                         new
                         {
@@ -798,6 +817,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "clientes.anular"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
                             PermisoCodigo = "dispositivos.ver"
                         },
                         new
@@ -898,6 +922,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
+                            PermisoCodigo = "clientes.anular"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
                             PermisoCodigo = "dispositivos.ver"
                         },
                         new
@@ -1004,6 +1033,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
                             PermisoCodigo = "clientes.seguimiento"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "clientes.anular"
                         },
                         new
                         {
@@ -1119,6 +1153,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "clientes.seguimiento"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "clientes.anular"
                         },
                         new
                         {
@@ -1748,6 +1787,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("LocalId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Clientes.Cliente", null)
+                        .WithMany()
+                        .HasForeignKey("ReemplazadaPorClienteId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Clientes.Dispositivo", b =>

@@ -143,6 +143,29 @@
   border-color: var(--violet);
 }
 
+/* Carrito (S23.10): texto y, si hay unidades, una insignia chica con la cantidad. */
+.cat-nav .cat-nav-carrito {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+}
+
+.cat-nav-insignia {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--violet-strong);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 .cat-pie {
   width: var(--ancho-publico);
   margin: 5rem auto 0;

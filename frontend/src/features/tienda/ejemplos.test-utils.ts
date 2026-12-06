@@ -18,7 +18,15 @@ export function accesorioDeEjemplo(cambios: Partial<AccesorioPublico> = {}): Acc
 }
 
 export function varianteDeEjemplo(cambios: Partial<VariantePublica> = {}): VariantePublica {
-  return { id: "v1", nombre: "Negro", precio: 25000, disponibilidad: "disponible", ...cambios };
+  const disponibilidad = cambios.disponibilidad ?? "disponible";
+  return {
+    id: "v1",
+    nombre: "Negro",
+    precio: 25000,
+    disponibilidad,
+    cantidadMaxima: disponibilidad === "sin_stock" ? 0 : disponibilidad === "ultimas_unidades" ? 2 : 10,
+    ...cambios,
+  };
 }
 
 export function detalleDeEjemplo(cambios: Partial<AccesorioPublicoDetalle> = {}): AccesorioPublicoDetalle {

@@ -10,6 +10,7 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { SesionNoVerificada } from "@/features/auth/sesion-no-verificada";
 import { useSesion } from "@/features/auth/use-sesion";
 import { CabeceraIdentidad } from "./cabecera-identidad";
+import { PestanaCompras } from "./pestana-compras";
 import { PestanaDatos } from "./pestana-datos";
 import { PestanaReparaciones } from "./pestana-reparaciones";
 import { codigoDeError, obtenerPerfil, type PerfilDto } from "./api";
@@ -207,8 +208,11 @@ function CuentaConPerfil({
 }) {
   const botones = useRef<Partial<Record<Pestana, HTMLButtonElement | null>>>({});
   const faltanDatos = !perfil.apellido?.trim();
+  // Las compras se piden recién la primera vez que se abre la pestaña; después queda montada como las otras.
+  const [comprasVisitada, setComprasVisitada] = useState(pestana === "compras");
 
   function elegir(id: Pestana, enfocar: boolean) {
+    if (id === "compras") setComprasVisitada(true);
     onPestana(id);
     if (enfocar) botones.current[id]?.focus();
   }
@@ -286,13 +290,7 @@ function CuentaConPerfil({
         tabIndex={0}
         className="cuenta-panel"
       >
-        <div className="cuenta-vacio">
-          <p className="cuenta-vacio-titulo">Todavía no hiciste compras.</p>
-          <p className="cuenta-texto">Pronto vas a poder comprar accesorios desde acá.</p>
-          <Link href="/" className="cuenta-enlace">
-            Ver celulares en venta
-          </Link>
-        </div>
+        {comprasVisitada ? <PestanaCompras obtenerToken={obtenerToken} /> : null}
       </div>
       <div
         role="tabpanel"

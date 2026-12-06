@@ -61,6 +61,12 @@ public static class Permisos
     /// <summary>Ver y cargar el costo de los accesorios. Administrador, Admin2 y Gestión.</summary>
     public const string AccesoriosVerCostos = "accesorios.ver_costos";
 
+    /// <summary>Pedidos de la tienda (S23.10): verlos en el panel. Los mismos roles que tienen accesorios.gestionar.</summary>
+    public const string PedidosVer = "pedidos.ver";
+
+    /// <summary>Preparar, entregar y cancelar pedidos de la tienda. Los mismos roles que tienen accesorios.gestionar.</summary>
+    public const string PedidosGestionar = "pedidos.gestionar";
+
     /// <summary>Todos los permisos con su descripción (se siembran en la base de datos).</summary>
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
     {
@@ -93,6 +99,8 @@ public static class Permisos
         [AccesoriosGestionar] = "Cargar y editar accesorios, sus variantes y fotos",
         [AccesoriosStock] = "Registrar ingresos y ajustes de stock",
         [AccesoriosVerCostos] = "Ver y cargar el costo de los accesorios",
+        [PedidosVer] = "Ver los pedidos de la tienda",
+        [PedidosGestionar] = "Preparar, entregar y cancelar pedidos",
     };
 
     /// <summary>Secciones en las que se muestra el catálogo, en el orden acordado para la pantalla de roles.</summary>
@@ -103,6 +111,7 @@ public static class Permisos
     public const string GrupoPresupuestos = "Presupuestos";
     public const string GrupoCelulares = "Celulares en venta";
     public const string GrupoAccesorios = "Accesorios";
+    public const string GrupoPedidos = "Pedidos";
 
     public static readonly IReadOnlyList<string> OrdenDeGrupos =
     [
@@ -113,6 +122,7 @@ public static class Permisos
         GrupoPresupuestos,
         GrupoCelulares,
         GrupoAccesorios,
+        GrupoPedidos,
     ];
 
     /// <summary>Grupo al que pertenece cada permiso. Toda clave del catálogo tiene que estar acá.</summary>
@@ -147,5 +157,7 @@ public static class Permisos
         [AccesoriosGestionar] = GrupoAccesorios,
         [AccesoriosStock] = GrupoAccesorios,
         [AccesoriosVerCostos] = GrupoAccesorios,
+        [PedidosVer] = GrupoPedidos,
+        [PedidosGestionar] = GrupoPedidos,
     };
 }

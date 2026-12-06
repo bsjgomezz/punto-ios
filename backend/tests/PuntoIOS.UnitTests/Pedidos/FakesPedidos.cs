@@ -1,0 +1,135 @@
+using PuntoIOS.Application.Common.Pagination;
+using PuntoIOS.Application.Features.Pedidos.Puertos;
+using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Pedidos;
+
+namespace PuntoIOS.UnitTests.Pedidos;
+
+/// <summary>
+/// Pedidos, carrito y accesorios en memoria. Registra las transacciones y el orden en que se bloquean las variantes para
+/// poder revisar que siempre sea por id.
+/// </summary>
+internal sealed class PedidoRepoEnMemoria : IPedidoRepositorio
+{
+    private long _secuencia;
+
+    public List<Producto> Productos { get; } = [];
+
+    public List<VarianteDeProducto> Variantes { get; } = [];
+
+    /// <summary>Portada de cada producto (los que no figuran no tienen fotos).</summary>
+    public Dictionary<Guid, Guid> Portadas { get; } = [];
+
+    public List<ItemDeCarrito> Carrito { get; } = [];
+
+    public List<PedidoDeTienda> Pedidos { get; } = [];
+
+    public List<MovimientoDeStock> Movimientos { get; } = [];
+
+    public int Guardados { get; private set; }
+
+    public int Transacciones { get; private set; }
+
+    public List<Guid> CuentasBloqueadas { get; } = [];
+
+    public List<Guid> PedidosBloqueados { get; } = [];
+
+    /// <summary>Cada llamada a <see cref="BloquearVariantesAsync"/>, con los ids tal como llegaron (el orden lo pone EF).</summary>
+    public List<List<Guid>> BloqueosDeVariantes { get; } = [];
+
+    public Task<IReadOnlyList<ItemDeCarrito>> ListarCarritoAsync(Guid cuentaClienteId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ItemDeCarrito>>(
+            Carrito.Where(i => i.CuentaClienteId == cuentaClienteId).OrderBy(i => i.AgregadoEn).ThenBy(i => i.Id).ToList());
+
+    public void AgregarAlCarrito(ItemDeCarrito item) => Carrito.Add(item);
+
+    public void QuitarDelCarrito(ItemDeCarrito item) => Carrito.Remove(item);
+
+    public Task<IReadOnlyDictionary<Guid, VarianteEnVenta>> ObtenerVariantesAsync(
+        IEnumerable<Guid> varianteIds, CancellationToken ct)
+    {
+        var ids = varianteIds.ToHashSet();
+        IReadOnlyDictionary<Guid, VarianteEnVenta> resultado = Variantes
+            .Where(v => ids.Contains(v.Id))
+            .Select(v => (Variante: v, Producto: Productos.FirstOrDefault(p => p.Id == v.ProductoId)))
+            .Where(x => x.Producto is not null)
+            .ToDictionary(
+                x => x.Variante.Id,
+                x => new VarianteEnVenta(
+                    x.Variante, x.Producto!, Portadas.TryGetValue(x.Producto!.Id, out var foto) ? foto : null));
+        return Task.FromResult(resultado);
+    }
+
+    public Task<long> ReservarNumeroAsync(CancellationToken ct) => Task.FromResult(++_secuencia);
+
+    public void Agregar(PedidoDeTienda pedido) => Pedidos.Add(pedido);
+
+    public void AgregarMovimiento(MovimientoDeStock movimiento) => Movimientos.Add(movimiento);
+
+    public Task<PedidoDeTienda?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(Pedidos.FirstOrDefault(p => p.Id == id));
+
+    public Task<PedidoDeTienda?> ObtenerDeLaCuentaAsync(Guid id, Guid cuentaClienteId, CancellationToken ct) =>
+        Task.FromResult(Pedidos.FirstOrDefault(p => p.Id == id && p.CuentaClienteId == cuentaClienteId));
+
+    public Task<int> ContarActivosAsync(Guid cuentaClienteId, CancellationToken ct) =>
+        Task.FromResult(Pedidos.Count(p => p.CuentaClienteId == cuentaClienteId && p.EstaActivo));
+
+    public Task<PagedResult<PedidoDeTienda>> ListarDeLaCuentaAsync(
+        Guid cuentaClienteId, PageRequest pagina, CancellationToken ct)
+    {
+        var items = Pedidos.Where(p => p.CuentaClienteId == cuentaClienteId).OrderByDescending(p => p.CreadoEn).ToList();
+        return Task.FromResult(new PagedResult<PedidoDeTienda>(
+            items.Skip(pagina.Skip).Take(pagina.PageSize).ToList(), pagina.Page, pagina.PageSize, items.Count));
+    }
+
+    public Task<PagedResult<PedidoDeTienda>> ListarAsync(FiltroDePedidos filtro, PageRequest pagina, CancellationToken ct)
+    {
+        var items = Pedidos
+            .Where(p => filtro.Estados is null || filtro.Estados.Contains(p.Estado))
+            .Where(p => filtro.Texto is null
+                || p.TextoBusqueda.Contains(Producto.NormalizarParaBusqueda(filtro.Texto), StringComparison.Ordinal))
+            .OrderBy(p => p.Estado == EstadosDePedido.Pendiente ? 0 : p.Estado == EstadosDePedido.Preparado ? 1 : 2)
+            .ThenBy(p => p.Estado == EstadosDePedido.Pendiente ? p.VenceEn : DateTimeOffset.MinValue)
+            .ThenBy(p => p.Estado == EstadosDePedido.Preparado ? p.CreadoEn : DateTimeOffset.MinValue)
+            .ThenByDescending(p => p.CreadoEn)
+            .ToList();
+        return Task.FromResult(new PagedResult<PedidoDeTienda>(
+            items.Skip(pagina.Skip).Take(pagina.PageSize).ToList(), pagina.Page, pagina.PageSize, items.Count));
+    }
+
+    public Task<IReadOnlyList<Guid>> ListarVencidosAsync(DateTimeOffset ahora, int maximo, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Guid>>(
+            Pedidos.Where(p => p.Estado == EstadosDePedido.Pendiente && p.VenceEn <= ahora)
+                .OrderBy(p => p.VenceEn).Take(maximo).Select(p => p.Id).ToList());
+
+    public Task<T> EjecutarEnTransaccionAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct)
+    {
+        Transacciones++;
+        return operacion(ct);
+    }
+
+    public Task BloquearCuentaAsync(Guid cuentaClienteId, CancellationToken ct)
+    {
+        CuentasBloqueadas.Add(cuentaClienteId);
+        return Task.CompletedTask;
+    }
+
+    public Task BloquearPedidoAsync(Guid pedidoId, CancellationToken ct)
+    {
+        PedidosBloqueados.Add(pedidoId);
+        return Task.CompletedTask;
+    }
+
+    public Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct)
+    {
+        BloqueosDeVariantes.Add(varianteIds.ToList());
+        return Task.CompletedTask;
+    }
+
+    public Task GuardarCambiosAsync(CancellationToken ct)
+    {
+        Guardados++;
+        return Task.CompletedTask;
+    }
+}

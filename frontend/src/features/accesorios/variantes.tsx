@@ -16,6 +16,7 @@ import {
   listarMovimientos,
   nombreDeTipoDeMovimiento,
   registrarMovimiento,
+  reservadasDe,
   signoDeMovimiento,
   type Movimiento,
   type Producto,
@@ -207,6 +208,12 @@ export function VariantesAccesorio({ producto, puedeGestionar, puedeMoverStock, 
                   <td className="num">
                     <span className="stock-celda">
                       {v.stockActual}
+                      {reservadasDe(v) > 0 && " "}
+                      {reservadasDe(v) > 0 && (
+                        <span className="client-meta stock-reservado">
+                          ({reservadasDe(v)} {reservadasDe(v) === 1 ? "reservada" : "reservadas"})
+                        </span>
+                      )}
                       {v.activa && v.stockActual === 0 ? (
                         <span className="stock-aviso" data-nivel="sin">
                           Sin stock

@@ -26,9 +26,13 @@ public static class TiposDeNotificacion
     /// <summary>Una variante de accesorio cruzó hacia abajo su stock mínimo (S23.9).</summary>
     public const string StockBajo = "stock_bajo";
 
+    /// <summary>Un cliente hizo un pedido en la tienda (S23.10).</summary>
+    public const string PedidoTienda = "pedido_tienda";
+
     public static readonly IReadOnlySet<string> Todos = new HashSet<string>(StringComparer.Ordinal)
     {
         PresupuestoRespondidoPortal, PresupuestoCreado, EstadoCambiado, EquipoRecibido, PedidoWeb, PlazoVencido, StockBajo,
+        PedidoTienda,
     };
 }
 
@@ -68,7 +72,7 @@ public sealed class Notificacion
     /// <summary>Ruta relativa del frontend a la que lleva el aviso (p. ej. <c>/reparaciones/{id}</c>).</summary>
     public string Enlace { get; private set; } = string.Empty;
 
-    /// <summary>Entidad de la que habla el aviso (una orden de reparación o, en el stock bajo, el producto).</summary>
+    /// <summary>Entidad de la que habla el aviso (una orden de reparación, el producto en el stock bajo o el pedido de la tienda).</summary>
     public Guid? EntidadId { get; private set; }
 
     public DateTimeOffset CreadaEn { get; private set; }

@@ -1,0 +1,92 @@
+using PuntoIOS.Application.Common.Pagination;
+using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Pedidos;
+
+namespace PuntoIOS.Application.Features.Pedidos.Puertos;
+
+/// <summary>
+/// Una variante con su producto y la portada del producto (su primera foto sin quitar, o null), para el carrito y el
+/// pedido. <see cref="SeVende"/>: la variante está activa y el producto, publicado.
+/// </summary>
+public sealed record VarianteEnVenta(VarianteDeProducto Variante, Producto Producto, Guid? PortadaFotoId)
+{
+    public bool SeVende => Variante.Activa && Producto.Estado == EstadosDeProducto.Publicado;
+}
+
+/// <summary>
+/// Filtros del listado del panel. <c>Estados</c>: solo esos códigos (null = todos). <c>Texto</c>: cada palabra tiene que
+/// aparecer (sin distinguir mayúsculas ni tildes) en el número, el nombre o el teléfono del cliente.
+/// </summary>
+public sealed record FiltroDePedidos(IReadOnlyCollection<string>? Estados, string? Texto);
+
+/// <summary>
+/// Puerto de persistencia de los pedidos de la tienda y del carrito de las cuentas de cliente (S23.10). Los pedidos y las
+/// variantes son del local actual (filtro global); el carrito es de la cuenta. Comparte la unidad de trabajo con los demás
+/// repositorios (auditoría, notificaciones).
+/// </summary>
+public interface IPedidoRepositorio
+{
+    /// <summary>Carrito de la cuenta, en el orden en que se agregaron las variantes.</summary>
+    Task<IReadOnlyList<ItemDeCarrito>> ListarCarritoAsync(Guid cuentaClienteId, CancellationToken ct);
+
+    void AgregarAlCarrito(ItemDeCarrito item);
+
+    void QuitarDelCarrito(ItemDeCarrito item);
+
+    /// <summary>
+    /// Las variantes del local que existen entre las indicadas (activas o no), con su producto y su portada, en una sola
+    /// vuelta. Las inexistentes no figuran. Quedan seguidas: con la fila bloqueada se pueden reservar o mover.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, VarianteEnVenta>> ObtenerVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct);
+
+    /// <summary>Próximo número de la secuencia de pedidos (no se reutiliza aunque la operación falle).</summary>
+    Task<long> ReservarNumeroAsync(CancellationToken ct);
+
+    void Agregar(PedidoDeTienda pedido);
+
+    /// <summary>Movimiento de stock (la venta de un pedido entregado).</summary>
+    void AgregarMovimiento(MovimientoDeStock movimiento);
+
+    Task<PedidoDeTienda?> ObtenerPorIdAsync(Guid id, CancellationToken ct);
+
+    /// <summary>El pedido solo si es de esa cuenta: uno ajeno se ve igual que uno inexistente (null).</summary>
+    Task<PedidoDeTienda?> ObtenerDeLaCuentaAsync(Guid id, Guid cuentaClienteId, CancellationToken ct);
+
+    /// <summary>Pedidos pendientes o preparados de la cuenta.</summary>
+    Task<int> ContarActivosAsync(Guid cuentaClienteId, CancellationToken ct);
+
+    /// <summary>Pedidos de la cuenta, del más nuevo al más viejo.</summary>
+    Task<PagedResult<PedidoDeTienda>> ListarDeLaCuentaAsync(Guid cuentaClienteId, PageRequest pagina, CancellationToken ct);
+
+    /// <summary>
+    /// Pedidos del panel: primero los pendientes (el que vence antes primero), después los preparados (el más viejo
+    /// primero) y después el resto, del más nuevo al más viejo.
+    /// </summary>
+    Task<PagedResult<PedidoDeTienda>> ListarAsync(FiltroDePedidos filtro, PageRequest pagina, CancellationToken ct);
+
+    /// <summary>Ids de hasta <paramref name="maximo"/> pedidos pendientes con la reserva vencida, el más viejo primero.</summary>
+    Task<IReadOnlyList<Guid>> ListarVencidosAsync(DateTimeOffset ahora, int maximo, CancellationToken ct);
+
+    /// <summary>
+    /// Ejecuta <paramref name="operacion"/> en una transacción, con el seguimiento de cambios limpio al empezar: lo leído
+    /// antes deja de estar seguido. Lo que se guarde adentro se confirma junto al final.
+    /// </summary>
+    Task<T> EjecutarEnTransaccionAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct);
+
+    /// <summary>
+    /// <c>SELECT … FOR UPDATE</c> sobre la cuenta de cliente (dentro de la transacción): los cambios del carrito y la
+    /// creación de pedidos de una misma cuenta se atienden de a uno.
+    /// </summary>
+    Task BloquearCuentaAsync(Guid cuentaClienteId, CancellationToken ct);
+
+    /// <summary><c>SELECT … FOR UPDATE</c> sobre el pedido (dentro de la transacción). Orden fijo: pedido, después variantes.</summary>
+    Task BloquearPedidoAsync(Guid pedidoId, CancellationToken ct);
+
+    /// <summary>
+    /// <c>SELECT … FOR UPDATE</c> sobre cada variante, SIEMPRE ordenadas por id (dentro de la transacción): dos pedidos con
+    /// las mismas variantes nunca se bloquean cruzados.
+    /// </summary>
+    Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct);
+
+    Task GuardarCambiosAsync(CancellationToken ct);
+}

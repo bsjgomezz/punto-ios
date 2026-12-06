@@ -45,9 +45,14 @@ internal sealed class VarianteDeProductoConfiguration : IEntityTypeConfiguration
 
     public void Configure(EntityTypeBuilder<VarianteDeProducto> builder)
     {
-        // El stock nunca queda negativo: además del control del caso de uso (con la fila bloqueada), lo garantiza la base.
+        // El stock nunca queda negativo y lo reservado en pedidos (S23.10) nunca pasa del stock: además del control del
+        // caso de uso (con la fila bloqueada), lo garantiza la base.
         builder.ToTable("variantes_producto", t =>
-            t.HasCheckConstraint("CK_variantes_producto_stock_actual", "stock_actual >= 0"));
+        {
+            t.HasCheckConstraint("CK_variantes_producto_stock_actual", "stock_actual >= 0");
+            t.HasCheckConstraint(
+                "CK_variantes_producto_stock_reservado", "stock_reservado >= 0 AND stock_reservado <= stock_actual");
+        });
         builder.HasKey(v => v.Id);
         builder.Property(v => v.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(v => v.LocalId).HasColumnName("local_id");
@@ -59,11 +64,13 @@ internal sealed class VarianteDeProductoConfiguration : IEntityTypeConfiguration
         builder.Property(v => v.Precio).HasColumnName("precio").HasPrecision(12, 2);
         builder.Property(v => v.Costo).HasColumnName("costo").HasPrecision(12, 2);
         builder.Property(v => v.StockActual).HasColumnName("stock_actual");
+        builder.Property(v => v.StockReservado).HasColumnName("stock_reservado");
         builder.Property(v => v.StockMinimo).HasColumnName("stock_minimo");
         builder.Property(v => v.Activa).HasColumnName("activa");
         builder.Property(v => v.AvisoStockBajoEn).HasColumnName("aviso_stock_bajo_en");
         builder.Property(v => v.CreadoEn).HasColumnName("creado_en");
         builder.Ignore(v => v.StockBajo);
+        builder.Ignore(v => v.Disponible);
 
         builder.HasIndex(v => new { v.LocalId, v.Sku }).IsUnique().HasDatabaseName(IndiceSku);
         builder.HasIndex(v => new { v.LocalId, v.ProductoId });

@@ -1,18 +1,32 @@
 using PuntoIOS.Application.Features.TiendaPublica.Puertos;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Pedidos;
 
 namespace PuntoIOS.Application.Features.TiendaPublica;
 
 /// <summary>Foto pública de un accesorio (solo el id; el archivo se pide aparte).</summary>
 public sealed record FotoPublicaDto(Guid Id);
 
-/// <summary>Variante tal como la ve cualquiera: nombre, precio y disponibilidad (nunca SKU, costo, stock ni mínimo).</summary>
-public sealed record VariantePublicaDto(Guid Id, string Nombre, decimal Precio, string Disponibilidad);
+/// <summary>
+/// Variante tal como la ve cualquiera: nombre, precio y disponibilidad (nunca SKU, costo, stock ni mínimo). La
+/// disponibilidad mira lo que se puede vender (stock menos lo reservado en pedidos, S23.10). <c>CantidadMaxima</c>:
+/// <c>min(disponible, 10)</c> (0 sin stock), el tope del selector de cantidad sin revelar el stock por encima de 10.
+/// </summary>
+public sealed record VariantePublicaDto(Guid Id, string Nombre, decimal Precio, string Disponibilidad, int CantidadMaxima)
+{
+    public static VariantePublicaDto Desde(VarianteDeProducto v) =>
+        new(
+            v.Id,
+            v.Nombre,
+            v.Precio,
+            DisponibilidadDeAccesorio.Calcular(v.Disponible),
+            Math.Clamp(v.Disponible, 0, ItemDeCarrito.CantidadMaxima));
+}
 
 /// <summary>
 /// Accesorio en el listado de la tienda pública (S23.9). DTO propio a propósito: nunca lleva SKU, costos, stock exacto,
 /// mínimos, movimientos, fechas ni datos de usuarios. <c>Disponibilidad</c>: <c>disponible</c>, <c>ultimas_unidades</c>
-/// (1 a 3) o <c>sin_stock</c>, sumando las variantes activas. Precios en pesos, de las variantes activas.
+/// (1 a 3) o <c>sin_stock</c>, sumando lo disponible (stock menos reservado) de las variantes activas. Precios en pesos, de las variantes activas.
 /// </summary>
 public sealed record ProductoPublicoResumenDto(
     Guid Id,
@@ -40,7 +54,7 @@ public sealed record ProductoPublicoResumenDto(
             enTienda.FotoIds.Select(id => new FotoPublicaDto(id)).ToList(),
             variantes.Count == 0 ? 0 : variantes.Min(v => v.Precio),
             variantes.Count == 0 ? 0 : variantes.Max(v => v.Precio),
-            DisponibilidadDeAccesorio.Calcular(variantes.Sum(v => v.StockActual)));
+            DisponibilidadDeAccesorio.Calcular(variantes.Sum(v => v.Disponible)));
     }
 }
 
@@ -75,7 +89,7 @@ public sealed record ProductoPublicoDto(
             resumen.Disponibilidad,
             enTienda.Producto.Descripcion,
             enTienda.VariantesActivas
-                .Select(v => new VariantePublicaDto(v.Id, v.Nombre, v.Precio, DisponibilidadDeAccesorio.Calcular(v.StockActual)))
+                .Select(VariantePublicaDto.Desde)
                 .ToList());
     }
 }

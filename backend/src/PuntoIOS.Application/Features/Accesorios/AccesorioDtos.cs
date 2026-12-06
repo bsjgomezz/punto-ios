@@ -16,7 +16,8 @@ public sealed record FotoProductoDto(Guid Id, int Orden)
 
 /// <summary>
 /// Variante para el personal. <c>Costo</c>: null si quien consulta no tiene accesorios.ver_costos (o si no está
-/// cargado). <c>StockBajo</c>: activa y con el stock igual o menor a su mínimo.
+/// cargado). <c>StockBajo</c>: activa y con el stock igual o menor a su mínimo. <c>StockReservado</c>: unidades reservadas
+/// en pedidos de la tienda; <c>Disponible</c>: stock menos reservado (S23.10).
 /// </summary>
 public sealed record VarianteDto(
     Guid Id,
@@ -27,10 +28,23 @@ public sealed record VarianteDto(
     int StockActual,
     int StockMinimo,
     bool Activa,
-    bool StockBajo)
+    bool StockBajo,
+    int StockReservado,
+    int Disponible)
 {
     public static VarianteDto Desde(VarianteDeProducto v, bool verCostos) =>
-        new(v.Id, v.Nombre, v.Sku, v.Precio, verCostos ? v.Costo : null, v.StockActual, v.StockMinimo, v.Activa, v.StockBajo);
+        new(
+            v.Id,
+            v.Nombre,
+            v.Sku,
+            v.Precio,
+            verCostos ? v.Costo : null,
+            v.StockActual,
+            v.StockMinimo,
+            v.Activa,
+            v.StockBajo,
+            v.StockReservado,
+            v.Disponible);
 }
 
 /// <summary>

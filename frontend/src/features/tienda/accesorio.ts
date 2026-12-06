@@ -58,6 +58,17 @@ export function mismoModelo(a: string | null | undefined, b: string | null | und
   return normalizar(a) !== "" && normalizar(a) === normalizar(b);
 }
 
+/**
+ * Hasta cuántas unidades se pueden elegir de una variante: `cantidadMaxima` (1 a 10) o 0 sin stock. Si el backend
+ * todavía no manda el dato, 10 con stock (el carrito igual avisa si después no alcanza).
+ */
+export function topeDeCantidad(variante: Pick<VariantePublica, "disponibilidad" | "cantidadMaxima">): number {
+  if (!hayStock(variante.disponibilidad)) return 0;
+  const maxima = variante.cantidadMaxima;
+  if (typeof maxima !== "number" || !Number.isFinite(maxima)) return 10;
+  return Math.max(0, Math.min(10, Math.trunc(maxima)));
+}
+
 /** Primera variante con stock (la que se muestra elegida al abrir la ficha), o null si no hay ninguna. */
 export function varianteInicial(variantes: VariantePublica[]): VariantePublica | null {
   return variantes.find((v) => hayStock(v.disponibilidad)) ?? null;

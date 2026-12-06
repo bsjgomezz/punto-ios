@@ -16,6 +16,11 @@ public sealed record MovimientoRegistrado(MovimientoDeStock Movimiento, bool Avi
 /// igual o menos), y <see cref="AvisoStockBajoEn"/> se borra cuando el stock vuelve a quedar por encima del mínimo (así
 /// el próximo cruce vuelve a avisar).
 /// </para>
+/// <para>
+/// Reservas (S23.10): un pedido de la tienda reserva unidades (<see cref="StockReservado"/>, siempre entre 0 y
+/// <see cref="StockActual"/>). Lo que se puede vender es <see cref="Disponible"/>. Un movimiento que resta no puede dejar
+/// el stock por debajo de lo reservado. El stock bajo sigue mirando <see cref="StockActual"/>.
+/// </para>
 /// </summary>
 public sealed class VarianteDeProducto
 {
@@ -53,6 +58,9 @@ public sealed class VarianteDeProducto
 
     public int StockActual { get; private set; }
 
+    /// <summary>Unidades reservadas por pedidos de la tienda pendientes o preparados (S23.10). Entre 0 y el stock actual.</summary>
+    public int StockReservado { get; private set; }
+
     public int StockMinimo { get; private set; }
 
     public bool Activa { get; private set; } = true;
@@ -63,6 +71,9 @@ public sealed class VarianteDeProducto
     public DateTimeOffset CreadoEn { get; private set; }
 
     public bool StockBajo => Activa && StockActual <= StockMinimo;
+
+    /// <summary>Lo que se puede vender: el stock menos lo reservado en pedidos (S23.10).</summary>
+    public int Disponible => StockActual - StockReservado;
 
     public static VarianteDeProducto Crear(
         Guid localId,
@@ -143,6 +154,52 @@ public sealed class VarianteDeProducto
         return cambios;
     }
 
+    /// <summary>
+    /// El movimiento respeta las reservas: uno que resta no puede dejar el stock por debajo de lo reservado en pedidos
+    /// (S23.10). Los que suman siempre las respetan.
+    /// </summary>
+    public bool RespetaReservas(string tipo, int cantidad) =>
+        !TiposDeMovimientoDeStock.Resta(tipo) || (long)StockActual - cantidad >= StockReservado;
+
+    /// <summary>
+    /// Reserva unidades para un pedido (llamar con la fila de la variante bloqueada). Lanza
+    /// <see cref="ArgumentException"/> si la cantidad no es positiva e <see cref="InvalidOperationException"/> si no hay
+    /// tantas disponibles.
+    /// </summary>
+    public void Reservar(int cantidad)
+    {
+        if (cantidad <= 0)
+        {
+            throw new ArgumentException("La cantidad a reservar tiene que ser mayor a cero.", nameof(cantidad));
+        }
+
+        if (Disponible < cantidad)
+        {
+            throw new InvalidOperationException($"No hay {cantidad} unidades disponibles: quedan {Disponible}.");
+        }
+
+        StockReservado += cantidad;
+    }
+
+    /// <summary>
+    /// Libera unidades reservadas (el pedido se entregó, se canceló o venció). Lanza <see cref="ArgumentException"/> si la
+    /// cantidad no es positiva e <see cref="InvalidOperationException"/> si es más de lo reservado.
+    /// </summary>
+    public void LiberarReserva(int cantidad)
+    {
+        if (cantidad <= 0)
+        {
+            throw new ArgumentException("La cantidad a liberar tiene que ser mayor a cero.", nameof(cantidad));
+        }
+
+        if (cantidad > StockReservado)
+        {
+            throw new InvalidOperationException($"No se pueden liberar {cantidad} unidades: hay {StockReservado} reservadas.");
+        }
+
+        StockReservado -= cantidad;
+    }
+
     /// <summary>Se puede registrar el movimiento sin que el stock quede negativo ni pase del máximo.</summary>
     public bool AdmiteMovimiento(string tipo, int cantidad)
     {
@@ -152,7 +209,8 @@ public sealed class VarianteDeProducto
 
     /// <summary>
     /// Registra un movimiento y actualiza el stock (llamar con la fila de la variante bloqueada). Lanza
-    /// <see cref="InvalidOperationException"/> si el stock quedaría negativo y <see cref="ArgumentException"/> si el
+    /// <see cref="InvalidOperationException"/> si el stock quedaría negativo o por debajo de lo reservado en pedidos
+    /// (<see cref="RespetaReservas"/>) y <see cref="ArgumentException"/> si el
     /// movimiento no es válido (tipo, cantidad, motivo o costo unitario). Devuelve si hay que avisar stock bajo: solo
     /// una variante activa que cruzó hacia abajo su mínimo y no tenía un aviso pendiente.
     /// </summary>
@@ -166,6 +224,11 @@ public sealed class VarianteDeProducto
         if (resultante < 0)
         {
             throw new InvalidOperationException("No hay stock suficiente para ese movimiento.");
+        }
+
+        if (resultante < StockReservado)
+        {
+            throw new InvalidOperationException($"Hay {StockReservado} unidades reservadas en pedidos.");
         }
 
         if (resultante > StockMaximo)

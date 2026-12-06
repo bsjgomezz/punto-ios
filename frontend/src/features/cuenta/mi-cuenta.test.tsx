@@ -381,16 +381,37 @@ describe("MiCuenta: pestañas", () => {
     expect(screen.getByLabelText(/Apellido/)).toHaveValue("Gómez");
   });
 
-  it("Compras muestra el estado vacío con el acceso al catálogo", async () => {
+  it("Compras muestra el estado vacío con el acceso a la tienda", async () => {
     mocks.query = "pestana=compras";
-    stubServidor(rutasCliente(perfilBase));
+    stubServidor(
+      rutasCliente(perfilBase, {
+        "GET /api/v1/mi-cuenta/pedidos?page=1": () =>
+          json({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 }),
+      }),
+    );
     comoCliente();
     await renderCargado();
 
     const panel = screen.getByRole("tabpanel", { name: "Compras" });
-    expect(within(panel).getByText("Todavía no hiciste compras.")).toBeInTheDocument();
-    expect(within(panel).getByText("Pronto vas a poder comprar accesorios desde acá.")).toBeInTheDocument();
-    expect(within(panel).getByRole("link", { name: "Ver celulares en venta" })).toHaveAttribute("href", "/");
+    expect(await within(panel).findByText("Todavía no hiciste compras.")).toBeInTheDocument();
+    expect(within(panel).getByText("Cuando hagas un pedido en la tienda, lo vas a ver acá.")).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: "Ver accesorios" })).toHaveAttribute("href", "/tienda");
+  });
+
+  it("las compras se piden recién al abrir la pestaña", async () => {
+    const fetchMock = stubServidor(
+      rutasCliente(perfilBase, {
+        "GET /api/v1/mi-cuenta/pedidos?page=1": () =>
+          json({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 }),
+      }),
+    );
+    comoCliente();
+    await renderCargado();
+
+    expect(llamadasA(fetchMock, "GET", "/api/v1/mi-cuenta/pedidos?page=1")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("tab", { name: "Compras" }));
+    expect(await screen.findByText("Todavía no hiciste compras.")).toBeInTheDocument();
+    expect(llamadasA(fetchMock, "GET", "/api/v1/mi-cuenta/pedidos?page=1")).toHaveLength(1);
   });
 
   it("sin apellido avisa que complete los datos y el botón abre Mis datos", async () => {

@@ -1,9 +1,23 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render as renderBase, screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/features/auth/use-sesion", () => ({
+  useSesion: () => ({ estado: "sin-sesion", sesion: null, recargar: () => undefined }),
+}));
+vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: null }) }));
+
+import { CLAVE_CARRITO, reiniciarAlmacenLocal } from "./carrito/almacen-local";
+import { CarritoProvider } from "./carrito/carrito-provider";
 import { DetalleAccesorioPublico } from "./detalle-accesorio-publico";
 import { detalleDeEjemplo, json, varianteDeEjemplo } from "./ejemplos.test-utils";
 
+/** La ficha vive dentro del carrito de /tienda (layout). Sin sesión: carrito del navegador. */
+const render = (elemento: ReactElement) => renderBase(<CarritoProvider>{elemento}</CarritoProvider>);
+
 beforeEach(() => {
+  localStorage.clear();
+  reiniciarAlmacenLocal();
   vi.stubEnv("NEXT_PUBLIC_WHATSAPP_NUMERO", "5493498522613");
 });
 
@@ -120,6 +134,63 @@ describe("DetalleAccesorioPublico", () => {
 
     await screen.findByRole("heading", { level: 1 });
     expect(screen.queryByRole("link", { name: /WhatsApp/ })).not.toBeInTheDocument();
+  });
+
+  it("agrega al carrito la variante y la cantidad elegidas, con tope en cantidadMaxima", async () => {
+    stubFetch(json(detalleDeEjemplo()));
+    render(<DetalleAccesorioPublico id="a1" />);
+
+    fireEvent.click(await screen.findByRole("radio", { name: "iPhone 15 · Lila" }));
+    const cantidad = screen.getByRole("combobox", { name: "Cantidad" });
+    expect(within(cantidad).getAllByRole("option").map((o) => o.textContent)).toEqual(["1", "2"]);
+    fireEvent.change(cantidad, { target: { value: "2" } });
+
+    // Principal en escritorio y en la barra del celular (cada una se oculta con CSS en el otro tamaño).
+    const botones = screen.getAllByRole("button", { name: "Agregar al carrito" });
+    expect(botones).toHaveLength(2);
+    fireEvent.click(botones[0]);
+
+    expect(await screen.findByText(/Agregado al carrito/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver carrito" })).toHaveAttribute("href", "/tienda/carrito");
+    expect(JSON.parse(localStorage.getItem(CLAVE_CARRITO)!)).toEqual([{ varianteId: "v2", cantidad: 2 }]);
+
+    // Volver a agregar no pasa el tope de la variante.
+    fireEvent.click(screen.getAllByRole("button", { name: "Agregar al carrito" })[1]);
+    await screen.findByText(/Agregado al carrito/);
+    expect(JSON.parse(localStorage.getItem(CLAVE_CARRITO)!)).toEqual([{ varianteId: "v2", cantidad: 2 }]);
+  });
+
+  it("sin stock el botón dice Sin stock, está deshabilitado y no hay selector de cantidad", async () => {
+    stubFetch(
+      json(
+        detalleDeEjemplo({
+          disponibilidad: "sin_stock",
+          variantes: [varianteDeEjemplo({ id: "v1", nombre: "Negro", disponibilidad: "sin_stock" })],
+        }),
+      ),
+    );
+    render(<DetalleAccesorioPublico id="a1" />);
+
+    await screen.findByRole("heading", { level: 1 });
+    for (const boton of screen.getAllByRole("button", { name: "Sin stock" })) expect(boton).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Agregar al carrito" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Cantidad" })).not.toBeInTheDocument();
+  });
+
+  it("con el carrito lleno (20 productos) avisa y no agrega", async () => {
+    const llenas = Array.from({ length: 20 }, (_, i) => ({ varianteId: `otra-${i}`, cantidad: 1 }));
+    localStorage.setItem(CLAVE_CARRITO, JSON.stringify(llenas));
+    const fetchMock = vi.fn(async (url: string) =>
+      url.endsWith("/carrito") ? json({ items: [], total: 0, hayProblemas: false }) : json(detalleDeEjemplo()),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<DetalleAccesorioPublico id="a1" />);
+
+    await screen.findByRole("heading", { level: 1 });
+    fireEvent.click(screen.getAllByRole("button", { name: "Agregar al carrito" })[0]);
+
+    expect(await screen.findByText(/Tu carrito ya tiene 20 productos distintos/)).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(CLAVE_CARRITO)!)).toHaveLength(20);
   });
 
   it("si el accesorio no está publicado lo dice y lleva a la tienda", async () => {

@@ -73,8 +73,8 @@ public static class MaquinaDeEstadosDeProducto
 
 /// <summary>
 /// Tipos de movimiento de stock (S23.9). Ingreso (compra o reposición), ajustes con motivo obligatorio y devolución
-/// suman o restan según el tipo; la cantidad siempre es positiva. "venta" queda definido para S23.10 pero todavía no se
-/// puede registrar a mano.
+/// suman o restan según el tipo; la cantidad siempre es positiva. "venta" no se registra a mano: lo registra el sistema al
+/// entregar un pedido de la tienda (S23.10).
 /// </summary>
 public static class TiposDeMovimientoDeStock
 {
@@ -83,7 +83,7 @@ public static class TiposDeMovimientoDeStock
     public const string AjusteNegativo = "ajuste_negativo";
     public const string Devolucion = "devolucion";
 
-    /// <summary>Lo registrará el sistema al vender (S23.10). Sin endpoint todavía.</summary>
+    /// <summary>Lo registra el sistema al entregar un pedido de la tienda (S23.10), con motivo "Pedido PED-000012".</summary>
     public const string Venta = "venta";
 
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>

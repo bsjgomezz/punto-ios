@@ -26,10 +26,11 @@ internal sealed class TiendaPublicaRepositorio(PuntoIosDbContext db) : ITiendaPu
             consulta = consulta.Where(p => p.ModelosCompatibles.Count == 0 || p.ModelosCompatibles.Contains(modelo));
         }
 
-        // Con stock primero (alguna variante activa con stock: la suma es mayor a cero), después por nombre.
+        // Con stock primero (alguna variante activa con algo disponible, es decir stock sin reservar en pedidos: la suma
+        // es mayor a cero), después por nombre.
         var productos = await consulta
             .OrderBy(p => db.VariantesProducto.Any(v =>
-                v.ProductoId == p.Id && v.LocalId == localId && v.Activa && v.StockActual > 0) ? 0 : 1)
+                v.ProductoId == p.Id && v.LocalId == localId && v.Activa && v.StockActual - v.StockReservado > 0) ? 0 : 1)
             .ThenBy(p => p.Nombre)
             .ThenBy(p => p.Id)
             .Take(maximo)

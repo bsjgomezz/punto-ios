@@ -12,6 +12,7 @@ using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Notificaciones.Puertos;
+using PuntoIOS.Application.Features.Pedidos.Puertos;
 using PuntoIOS.Application.Features.Portal;
 using PuntoIOS.Application.Features.Portal.Puertos;
 using PuntoIOS.Application.Features.Proveedores.Puertos;
@@ -51,6 +52,7 @@ public static class DependencyInjection
         services.AddScoped<ICatalogoPublicoRepositorio, CatalogoPublicoRepositorio>();
         services.AddScoped<IProductoRepositorio, ProductoRepositorio>();
         services.AddScoped<ITiendaPublicaRepositorio, TiendaPublicaRepositorio>();
+        services.AddScoped<IPedidoRepositorio, PedidoRepositorio>();
         services.AddScoped<IAuditoriaRepositorio, AuditoriaRepositorio>();
         services.AddScoped<IDirectorioDeUsuarios, DirectorioDeUsuarios>();
         services.AddScoped<INotificacionRepositorio, NotificacionRepositorio>();

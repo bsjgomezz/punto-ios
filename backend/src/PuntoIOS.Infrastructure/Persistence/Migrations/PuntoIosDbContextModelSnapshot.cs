@@ -25,6 +25,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
             modelBuilder.HasSequence("ordenes_reparacion_numero_seq");
 
+            modelBuilder.HasSequence("pedidos_numero_seq");
+
             modelBuilder.HasSequence("variantes_producto_sku_seq");
 
             modelBuilder.Entity("PuntoIOS.Domain.Accesorios.FotoProducto", b =>
@@ -272,6 +274,10 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("stock_minimo");
 
+                    b.Property<int>("StockReservado")
+                        .HasColumnType("integer")
+                        .HasColumnName("stock_reservado");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ProductoId");
@@ -285,6 +291,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.ToTable("variantes_producto", null, t =>
                         {
                             t.HasCheckConstraint("CK_variantes_producto_stock_actual", "stock_actual >= 0");
+
+                            t.HasCheckConstraint("CK_variantes_producto_stock_reservado", "stock_reservado >= 0 AND stock_reservado <= stock_actual");
                         });
                 });
 
@@ -947,6 +955,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             Codigo = "accesorios.ver_costos",
                             Descripcion = "Ver y cargar el costo de los accesorios"
+                        },
+                        new
+                        {
+                            Codigo = "pedidos.ver",
+                            Descripcion = "Ver los pedidos de la tienda"
+                        },
+                        new
+                        {
+                            Codigo = "pedidos.gestionar",
+                            Descripcion = "Preparar, entregar y cancelar pedidos"
                         });
                 });
 
@@ -1204,6 +1222,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "pedidos.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "pedidos.gestionar"
+                        },
+                        new
+                        {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
                             PermisoCodigo = "clientes.ver"
                         },
@@ -1286,6 +1314,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
                             PermisoCodigo = "accesorios.stock"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
+                            PermisoCodigo = "pedidos.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
+                            PermisoCodigo = "pedidos.gestionar"
                         },
                         new
                         {
@@ -1461,6 +1499,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
                             PermisoCodigo = "accesorios.ver_costos"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "pedidos.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "pedidos.gestionar"
                         },
                         new
                         {
@@ -1601,6 +1649,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "accesorios.ver_costos"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "pedidos.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "pedidos.gestionar"
                         });
                 });
 
@@ -1738,6 +1796,185 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasFilter("leida_en IS NULL");
 
                     b.ToTable("notificaciones", (string)null);
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Pedidos.ItemDeCarrito", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AgregadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("agregado_en");
+
+                    b.Property<int>("Cantidad")
+                        .HasColumnType("integer")
+                        .HasColumnName("cantidad");
+
+                    b.Property<Guid>("CuentaClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cuenta_cliente_id");
+
+                    b.Property<Guid>("VarianteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("variante_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VarianteId");
+
+                    b.HasIndex("CuentaClienteId", "VarianteId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_items_carrito_cuenta_cliente_id_variante_id");
+
+                    b.ToTable("items_carrito", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_items_carrito_cantidad", "cantidad >= 1 AND cantidad <= 10");
+                        });
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Pedidos.PedidoDeTienda", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CanceladoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelado_en");
+
+                    b.Property<string>("CanceladoPor")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("cancelado_por");
+
+                    b.Property<Guid?>("CanceladoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelado_por_usuario_id");
+
+                    b.Property<Guid?>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("CuentaClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cuenta_cliente_id");
+
+                    b.Property<string>("Direccion")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("direccion");
+
+                    b.Property<string>("Entrega")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("entrega");
+
+                    b.Property<DateTimeOffset?>("EntregadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entregado_en");
+
+                    b.Property<Guid?>("EntregadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entregado_por_usuario_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("LocalidadCliente")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("localidad_cliente");
+
+                    b.Property<string>("MotivoCancelacion")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("motivo_cancelacion");
+
+                    b.Property<string>("NombreCliente")
+                        .IsRequired()
+                        .HasMaxLength(170)
+                        .HasColumnType("character varying(170)")
+                        .HasColumnName("nombre_cliente");
+
+                    b.Property<string>("Nota")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("nota");
+
+                    b.Property<string>("Numero")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("numero");
+
+                    b.Property<DateTimeOffset?>("PreparadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("preparado_en");
+
+                    b.Property<Guid?>("PreparadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("preparado_por_usuario_id");
+
+                    b.Property<string>("ProvinciaCliente")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("provincia_cliente");
+
+                    b.Property<string>("TelefonoCliente")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("telefono_cliente");
+
+                    b.Property<string>("TextoBusqueda")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("texto_busqueda");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("total");
+
+                    b.Property<DateTimeOffset>("VenceEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("vence_en");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClienteId");
+
+                    b.HasIndex("CuentaClienteId", "CreadoEn");
+
+                    b.HasIndex("LocalId", "Numero")
+                        .IsUnique()
+                        .HasDatabaseName("IX_pedidos_tienda_local_id_numero");
+
+                    b.HasIndex("LocalId", "Estado", "VenceEn");
+
+                    b.ToTable("pedidos_tienda", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_pedidos_tienda_entrega", "entrega IN ('retiro', 'envio')");
+
+                            t.HasCheckConstraint("CK_pedidos_tienda_estado", "estado IN ('pendiente', 'preparado', 'entregado', 'cancelado')");
+
+                            t.HasCheckConstraint("CK_pedidos_tienda_total", "total >= 0");
+                        });
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Proveedores.Proveedor", b =>
@@ -2264,6 +2501,78 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Rol");
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Pedidos.ItemDeCarrito", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Cuentas.CuentaCliente", null)
+                        .WithMany()
+                        .HasForeignKey("CuentaClienteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Accesorios.VarianteDeProducto", null)
+                        .WithMany()
+                        .HasForeignKey("VarianteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Pedidos.PedidoDeTienda", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Clientes.Cliente", null)
+                        .WithMany()
+                        .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PuntoIOS.Domain.Cuentas.CuentaCliente", null)
+                        .WithMany()
+                        .HasForeignKey("CuentaClienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsMany("PuntoIOS.Domain.Pedidos.ItemDePedido", "Items", b1 =>
+                        {
+                            b1.Property<Guid>("PedidoDeTiendaId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<int>("Cantidad");
+
+                            b1.Property<decimal>("PrecioUnitario");
+
+                            b1.Property<Guid>("ProductoId");
+
+                            b1.Property<string>("ProductoNombre")
+                                .IsRequired();
+
+                            b1.Property<decimal>("Subtotal");
+
+                            b1.Property<Guid>("VarianteId");
+
+                            b1.Property<string>("VarianteNombre")
+                                .IsRequired();
+
+                            b1.HasKey("PedidoDeTiendaId", "__synthesizedOrdinal");
+
+                            b1.ToTable("pedidos_tienda");
+
+                            b1
+                                .ToJson("items")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PedidoDeTiendaId");
+                        });
+
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Proveedores.Proveedor", b =>

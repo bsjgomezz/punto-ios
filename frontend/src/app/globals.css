@@ -2398,3 +2398,23 @@ ul.chips .chip span {
 .tabla-variantes-marco {
   position: relative;
 }
+
+/* Pedidos de la tienda (S23.10). Filas sin columna de número grande: el número PED-000000 va en el cuerpo. */
+.pedido-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* Mismos colores que las etapas equivalentes de reparación: pendiente (espera) y preparado (listo). */
+.estado-chip.pedido-estado[data-estado="pendiente"] { --chip: #e8b04a; }
+.estado-chip.pedido-estado[data-estado="preparado"] { --chip: #3ccf7a; }
+
+.pedido-vence[data-vencido] {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+/* Variantes de accesorios: las unidades reservadas en pedidos, al lado del stock. */
+.stock-reservado {
+  font-size: 0.8rem;
+  white-space: nowrap;
+}

@@ -94,6 +94,31 @@ afterEach(() => {
 });
 
 describe("AccesorioDetalle", () => {
+  it("muestra las unidades reservadas en pedidos junto al stock", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const sinStock: Variante = { ...negro, id: "v3", nombre: "iPhone 15 · Rojo", sku: "ACC-000003", stockActual: 0, stockBajo: true };
+    stubApi(VER, {
+      ...base,
+      variantes: [
+        { ...negro, stockReservado: 3, disponible: 2 },
+        { ...lila, stockReservado: 1, disponible: 0 },
+        sinStock,
+      ],
+    });
+
+    render(<AccesorioDetalle id="p1" />);
+
+    const filaNegro = await filaDe("iPhone 15 · Negro");
+    expect(filaNegro).toHaveTextContent("5 (3 reservadas)");
+    const filaLila = await filaDe("iPhone 15 · Lila");
+    expect(filaLila).toHaveTextContent("(1 reservada)");
+    expect(within(filaLila).getByText("Bajo")).toBeInTheDocument();
+    // Una respuesta sin stockReservado (backend viejo) se ve como antes.
+    const filaRojo = await filaDe("iPhone 15 · Rojo");
+    expect(filaRojo).not.toHaveTextContent("reservad");
+    expect(within(filaRojo).getByText("Sin stock")).toBeInTheDocument();
+  });
+
   it("muestra la ficha y las variantes sin acciones de gestión para quien solo ve", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     stubApi(VER, base);

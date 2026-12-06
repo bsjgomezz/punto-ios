@@ -23,9 +23,12 @@ public static class TiposDeNotificacion
     /// <summary>Venció el plazo de retiro de una orden (S23.5).</summary>
     public const string PlazoVencido = "plazo_vencido";
 
+    /// <summary>Una variante de accesorio cruzó hacia abajo su stock mínimo (S23.9).</summary>
+    public const string StockBajo = "stock_bajo";
+
     public static readonly IReadOnlySet<string> Todos = new HashSet<string>(StringComparer.Ordinal)
     {
-        PresupuestoRespondidoPortal, PresupuestoCreado, EstadoCambiado, EquipoRecibido, PedidoWeb, PlazoVencido,
+        PresupuestoRespondidoPortal, PresupuestoCreado, EstadoCambiado, EquipoRecibido, PedidoWeb, PlazoVencido, StockBajo,
     };
 }
 
@@ -65,7 +68,7 @@ public sealed class Notificacion
     /// <summary>Ruta relativa del frontend a la que lleva el aviso (p. ej. <c>/reparaciones/{id}</c>).</summary>
     public string Enlace { get; private set; } = string.Empty;
 
-    /// <summary>Entidad de la que habla el aviso (hoy, siempre una orden de reparación).</summary>
+    /// <summary>Entidad de la que habla el aviso (una orden de reparación o, en el stock bajo, el producto).</summary>
     public Guid? EntidadId { get; private set; }
 
     public DateTimeOffset CreadaEn { get; private set; }

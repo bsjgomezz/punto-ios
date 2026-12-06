@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using PuntoIOS.Application.Common.Archivos;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Infrastructure.Archivos;
+using PuntoIOS.Application.Features.Accesorios.Puertos;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.CatalogoPublico.Puertos;
 using PuntoIOS.Application.Features.Celulares.Puertos;
@@ -15,6 +16,7 @@ using PuntoIOS.Application.Features.Portal;
 using PuntoIOS.Application.Features.Portal.Puertos;
 using PuntoIOS.Application.Features.Proveedores.Puertos;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
+using PuntoIOS.Application.Features.TiendaPublica.Puertos;
 using PuntoIOS.Infrastructure.Persistence;
 using PuntoIOS.Infrastructure.Portal;
 
@@ -47,6 +49,8 @@ public static class DependencyInjection
         services.AddScoped<IProveedorRepositorio, ProveedorRepositorio>();
         services.AddScoped<ICelularRepositorio, CelularRepositorio>();
         services.AddScoped<ICatalogoPublicoRepositorio, CatalogoPublicoRepositorio>();
+        services.AddScoped<IProductoRepositorio, ProductoRepositorio>();
+        services.AddScoped<ITiendaPublicaRepositorio, TiendaPublicaRepositorio>();
         services.AddScoped<IAuditoriaRepositorio, AuditoriaRepositorio>();
         services.AddScoped<IDirectorioDeUsuarios, DirectorioDeUsuarios>();
         services.AddScoped<INotificacionRepositorio, NotificacionRepositorio>();

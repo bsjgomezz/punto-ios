@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PuntoIOS.Application.Common.Multilocal;
+using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Clientes;
@@ -46,6 +47,14 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<GastoReacondicionamiento> GastosReacondicionamiento => Set<GastoReacondicionamiento>();
 
+    public DbSet<Producto> Productos => Set<Producto>();
+
+    public DbSet<VarianteDeProducto> VariantesProducto => Set<VarianteDeProducto>();
+
+    public DbSet<MovimientoDeStock> MovimientosStock => Set<MovimientoDeStock>();
+
+    public DbSet<FotoProducto> FotosProducto => Set<FotoProducto>();
+
     public DbSet<RegistroAuditoria> Auditoria => Set<RegistroAuditoria>();
 
     public DbSet<Notificacion> Notificaciones => Set<Notificacion>();
@@ -56,6 +65,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasSequence<long>(OrdenReparacionConfiguration.SecuenciaNumero).StartsAt(1);
+        modelBuilder.HasSequence<long>(VarianteDeProductoConfiguration.SecuenciaSku).StartsAt(1);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PuntoIosDbContext).Assembly);
 
         // Filtro por local aplicado de forma centralizada a toda entidad operativa.
@@ -68,6 +78,10 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<CelularEnVenta>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<FotoCelular>().HasQueryFilter(f => f.LocalId == LocalActualId);
         modelBuilder.Entity<GastoReacondicionamiento>().HasQueryFilter(g => g.LocalId == LocalActualId);
+        modelBuilder.Entity<Producto>().HasQueryFilter(p => p.LocalId == LocalActualId);
+        modelBuilder.Entity<VarianteDeProducto>().HasQueryFilter(v => v.LocalId == LocalActualId);
+        modelBuilder.Entity<MovimientoDeStock>().HasQueryFilter(m => m.LocalId == LocalActualId);
+        modelBuilder.Entity<FotoProducto>().HasQueryFilter(f => f.LocalId == LocalActualId);
         modelBuilder.Entity<RegistroAuditoria>().HasQueryFilter(r => r.LocalId == LocalActualId);
         modelBuilder.Entity<Notificacion>().HasQueryFilter(n => n.LocalId == LocalActualId);
     }

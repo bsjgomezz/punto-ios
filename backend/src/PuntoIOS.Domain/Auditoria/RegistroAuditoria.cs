@@ -20,6 +20,9 @@ public static class EntidadesAuditadas
     /// el personal desde Clientes (S23.8b, con el usuario que lo hizo).
     /// </summary>
     public const string CuentaCliente = "cuenta_cliente";
+
+    /// <summary>Producto de la tienda de accesorios (S23.9), con sus variantes, fotos y movimientos de stock.</summary>
+    public const string Producto = "producto";
 }
 
 public static class AccionesAuditadas
@@ -117,6 +120,18 @@ public static class AccionesAuditadas
 
     /// <summary>El personal desvinculó la ficha de su cuenta web (el cambio "cuenta_web" guarda el email anterior).</summary>
     public const string CuentaWebDesvinculada = "cuenta_web_desvinculada";
+
+    /// <summary>Se agregó una variante a un producto (S23.9). Cambios: "variante" (id) y sus datos iniciales.</summary>
+    public const string VarianteAgregada = "variante_agregada";
+
+    /// <summary>Se editó una variante (S23.9). Cambios: "variante" (id) y los campos que cambiaron.</summary>
+    public const string VarianteEditada = "variante_editada";
+
+    /// <summary>
+    /// Se registró un movimiento de stock (S23.9). Cambios: "variante" (id), "movimiento" (tipo), "cantidad" y "stock"
+    /// (anterior y nuevo).
+    /// </summary>
+    public const string StockMovido = "stock_movido";
 }
 
 /// <summary>

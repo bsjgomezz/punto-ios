@@ -22,6 +22,9 @@ export function EncabezadoPublico() {
       <nav aria-label="Principal">
         <ul className="cat-nav">
           <li>
+            <Link href="/tienda">Accesorios</Link>
+          </li>
+          <li>
             <Link href="/seguimiento">Seguí tu reparación</Link>
           </li>
           <li>

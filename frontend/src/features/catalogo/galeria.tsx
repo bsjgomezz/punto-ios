@@ -10,14 +10,37 @@ function sinMovimiento(): boolean {
     : false;
 }
 
+/** Fotos de un equipo del catálogo (ver GaleriaDeFotos). */
+export function Galeria({ equipo }: { equipo: EquipoPublico }) {
+  return (
+    <GaleriaDeFotos
+      fotoIds={equipo.fotoIds}
+      urlDeFoto={(fotoId) => urlDeFoto(equipo.id, fotoId)}
+      textoAlternativo={(indice, total) => textoAlternativoDeFoto(equipo, indice, total)}
+    />
+  );
+}
+
 /**
  * Fotos de la ficha en su orden: una tira con scroll-snap (se desliza con el dedo), contador "1 / 4" y miniaturas para
- * saltar a cada foto. La primera se carga enseguida; el resto, al acercarse.
+ * saltar a cada foto. La primera se carga enseguida; el resto, al acercarse. La usan la ficha de equipos y la de
+ * accesorios: cada una arma la URL de sus fotos y su texto alternativo; `sujeto` completa el nombre de la región
+ * ("Fotos del equipo", "Foto del accesorio").
  */
-export function Galeria({ equipo }: { equipo: EquipoPublico }) {
+export function GaleriaDeFotos({
+  fotoIds,
+  urlDeFoto: urlDe,
+  textoAlternativo,
+  sujeto = "del equipo",
+}: {
+  fotoIds: string[];
+  urlDeFoto: (fotoId: string) => string;
+  textoAlternativo: (indice: number, total: number) => string;
+  sujeto?: string;
+}) {
   const pista = useRef<HTMLDivElement>(null);
   const [actual, setActual] = useState(0);
-  const total = equipo.fotoIds.length;
+  const total = fotoIds.length;
 
   if (total === 0) {
     return (
@@ -53,14 +76,14 @@ export function Galeria({ equipo }: { equipo: EquipoPublico }) {
           onScroll={alDesplazar}
           tabIndex={0}
           role="region"
-          aria-label={total > 1 ? "Fotos del equipo. Deslizá para ver más." : "Foto del equipo"}
+          aria-label={total > 1 ? `Fotos ${sujeto}. Deslizá para ver más.` : `Foto ${sujeto}`}
         >
-          {equipo.fotoIds.map((fotoId, i) => (
+          {fotoIds.map((fotoId, i) => (
             <div key={fotoId} className="cat-galeria-foto">
               {/* eslint-disable-next-line @next/next/no-img-element -- foto pública del backend, sin optimizador de imágenes */}
               <img
-                src={urlDeFoto(equipo.id, fotoId)}
-                alt={textoAlternativoDeFoto(equipo, i, total)}
+                src={urlDe(fotoId)}
+                alt={textoAlternativo(i, total)}
                 loading={i === 0 ? "eager" : "lazy"}
                 decoding="async"
               />
@@ -76,7 +99,7 @@ export function Galeria({ equipo }: { equipo: EquipoPublico }) {
 
       {total > 1 && (
         <ul className="cat-galeria-miniaturas" aria-label="Elegir foto">
-          {equipo.fotoIds.map((fotoId, i) => (
+          {fotoIds.map((fotoId, i) => (
             <li key={fotoId}>
               <button
                 type="button"
@@ -86,7 +109,7 @@ export function Galeria({ equipo }: { equipo: EquipoPublico }) {
                 onClick={() => irA(i)}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- miniatura de la misma foto pública */}
-                <img src={urlDeFoto(equipo.id, fotoId)} alt="" loading="lazy" decoding="async" />
+                <img src={urlDe(fotoId)} alt="" loading="lazy" decoding="async" />
               </button>
             </li>
           ))}

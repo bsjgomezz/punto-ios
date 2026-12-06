@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkAccesorios } from "@/features/accesorios/link-accesorios";
 import { RequirePersonal } from "@/features/auth/require-personal";
 import { ServerIdentity } from "@/features/auth/server-identity";
 import { SessionBar } from "@/features/auth/session-bar";
@@ -36,6 +37,7 @@ export default function PanelPage() {
                 <span className="panel-link-hint">Recibir equipos y ver las órdenes</span>
               </Link>
               <LinkCelulares />
+              <LinkAccesorios />
               <Link href="/notificaciones" className="panel-link">
                 <span className="panel-link-name">Notificaciones</span>
                 <span className="panel-link-hint">Avisos de presupuestos y reparaciones</span>

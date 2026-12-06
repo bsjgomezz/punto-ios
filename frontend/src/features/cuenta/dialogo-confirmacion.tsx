@@ -43,7 +43,7 @@ export function DialogoConfirmacion({
       if (event.key !== "Tab" || !dialogo.current) return;
       const focusables = Array.from(
         dialogo.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ),
       );
       if (focusables.length === 0) {

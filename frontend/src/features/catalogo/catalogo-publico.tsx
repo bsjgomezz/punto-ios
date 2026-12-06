@@ -81,6 +81,10 @@ export function CatalogoPublico() {
         <Link href="/reparar">Solicitá tu reparación →</Link>
       </div>
 
+      <p className="cat-acceso-tienda">
+        ¿Buscás un cargador, una funda o un vidrio templado? <Link href="/tienda">Ver accesorios</Link>
+      </p>
+
       {estado.tipo === "cargando" && (
         <div className="cat-grilla" aria-busy="true">
           <p className="sr-only" role="status">

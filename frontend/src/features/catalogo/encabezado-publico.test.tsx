@@ -44,6 +44,12 @@ describe("EncabezadoPublico", () => {
     expect(screen.queryByRole("link", { name: "Ingresar" })).not.toBeInTheDocument();
   });
 
+  it("lleva a la tienda de accesorios", () => {
+    render(<EncabezadoPublico />);
+
+    expect(screen.getByRole("link", { name: "Accesorios" })).toHaveAttribute("href", "/tienda");
+  });
+
   it("deja los accesos públicos intactos", () => {
     render(<EncabezadoPublico />);
 

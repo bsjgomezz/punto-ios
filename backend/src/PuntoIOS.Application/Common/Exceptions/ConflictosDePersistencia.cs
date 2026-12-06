@@ -29,3 +29,15 @@ public sealed class ConflictoDeClienteVinculadoException : Exception
     {
     }
 }
+
+/// <summary>
+/// Violación del índice único del SKU de las variantes de accesorios (S23.9): otra variante del local tomó el mismo SKU
+/// al mismo tiempo. Infrastructure traduce la violación de PostgreSQL a esta excepción.
+/// </summary>
+public sealed class ConflictoDeSkuException : Exception
+{
+    public ConflictoDeSkuException()
+        : base("Ese SKU ya está en otra variante.")
+    {
+    }
+}

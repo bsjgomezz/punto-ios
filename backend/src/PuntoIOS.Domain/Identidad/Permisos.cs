@@ -49,6 +49,18 @@ public static class Permisos
     public const string CelularesVerImei = "celulares.ver_imei";
     public const string CelularesVerCostos = "celulares.ver_costos";
 
+    /// <summary>Accesorios de la tienda (S23.9): ver productos, variantes y su stock. Todos los roles del sistema.</summary>
+    public const string AccesoriosVer = "accesorios.ver";
+
+    /// <summary>Cargar y editar accesorios, sus variantes y fotos. Administrador, Admin2, Gestión y Recepción/Ventas.</summary>
+    public const string AccesoriosGestionar = "accesorios.gestionar";
+
+    /// <summary>Registrar ingresos y ajustes de stock. Administrador, Admin2, Gestión y Recepción/Ventas.</summary>
+    public const string AccesoriosStock = "accesorios.stock";
+
+    /// <summary>Ver y cargar el costo de los accesorios. Administrador, Admin2 y Gestión.</summary>
+    public const string AccesoriosVerCostos = "accesorios.ver_costos";
+
     /// <summary>Todos los permisos con su descripción (se siembran en la base de datos).</summary>
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
     {
@@ -77,6 +89,10 @@ public static class Permisos
         [CelularesGestionar] = "Cargar y editar celulares en venta",
         [CelularesVerImei] = "Ver el IMEI completo de los celulares en venta (queda registrado)",
         [CelularesVerCostos] = "Ver el costo de compra, los gastos de reacondicionamiento y la ganancia estimada de los celulares en venta (con celulares.gestionar, también cargarlos)",
+        [AccesoriosVer] = "Ver accesorios y su stock",
+        [AccesoriosGestionar] = "Cargar y editar accesorios, sus variantes y fotos",
+        [AccesoriosStock] = "Registrar ingresos y ajustes de stock",
+        [AccesoriosVerCostos] = "Ver y cargar el costo de los accesorios",
     };
 
     /// <summary>Secciones en las que se muestra el catálogo, en el orden acordado para la pantalla de roles.</summary>
@@ -86,6 +102,7 @@ public static class Permisos
     public const string GrupoReparaciones = "Reparaciones";
     public const string GrupoPresupuestos = "Presupuestos";
     public const string GrupoCelulares = "Celulares en venta";
+    public const string GrupoAccesorios = "Accesorios";
 
     public static readonly IReadOnlyList<string> OrdenDeGrupos =
     [
@@ -95,6 +112,7 @@ public static class Permisos
         GrupoReparaciones,
         GrupoPresupuestos,
         GrupoCelulares,
+        GrupoAccesorios,
     ];
 
     /// <summary>Grupo al que pertenece cada permiso. Toda clave del catálogo tiene que estar acá.</summary>
@@ -125,5 +143,9 @@ public static class Permisos
         [CelularesGestionar] = GrupoCelulares,
         [CelularesVerImei] = GrupoCelulares,
         [CelularesVerCostos] = GrupoCelulares,
+        [AccesoriosVer] = GrupoAccesorios,
+        [AccesoriosGestionar] = GrupoAccesorios,
+        [AccesoriosStock] = GrupoAccesorios,
+        [AccesoriosVerCostos] = GrupoAccesorios,
     };
 }

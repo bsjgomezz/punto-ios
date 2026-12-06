@@ -132,9 +132,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Infrastructure/PuntoIOS.Infrastructure.csproj": {
-    "mtime": 1794063922.2930944,
-    "seen": 1794071916.871992,
-    "ast_hash": "4b5c2f1e44d372c864c4f9c5edd2dc24",
+    "mtime": 1796555014.356825,
+    "seen": 1796555449.3340304,
+    "ast_hash": "6593d39f5743cd53d5e92db9296984c1",
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.ArchitectureTests/LayerDependencyTests.cs": {
@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "frontend/src/app/layout.tsx": {
-    "mtime": 1793850462.1742747,
-    "seen": 1793850491.7949753,
-    "ast_hash": "80ea5439461436f6de49da4dd5706580",
+    "mtime": 1796555014.028547,
+    "seen": 1796555449.3340304,
+    "ast_hash": "4e9ac4565526e074679bd2c5e9b84fdf",
     "semantic_hash": ""
   },
   "frontend/src/app/page.tsx": {
@@ -456,9 +456,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/Authentication/UsuarioLocalClaims.cs": {
-    "mtime": 1795925415.5442386,
-    "seen": 1795927268.4562829,
-    "ast_hash": "7a7d7fe438bb3d9cd11f4353ed7f2634",
+    "mtime": 1796555014.0855846,
+    "seen": 1796555449.3340304,
+    "ast_hash": "d5db9624d87c21fda51319847e4011e6",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/Controllers/ResultadoExtensions.cs": {
@@ -3042,9 +3042,9 @@
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Reparaciones/PedidoWebTests.cs": {
-    "mtime": 1796050510.7766874,
-    "seen": 1796051407.0987897,
-    "ast_hash": "c24d78b2c7e4ad433f7ed16035b7d5d4",
+    "mtime": 1796555014.456532,
+    "seen": 1796555449.3340304,
+    "ast_hash": "679e746ddc4f4e86b3797897b06215ae",
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Reparaciones/PlazosVencidosTests.cs": {
@@ -3297,6 +3297,18 @@
     "mtime": 1796340900.0069485,
     "seen": 1796389507.4095492,
     "ast_hash": "49086ced848671e9ed8fc615f5015b4b",
+    "semantic_hash": ""
+  },
+  "frontend/src/components/fondo-digital.tsx": {
+    "mtime": 1796555013.646065,
+    "seen": 1796555449.3340304,
+    "ast_hash": "14557454fd1bd7e7e8b54e1130bc4a5c",
+    "semantic_hash": ""
+  },
+  "docs/planes/S23.9-accesorios.md": {
+    "mtime": 1796555076.5709932,
+    "seen": 1796555449.3340304,
+    "ast_hash": "e8e9cd0354f786b931b820ca24cf0b4e",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

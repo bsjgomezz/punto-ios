@@ -42,6 +42,16 @@ describe("CatalogoPublico", () => {
     expect(await screen.findByRole("list", { name: "Equipos" })).toBeInTheDocument();
   });
 
+  it("ofrece, sin caja, ver los accesorios de la tienda", async () => {
+    stubFetch(async () => json(equipos));
+    render(<CatalogoPublico />);
+
+    const acceso = screen.getByRole("link", { name: "Ver accesorios" });
+    expect(acceso).toHaveAttribute("href", "/tienda");
+    expect(acceso.closest("p")).toHaveTextContent("¿Buscás un cargador, una funda o un vidrio templado? Ver accesorios");
+    expect(await screen.findByRole("list", { name: "Equipos" })).toBeInTheDocument();
+  });
+
   it("pide el catálogo sin token y muestra todo lo que mandó el backend, en su orden", async () => {
     const fetchMock = stubFetch(async () => json(equipos));
     render(<CatalogoPublico />);

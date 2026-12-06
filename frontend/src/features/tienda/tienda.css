@@ -1,0 +1,306 @@
+/*
+ * Tienda pública de accesorios (S23.9): "/tienda" y "/tienda/[id]". Se apoya en catalogo.css (mismas tarjetas, chips,
+ * avisos, ficha y botón de WhatsApp, sobre el fondo digital de .cat-pagina) y suma solo lo propio, con prefijo tie-.
+ * Violeta como único acento; la disponibilidad usa los colores semánticos --ok, --warn y --muted.
+ */
+
+.tie-titular {
+  max-width: 15ch;
+}
+
+/* ---------- Elegir el iPhone (fijo arriba al hacer scroll; usa .cat-filtros) ---------- */
+.tie-modelos {
+  gap: 0.6rem;
+}
+
+.tie-modelos-pregunta {
+  margin: 0;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+/* Chips grandes: es la elección principal de la página. */
+.tie-chip {
+  min-height: 2.75rem;
+  padding: 0.45rem 1.15rem;
+  font-size: 1rem;
+}
+
+.tie-mostrando {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.tie-mostrando strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
+/* ---------- Pestañas de tipo ---------- */
+.tie-tipos-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.tie-tipos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1.15rem;
+}
+
+.tie-tipo-pestana {
+  padding: 0.35rem 0 0.3rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.tie-tipo-pestana:hover {
+  color: var(--text);
+}
+
+.tie-tipo-pestana[aria-pressed="true"] {
+  border-bottom-color: var(--violet);
+  color: var(--text);
+}
+
+/* ---------- Grilla: 2 columnas en celulares, 3, 4 y hasta 5 en escritorio ancho ---------- */
+.tie-grilla {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 48rem) {
+  .tie-grilla {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .tie-grilla {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 80rem) {
+  .tie-grilla {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 1.25rem;
+  }
+}
+
+.tie-grilla > li {
+  display: flex;
+}
+
+/* Se dibujan 10 lugares (filas completas con 2 y 5 columnas): con 3 se muestran 9 y con 4, 8. */
+@media (min-width: 48rem) and (max-width: 63.98rem) {
+  .tie-grilla > .cat-esqueleto:nth-of-type(n + 10) {
+    display: none;
+  }
+}
+
+@media (min-width: 64rem) and (max-width: 79.98rem) {
+  .tie-grilla > .cat-esqueleto:nth-of-type(n + 9) {
+    display: none;
+  }
+}
+
+/* ---------- Tarjeta ---------- */
+.tie-tarjeta-foto {
+  aspect-ratio: 1 / 1;
+}
+
+.tie-tipo {
+  margin: 0 0 0.2rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.tie-tarjeta-pie {
+  display: grid;
+  gap: 0.2rem;
+  margin-top: auto;
+  padding-top: 0.6rem;
+}
+
+.tie-tarjeta-pie .cat-esqueleto-linea {
+  margin-top: 0.35rem;
+}
+
+.tie-precio {
+  white-space: normal;
+}
+
+.tie-desde {
+  color: var(--muted);
+  font-family: var(--font-figtree), system-ui, sans-serif;
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.tie-disponibilidad {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.tie-disponibilidad[data-disponibilidad="disponible"] {
+  color: var(--ok);
+}
+
+.tie-disponibilidad[data-disponibilidad="ultimas_unidades"] {
+  color: var(--warn);
+}
+
+.tie-aviso-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* ---------- Ficha ---------- */
+.tie-detalle-galeria .cat-galeria-foto,
+.tie-detalle-galeria .cat-galeria-miniatura {
+  aspect-ratio: 1 / 1;
+}
+
+.tie-modelos-compatibles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tie-etiqueta {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.tie-descripcion .cat-grupo-texto {
+  color: var(--text);
+}
+
+.tie-variantes {
+  min-width: 0;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.tie-variantes-titulo {
+  margin: 0 0 0.5rem;
+  padding: 0;
+}
+
+/* Botones segmentados: radios nativos (flechas del teclado, deshabilitado) dentro de una sola barra. */
+.tie-segmentos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.tie-segmento {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  place-content: center;
+  justify-items: center;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.tie-segmento input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.tie-segmento:hover:not([data-sin-stock]) {
+  background: rgb(255 255 255 / 0.06);
+}
+
+.tie-segmento:has(input:checked) {
+  background: var(--violet-strong);
+  color: #fff;
+}
+
+.tie-segmento:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.tie-segmento[data-sin-stock] {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.tie-segmento-nota {
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.tie-detalle-precio {
+  margin: 1.25rem 0 0.15rem;
+}
+
+.tie-detalle-disponibilidad {
+  margin: 0 0 1.1rem;
+  font-size: 0.95rem;
+}
+
+.cat-barra-precio .tie-desde {
+  font-size: 0.78rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tie-tipo-pestana,
+  .tie-segmento {
+    transition: none;
+  }
+}

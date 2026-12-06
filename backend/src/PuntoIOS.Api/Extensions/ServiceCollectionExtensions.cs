@@ -5,6 +5,13 @@ using PuntoIOS.Api.PedidosWeb;
 using PuntoIOS.Api.Portal;
 using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Application.Common.Security;
+using PuntoIOS.Application.Features.Accesorios.ActualizarProducto;
+using PuntoIOS.Application.Features.Accesorios.CambiarEstado;
+using PuntoIOS.Application.Features.Accesorios.ConsultarProductos;
+using PuntoIOS.Application.Features.Accesorios.CrearProducto;
+using PuntoIOS.Application.Features.Accesorios.Fotos;
+using PuntoIOS.Application.Features.Accesorios.Stock;
+using PuntoIOS.Application.Features.Accesorios.Variantes;
 using PuntoIOS.Application.Features.CatalogoPublico;
 using PuntoIOS.Application.Features.Celulares.ActualizarCelular;
 using PuntoIOS.Application.Features.Celulares.CambiarEstado;
@@ -64,6 +71,7 @@ using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Application.Features.Reparaciones.ResponderPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.SolicitarReparacionWeb;
 using PuntoIOS.Application.Features.Reparaciones.VerDesbloqueo;
+using PuntoIOS.Application.Features.TiendaPublica;
 using PuntoIOS.Application.Features.Identidad.IdentificarUsuario;
 using PuntoIOS.Application.Features.Identidad.ListarCuentasCliente;
 using PuntoIOS.Application.Features.Identidad.ListarPermisos;
@@ -158,6 +166,24 @@ public static class ServiceCollectionExtensions
         services.AddScoped<AgregarGastoHandler>();
         services.AddScoped<EliminarGastoHandler>();
 
+        // Accesorios (S23.9): productos, variantes, stock (con su aviso de stock bajo) y fotos.
+        services.AddScoped<ListarProductosHandler>();
+        services.AddScoped<ObtenerProductoHandler>();
+        services.AddSingleton<ListarTiposDeAccesorioHandler>();
+        services.AddScoped<CrearProductoHandler>();
+        services.AddScoped<ActualizarProductoHandler>();
+        services.AddScoped<CambiarEstadoProductoHandler>();
+        services.AddScoped<AgregarVarianteHandler>();
+        services.AddScoped<ActualizarVarianteHandler>();
+        services.AddScoped<NotificadorDeStockBajo>();
+        services.AddScoped<RegistrarMovimientoHandler>();
+        services.AddScoped<ListarMovimientosHandler>();
+        services.AddScoped<AgregarFotoProductoHandler>();
+        services.AddScoped<ListarFotosProductoHandler>();
+        services.AddScoped<ObtenerFotoProductoHandler>();
+        services.AddScoped<EliminarFotoProductoHandler>();
+        services.AddScoped<ReordenarFotosProductoHandler>();
+
         // Notificaciones internas: el notificador lo usan los handlers de Reparaciones y del portal (mismo scope, misma
         // unidad de trabajo); los otros cuatro atienden /api/v1/notificaciones.
         services.AddScoped<NotificadorDeReparaciones>();
@@ -177,6 +203,12 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ListarCatalogoPublicoHandler>();
         services.AddScoped<ObtenerCelularPublicoHandler>();
         services.AddScoped<ObtenerFotoPublicaHandler>();
+
+        // Tienda pública de accesorios (S23.9): anónima, con los mismos límites por IP que el catálogo de celulares.
+        services.AddScoped<ListarTiendaPublicaHandler>();
+        services.AddScoped<ObtenerProductoPublicoHandler>();
+        services.AddScoped<ObtenerFotoProductoPublicaHandler>();
+        services.AddScoped<ListarModelosPublicosHandler>();
 
         // Mi cuenta del cliente (S23.8): perfil, foto, vínculo con la ficha y sus reparaciones. Vincular usa el control de
         // intentos y la bitácora del portal (registrados arriba y en AddInfrastructure); el límite de escrituras lo

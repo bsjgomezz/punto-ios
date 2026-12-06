@@ -1,0 +1,130 @@
+namespace PuntoIOS.Domain.Accesorios;
+
+/// <summary>Catálogo fijo de tipos de accesorio (S23.9). El código viaja en la API; el nombre es el que se muestra.</summary>
+public static class TiposDeAccesorio
+{
+    public const string Cargador = "cargador";
+    public const string Cable = "cable";
+    public const string Bateria = "bateria";
+    public const string Funda = "funda";
+    public const string Vidrio = "vidrio";
+    public const string Auricular = "auricular";
+    public const string Soporte = "soporte";
+    public const string Otro = "otro";
+
+    /// <summary>Tipos con su nombre, en el orden en que se muestran.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
+    {
+        [Cargador] = "Cargador",
+        [Cable] = "Cable",
+        [Bateria] = "Batería",
+        [Funda] = "Funda",
+        [Vidrio] = "Vidrio templado",
+        [Auricular] = "Auriculares",
+        [Soporte] = "Soporte",
+        [Otro] = "Otro",
+    };
+
+    public static string Nombre(string codigo) => Catalogo.GetValueOrDefault(codigo, codigo);
+}
+
+/// <summary>
+/// Estados de un producto de la tienda (S23.9). Todo producto nace en borrador; solo los publicados se ven en la tienda
+/// pública. Archivado es terminal.
+/// </summary>
+public static class EstadosDeProducto
+{
+    public const string Borrador = "borrador";
+    public const string Publicado = "publicado";
+    public const string Oculto = "oculto";
+    public const string Archivado = "archivado";
+
+    public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
+    {
+        [Borrador] = "Borrador",
+        [Publicado] = "Publicado",
+        [Oculto] = "Oculto",
+        [Archivado] = "Archivado",
+    };
+
+    /// <summary>Estados en los que se pueden editar los datos, las variantes y las fotos (todos menos archivado).</summary>
+    public static bool EsEditable(string estado) => estado is Borrador or Publicado or Oculto;
+
+    public static string Nombre(string estado) => Catalogo.GetValueOrDefault(estado, estado);
+}
+
+/// <summary>
+/// Transiciones manuales: borrador → publicado; publicado ↔ oculto; cualquiera (menos el mismo) → archivado, que es
+/// terminal. Todo lo demás se rechaza, incluido quedarse en el mismo estado.
+/// </summary>
+public static class MaquinaDeEstadosDeProducto
+{
+    public static readonly IReadOnlyDictionary<string, string[]> Transiciones = new Dictionary<string, string[]>
+    {
+        [EstadosDeProducto.Borrador] = [EstadosDeProducto.Publicado, EstadosDeProducto.Archivado],
+        [EstadosDeProducto.Publicado] = [EstadosDeProducto.Oculto, EstadosDeProducto.Archivado],
+        [EstadosDeProducto.Oculto] = [EstadosDeProducto.Publicado, EstadosDeProducto.Archivado],
+        [EstadosDeProducto.Archivado] = [],
+    };
+
+    public static bool PuedeTransicionar(string desde, string hacia) =>
+        Transiciones.TryGetValue(desde, out var permitidos) && permitidos.Contains(hacia);
+}
+
+/// <summary>
+/// Tipos de movimiento de stock (S23.9). Ingreso (compra o reposición), ajustes con motivo obligatorio y devolución
+/// suman o restan según el tipo; la cantidad siempre es positiva. "venta" queda definido para S23.10 pero todavía no se
+/// puede registrar a mano.
+/// </summary>
+public static class TiposDeMovimientoDeStock
+{
+    public const string Ingreso = "ingreso";
+    public const string AjustePositivo = "ajuste_positivo";
+    public const string AjusteNegativo = "ajuste_negativo";
+    public const string Devolucion = "devolucion";
+
+    /// <summary>Lo registrará el sistema al vender (S23.10). Sin endpoint todavía.</summary>
+    public const string Venta = "venta";
+
+    public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
+    {
+        [Ingreso] = "Ingreso",
+        [AjustePositivo] = "Ajuste positivo",
+        [AjusteNegativo] = "Ajuste negativo",
+        [Devolucion] = "Devolución",
+        [Venta] = "Venta",
+    };
+
+    /// <summary>Tipos que el personal puede registrar a mano (todos menos venta).</summary>
+    public static readonly IReadOnlySet<string> Manuales =
+        new HashSet<string>(StringComparer.Ordinal) { Ingreso, AjustePositivo, AjusteNegativo, Devolucion };
+
+    /// <summary>Restan stock: ajuste negativo y venta.</summary>
+    public static bool Resta(string tipo) => tipo is AjusteNegativo or Venta;
+
+    /// <summary>Los ajustes exigen motivo (3 a 200 caracteres).</summary>
+    public static bool ExigeMotivo(string tipo) => tipo is AjustePositivo or AjusteNegativo;
+
+    /// <summary>Solo un ingreso admite costo unitario.</summary>
+    public static bool AdmiteCostoUnitario(string tipo) => tipo is Ingreso;
+}
+
+/// <summary>
+/// Cómo ve la tienda pública el stock: nunca la cantidad exacta. 0 = sin stock, 1 a <see cref="UmbralUltimasUnidades"/>
+/// = últimas unidades, más = disponible.
+/// </summary>
+public static class DisponibilidadDeAccesorio
+{
+    public const string Disponible = "disponible";
+    public const string UltimasUnidades = "ultimas_unidades";
+    public const string SinStock = "sin_stock";
+
+    public const int UmbralUltimasUnidades = 3;
+
+    public static string Calcular(int stock) => stock switch
+    {
+        <= 0 => SinStock,
+        <= UmbralUltimasUnidades => UltimasUnidades,
+        _ => Disponible,
+    };
+}

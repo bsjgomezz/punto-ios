@@ -1237,6 +1237,25 @@
   text-decoration: underline;
 }
 
+/* Acceso discreto a la tienda de accesorios (S23.9), debajo del bloque de reparación: una línea, sin caja. */
+.cat-acceso-tienda {
+  margin: 0.85rem 0 0;
+  padding-inline: 1.25rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.cat-acceso-tienda a {
+  color: var(--violet);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cat-acceso-tienda a:hover {
+  text-decoration: underline;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cat-bateria-relleno[data-animar] {
     animation: none;

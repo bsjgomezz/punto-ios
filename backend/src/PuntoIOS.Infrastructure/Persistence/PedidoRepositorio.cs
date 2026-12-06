@@ -1,0 +1,174 @@
+using Microsoft.EntityFrameworkCore;
+using PuntoIOS.Application.Common.Pagination;
+using PuntoIOS.Application.Features.Pedidos.Puertos;
+using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Pedidos;
+using PuntoIOS.Infrastructure.Persistence.Configurations;
+
+namespace PuntoIOS.Infrastructure.Persistence;
+
+/// <summary>
+/// Pedidos de la tienda y carrito de las cuentas de cliente (S23.10). Pedidos, variantes, productos y fotos pasan por el
+/// filtro global por local; el carrito es de la cuenta. Los bloqueos son <c>SELECT … FOR UPDATE</c> dentro de la
+/// transacción de <see cref="EjecutarEnTransaccionAsync{T}"/>, con orden fijo: cuenta o pedido primero, después las
+/// variantes ordenadas por id.
+/// </summary>
+internal sealed class PedidoRepositorio(PuntoIosDbContext db) : IPedidoRepositorio
+{
+    public async Task<IReadOnlyList<ItemDeCarrito>> ListarCarritoAsync(Guid cuentaClienteId, CancellationToken ct) =>
+        await db.ItemsCarrito
+            .Where(i => i.CuentaClienteId == cuentaClienteId)
+            .OrderBy(i => i.AgregadoEn).ThenBy(i => i.Id)
+            .ToListAsync(ct);
+
+    public void AgregarAlCarrito(ItemDeCarrito item) => db.ItemsCarrito.Add(item);
+
+    public void QuitarDelCarrito(ItemDeCarrito item) => db.ItemsCarrito.Remove(item);
+
+    public async Task<IReadOnlyDictionary<Guid, VarianteEnVenta>> ObtenerVariantesAsync(
+        IEnumerable<Guid> varianteIds, CancellationToken ct)
+    {
+        var ids = varianteIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, VarianteEnVenta>();
+        }
+
+        var variantes = await db.VariantesProducto.Where(v => ids.Contains(v.Id)).ToListAsync(ct);
+        var productoIds = variantes.Select(v => v.ProductoId).Distinct().ToList();
+        var productos = productoIds.Count == 0
+            ? new Dictionary<Guid, Producto>()
+            : await db.Productos.Where(p => productoIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+
+        // A lo sumo 6 fotos por producto y 20 variantes: se traen los ids y la portada se elige en memoria.
+        var fotos = productoIds.Count == 0
+            ? new List<FotoDeProducto>()
+            : await db.FotosProducto
+                .Where(f => productoIds.Contains(f.ProductoId) && f.EliminadaEn == null)
+                .OrderBy(f => f.Orden).ThenBy(f => f.CreadoEn).ThenBy(f => f.Id)
+                .Select(f => new FotoDeProducto(f.ProductoId, f.Id))
+                .ToListAsync(ct);
+        var portadas = fotos.GroupBy(f => f.ProductoId).ToDictionary(g => g.Key, g => g.First().FotoId);
+
+        var resultado = new Dictionary<Guid, VarianteEnVenta>();
+        foreach (var variante in variantes)
+        {
+            if (productos.TryGetValue(variante.ProductoId, out var producto))
+            {
+                resultado[variante.Id] = new VarianteEnVenta(
+                    variante, producto, portadas.TryGetValue(producto.Id, out var fotoId) ? fotoId : null);
+            }
+        }
+
+        return resultado;
+    }
+
+    public Task<long> ReservarNumeroAsync(CancellationToken ct) =>
+        db.Database.SqlQueryRaw<long>(
+            $"SELECT nextval('{PedidoDeTiendaConfiguration.SecuenciaNumero}') AS \"Value\"").SingleAsync(ct);
+
+    public void Agregar(PedidoDeTienda pedido) => db.PedidosTienda.Add(pedido);
+
+    public void AgregarMovimiento(MovimientoDeStock movimiento) => db.MovimientosStock.Add(movimiento);
+
+    public Task<PedidoDeTienda?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
+        db.PedidosTienda.FirstOrDefaultAsync(p => p.Id == id, ct);
+
+    public Task<PedidoDeTienda?> ObtenerDeLaCuentaAsync(Guid id, Guid cuentaClienteId, CancellationToken ct) =>
+        db.PedidosTienda.FirstOrDefaultAsync(p => p.Id == id && p.CuentaClienteId == cuentaClienteId, ct);
+
+    public Task<int> ContarActivosAsync(Guid cuentaClienteId, CancellationToken ct) =>
+        db.PedidosTienda.CountAsync(
+            p => p.CuentaClienteId == cuentaClienteId
+                && (p.Estado == EstadosDePedido.Pendiente || p.Estado == EstadosDePedido.Preparado),
+            ct);
+
+    public async Task<PagedResult<PedidoDeTienda>> ListarDeLaCuentaAsync(
+        Guid cuentaClienteId, PageRequest pagina, CancellationToken ct)
+    {
+        var consulta = db.PedidosTienda.AsNoTracking().Where(p => p.CuentaClienteId == cuentaClienteId);
+        var total = await consulta.CountAsync(ct);
+        var items = await consulta
+            .OrderByDescending(p => p.CreadoEn).ThenByDescending(p => p.Id)
+            .Skip(pagina.Skip).Take(pagina.PageSize)
+            .ToListAsync(ct);
+
+        return new PagedResult<PedidoDeTienda>(items, pagina.Page, pagina.PageSize, total);
+    }
+
+    public async Task<PagedResult<PedidoDeTienda>> ListarAsync(FiltroDePedidos filtro, PageRequest pagina, CancellationToken ct)
+    {
+        IQueryable<PedidoDeTienda> consulta = db.PedidosTienda.AsNoTracking();
+        if (filtro.Estados is { } estados)
+        {
+            var lista = estados.ToList();
+            consulta = consulta.Where(p => lista.Contains(p.Estado));
+        }
+
+        // Cada palabra tiene que aparecer en el texto de búsqueda (número, nombre y teléfono, ya en minúsculas y sin tildes).
+        foreach (var palabra in (filtro.Texto ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var patron = $"%{EscaparLike(Producto.NormalizarParaBusqueda(palabra))}%";
+            consulta = consulta.Where(p => EF.Functions.Like(p.TextoBusqueda, patron));
+        }
+
+        var total = await consulta.CountAsync(ct);
+
+        // Pendientes primero (el que vence antes), después preparados (el más viejo primero), después el resto (el más
+        // nuevo primero).
+        var items = await consulta
+            .OrderBy(p => p.Estado == EstadosDePedido.Pendiente ? 0 : p.Estado == EstadosDePedido.Preparado ? 1 : 2)
+            .ThenBy(p => p.Estado == EstadosDePedido.Pendiente ? (DateTimeOffset?)p.VenceEn : null)
+            .ThenBy(p => p.Estado == EstadosDePedido.Preparado ? (DateTimeOffset?)p.CreadoEn : null)
+            .ThenByDescending(p => p.CreadoEn)
+            .ThenByDescending(p => p.Id)
+            .Skip(pagina.Skip).Take(pagina.PageSize)
+            .ToListAsync(ct);
+
+        return new PagedResult<PedidoDeTienda>(items, pagina.Page, pagina.PageSize, total);
+    }
+
+    public async Task<IReadOnlyList<Guid>> ListarVencidosAsync(DateTimeOffset ahora, int maximo, CancellationToken ct) =>
+        await db.PedidosTienda.AsNoTracking()
+            .Where(p => p.Estado == EstadosDePedido.Pendiente && p.VenceEn <= ahora)
+            .OrderBy(p => p.VenceEn).ThenBy(p => p.Id)
+            .Take(maximo)
+            .Select(p => p.Id)
+            .ToListAsync(ct);
+
+    /// <summary>Estrategia de ejecución, seguimiento limpio y transacción explícita (como los accesorios).</summary>
+    public Task<T> EjecutarEnTransaccionAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct)
+    {
+        var estrategia = db.Database.CreateExecutionStrategy();
+        return estrategia.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+            var resultado = await operacion(ct);
+            await transaccion.CommitAsync(ct);
+            return resultado;
+        });
+    }
+
+    public Task BloquearCuentaAsync(Guid cuentaClienteId, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT id FROM cuentas_cliente WHERE id = {cuentaClienteId} FOR UPDATE", ct);
+
+    public Task BloquearPedidoAsync(Guid pedidoId, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT id FROM pedidos_tienda WHERE id = {pedidoId} FOR UPDATE", ct);
+
+    /// <summary>De a una fila y siempre en el mismo orden (por id): dos transacciones nunca se esperan cruzadas.</summary>
+    public async Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct)
+    {
+        foreach (var id in varianteIds.Distinct().Order())
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT id FROM variantes_producto WHERE id = {id} FOR UPDATE", ct);
+        }
+    }
+
+    public Task GuardarCambiosAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+
+    private static string EscaparLike(string valor) =>
+        valor.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+
+    private sealed record FotoDeProducto(Guid ProductoId, Guid FotoId);
+}

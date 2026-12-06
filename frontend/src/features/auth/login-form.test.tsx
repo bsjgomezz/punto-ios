@@ -104,6 +104,30 @@ describe("LoginForm", () => {
     }
   });
 
+  it("un cliente vuelve a la página pública indicada en volver (el carrito)", async () => {
+    mocks.sesion = { tipo: "cliente", email: "ana@gmail.com", nombre: "Ana" };
+    render(<LoginForm volver="/tienda/carrito" />);
+
+    completar("ana@gmail.com", "secreta123");
+    fireEvent.click(screen.getByRole("button", { name: "Ingresar" }));
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/tienda/carrito"));
+  });
+
+  it("un cliente ignora un volver externo, del panel o a /ingresar y va a su cuenta", async () => {
+    mocks.sesion = { tipo: "cliente", email: "ana@gmail.com", nombre: "Ana" };
+    for (const volver of ["//sitio.com", "https://sitio.com", "/\\sitio.com", "/ingresar?volver=/x", "/panel", "/clientes/abc"]) {
+      mocks.replace.mockClear();
+      render(<LoginForm volver={volver} />);
+
+      completar("ana@gmail.com", "secreta123");
+      fireEvent.click(screen.getByRole("button", { name: "Ingresar" }));
+
+      await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/mi-cuenta"));
+      cleanup();
+    }
+  });
+
   it("si /sesion falla después del ingreso, avisa y no redirige (evita el ida y vuelta con el panel)", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{}", { status: 500 }))));
     render(<LoginForm volver="/panel" />);

@@ -23,6 +23,9 @@ public static class EntidadesAuditadas
 
     /// <summary>Producto de la tienda de accesorios (S23.9), con sus variantes, fotos y movimientos de stock.</summary>
     public const string Producto = "producto";
+
+    /// <summary>Pedido de la tienda (S23.10): creado, preparado, entregado, cancelado o vencido.</summary>
+    public const string Pedido = "pedido";
 }
 
 public static class AccionesAuditadas
@@ -132,6 +135,24 @@ public static class AccionesAuditadas
     /// (anterior y nuevo).
     /// </summary>
     public const string StockMovido = "stock_movido";
+
+    /// <summary>El local separó el pedido de la tienda (S23.10). Cambio: "estado" (pendiente → preparado).</summary>
+    public const string Preparado = "preparado";
+
+    /// <summary>Se entregó el pedido y se registraron las ventas (S23.10). Cambio: "estado" (anterior → entregado).</summary>
+    public const string Entregado = "entregado";
+
+    /// <summary>
+    /// Se canceló el pedido y se liberó la reserva (S23.10). Cambios: "estado", "cancelado_por" (cliente o local) y
+    /// "motivo".
+    /// </summary>
+    public const string Cancelado = "cancelado";
+
+    /// <summary>
+    /// El vigilante canceló un pedido pendiente cuya reserva venció (S23.10). Cambios: "estado", "cancelado_por"
+    /// (vencimiento) y "motivo".
+    /// </summary>
+    public const string Vencido = "vencido";
 }
 
 /// <summary>

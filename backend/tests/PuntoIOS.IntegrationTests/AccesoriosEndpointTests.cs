@@ -101,7 +101,10 @@ public class AccesoriosEndpointTests(PostgresFixture postgres) : IClassFixture<P
             ];
             Assert.Equal(propiedades.Order(), raiz.EnumerateObject().Select(p => p.Name).Order());
             string[] deVariante =
-                ["id", "nombre", "sku", "precio", "costo", "stockActual", "stockMinimo", "activa", "stockBajo"];
+                [
+                    "id", "nombre", "sku", "precio", "costo", "stockActual", "stockMinimo", "activa", "stockBajo",
+                    "stockReservado", "disponible",
+                ];
             Assert.Equal(deVariante.Order(), raiz.GetProperty("variantes")[0].EnumerateObject().Select(p => p.Name).Order());
         }
 

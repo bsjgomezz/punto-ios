@@ -82,6 +82,7 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
             Permisos.PresupuestosGestionar,
             Permisos.CelularesVer,
             Permisos.AccesoriosVer, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock,
+            Permisos.PedidosVer, Permisos.PedidosGestionar,
         };
 
         // El técnico ve el IMEI completo para chequear bloqueos (iCloud, denuncias); cada consulta queda registrada.
@@ -100,6 +101,8 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         // Costos de celulares (S22, celulares.ver_costos): igual, solo Administrador, Admin2 y Gestión; Recepción y Técnico no.
         // Accesorios (S23.9): todos los ven; Recepción/Ventas además los carga y mueve su stock (gestionar y stock); el costo
         // (accesorios.ver_costos) queda para Administrador, Admin2 y Gestión.
+        // Pedidos de la tienda (S23.10): pedidos.ver y pedidos.gestionar, los mismos roles que tienen accesorios.gestionar
+        // (Recepción/Ventas, arriba, y los tres de administración, que reciben todo el catálogo).
 
         // Gestión opera todo el taller salvo la administración de usuarios y roles. Admin2 hace todo lo que hace el
         // Administrador excepto gestionar roles (S23.7): ese permiso es exclusivo del Administrador. Se calcula desde el

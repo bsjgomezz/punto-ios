@@ -1,0 +1,210 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, type FormEvent } from "react";
+import { BackLink } from "@/components/back-link";
+import { useAuth } from "@/features/auth/auth-provider";
+import { SessionBar } from "@/features/auth/session-bar";
+import type { Pagina } from "@/features/clientes/api";
+import { formatearMonto } from "@/features/reparaciones/api";
+import { ApiError } from "@/lib/api/client";
+import {
+  FILTROS_DE_ESTADO,
+  FILTRO_POR_DEFECTO,
+  listarPedidos,
+  nombreDeEstadoPedido,
+  textoDeVencimiento,
+  type FiltrosPedidos,
+  type PedidoPanelResumen,
+} from "./api";
+
+type Resultado =
+  | { clave: string; kind: "listo"; pagina: Pagina<PedidoPanelResumen>; ahora: number }
+  | { clave: string; kind: "sinPermiso" }
+  | { clave: string; kind: "error" };
+
+const unidades = (n: number) => `${n} ${n === 1 ? "unidad" : "unidades"}`;
+
+/** Pedidos de la tienda: filtro por estado (activos de entrada), búsqueda y listado paginado. */
+export function PedidosPage() {
+  const { user } = useAuth();
+
+  const [texto, setTexto] = useState("");
+  const [consulta, setConsulta] = useState<FiltrosPedidos>({ estado: FILTRO_POR_DEFECTO, q: "", page: 1 });
+  const [resultado, setResultado] = useState<Resultado | null>(null);
+
+  const clave = `${consulta.estado}|${consulta.q}|${consulta.page}`;
+  const actualizando = resultado?.clave !== clave;
+
+  useEffect(() => {
+    if (!user) return;
+    const controller = new AbortController();
+
+    user
+      .getIdToken()
+      .then((t) => listarPedidos(t, consulta, controller.signal))
+      .then((pagina) => setResultado({ clave, kind: "listo", pagina, ahora: Date.now() }))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setResultado({ clave, kind: error instanceof ApiError && error.status === 403 ? "sinPermiso" : "error" });
+      });
+
+    return () => controller.abort();
+  }, [user, consulta, clave]);
+
+  function buscar(evento: FormEvent) {
+    evento.preventDefault();
+    setConsulta((c) => ({ ...c, q: texto, page: 1 }));
+  }
+
+  function limpiar() {
+    setTexto("");
+    setConsulta((c) => ({ ...c, q: "", page: 1 }));
+  }
+
+  const pagina = resultado?.kind === "listo" ? resultado.pagina : null;
+  // Momento de la respuesta: el "vence en X h" se calcula contra él (no contra cada render).
+  const ahora = resultado?.kind === "listo" ? resultado.ahora : 0;
+
+  return (
+    <main className="shell shell-wide">
+      <header className="panel-head">
+        <p className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          Punto iOS
+        </p>
+        <SessionBar />
+      </header>
+
+      <BackLink href="/panel">Volver al panel</BackLink>
+
+      <div className="section-head">
+        <h1 className="page-title">Pedidos</h1>
+      </div>
+
+      <div className="toolbar">
+        <form className="search" role="search" onSubmit={buscar}>
+          <label htmlFor="busqueda-pedidos" className="sr-only">
+            Buscar pedidos
+          </label>
+          <input
+            id="busqueda-pedidos"
+            type="search"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            placeholder="Número, nombre o teléfono"
+          />
+          <button type="submit" className="btn btn-quiet">
+            Buscar
+          </button>
+          {consulta.q && (
+            <button type="button" className="btn btn-quiet" onClick={limpiar}>
+              Quitar filtro
+            </button>
+          )}
+        </form>
+
+        <div className="field">
+          <label htmlFor="filtro-estado-pedido">Estado</label>
+          <select
+            id="filtro-estado-pedido"
+            value={consulta.estado}
+            onChange={(e) => setConsulta((c) => ({ ...c, estado: e.target.value, page: 1 }))}
+          >
+            {FILTROS_DE_ESTADO.map((f) => (
+              <option key={f.valor} value={f.valor}>
+                {f.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {resultado?.kind === "sinPermiso" && (
+        <p className="form-error" role="alert">
+          Tu rol no permite ver los pedidos.
+        </p>
+      )}
+      {resultado?.kind === "error" && (
+        <p className="form-error" role="alert">
+          No se pudo cargar la lista. Verificá que el backend esté corriendo e intentá de nuevo.
+        </p>
+      )}
+      {!resultado && (
+        <p className="gate-message" role="status">
+          Cargando pedidos…
+        </p>
+      )}
+
+      {pagina && (
+        <>
+          <p className="list-count" role="status">
+            {pagina.totalCount === 0
+              ? consulta.q
+                ? "Ningún pedido coincide con la búsqueda."
+                : "No hay pedidos para mostrar."
+              : `${pagina.totalCount} ${pagina.totalCount === 1 ? "pedido" : "pedidos"}`}
+          </p>
+
+          <div aria-busy={actualizando}>
+            <ul className="client-list">
+              {pagina.items.map((p) => {
+                const vence = p.estado === "pendiente" ? textoDeVencimiento(p.venceEn, ahora) : null;
+                return (
+                  <li key={p.id}>
+                    <Link className="orden-row pedido-row" href={`/pedidos/${p.id}`}>
+                      <span className="orden-row-cuerpo">
+                        <span className="client-name">
+                          <span className="sr-only">Pedido</span> {p.numero}{" "}
+                          <span className="client-meta">· {p.cliente.nombre}</span>
+                        </span>{" "}
+                        <span className="client-meta">
+                          {formatearMonto(p.total)} · {unidades(p.cantidadDeUnidades)}
+                          {vence && (
+                            <>
+                              {" · "}
+                              <span className="pedido-vence" data-vencido={vence === "venció" || undefined}>
+                                {vence}
+                              </span>
+                            </>
+                          )}
+                        </span>
+                      </span>{" "}
+                      <span className="estado-chip pedido-estado" data-estado={p.estado}>
+                        {nombreDeEstadoPedido(p.estado)}
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          {pagina.totalPages > 1 && (
+            <nav className="pager" aria-label="Páginas de pedidos">
+              <button
+                type="button"
+                className="btn btn-quiet"
+                disabled={pagina.page <= 1 || actualizando}
+                onClick={() => setConsulta((c) => ({ ...c, page: c.page - 1 }))}
+              >
+                Anterior
+              </button>
+              <span>
+                Página {pagina.page} de {pagina.totalPages}
+              </span>
+              <button
+                type="button"
+                className="btn btn-quiet"
+                disabled={pagina.page >= pagina.totalPages || actualizando}
+                onClick={() => setConsulta((c) => ({ ...c, page: c.page + 1 }))}
+              >
+                Siguiente
+              </button>
+            </nav>
+          )}
+        </>
+      )}
+    </main>
+  );
+}

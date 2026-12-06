@@ -1,0 +1,176 @@
+using System.Globalization;
+using PuntoIOS.Application.Common.Multilocal;
+using PuntoIOS.Application.Common.Results;
+using PuntoIOS.Application.Features.Auditoria.Puertos;
+using PuntoIOS.Application.Features.Identidad.Puertos;
+using PuntoIOS.Application.Features.MiCuenta;
+using PuntoIOS.Application.Features.Pedidos.Puertos;
+using PuntoIOS.Domain.Auditoria;
+using PuntoIOS.Domain.Pedidos;
+
+namespace PuntoIOS.Application.Features.Pedidos.CrearPedido;
+
+/// <summary>
+/// Pedido nuevo desde el carrito. <c>Entrega</c>: retiro o envio. <c>Direccion</c>: obligatoria con envío (5 a 200).
+/// <c>Nota</c>: opcional (hasta 500). <c>TotalVisto</c>: el total que vio el cliente, para detectar cambios de precio.
+/// </summary>
+public sealed record CrearPedidoCommand(string Uid, string? Entrega, string? Direccion, string? Nota, decimal? TotalVisto);
+
+/// <summary>
+/// La cuenta de cliente pasa su carrito a pedido (<c>POST /mi-cuenta/pedidos</c>). Todo corre en una transacción con la
+/// cuenta bloqueada y las variantes del carrito bloqueadas <c>FOR UPDATE</c> ordenadas por id. En orden: 404
+/// <c>cuenta_inexistente</c>; 400 <c>entrega_invalida</c> / <c>direccion_invalida</c> / <c>nota_invalida</c> /
+/// <c>total_invalido</c>; 409 <c>perfil_incompleto</c> (con <c>campos</c>), <c>carrito_vacio</c>,
+/// <c>demasiados_pedidos</c> (3 activos), <c>sin_stock_suficiente</c> (con <c>items</c>) y <c>precios_cambiaron</c>. Si todo
+/// está bien reserva el stock, crea el pedido pendiente (vence a las <see cref="PedidosOptions.HorasDeReserva"/> horas),
+/// vacía el carrito, lo audita (<c>creado</c>) y avisa a quienes tienen pedidos.gestionar.
+/// </summary>
+public sealed class CrearPedidoHandler(
+    ICuentaClienteRepositorio cuentas,
+    IPedidoRepositorio pedidos,
+    IAuditoriaRepositorio auditoria,
+    NotificadorDePedidos notificador,
+    ILocalActual local,
+    PedidosOptions opciones,
+    TimeProvider reloj)
+{
+    public async Task<Resultado<PedidoDto>> HandleAsync(CrearPedidoCommand comando, CancellationToken ct)
+    {
+        var cuenta = await cuentas.ObtenerPorFirebaseUidAsync(comando.Uid, ct);
+        if (cuenta is null)
+        {
+            return Resultado<PedidoDto>.Falla(CuentaDelCliente.ErrorCuentaInexistente);
+        }
+
+        var entrega = comando.Entrega?.Trim();
+        if (entrega is null || !PedidoDeTienda.EntregaEsValida(entrega))
+        {
+            return Falla(TipoError.Validacion, PedidosErrores.EntregaInvalida, "Elegí cómo recibís el pedido: retiro en el local o envío.");
+        }
+
+        if (!PedidoDeTienda.DireccionEsValida(entrega, comando.Direccion))
+        {
+            return Falla(
+                TipoError.Validacion,
+                PedidosErrores.DireccionInvalida,
+                $"Escribí la dirección de envío (de {PedidoDeTienda.LargoMinimoDireccion} a {PedidoDeTienda.LargoMaximoDireccion} caracteres).");
+        }
+
+        if (!PedidoDeTienda.NotaEsValida(comando.Nota))
+        {
+            return Falla(
+                TipoError.Validacion, PedidosErrores.NotaInvalida, $"La nota admite hasta {PedidoDeTienda.LargoMaximoNota} caracteres.");
+        }
+
+        if (comando.TotalVisto is not { } totalVisto || totalVisto < 0)
+        {
+            return Falla(TipoError.Validacion, PedidosErrores.TotalInvalido, "Falta el total del carrito.");
+        }
+
+        var cuentaId = cuenta.Id;
+        return await pedidos.EjecutarEnTransaccionAsync(
+            token => CrearAsync(cuentaId, entrega, comando.Direccion, comando.Nota, totalVisto, token), ct);
+    }
+
+    private async Task<Resultado<PedidoDto>> CrearAsync(
+        Guid cuentaId, string entrega, string? direccion, string? nota, decimal totalVisto, CancellationToken ct)
+    {
+        await pedidos.BloquearCuentaAsync(cuentaId, ct);
+
+        // Releída con la cuenta bloqueada: el perfil que se copia es el de este momento.
+        var cuenta = await cuentas.ObtenerPorIdAsync(cuentaId, ct);
+        if (cuenta is null)
+        {
+            return Resultado<PedidoDto>.Falla(CuentaDelCliente.ErrorCuentaInexistente);
+        }
+
+        var faltan = PedidoDeTienda.CamposFaltantesDelPerfil(cuenta);
+        if (faltan.Count > 0)
+        {
+            return Resultado<PedidoDto>.Falla(PedidosErrores.Perfil(faltan));
+        }
+
+        var carrito = await pedidos.ListarCarritoAsync(cuentaId, ct);
+        if (carrito.Count == 0)
+        {
+            return Resultado<PedidoDto>.Falla(PedidosErrores.Vacio());
+        }
+
+        if (await pedidos.ContarActivosAsync(cuentaId, ct) >= PedidoDeTienda.MaximoActivosPorCuenta)
+        {
+            return Resultado<PedidoDto>.Falla(PedidosErrores.Demasiados());
+        }
+
+        var ids = carrito.Select(i => i.VarianteId).ToList();
+        await pedidos.BloquearVariantesAsync(ids, ct);
+        var variantes = await pedidos.ObtenerVariantesAsync(ids, ct);
+
+        var sinStock = new List<ItemSinStockDto>();
+        foreach (var item in carrito)
+        {
+            var enVenta = variantes.GetValueOrDefault(item.VarianteId);
+            var disponible = enVenta is { SeVende: true } ? Math.Max(0, enVenta.Variante.Disponible) : 0;
+            if (disponible < item.Cantidad)
+            {
+                sinStock.Add(new ItemSinStockDto(item.VarianteId, disponible));
+            }
+        }
+
+        if (sinStock.Count > 0)
+        {
+            return Resultado<PedidoDto>.Falla(PedidosErrores.SinStock(sinStock));
+        }
+
+        var items = carrito
+            .Select(i =>
+            {
+                var enVenta = variantes[i.VarianteId];
+                return ItemDePedido.Crear(
+                    enVenta.Variante.Id,
+                    enVenta.Producto.Id,
+                    enVenta.Producto.Nombre,
+                    enVenta.Variante.Nombre,
+                    enVenta.Variante.Precio,
+                    i.Cantidad);
+            })
+            .ToList();
+        var total = items.Sum(i => i.Subtotal);
+        if (total != totalVisto)
+        {
+            return Resultado<PedidoDto>.Falla(PedidosErrores.Precios(total));
+        }
+
+        foreach (var item in carrito)
+        {
+            variantes[item.VarianteId].Variante.Reservar(item.Cantidad);
+            pedidos.QuitarDelCarrito(item);
+        }
+
+        var ahora = reloj.GetUtcNow();
+        var numero = await pedidos.ReservarNumeroAsync(ct);
+        var pedido = PedidoDeTienda.Crear(
+            local.LocalId, numero, cuenta, entrega, direccion, nota, items, ahora, Math.Max(1, opciones.HorasDeReserva));
+        pedidos.Agregar(pedido);
+        auditoria.Agregar(RegistroAuditoria.Registrar(
+            local.LocalId,
+            EntidadesAuditadas.Pedido,
+            pedido.Id,
+            AccionesAuditadas.Creado,
+            null,
+            ahora,
+            [
+                new CambioDeCampo("numero", null, pedido.Numero),
+                new CambioDeCampo("cuenta_cliente", null, cuenta.Id.ToString()),
+                new CambioDeCampo("entrega", null, pedido.Entrega),
+                new CambioDeCampo("unidades", null, pedido.CantidadDeUnidades.ToString(CultureInfo.InvariantCulture)),
+                new CambioDeCampo("total", null, pedido.Total.ToString("0.00", CultureInfo.InvariantCulture)),
+            ]));
+        await notificador.PedidoCreadoAsync(pedido, ahora, ct);
+        await pedidos.GuardarCambiosAsync(ct);
+
+        return Resultado<PedidoDto>.Ok(PedidoDto.Desde(pedido));
+    }
+
+    private static Resultado<PedidoDto> Falla(TipoError tipo, string codigo, string mensaje) =>
+        Resultado<PedidoDto>.Falla(tipo, codigo, mensaje);
+}

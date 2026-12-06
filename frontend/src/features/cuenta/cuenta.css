@@ -303,6 +303,179 @@
   margin-top: 1rem;
 }
 
+/* ---------- Compras (S23.10) ---------- */
+.cuenta-compras-lista {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  list-style: none;
+}
+
+.cuenta-compras-lista li + li {
+  border-top: 1px solid var(--line);
+}
+
+.cuenta-compra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.85rem 1rem;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.cuenta-compra:hover {
+  background: rgb(255 255 255 / 0.04);
+}
+
+.cuenta-compra:focus-visible {
+  outline-offset: -3px;
+}
+
+.cuenta-compra-principal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.75rem;
+}
+
+.cuenta-compra-numero {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cuenta-compra-fecha,
+.cuenta-compra-entrega {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.cuenta-compra .estado-chip {
+  justify-self: end;
+}
+
+.cuenta-compra-total {
+  justify-self: end;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cuenta-compra-volver {
+  margin-bottom: 1.25rem;
+}
+
+.cuenta-compra-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.cuenta-compra-cabecera .cuenta-seccion-titulo {
+  margin: 0;
+}
+
+.cuenta-compra-descripcion {
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+}
+
+.cuenta-compra-items {
+  margin: 1.25rem 0 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  list-style: none;
+}
+
+.cuenta-compra-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 1rem;
+}
+
+.cuenta-compra-item + .cuenta-compra-item {
+  border-top: 1px solid var(--line);
+}
+
+.cuenta-compra-item-variante {
+  display: block;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.cuenta-compra-item-cantidad {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cuenta-compra-item-subtotal {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cuenta-compra-item-total {
+  grid-template-columns: minmax(0, 1fr) auto;
+  font-weight: 700;
+}
+
+.cuenta-compra-datos {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1.25rem 0 0;
+}
+
+.cuenta-compra-datos div {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.cuenta-compra-datos dt {
+  color: var(--muted);
+}
+
+.cuenta-compra-datos dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cuenta-compra-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.cuenta-compra-detalle .form-error,
+.cuenta-compra-detalle .portal-dialogo {
+  margin-top: 1.25rem;
+}
+
+.cuenta-compra-motivo textarea {
+  width: 100%;
+}
+
 /* ---------- Pie de la cuenta ---------- */
 .cuenta-pie {
   display: flex;
@@ -334,11 +507,25 @@
   .cuenta-form-grilla {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .cuenta-compra-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .cuenta-compra-item-cantidad {
+    grid-column: 1;
+  }
+
+  .cuenta-compra-datos div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .cuenta-avatar,
-  .cuenta-pestana {
+  .cuenta-pestana,
+  .cuenta-compra {
     transition: none;
   }
 }

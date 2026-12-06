@@ -106,10 +106,17 @@ export type Variante = {
   /** Solo con `accesorios.ver_costos`; si no, null. */
   costo: number | null;
   stockActual: number;
+  /** Unidades reservadas en pedidos de la tienda (S23.10). Puede faltar en respuestas viejas: vale 0. */
+  stockReservado?: number;
+  /** `stockActual - stockReservado` (S23.10). Puede faltar en respuestas viejas. */
+  disponible?: number;
   stockMinimo: number;
   activa: boolean;
   stockBajo: boolean;
 };
+
+/** Unidades reservadas en pedidos (0 si el backend no lo manda). */
+export const reservadasDe = (v: Pick<Variante, "stockReservado">): number => v.stockReservado ?? 0;
 
 export type Producto = {
   id: string;

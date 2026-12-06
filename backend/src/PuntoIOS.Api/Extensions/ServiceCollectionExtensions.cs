@@ -50,6 +50,12 @@ using PuntoIOS.Application.Features.MiCuenta.VincularReparaciones;
 using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Notificaciones.ConsultarNotificaciones;
 using PuntoIOS.Application.Features.Notificaciones.MarcarLeidas;
+using PuntoIOS.Application.Features.Pedidos;
+using PuntoIOS.Application.Features.Pedidos.Carrito;
+using PuntoIOS.Application.Features.Pedidos.CrearPedido;
+using PuntoIOS.Application.Features.Pedidos.MisPedidos;
+using PuntoIOS.Application.Features.Pedidos.Panel;
+using PuntoIOS.Application.Features.Pedidos.Vencimiento;
 using PuntoIOS.Application.Features.Portal;
 using PuntoIOS.Application.Features.Portal.ConsultarPortal;
 using PuntoIOS.Application.Features.Portal.Puertos;
@@ -223,6 +229,22 @@ public static class ServiceCollectionExtensions
         services.AddScoped<DesvincularReparacionesHandler>();
         services.AddScoped<ConsultarMisReparacionesHandler>();
         services.AddScoped<ResponderPresupuestoDesdeCuentaHandler>();
+
+        // Carrito y pedidos de la tienda (S23.10): las opciones (sección "Pedidos"), el límite por IP y el vigilante de
+        // vencidos los registra AddPedidosDeLaTienda.
+        services.AddScoped<NotificadorDePedidos>();
+        services.AddScoped<ConsultarCarritoPublicoHandler>();
+        services.AddScoped<ObtenerCarritoHandler>();
+        services.AddScoped<ReemplazarCarritoHandler>();
+        services.AddScoped<FusionarCarritoHandler>();
+        services.AddScoped<CrearPedidoHandler>();
+        services.AddScoped<ListarMisPedidosHandler>();
+        services.AddScoped<ObtenerMiPedidoHandler>();
+        services.AddScoped<CancelarMiPedidoHandler>();
+        services.AddScoped<ListarPedidosHandler>();
+        services.AddScoped<ObtenerPedidoHandler>();
+        services.AddScoped<CambiarEstadoPedidoHandler>();
+        services.AddScoped<VencerPedidosHandler>();
         return services;
     }
 

@@ -6,7 +6,7 @@ import { describeAuthError } from "./auth-errors";
 import { useAuth } from "./auth-provider";
 import { irConCargaCompleta } from "./navegacion";
 import { readRememberedEmail, writeRememberedEmail } from "./remembered-email";
-import { consultarSesion, destinoTrasIngresar, type Sesion } from "./use-sesion";
+import { consultarSesion, destinoTrasIngresar, rutaInternaSegura, type Sesion } from "./use-sesion";
 
 const noSubscribe = () => () => {};
 
@@ -24,6 +24,18 @@ async function sesionTrasIngresar(token: string): Promise<Sesion | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Un cliente vuelve a la página pública de donde vino (p. ej. `/tienda/carrito`, S23.10): solo rutas internas ("/…",
+ * nunca "//…" ni con "\\"), que no sean del panel ni `/ingresar`. Si no, a su cuenta. El personal sigue igual.
+ */
+export function destinoAlIngresar(sesion: Sesion, volver?: string | null): string {
+  if (sesion.tipo !== "cliente") return destinoTrasIngresar(sesion, volver);
+  if (!volver || !volver.startsWith("/") || volver.startsWith("//") || volver.includes("\\")) return "/mi-cuenta";
+  if (volver === "/ingresar" || volver.startsWith("/ingresar?") || volver.startsWith("/ingresar/")) return "/mi-cuenta";
+  if (rutaInternaSegura(volver) !== null) return "/mi-cuenta";
+  return volver;
 }
 
 export function LoginForm({ volver }: { volver?: string } = {}) {
@@ -75,7 +87,7 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
         setSubmitting(false);
         return;
       }
-      irConCargaCompleta(destinoTrasIngresar(sesion, volver));
+      irConCargaCompleta(destinoAlIngresar(sesion, volver));
     } catch (caught) {
       setError(describeAuthError(caught));
       setSubmitting(false);
@@ -97,7 +109,7 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
         setSubmitting(false);
         return;
       }
-      irConCargaCompleta(destinoTrasIngresar(sesion, volver));
+      irConCargaCompleta(destinoAlIngresar(sesion, volver));
     } catch (caught) {
       setError(describeAuthError(caught));
       setSubmitting(false);

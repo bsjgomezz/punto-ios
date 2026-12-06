@@ -147,5 +147,13 @@ internal static class AccesorioValidacion
             $"No hay stock suficiente: quedan {stockActual}.",
             new Dictionary<string, object?> { ["stockActual"] = stockActual });
 
+    /// <summary>Un movimiento que resta dejaría el stock por debajo de lo reservado en pedidos de la tienda (S23.10).</summary>
+    public static Error StockReservado(int stockReservado) =>
+        new(
+            TipoError.Conflicto,
+            "stock_reservado",
+            $"Hay {stockReservado} unidades reservadas en pedidos.",
+            new Dictionary<string, object?> { ["stockReservado"] = stockReservado });
+
     public static Error Invalido(string codigo, string mensaje) => new(TipoError.Validacion, codigo, mensaje);
 }

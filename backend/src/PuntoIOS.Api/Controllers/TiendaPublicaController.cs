@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using PuntoIOS.Api.CatalogoPublico;
+using PuntoIOS.Application.Features.Pedidos;
+using PuntoIOS.Application.Features.Pedidos.Carrito;
 using PuntoIOS.Application.Features.TiendaPublica;
 
 namespace PuntoIOS.Api.Controllers;
@@ -19,7 +21,8 @@ public sealed class TiendaPublicaController(
     ListarTiendaPublicaHandler listar,
     ObtenerProductoPublicoHandler obtener,
     ObtenerFotoProductoPublicaHandler obtenerFoto,
-    ListarModelosPublicosHandler modelos)
+    ListarModelosPublicosHandler modelos,
+    ConsultarCarritoPublicoHandler carrito)
     : ControllerBase
 {
     /// <summary>Datos públicos: una caché compartida breve alcanza para aliviar al servidor sin mostrar estados viejos.</summary>
@@ -70,6 +73,19 @@ public sealed class TiendaPublicaController(
 
         Response.Headers.CacheControl = CacheDeDatos;
         return Ok(resultado.Valor);
+    }
+
+    /// <summary>
+    /// Carrito del navegador (S23.10): no guarda nada, devuelve los precios y los problemas actuales de cada variante
+    /// (hasta 20; cantidades de 1 a 10). Las que no existen vuelven como <c>no_disponible</c>. Sin caché.
+    /// </summary>
+    [HttpPost("carrito")]
+    [EnableRateLimiting(LimitesDelCatalogoPublico.Consultas)]
+    public async Task<ActionResult<CarritoDto>> Carrito(CarritoRequest? request, CancellationToken ct)
+    {
+        var resultado = await carrito.HandleAsync(request?.ADominio(), ct);
+        Response.Headers.CacheControl = "no-store";
+        return Ok(resultado);
     }
 
     /// <summary>Foto de un accesorio visible. 404 <c>foto_inexistente</c> si la foto o el accesorio no están a la vista.</summary>

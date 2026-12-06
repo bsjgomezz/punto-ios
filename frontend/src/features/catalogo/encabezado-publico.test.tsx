@@ -7,10 +7,16 @@ vi.mock("@/features/auth/use-sesion", () => ({
   useSesion: () => ({ estado: mocks.estado, sesion: null, recargar: vi.fn() }),
 }));
 
-import { EncabezadoPublico } from "./encabezado-publico";
+vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: null }) }));
+
+import { CLAVE_CARRITO, reiniciarAlmacenLocal } from "@/features/tienda/carrito/almacen-local";
+import { CarritoProvider } from "@/features/tienda/carrito/carrito-provider";
+import { EncabezadoPublico, nombreDelCarrito } from "./encabezado-publico";
 
 beforeEach(() => {
   mocks.estado = "cargando";
+  localStorage.clear();
+  reiniciarAlmacenLocal();
   vi.stubGlobal("fetch", mocks.fetchMock);
 });
 
@@ -48,6 +54,59 @@ describe("EncabezadoPublico", () => {
     render(<EncabezadoPublico />);
 
     expect(screen.getByRole("link", { name: "Accesorios" })).toHaveAttribute("href", "/tienda");
+  });
+
+  it("el carrito lleva a /tienda/carrito; sin unidades no muestra la insignia", () => {
+    render(<EncabezadoPublico />);
+
+    const carrito = screen.getByRole("link", { name: "Carrito" });
+    expect(carrito).toHaveAttribute("href", "/tienda/carrito");
+    expect(carrito.querySelector(".cat-nav-insignia")).toBeNull();
+  });
+
+  it("fuera de la tienda cuenta las unidades del carrito del navegador", () => {
+    localStorage.setItem(
+      CLAVE_CARRITO,
+      JSON.stringify([
+        { varianteId: "v1", cantidad: 2 },
+        { varianteId: "v2", cantidad: 1 },
+      ]),
+    );
+    mocks.estado = "sin-sesion";
+    render(<EncabezadoPublico />);
+
+    const carrito = screen.getByRole("link", { name: "Carrito, 3 unidades" });
+    expect(carrito.querySelector(".cat-nav-insignia")).toHaveTextContent("3");
+    expect(mocks.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("fuera de la tienda, con cuenta de cliente (carrito en el servidor), no inventa una cantidad", () => {
+    localStorage.setItem(CLAVE_CARRITO, JSON.stringify([{ varianteId: "v1", cantidad: 2 }]));
+    mocks.estado = "cliente";
+    render(<EncabezadoPublico />);
+
+    expect(screen.getByRole("link", { name: "Carrito" })).toBeInTheDocument();
+  });
+
+  it("dentro de la tienda usa las unidades del proveedor del carrito", () => {
+    localStorage.setItem(CLAVE_CARRITO, JSON.stringify([{ varianteId: "v1", cantidad: 1 }]));
+    mocks.estado = "sin-sesion";
+    mocks.fetchMock.mockResolvedValue(new Response(JSON.stringify({ items: [], total: 0, hayProblemas: false })));
+    render(
+      <CarritoProvider>
+        <EncabezadoPublico />
+      </CarritoProvider>,
+    );
+
+    expect(screen.getByRole("link", { name: "Carrito, 1 unidad" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ingresar" })).toBeInTheDocument();
+  });
+
+  it("nombra el carrito con las unidades", () => {
+    expect(nombreDelCarrito(null)).toBe("Carrito");
+    expect(nombreDelCarrito(0)).toBe("Carrito");
+    expect(nombreDelCarrito(1)).toBe("Carrito, 1 unidad");
+    expect(nombreDelCarrito(12)).toBe("Carrito, 12 unidades");
   });
 
   it("deja los accesos públicos intactos", () => {

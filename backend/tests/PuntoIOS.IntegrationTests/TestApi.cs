@@ -50,6 +50,8 @@ public sealed class TestApi : IDisposable
             ["Archivos:Carpeta"] = Path.Combine(Path.GetTempPath(), "puntoios-tests", Guid.NewGuid().ToString("N")),
             // El vigilante de plazos corre al arrancar: en integración no debe generar avisos fuera de cada prueba.
             ["PlazosDeRetiro:Habilitado"] = "false",
+            // Igual el vigilante de pedidos vencidos (S23.10): las pruebas llaman al caso de uso cuando lo necesitan.
+            ["Pedidos:VigilanteHabilitado"] = "false",
         };
         foreach (var (clave, valor) in configuracion ?? new Dictionary<string, string?>())
         {

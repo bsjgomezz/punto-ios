@@ -8,6 +8,7 @@ using PuntoIOS.Domain.Cuentas;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Notificaciones;
+using PuntoIOS.Domain.Pedidos;
 using PuntoIOS.Domain.Proveedores;
 using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.Infrastructure.Persistence.Configurations;
@@ -55,6 +56,10 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<FotoProducto> FotosProducto => Set<FotoProducto>();
 
+    public DbSet<PedidoDeTienda> PedidosTienda => Set<PedidoDeTienda>();
+
+    public DbSet<ItemDeCarrito> ItemsCarrito => Set<ItemDeCarrito>();
+
     public DbSet<RegistroAuditoria> Auditoria => Set<RegistroAuditoria>();
 
     public DbSet<Notificacion> Notificaciones => Set<Notificacion>();
@@ -66,6 +71,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
     {
         modelBuilder.HasSequence<long>(OrdenReparacionConfiguration.SecuenciaNumero).StartsAt(1);
         modelBuilder.HasSequence<long>(VarianteDeProductoConfiguration.SecuenciaSku).StartsAt(1);
+        modelBuilder.HasSequence<long>(PedidoDeTiendaConfiguration.SecuenciaNumero).StartsAt(1);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PuntoIosDbContext).Assembly);
 
         // Filtro por local aplicado de forma centralizada a toda entidad operativa.
@@ -82,6 +88,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<VarianteDeProducto>().HasQueryFilter(v => v.LocalId == LocalActualId);
         modelBuilder.Entity<MovimientoDeStock>().HasQueryFilter(m => m.LocalId == LocalActualId);
         modelBuilder.Entity<FotoProducto>().HasQueryFilter(f => f.LocalId == LocalActualId);
+        modelBuilder.Entity<PedidoDeTienda>().HasQueryFilter(p => p.LocalId == LocalActualId);
         modelBuilder.Entity<RegistroAuditoria>().HasQueryFilter(r => r.LocalId == LocalActualId);
         modelBuilder.Entity<Notificacion>().HasQueryFilter(n => n.LocalId == LocalActualId);
     }

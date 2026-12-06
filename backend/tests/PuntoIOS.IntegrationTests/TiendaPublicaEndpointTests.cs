@@ -197,7 +197,7 @@ public class TiendaPublicaEndpointTests(PostgresFixture postgres) : IClassFixtur
         Assert.All(
             documento.RootElement.GetProperty("variantes").EnumerateArray(),
             v => Assert.Equal(
-                new[] { "disponibilidad", "id", "nombre", "precio" },
+                new[] { "cantidadMaxima", "disponibilidad", "id", "nombre", "precio" },
                 v.EnumerateObject().Select(p => p.Name).Order()));
         foreach (var prohibido in new[] { "sku", "costo", "stockActual", "stockMinimo", "movimientos", "4321.09", "estado" })
         {

@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { BotonWhatsApp } from "@/features/catalogo/boton-whatsapp";
 import { formatearPrecio } from "@/features/catalogo/equipo";
 import { GaleriaDeFotos } from "@/features/catalogo/galeria";
 import { ApiError } from "@/lib/api/client";
 import { obtenerAccesorio, urlDeFotoDeAccesorio, type AccesorioPublicoDetalle } from "./api";
+import { useCarrito } from "./carrito/carrito-provider";
 import {
   hayStock,
+  topeDeCantidad,
   linkDeConsulta,
   precioDeTarjeta,
   textoAlternativoDeFoto,
@@ -22,7 +24,10 @@ type Estado =
   | { tipo: "error" }
   | { tipo: "listo"; accesorio: AccesorioPublicoDetalle };
 
-/** Ficha pública de un accesorio, para compartir: fotos, modelos compatibles, variantes, precio y consulta. */
+/**
+ * Ficha pública de un accesorio, para compartir: fotos, modelos compatibles, variantes, precio, cantidad y "Agregar al
+ * carrito" (S23.10); la consulta por WhatsApp queda como acción secundaria. Va dentro de `CarritoProvider`.
+ */
 export function DetalleAccesorioPublico({ id }: { id: string }) {
   const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
   const [intento, setIntento] = useState(0);
@@ -82,9 +87,46 @@ export function DetalleAccesorioPublico({ id }: { id: string }) {
   return <FichaDeAccesorio key={estado.accesorio.id} accesorio={estado.accesorio} />;
 }
 
+type Aviso = { tipo: "agregado" } | { tipo: "error"; mensaje: string };
+
 function FichaDeAccesorio({ accesorio }: { accesorio: AccesorioPublicoDetalle }) {
+  const carrito = useCarrito();
+  const idCantidad = useId();
   const [varianteId, setVarianteId] = useState<string | null>(() => varianteInicial(accesorio.variantes)?.id ?? null);
+  const [cantidad, setCantidad] = useState(1);
+  const [agregando, setAgregando] = useState(false);
+  const [aviso, setAviso] = useState<Aviso | null>(null);
   const variante = accesorio.variantes.find((v) => v.id === varianteId) ?? null;
+  const tope = variante ? topeDeCantidad(variante) : 0;
+  const sinStock = tope === 0;
+
+  function elegirVariante(id: string) {
+    setVarianteId(id);
+    setCantidad(1);
+    setAviso(null);
+  }
+
+  async function agregar() {
+    if (!variante || sinStock || agregando) return;
+    setAgregando(true);
+    setAviso(null);
+    const resultado = await carrito.agregar(variante.id, Math.min(cantidad, tope), tope);
+    setAgregando(false);
+    setAviso(resultado.ok ? { tipo: "agregado" } : { tipo: "error", mensaje: resultado.mensaje });
+  }
+
+  const textoAgregar = sinStock ? "Sin stock" : agregando ? "Agregando…" : "Agregar al carrito";
+  const botonAgregar = (grande: boolean) => (
+    <button
+      type="button"
+      className="btn tie-agregar"
+      data-grande={grande || undefined}
+      disabled={sinStock || agregando}
+      onClick={agregar}
+    >
+      {textoAgregar}
+    </button>
+  );
 
   // Sin variante elegible (todas sin stock): el precio del producto y su disponibilidad.
   const desde = precioDeTarjeta(accesorio);
@@ -146,7 +188,7 @@ function FichaDeAccesorio({ accesorio }: { accesorio: AccesorioPublicoDetalle })
                       value={v.id}
                       checked={v.id === varianteId}
                       disabled={sinStock}
-                      onChange={() => setVarianteId(v.id)}
+                      onChange={() => elegirVariante(v.id)}
                     />
                     <span className="tie-segmento-nombre">{v.nombre}</span>
                     {sinStock && <span className="tie-segmento-nota">Sin stock</span>}
@@ -165,23 +207,59 @@ function FichaDeAccesorio({ accesorio }: { accesorio: AccesorioPublicoDetalle })
           {textoDeDisponibilidad(disponibilidad)}
         </p>
 
-        {whatsapp && (
-          <div className="cat-detalle-cta">
-            <BotonWhatsApp href={whatsapp} texto="Consultar por WhatsApp" etiqueta={etiquetaWhatsApp} grande />
+        {!sinStock && (
+          <div className="tie-cantidad">
+            <label htmlFor={idCantidad}>Cantidad</label>
+            <select
+              id={idCantidad}
+              value={Math.min(cantidad, tope)}
+              onChange={(evento) => {
+                setCantidad(Number(evento.target.value));
+                setAviso(null);
+              }}
+            >
+              {Array.from({ length: tope }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
           </div>
         )}
 
+        {/* Botón principal en escritorio; en el celular va en la barra de abajo. */}
+        <div className="cat-detalle-cta tie-cta">
+          {botonAgregar(true)}
+          {whatsapp && <BotonWhatsApp href={whatsapp} texto="Consultar por WhatsApp" etiqueta={etiquetaWhatsApp} />}
+        </div>
+
+        <div className="tie-aviso-carrito" role="status">
+          {aviso?.tipo === "agregado" && (
+            <p className="tie-agregado">
+              Agregado al carrito.{" "}
+              <Link href="/tienda/carrito" className="tie-ver-carrito">
+                Ver carrito
+              </Link>
+            </p>
+          )}
+          {aviso?.tipo === "error" && <p className="form-error">{aviso.mensaje}</p>}
+        </div>
       </div>
 
-      {whatsapp && (
-        <div className="cat-barra-movil">
-          <p className="cat-barra-precio">
-            {prefijo && <span className="tie-desde">{prefijo}</span>}
-            {precio}
-          </p>
-          <BotonWhatsApp href={whatsapp} texto="Consultar por WhatsApp" etiqueta={etiquetaWhatsApp} />
+      <div className="cat-barra-movil">
+        <p className="cat-barra-precio">
+          {prefijo && <span className="tie-desde">{prefijo}</span>}
+          {precio}
+        </p>
+        <div className="tie-barra-acciones">
+          {botonAgregar(false)}
+          {whatsapp && (
+            <span className="tie-barra-whatsapp">
+              <BotonWhatsApp href={whatsapp} texto="" etiqueta={etiquetaWhatsApp} />
+            </span>
+          )}
         </div>
-      )}
+      </div>
     </article>
   );
 }

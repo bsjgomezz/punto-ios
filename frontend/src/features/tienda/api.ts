@@ -30,6 +30,8 @@ export type VariantePublica = {
   nombre: string;
   precio: number;
   disponibilidad: Disponibilidad;
+  /** Tope del selector de cantidad (S23.10): min(disponible, 10); 0 sin stock. Nunca revela el stock por encima de 10. */
+  cantidadMaxima: number;
 };
 
 /** Ficha pública (`GET /{id}`): lo del listado más la descripción y las variantes activas. */

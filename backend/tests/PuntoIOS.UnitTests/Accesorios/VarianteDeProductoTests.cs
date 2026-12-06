@@ -200,4 +200,59 @@ public class VarianteDeProductoTests
         Assert.Null(variante.AvisoStockBajoEn);
         Assert.True(Mover(variante, TiposDeMovimientoDeStock.AjusteNegativo, 2, "Rotura").AvisarStockBajo); // 3 → 1
     }
+
+    [Fact]
+    public void Reservar_y_liberar_mueven_lo_reservado_y_lo_disponible_sin_tocar_el_stock()
+    {
+        var variante = Nueva(stockMinimo: 0);
+        Mover(variante, TiposDeMovimientoDeStock.Ingreso, 5);
+
+        variante.Reservar(3);
+        Assert.Equal((5, 3, 2), (variante.StockActual, variante.StockReservado, variante.Disponible));
+        Assert.Throws<InvalidOperationException>(() => variante.Reservar(3));
+        Assert.Throws<ArgumentException>(() => variante.Reservar(0));
+
+        variante.LiberarReserva(2);
+        Assert.Equal((5, 1, 4), (variante.StockActual, variante.StockReservado, variante.Disponible));
+        Assert.Throws<InvalidOperationException>(() => variante.LiberarReserva(2));
+        Assert.Throws<ArgumentException>(() => variante.LiberarReserva(-1));
+    }
+
+    [Fact]
+    public void Un_movimiento_que_resta_no_puede_dejar_el_stock_por_debajo_de_lo_reservado()
+    {
+        var variante = Nueva(stockMinimo: 0);
+        Mover(variante, TiposDeMovimientoDeStock.Ingreso, 5);
+        variante.Reservar(3);
+
+        Assert.True(variante.AdmiteMovimiento(TiposDeMovimientoDeStock.AjusteNegativo, 3)); // no queda negativo…
+        Assert.False(variante.RespetaReservas(TiposDeMovimientoDeStock.AjusteNegativo, 3)); // …pero pisa la reserva
+        Assert.True(variante.RespetaReservas(TiposDeMovimientoDeStock.AjusteNegativo, 2));
+        Assert.True(variante.RespetaReservas(TiposDeMovimientoDeStock.Ingreso, 1));
+        var error = Assert.Throws<InvalidOperationException>(
+            () => Mover(variante, TiposDeMovimientoDeStock.AjusteNegativo, 3, "Rotura en vidriera"));
+        Assert.Contains("3 unidades reservadas", error.Message);
+        Assert.Equal(5, variante.StockActual);
+
+        Mover(variante, TiposDeMovimientoDeStock.AjusteNegativo, 2, "Rotura en vidriera");
+        Assert.Equal((3, 3, 0), (variante.StockActual, variante.StockReservado, variante.Disponible));
+
+        // La venta de un pedido entregado se registra después de liberar su reserva.
+        variante.LiberarReserva(3);
+        Mover(variante, TiposDeMovimientoDeStock.Venta, 3, "Pedido PED-000001");
+        Assert.Equal((0, 0, 0), (variante.StockActual, variante.StockReservado, variante.Disponible));
+    }
+
+    [Fact]
+    public void El_stock_bajo_sigue_mirando_el_stock_actual_y_no_lo_disponible()
+    {
+        var variante = Nueva(stockMinimo: 2);
+        Mover(variante, TiposDeMovimientoDeStock.Ingreso, 5);
+
+        variante.Reservar(5);
+
+        Assert.Equal(0, variante.Disponible);
+        Assert.False(variante.StockBajo);
+        Assert.Null(variante.AvisoStockBajoEn);
+    }
 }

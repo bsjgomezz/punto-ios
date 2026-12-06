@@ -1,0 +1,447 @@
+/*
+ * Fondo "Digital Grid Dynamic" (páginas públicas). Ver fondo-digital.tsx.
+ *
+ * Capas (de atrás hacia adelante), todas dentro de .fd-raiz, fija y detrás del contenido:
+ *   .fd-cielo       degradados radiales sobre el horizonte (profundidad).
+ *   .fd-horizonte   línea luminosa y su halo, detrás del titular; "respira".
+ *   .fd-escena      contenedor con perspectiva (punto de fuga en el horizonte) + parallax del mouse.
+ *     .fd-piso      plano acostado con rotateX; enmascarado para que se disuelva en la distancia y a los costados.
+ *       .fd-grilla  líneas finas (cada 64 px) y principales (cada 256 px); avanza hacia el espectador.
+ *         ::after   destellos en las intersecciones principales, que titilan.
+ *       .fd-pulso   luces que recorren algunas líneas hacia el espectador.
+ *   .fd-destello    tres luces violeta/púrpura que aparecen y desaparecen (y se mueven distinto con el mouse).
+ *   ::before/::after de .fd-raiz: luz que cambia al bajar por la página (transición entre secciones).
+ *   .fd-vineta      oscurece los bordes.
+ *
+ * Rendimiento: solo se animan transform y opacity (compositor). Nada de canvas, video, filtros animados ni partículas.
+ */
+
+.fd-raiz {
+  --fd-base: #05040b;
+  --fd-linea: rgb(160 123 255 / 0.26);
+  --fd-linea-fuerte: rgb(176 140 255 / 0.5);
+  --fd-celda: 64px;
+  --fd-celda-mayor: 256px;
+  --fd-horizonte: 44vh;
+  --fd-mx: 0;
+  --fd-my: 0;
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--fd-base);
+  contain: strict;
+}
+
+/* Solo en las páginas públicas (las que usan .cat-pagina). El panel del personal queda como estaba. */
+body:has(.cat-pagina) .fd-raiz {
+  display: block;
+}
+
+/* El fondo fijo queda detrás del body: en estas páginas el body no pinta su color para no taparlo. */
+body:has(.cat-pagina) {
+  background: transparent;
+}
+
+/* La cuadrícula anterior (alfombra del banco de trabajo) queda reemplazada por este fondo; el grano fino se conserva. */
+body:has(.fd-raiz) .cat-pagina::before {
+  display: none;
+}
+
+.fd-raiz > div {
+  position: absolute;
+}
+
+/* ── Cielo y horizonte ─────────────────────────────────────────────────────────── */
+
+.fd-cielo {
+  inset: 0;
+  background:
+    radial-gradient(70% 55% at 50% var(--fd-horizonte), rgb(124 77 255 / 0.22), transparent 70%),
+    radial-gradient(40% 30% at 18% 18%, rgb(177 77 255 / 0.1), transparent 70%),
+    radial-gradient(45% 35% at 85% 10%, rgb(110 70 255 / 0.08), transparent 70%),
+    linear-gradient(to bottom, #07051a 0%, var(--fd-base) var(--fd-horizonte), #06040f 100%);
+}
+
+.fd-horizonte {
+  left: -10%;
+  right: -10%;
+  top: calc(var(--fd-horizonte) - 9rem);
+  height: 18rem;
+  background:
+    linear-gradient(
+        to right,
+        transparent 4%,
+        rgb(160 123 255 / 0.35) 25%,
+        rgb(222 208 255 / 0.95) 50%,
+        rgb(160 123 255 / 0.35) 75%,
+        transparent 96%
+      )
+      50% 50% / 100% 1px no-repeat,
+    radial-gradient(50% 22% at 50% 50%, rgb(201 181 255 / 0.32), transparent 100%),
+    radial-gradient(70% 48% at 50% 50%, rgb(124 77 255 / 0.24), transparent 100%);
+  transform: translate3d(calc(var(--fd-mx) * -6px), calc(var(--fd-my) * -4px), 0);
+  transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: fd-respira 9s ease-in-out infinite alternate;
+}
+
+@keyframes fd-respira {
+  from {
+    opacity: 0.75;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ── Plano en perspectiva ──────────────────────────────────────────────────────── */
+
+.fd-escena {
+  left: 0;
+  right: 0;
+  top: var(--fd-horizonte);
+  bottom: 0;
+  perspective: 380px;
+  perspective-origin: 50% 0;
+  transform: translate3d(calc(var(--fd-mx) * -16px), calc(var(--fd-my) * -6px), 0);
+  transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.fd-piso {
+  position: absolute;
+  /* Más ancho que la pantalla: con la perspectiva, un plano del ancho justo deja huecos en las esquinas. */
+  left: -70%;
+  width: 240%;
+  top: 0;
+  height: 190%;
+  overflow: hidden;
+  transform-origin: 50% 0;
+  transform: rotateX(72deg);
+  /* Una sola máscara: se disuelve hacia el horizonte (lejos) y hacia los costados. */
+  -webkit-mask-image: radial-gradient(55% 100% at 50% 100%, #000 55%, transparent 100%);
+  mask-image: radial-gradient(55% 100% at 50% 100%, #000 55%, transparent 100%);
+}
+
+.fd-grilla {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* Una celda mayor de más arriba para que el avance sea un bucle sin salto. */
+  top: calc(var(--fd-celda-mayor) * -1);
+  bottom: 0;
+  /*
+   * Las dos capas tienen una línea exactamente en el centro: para una capa de lado T, calc(50% + T/2) deja el borde
+   * izquierdo de una baldosa en el medio. Así los pulsos se alinean con calc(50% ± k·256px).
+   */
+  background:
+    linear-gradient(to right, var(--fd-linea-fuerte) 1px, transparent 1px) calc(50% + var(--fd-celda-mayor) / 2) 0 /
+      var(--fd-celda-mayor) var(--fd-celda-mayor),
+    linear-gradient(to bottom, var(--fd-linea-fuerte) 1px, transparent 1px) 0 0 / var(--fd-celda-mayor)
+      var(--fd-celda-mayor),
+    linear-gradient(to right, var(--fd-linea) 1px, transparent 1px) calc(50% + var(--fd-celda) / 2) 0 / var(--fd-celda)
+      var(--fd-celda),
+    linear-gradient(to bottom, var(--fd-linea) 1px, transparent 1px) 0 0 / var(--fd-celda) var(--fd-celda);
+  will-change: transform;
+  animation: fd-avance 14s linear infinite;
+}
+
+@keyframes fd-avance {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, var(--fd-celda-mayor), 0);
+  }
+}
+
+/* Intersecciones iluminadas: un punto en cada cruce de líneas principales. Se mueven con la grilla. */
+.fd-grilla::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+      circle,
+      rgb(236 228 255 / 0.95) 0 1.5px,
+      rgb(177 140 255 / 0.55) 2.5px,
+      rgb(124 77 255 / 0.18) 6px,
+      transparent 11px
+    )
+    50% calc(var(--fd-celda-mayor) / -2) / var(--fd-celda-mayor) var(--fd-celda-mayor);
+  animation: fd-titila 5.5s ease-in-out infinite alternate;
+}
+
+@keyframes fd-titila {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Pulsos: un tramo de luz que recorre una línea principal hacia el espectador. */
+.fd-pulso {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 18%;
+  margin-left: -0.5px;
+  background: linear-gradient(to bottom, transparent, rgb(201 181 255 / 0.15) 30%, rgb(240 232 255 / 0.95) 92%, transparent);
+  box-shadow: 0 0 10px 1px rgb(160 123 255 / 0.55);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: fd-recorre 9s cubic-bezier(0.45, 0, 0.6, 1) infinite;
+}
+
+.fd-pulso-1 {
+  left: calc(50% - var(--fd-celda-mayor));
+  animation-delay: -1s;
+}
+
+.fd-pulso-2 {
+  left: calc(50% + var(--fd-celda-mayor) * 2);
+  animation-duration: 11s;
+  animation-delay: -6s;
+}
+
+.fd-pulso-3 {
+  left: calc(50% - var(--fd-celda-mayor) * 3);
+  animation-duration: 13s;
+  animation-delay: -3.5s;
+}
+
+.fd-pulso-4 {
+  left: 50%;
+  animation-duration: 10s;
+  animation-delay: -8s;
+}
+
+@keyframes fd-recorre {
+  0% {
+    transform: translate3d(0, -20%, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(0, 520%, 0);
+    opacity: 0;
+  }
+}
+
+/* Pulsos transversales: una línea horizontal que se enciende y avanza unas celdas. */
+.fd-pulso-h {
+  position: absolute;
+  top: 0;
+  height: 1px;
+  left: 30%;
+  right: 30%;
+  background: linear-gradient(to right, transparent, rgb(222 208 255 / 0.9) 50%, transparent);
+  box-shadow: 0 0 12px 1px rgb(124 77 255 / 0.5);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: fd-barrido 12s ease-in-out infinite;
+}
+
+.fd-pulso-h-2 {
+  left: 38%;
+  right: 22%;
+  animation-duration: 15s;
+  animation-delay: -7s;
+}
+
+@keyframes fd-barrido {
+  0% {
+    transform: translate3d(0, 6vh, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  55% {
+    opacity: 0;
+    transform: translate3d(0, 60vh, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 60vh, 0);
+  }
+}
+
+/* ── Luces que aparecen y desaparecen ──────────────────────────────────────────── */
+
+.fd-destello {
+  width: min(46rem, 90vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  opacity: 0;
+  animation: fd-aparece 16s ease-in-out infinite;
+  transition: transform 1s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.fd-destello-1 {
+  left: -12rem;
+  top: -10rem;
+  background: radial-gradient(closest-side, rgb(124 77 255 / 0.22), transparent);
+  transform: translate3d(calc(var(--fd-mx) * 22px), calc(var(--fd-my) * 14px), 0);
+}
+
+.fd-destello-2 {
+  right: -14rem;
+  top: calc(var(--fd-horizonte) - 18rem);
+  background: radial-gradient(closest-side, rgb(177 77 255 / 0.18), transparent);
+  transform: translate3d(calc(var(--fd-mx) * -26px), calc(var(--fd-my) * -12px), 0);
+  animation-duration: 19s;
+  animation-delay: -8s;
+}
+
+.fd-destello-3 {
+  left: 30%;
+  bottom: -22rem;
+  background: radial-gradient(closest-side, rgb(110 70 255 / 0.2), transparent);
+  transform: translate3d(calc(var(--fd-mx) * 12px), 0, 0);
+  animation-duration: 22s;
+  animation-delay: -4s;
+}
+
+@keyframes fd-aparece {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  45%,
+  60% {
+    opacity: 1;
+  }
+}
+
+.fd-vineta {
+  inset: 0;
+  background: radial-gradient(120% 90% at 50% 40%, transparent 55%, rgb(5 4 11 / 0.85) 100%);
+}
+
+/* ── Transición de luz entre secciones (al bajar por la página) ────────────────── */
+
+.fd-raiz::before,
+.fd-raiz::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.fd-raiz::before {
+  background: radial-gradient(60% 45% at 80% 35%, rgb(177 77 255 / 0.16), transparent 70%);
+}
+
+.fd-raiz::after {
+  background: radial-gradient(70% 50% at 20% 85%, rgb(124 77 255 / 0.2), transparent 70%);
+}
+
+@supports (animation-timeline: scroll()) {
+  .fd-raiz::before {
+    animation: fd-seccion-media linear both;
+    animation-timeline: scroll(root);
+  }
+
+  .fd-raiz::after {
+    animation: fd-seccion-final linear both;
+    animation-timeline: scroll(root);
+  }
+
+  /* El cielo se apaga un poco a medida que se baja: la luz "acompaña" a las secciones. */
+  .fd-cielo {
+    animation: fd-cielo-baja linear both;
+    animation-timeline: scroll(root);
+  }
+}
+
+@keyframes fd-seccion-media {
+  0%,
+  15% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  85%,
+  100% {
+    opacity: 0.2;
+  }
+}
+
+@keyframes fd-seccion-final {
+  0%,
+  55% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes fd-cielo-baja {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.6;
+  }
+}
+
+/* ── Celulares y pantallas chicas: menos capas y menos movimiento ──────────────── */
+
+@media (max-width: 700px) {
+  .fd-raiz {
+    --fd-celda: 48px;
+    --fd-celda-mayor: 192px;
+    --fd-horizonte: 34vh;
+  }
+
+  .fd-escena {
+    perspective: 300px;
+  }
+
+  .fd-pulso-3,
+  .fd-pulso-4,
+  .fd-pulso-h-2,
+  .fd-destello-3 {
+    display: none;
+  }
+}
+
+/* ── Accesibilidad ─────────────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .fd-raiz *,
+  .fd-raiz *::after,
+  .fd-raiz::before,
+  .fd-raiz::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .fd-pulso,
+  .fd-pulso-h {
+    display: none;
+  }
+
+  .fd-destello {
+    opacity: 0.6;
+  }
+}
+
+/* Más contraste o colores forzados: solo el fondo liso. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .fd-raiz > div,
+  .fd-raiz::before,
+  .fd-raiz::after {
+    display: none;
+  }
+}

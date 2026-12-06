@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
+import { FondoDigital } from "@/components/fondo-digital";
 import { AuthProvider } from "@/features/auth/auth-provider";
 import "./globals.css";
 
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es" className={`${display.variable} ${body.variable}`}>
       <body>
+        <FondoDigital />
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

@@ -35,7 +35,16 @@ public static class UsuarioLocalClaims
         {
             var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
                 .CreateLogger("PuntoIOS.Autenticacion");
-            logger.LogWarning("Usuario de Firebase {Uid} sin acceso: {Estado}", identidad.Uid, resultado.Estado);
+            // Una cuenta de cliente (no registrada como personal) pasa por acá en cada pedido: es lo normal, va a Debug.
+            // Un usuario del personal desactivado sí se avisa.
+            if (resultado.Estado == EstadoIdentificacion.NoRegistrado)
+            {
+                logger.LogDebug("Usuario de Firebase {Uid} sin acceso: {Estado}", identidad.Uid, resultado.Estado);
+            }
+            else
+            {
+                logger.LogWarning("Usuario de Firebase {Uid} sin acceso: {Estado}", identidad.Uid, resultado.Estado);
+            }
             return;
         }
 

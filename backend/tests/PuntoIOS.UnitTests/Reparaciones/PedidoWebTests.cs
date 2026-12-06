@@ -139,7 +139,7 @@ public class PedidoWebTests
         Assert.Equal(1, _ordenes.EjecucionesEnTransaccion);
         Assert.Equal(2, _ordenes.Guardados);
 
-        var auditoria = Assert.Single(_auditoria.Registros.Where(r => r.Entidad == EntidadesAuditadas.Reparacion));
+        var auditoria = Assert.Single(_auditoria.Registros, r => r.Entidad == EntidadesAuditadas.Reparacion);
         Assert.Contains(auditoria.Cambios, c => c.Campo == "canal" && c.Nuevo == "web");
         Assert.Equal(3, _auditoria.Registros.Count);
     }

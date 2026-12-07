@@ -29,10 +29,13 @@ public static class TiposDeNotificacion
     /// <summary>Un cliente hizo un pedido en la tienda (S23.10).</summary>
     public const string PedidoTienda = "pedido_tienda";
 
+    /// <summary>Venció la reserva de un celular (Fase 9): hay que decidir qué hacer con la seña.</summary>
+    public const string ReservaVencida = "reserva_vencida";
+
     public static readonly IReadOnlySet<string> Todos = new HashSet<string>(StringComparer.Ordinal)
     {
         PresupuestoRespondidoPortal, PresupuestoCreado, EstadoCambiado, EquipoRecibido, PedidoWeb, PlazoVencido, StockBajo,
-        PedidoTienda,
+        PedidoTienda, ReservaVencida,
     };
 }
 
@@ -72,7 +75,10 @@ public sealed class Notificacion
     /// <summary>Ruta relativa del frontend a la que lleva el aviso (p. ej. <c>/reparaciones/{id}</c>).</summary>
     public string Enlace { get; private set; } = string.Empty;
 
-    /// <summary>Entidad de la que habla el aviso (una orden de reparación, el producto en el stock bajo o el pedido de la tienda).</summary>
+    /// <summary>
+    /// Entidad de la que habla el aviso (una orden de reparación, el producto en el stock bajo, el pedido de la tienda o el
+    /// celular cuya reserva venció).
+    /// </summary>
     public Guid? EntidadId { get; private set; }
 
     public DateTimeOffset CreadaEn { get; private set; }

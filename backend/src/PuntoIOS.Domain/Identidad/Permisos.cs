@@ -49,6 +49,12 @@ public static class Permisos
     public const string CelularesVerImei = "celulares.ver_imei";
     public const string CelularesVerCostos = "celulares.ver_costos";
 
+    /// <summary>
+    /// Reservar y vender celulares (Fase 9): cobrar la seña y el saldo, extender y cancelar reservas y decidir la seña. Los
+    /// mismos roles que tienen accesorios.gestionar. Los ajustes de reservas piden además celulares.ver_costos.
+    /// </summary>
+    public const string CelularesVender = "celulares.vender";
+
     /// <summary>Accesorios de la tienda (S23.9): ver productos, variantes y su stock. Todos los roles del sistema.</summary>
     public const string AccesoriosVer = "accesorios.ver";
 
@@ -95,6 +101,7 @@ public static class Permisos
         [CelularesGestionar] = "Cargar y editar celulares en venta",
         [CelularesVerImei] = "Ver el IMEI completo de los celulares en venta (queda registrado)",
         [CelularesVerCostos] = "Ver el costo de compra, los gastos de reacondicionamiento y la ganancia estimada de los celulares en venta (con celulares.gestionar, también cargarlos)",
+        [CelularesVender] = "Reservar y vender celulares (cobrar seña y saldo)",
         [AccesoriosVer] = "Ver accesorios y su stock",
         [AccesoriosGestionar] = "Cargar y editar accesorios, sus variantes y fotos",
         [AccesoriosStock] = "Registrar ingresos y ajustes de stock",
@@ -153,6 +160,7 @@ public static class Permisos
         [CelularesGestionar] = GrupoCelulares,
         [CelularesVerImei] = GrupoCelulares,
         [CelularesVerCostos] = GrupoCelulares,
+        [CelularesVender] = GrupoCelulares,
         [AccesoriosVer] = GrupoAccesorios,
         [AccesoriosGestionar] = GrupoAccesorios,
         [AccesoriosStock] = GrupoAccesorios,

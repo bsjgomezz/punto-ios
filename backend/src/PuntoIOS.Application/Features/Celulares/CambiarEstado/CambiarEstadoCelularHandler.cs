@@ -15,8 +15,9 @@ public sealed record CambiarEstadoCelularCommand(Guid CelularId, string? NuevoEs
 /// auditoría del estado anterior y el nuevo. Publicar exige al menos una foto (409 <c>faltan_fotos</c>) y el precio de venta
 /// (409 <c>celular_sin_precio</c>). Restaurar un
 /// archivado vuelve a contar su IMEI: si mientras tanto se cargó otro celular con el mismo, 409 <c>imei_duplicado</c>.
-/// Reservado y vendido no se alcanzan ni se dejan a mano (los manejará el sistema en la Fase 9). Corre con el celular
-/// bloqueado: la transición se valida contra el estado ya confirmado y no se cruza con quitar la última foto.
+/// Reservado y vendido no se alcanzan ni se dejan a mano: 409 <c>usar_reserva</c> o <c>usar_venta</c> (Fase 9: se
+/// manejan con la reserva y la venta). Corre con el celular bloqueado: la transición se valida contra el estado ya
+/// confirmado y no se cruza con quitar la última foto, una reserva ni una venta.
 /// </summary>
 public sealed class CambiarEstadoCelularHandler(
     ICelularRepositorio celulares,
@@ -42,6 +43,12 @@ public sealed class CambiarEstadoCelularHandler(
         }
 
         var nuevo = comando.NuevoEstado;
+        // Primero manda el estado pedido; si no es reservado ni vendido, el estado actual.
+        if ((UsarLaReservaOLaVenta(nuevo) ?? UsarLaReservaOLaVenta(celular.Estado)) is { } usarOtraVia)
+        {
+            return Resultado<CelularDto>.Falla(usarOtraVia);
+        }
+
         if (!MaquinaDeEstadosDeCelular.PuedeTransicionar(celular.Estado, nuevo))
         {
             return Resultado<CelularDto>.Falla(
@@ -81,4 +88,11 @@ public sealed class CambiarEstadoCelularHandler(
 
         return Resultado<CelularDto>.Ok(await FichaDeCelular.ArmarAsync(celulares, celular, fotos, usuarioActual, ct));
     }
+
+    private static Error? UsarLaReservaOLaVenta(string estado) => estado switch
+    {
+        EstadosDeCelular.Reservado => ReservasYVentasErrores.UsarLaReserva(),
+        EstadosDeCelular.Vendido => ReservasYVentasErrores.UsarLaVenta(),
+        _ => null,
+    };
 }

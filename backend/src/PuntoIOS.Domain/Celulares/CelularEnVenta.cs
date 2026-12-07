@@ -268,6 +268,42 @@ public sealed class CelularEnVenta
         Estado = nuevoEstado;
     }
 
+    /// <summary>
+    /// Transición del sistema (Fase 9): disponible con precio → reservado. Solo la usa <see cref="ReservaDeCelular"/> al
+    /// reservar; a mano no se puede (<see cref="MaquinaDeEstadosDeCelular"/>).
+    /// </summary>
+    internal void MarcarReservado()
+    {
+        if (Estado != EstadosDeCelular.Disponible || PrecioVenta is null)
+        {
+            throw new InvalidOperationException("Solo se reserva un celular disponible y con precio de venta.");
+        }
+
+        Estado = EstadosDeCelular.Reservado;
+    }
+
+    /// <summary>Transición del sistema (Fase 9): reservado → disponible, al cancelar o vencer la reserva.</summary>
+    internal void LiberarReserva()
+    {
+        if (Estado != EstadosDeCelular.Reservado)
+        {
+            throw new InvalidOperationException("El celular no está reservado.");
+        }
+
+        Estado = EstadosDeCelular.Disponible;
+    }
+
+    /// <summary>Transición del sistema (Fase 9): disponible o reservado → vendido. Solo la usa <see cref="VentaDeCelular"/>.</summary>
+    internal void MarcarVendido()
+    {
+        if (Estado is not (EstadosDeCelular.Disponible or EstadosDeCelular.Reservado))
+        {
+            throw new InvalidOperationException("Solo se vende un celular disponible o reservado.");
+        }
+
+        Estado = EstadosDeCelular.Vendido;
+    }
+
     /// <summary>Se puede agregar una foto más: la ficha es editable y no llegó al máximo.</summary>
     public bool PuedeAgregarFoto(int cantidadActual) => EsEditable && cantidadActual < MaximoFotos;
 

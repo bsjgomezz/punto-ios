@@ -2,15 +2,15 @@ namespace PuntoIOS.Domain.Celulares;
 
 /// <summary>
 /// Estados de un celular en venta (SDD §5). Toda ficha nace "borrador". Las transiciones que se pueden hacer a mano están
-/// en <see cref="MaquinaDeEstadosDeCelular"/>; "reservado" y "vendido" los va a poner el sistema con las reservas y ventas
-/// (Fase 9), nunca a mano.
+/// en <see cref="MaquinaDeEstadosDeCelular"/>; "reservado" y "vendido" los pone el sistema con las reservas y ventas
+/// (Fase 9, <see cref="ReservaDeCelular"/> y <see cref="VentaDeCelular"/>), nunca a mano.
 /// </summary>
 public static class EstadosDeCelular
 {
     public const string Borrador = "borrador";
     public const string Disponible = "disponible";
 
-    /// <summary>Lo pone solo el sistema al reservar (Fase 9).</summary>
+    /// <summary>Lo pone solo el sistema al reservar (Fase 9); vuelve a disponible al cancelar o vencer la reserva.</summary>
     public const string Reservado = "reservado";
 
     /// <summary>Lo pone solo el sistema al vender (Fase 9). Conserva su historial.</summary>
@@ -89,8 +89,9 @@ public static class AccesoriosDeCelular
 
 /// <summary>
 /// Transiciones que el personal puede hacer a mano (S21). Todo lo que no figura acá se rechaza, incluido quedarse en el
-/// mismo estado. Hacia o desde "reservado" y "vendido" no hay transiciones manuales: las hará el sistema al reservar,
-/// liberar o vender (Fase 9), con su propia tabla de transiciones.
+/// mismo estado. Hacia o desde "reservado" y "vendido" no hay transiciones manuales: las hace el sistema (Fase 9) al
+/// reservar (disponible → reservado), cancelar o vencer la reserva (reservado → disponible) y vender (disponible o
+/// reservado → vendido), con <see cref="ReservaDeCelular"/> y <see cref="VentaDeCelular"/>.
 /// </summary>
 public static class MaquinaDeEstadosDeCelular
 {

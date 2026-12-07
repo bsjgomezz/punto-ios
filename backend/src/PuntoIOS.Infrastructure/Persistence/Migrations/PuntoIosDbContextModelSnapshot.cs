@@ -537,6 +537,220 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.ToTable("gastos_reacondicionamiento", (string)null);
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Celulares.ReservaDeCelular", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CanceladaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelada_en");
+
+                    b.Property<Guid?>("CanceladaPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelada_por_usuario_id");
+
+                    b.Property<Guid>("CelularId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("celular_id");
+
+                    b.Property<Guid>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
+                    b.Property<DateTimeOffset?>("ConvertidaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("convertida_en");
+
+                    b.Property<DateTimeOffset>("CreadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creada_en");
+
+                    b.Property<Guid?>("CreadaPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("creada_por_usuario_id");
+
+                    b.Property<DateTimeOffset?>("DecididaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decidida_en");
+
+                    b.Property<Guid?>("DecididaPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decidida_por_usuario_id");
+
+                    b.Property<string>("DestinoSena")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("destino_sena");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("MetodoPagoSena")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("metodo_pago_sena");
+
+                    b.Property<decimal>("MontoSena")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("monto_sena");
+
+                    b.Property<string>("MotivoCancelacion")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("motivo_cancelacion");
+
+                    b.Property<string>("Nota")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("nota");
+
+                    b.Property<decimal>("PrecioAcordado")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("precio_acordado");
+
+                    b.Property<DateTimeOffset>("VenceEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("vence_en");
+
+                    b.Property<DateTimeOffset?>("VencidaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("vencida_en");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CelularId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_reservas_celular_celular_id_activa")
+                        .HasFilter("estado = 'activa'");
+
+                    b.HasIndex("ClienteId");
+
+                    b.HasIndex("CelularId", "CreadaEn");
+
+                    b.HasIndex("LocalId", "DestinoSena");
+
+                    b.HasIndex("LocalId", "Estado", "VenceEn");
+
+                    b.ToTable("reservas_celular", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_reservas_celular_destino_sena", "destino_sena IN ('pendiente', 'por_decidir', 'devuelta', 'retenida', 'aplicada')");
+
+                            t.HasCheckConstraint("CK_reservas_celular_estado", "estado IN ('activa', 'convertida', 'vencida', 'cancelada')");
+
+                            t.HasCheckConstraint("CK_reservas_celular_monto_sena", "monto_sena > 0 AND monto_sena <= precio_acordado");
+                        });
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Celulares.VentaDeCelular", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CelularId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("celular_id");
+
+                    b.Property<Guid?>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
+                    b.Property<decimal?>("CostoTotalSnapshot")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("costo_total_snapshot");
+
+                    b.Property<decimal?>("GananciaSnapshot")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)")
+                        .HasColumnName("ganancia_snapshot");
+
+                    b.Property<string>("Garantia")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("garantia");
+
+                    b.Property<int?>("GarantiaDias")
+                        .HasColumnType("integer")
+                        .HasColumnName("garantia_dias");
+
+                    b.Property<DateOnly?>("GarantiaVenceEn")
+                        .HasColumnType("date")
+                        .HasColumnName("garantia_vence_en");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("MetodoPagoSaldo")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("metodo_pago_saldo");
+
+                    b.Property<decimal>("PrecioFinal")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("precio_final");
+
+                    b.Property<Guid?>("ReservaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reserva_id");
+
+                    b.Property<decimal>("Saldo")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("saldo");
+
+                    b.Property<decimal>("SenaAplicada")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("sena_aplicada");
+
+                    b.Property<DateTimeOffset>("VendidaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("vendida_en");
+
+                    b.Property<Guid?>("VendidaPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vendida_por_usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CelularId")
+                        .IsUnique();
+
+                    b.HasIndex("ClienteId");
+
+                    b.HasIndex("ReservaId")
+                        .IsUnique()
+                        .HasFilter("reserva_id IS NOT NULL");
+
+                    b.HasIndex("LocalId", "VendidaEn");
+
+                    b.ToTable("ventas_celular", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ventas_celular_precio_final", "precio_final > 0");
+
+                            t.HasCheckConstraint("CK_ventas_celular_saldo", "saldo >= 0 AND saldo = precio_final - sena_aplicada");
+
+                            t.HasCheckConstraint("CK_ventas_celular_sena_aplicada", "sena_aplicada >= 0");
+                        });
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Clientes.Cliente", b =>
                 {
                     b.Property<Guid>("Id")
@@ -938,6 +1152,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Codigo = "celulares.vender",
+                            Descripcion = "Reservar y vender celulares (cobrar seña y saldo)"
+                        },
+                        new
+                        {
                             Codigo = "accesorios.ver",
                             Descripcion = "Ver accesorios y su stock"
                         },
@@ -1203,6 +1422,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "celulares.vender"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
                             PermisoCodigo = "accesorios.ver"
                         },
                         new
@@ -1299,6 +1523,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
                             PermisoCodigo = "celulares.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
+                            PermisoCodigo = "celulares.vender"
                         },
                         new
                         {
@@ -1479,6 +1708,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
                             PermisoCodigo = "celulares.ver_costos"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "celulares.vender"
                         },
                         new
                         {
@@ -1633,6 +1867,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "celulares.vender"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "accesorios.ver"
                         },
                         new
@@ -1720,21 +1959,40 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("HorasDeReserva")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(72)
+                        .HasColumnName("horas_de_reserva");
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("nombre");
 
+                    b.Property<int>("PorcentajeSenaReserva")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(20)
+                        .HasColumnName("porcentaje_sena_reserva");
+
                     b.HasKey("Id");
 
-                    b.ToTable("locales", (string)null);
+                    b.ToTable("locales", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_locales_horas_de_reserva", "horas_de_reserva >= 1 AND horas_de_reserva <= 720");
+
+                            t.HasCheckConstraint("CK_locales_porcentaje_sena_reserva", "porcentaje_sena_reserva >= 0 AND porcentaje_sena_reserva <= 100");
+                        });
 
                     b.HasData(
                         new
                         {
                             Id = new Guid("0195a000-0000-7000-8000-0000000000a1"),
-                            Nombre = "Punto iOS"
+                            HorasDeReserva = 72,
+                            Nombre = "Punto iOS",
+                            PorcentajeSenaReserva = 20
                         });
                 });
 
@@ -2438,6 +2696,52 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("LocalId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Celulares.ReservaDeCelular", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Celulares.CelularEnVenta", null)
+                        .WithMany()
+                        .HasForeignKey("CelularId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Clientes.Cliente", null)
+                        .WithMany()
+                        .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Celulares.VentaDeCelular", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Celulares.CelularEnVenta", null)
+                        .WithMany()
+                        .HasForeignKey("CelularId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Clientes.Cliente", null)
+                        .WithMany()
+                        .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Celulares.ReservaDeCelular", null)
+                        .WithMany()
+                        .HasForeignKey("ReservaId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Clientes.Cliente", b =>

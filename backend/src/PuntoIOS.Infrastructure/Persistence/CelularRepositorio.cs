@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Celulares.Puertos;
 using PuntoIOS.Domain.Celulares;
+using PuntoIOS.Domain.Locales;
 
 namespace PuntoIOS.Infrastructure.Persistence;
 
@@ -121,6 +122,110 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
 
     public Task<GastoReacondicionamiento?> ObtenerGastoAsync(Guid celularId, Guid gastoId, CancellationToken ct) =>
         db.GastosReacondicionamiento.FirstOrDefaultAsync(g => g.CelularId == celularId && g.Id == gastoId, ct);
+
+    public Task<Local?> ObtenerLocalAsync(Guid localId, CancellationToken ct) =>
+        db.Locales.FirstOrDefaultAsync(l => l.Id == localId, ct);
+
+    public async Task<IReadOnlyDictionary<Guid, ClienteDeCelular>> ObtenerClientesAsync(
+        IEnumerable<Guid> clienteIds, CancellationToken ct)
+    {
+        var ids = clienteIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, ClienteDeCelular>();
+        }
+
+        var clientes = await db.Clientes.AsNoTracking()
+            .Where(c => ids.Contains(c.Id))
+            .Select(c => new { c.Id, c.Nombre, c.Apellido, c.Telefono, Anulada = c.AnuladaEn != null })
+            .ToListAsync(ct);
+        return clientes.ToDictionary(
+            c => c.Id,
+            c => new ClienteDeCelular(c.Id, $"{c.Nombre} {c.Apellido}".Trim(), c.Telefono, c.Anulada));
+    }
+
+    public void AgregarReserva(ReservaDeCelular reserva) => db.ReservasCelular.Add(reserva);
+
+    public void AgregarVenta(VentaDeCelular venta) => db.VentasCelular.Add(venta);
+
+    public Task<ReservaDeCelular?> ObtenerReservaActivaAsync(Guid celularId, CancellationToken ct) =>
+        db.ReservasCelular.FirstOrDefaultAsync(r => r.CelularId == celularId && r.Estado == EstadosDeReserva.Activa, ct);
+
+    public Task<ReservaDeCelular?> ObtenerReservaAsync(Guid reservaId, CancellationToken ct) =>
+        db.ReservasCelular.FirstOrDefaultAsync(r => r.Id == reservaId, ct);
+
+    public async Task<IReadOnlyList<ReservaDeCelular>> ListarUltimasReservasAsync(Guid celularId, int maximo, CancellationToken ct) =>
+        await db.ReservasCelular
+            .Where(r => r.CelularId == celularId)
+            .OrderByDescending(r => r.CreadaEn).ThenByDescending(r => r.Id)
+            .Take(maximo)
+            .ToListAsync(ct);
+
+    public Task<VentaDeCelular?> ObtenerVentaAsync(Guid celularId, CancellationToken ct) =>
+        db.VentasCelular.FirstOrDefaultAsync(v => v.CelularId == celularId, ct);
+
+    public async Task<PagedResult<ReservaConCelular>> ListarReservasAsync(string filtro, PageRequest pagina, CancellationToken ct)
+    {
+        var consulta = db.ReservasCelular.AsNoTracking()
+            .Join(db.CelularesEnVenta.AsNoTracking(), r => r.CelularId, c => c.Id, (r, c) => new { Reserva = r, Celular = c });
+
+        consulta = filtro switch
+        {
+            FiltrosDeReservas.Activas => consulta.Where(x => x.Reserva.Estado == EstadosDeReserva.Activa),
+            FiltrosDeReservas.PorDecidir => consulta.Where(x => x.Reserva.DestinoSena == DestinosDeSena.PorDecidir),
+            _ => consulta,
+        };
+
+        var ordenada = filtro switch
+        {
+            FiltrosDeReservas.Activas => consulta.OrderBy(x => x.Reserva.VenceEn).ThenBy(x => x.Reserva.Id),
+            FiltrosDeReservas.PorDecidir => consulta
+                .OrderByDescending(x => x.Reserva.CanceladaEn ?? x.Reserva.VencidaEn)
+                .ThenByDescending(x => x.Reserva.Id),
+            _ => consulta.OrderByDescending(x => x.Reserva.CreadaEn).ThenByDescending(x => x.Reserva.Id),
+        };
+
+        var total = await consulta.CountAsync(ct);
+        var items = await ordenada.Skip(pagina.Skip).Take(pagina.PageSize).ToListAsync(ct);
+        return new PagedResult<ReservaConCelular>(
+            items.Select(x => new ReservaConCelular(x.Reserva, x.Celular)).ToList(), pagina.Page, pagina.PageSize, total);
+    }
+
+    public async Task<PagedResult<VentaConCelular>> ListarVentasAsync(
+        DateTimeOffset? desde, DateTimeOffset? hasta, PageRequest pagina, CancellationToken ct)
+    {
+        var consulta = db.VentasCelular.AsNoTracking()
+            .Join(db.CelularesEnVenta.AsNoTracking(), v => v.CelularId, c => c.Id, (v, c) => new { Venta = v, Celular = c });
+        if (desde is { } inicio)
+        {
+            consulta = consulta.Where(x => x.Venta.VendidaEn >= inicio);
+        }
+
+        if (hasta is { } fin)
+        {
+            consulta = consulta.Where(x => x.Venta.VendidaEn < fin);
+        }
+
+        var total = await consulta.CountAsync(ct);
+        var items = await consulta
+            .OrderByDescending(x => x.Venta.VendidaEn).ThenByDescending(x => x.Venta.Id)
+            .Skip(pagina.Skip).Take(pagina.PageSize)
+            .ToListAsync(ct);
+        return new PagedResult<VentaConCelular>(
+            items.Select(x => new VentaConCelular(x.Venta, x.Celular)).ToList(), pagina.Page, pagina.PageSize, total);
+    }
+
+    public async Task<IReadOnlyList<ReservaPorVencer>> ListarReservasVencidasAsync(
+        DateTimeOffset ahora, int maximo, CancellationToken ct) =>
+        await db.ReservasCelular.AsNoTracking()
+            .Where(r => r.Estado == EstadosDeReserva.Activa && r.VenceEn < ahora)
+            .OrderBy(r => r.VenceEn).ThenBy(r => r.Id)
+            .Take(maximo)
+            .Select(r => new ReservaPorVencer(r.Id, r.CelularId))
+            .ToListAsync(ct);
+
+    public Task BloquearReservaAsync(Guid reservaId, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT id FROM reservas_celular WHERE id = {reservaId} FOR UPDATE", ct);
 
     public Task GuardarCambiosAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 

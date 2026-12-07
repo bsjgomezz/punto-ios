@@ -9,10 +9,24 @@ internal sealed class LocalConfiguration : IEntityTypeConfiguration<Local>
 {
     public void Configure(EntityTypeBuilder<Local> builder)
     {
-        builder.ToTable("locales");
+        builder.ToTable("locales", t =>
+        {
+            t.HasCheckConstraint(
+                "CK_locales_porcentaje_sena_reserva",
+                $"porcentaje_sena_reserva >= {Local.PorcentajeSenaMinimo} AND porcentaje_sena_reserva <= {Local.PorcentajeSenaMaximo}");
+            t.HasCheckConstraint(
+                "CK_locales_horas_de_reserva",
+                $"horas_de_reserva >= {Local.HorasDeReservaMinimas} AND horas_de_reserva <= {Local.HorasDeReservaMaximas}");
+        });
         builder.HasKey(l => l.Id);
         builder.Property(l => l.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(l => l.Nombre).HasColumnName("nombre").HasMaxLength(100).IsRequired();
+
+        // Ajustes de reservas de celulares (Fase 9). El valor por defecto de la columna completa el local que ya existe.
+        builder.Property(l => l.PorcentajeSenaReserva).HasColumnName("porcentaje_sena_reserva")
+            .HasDefaultValue(Local.PorcentajeSenaPorDefecto);
+        builder.Property(l => l.HorasDeReserva).HasColumnName("horas_de_reserva")
+            .HasDefaultValue(Local.HorasDeReservaPorDefecto);
 
         builder.HasData(new Local(LocalesDeSistema.PrincipalId, LocalesDeSistema.PrincipalNombre));
     }

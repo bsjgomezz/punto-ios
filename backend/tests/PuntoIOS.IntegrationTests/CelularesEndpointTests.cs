@@ -145,7 +145,7 @@ public class CelularesEndpointTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.Equal(HttpStatusCode.OK, (await CambiarEstadoAsync(admin, celular.Id, "oculto")).StatusCode);
         var vendido = await CambiarEstadoAsync(admin, celular.Id, "vendido");
         Assert.Equal(HttpStatusCode.Conflict, vendido.StatusCode);
-        Assert.Equal("transicion_invalida", await CodigoAsync(vendido));
+        Assert.Equal("usar_venta", await CodigoAsync(vendido));
 
         var historial = await admin.GetFromJsonAsync<PagedResult<RegistroHistorialDto>>($"{Ruta}/{celular.Id}/historial");
         Assert.Equal(

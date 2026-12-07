@@ -48,6 +48,10 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<GastoReacondicionamiento> GastosReacondicionamiento => Set<GastoReacondicionamiento>();
 
+    public DbSet<ReservaDeCelular> ReservasCelular => Set<ReservaDeCelular>();
+
+    public DbSet<VentaDeCelular> VentasCelular => Set<VentaDeCelular>();
+
     public DbSet<Producto> Productos => Set<Producto>();
 
     public DbSet<VarianteDeProducto> VariantesProducto => Set<VarianteDeProducto>();
@@ -84,6 +88,8 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<CelularEnVenta>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<FotoCelular>().HasQueryFilter(f => f.LocalId == LocalActualId);
         modelBuilder.Entity<GastoReacondicionamiento>().HasQueryFilter(g => g.LocalId == LocalActualId);
+        modelBuilder.Entity<ReservaDeCelular>().HasQueryFilter(r => r.LocalId == LocalActualId);
+        modelBuilder.Entity<VentaDeCelular>().HasQueryFilter(v => v.LocalId == LocalActualId);
         modelBuilder.Entity<Producto>().HasQueryFilter(p => p.LocalId == LocalActualId);
         modelBuilder.Entity<VarianteDeProducto>().HasQueryFilter(v => v.LocalId == LocalActualId);
         modelBuilder.Entity<MovimientoDeStock>().HasQueryFilter(m => m.LocalId == LocalActualId);

@@ -164,8 +164,8 @@ public class CelularesHandlersTests
     }
 
     [Theory]
-    [InlineData(EstadosDeCelular.Vendido, "transicion_invalida")]
-    [InlineData(EstadosDeCelular.Reservado, "transicion_invalida")]
+    [InlineData(EstadosDeCelular.Vendido, "usar_venta")]
+    [InlineData(EstadosDeCelular.Reservado, "usar_reserva")]
     [InlineData(EstadosDeCelular.Oculto, "transicion_invalida")]
     [InlineData("perdido", "estado_invalido")]
     public async Task Rechaza_estados_y_transiciones_no_permitidas(string nuevo, string codigo)

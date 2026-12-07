@@ -2,6 +2,7 @@ using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Celulares.Puertos;
 using PuntoIOS.Domain.Celulares;
+using PuntoIOS.Domain.Locales;
 
 namespace PuntoIOS.UnitTests.Celulares;
 
@@ -16,6 +17,18 @@ internal sealed class CelularRepoEnMemoria : ICelularRepositorio
     public int Guardados { get; private set; }
 
     public int Bloqueos { get; private set; }
+
+    public List<ReservaDeCelular> Reservas { get; } = [];
+
+    public List<VentaDeCelular> Ventas { get; } = [];
+
+    /// <summary>Fichas de cliente que "existen" (id → nombre, teléfono y si está anulada).</summary>
+    public Dictionary<Guid, ClienteDeCelular> Clientes { get; } = [];
+
+    public List<Local> Locales { get; } = [];
+
+    /// <summary>Ids de las reservas bloqueadas, en orden.</summary>
+    public List<Guid> ReservasBloqueadas { get; } = [];
 
     public Task<CelularEnVenta?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
         Task.FromResult(Celulares.FirstOrDefault(c => c.Id == id));
@@ -72,6 +85,82 @@ internal sealed class CelularRepoEnMemoria : ICelularRepositorio
 
     public Task<GastoReacondicionamiento?> ObtenerGastoAsync(Guid celularId, Guid gastoId, CancellationToken ct) =>
         Task.FromResult(Gastos.FirstOrDefault(g => g.CelularId == celularId && g.Id == gastoId));
+
+    public Task<Local?> ObtenerLocalAsync(Guid localId, CancellationToken ct) =>
+        Task.FromResult(Locales.FirstOrDefault(l => l.Id == localId));
+
+    public Task<IReadOnlyDictionary<Guid, ClienteDeCelular>> ObtenerClientesAsync(IEnumerable<Guid> clienteIds, CancellationToken ct)
+    {
+        IReadOnlyDictionary<Guid, ClienteDeCelular> encontrados = clienteIds.Distinct()
+            .Where(Clientes.ContainsKey)
+            .ToDictionary(id => id, id => Clientes[id]);
+        return Task.FromResult(encontrados);
+    }
+
+    public void AgregarReserva(ReservaDeCelular reserva) => Reservas.Add(reserva);
+
+    public void AgregarVenta(VentaDeCelular venta) => Ventas.Add(venta);
+
+    public Task<ReservaDeCelular?> ObtenerReservaActivaAsync(Guid celularId, CancellationToken ct) =>
+        Task.FromResult(Reservas.FirstOrDefault(r => r.CelularId == celularId && r.EstaActiva));
+
+    public Task<ReservaDeCelular?> ObtenerReservaAsync(Guid reservaId, CancellationToken ct) =>
+        Task.FromResult(Reservas.FirstOrDefault(r => r.Id == reservaId));
+
+    public Task<IReadOnlyList<ReservaDeCelular>> ListarUltimasReservasAsync(Guid celularId, int maximo, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ReservaDeCelular>>(Reservas
+            .Where(r => r.CelularId == celularId)
+            .Select((r, i) => (r, i))
+            .OrderByDescending(x => x.r.CreadaEn).ThenByDescending(x => x.i)
+            .Take(maximo)
+            .Select(x => x.r)
+            .ToList());
+
+    public Task<VentaDeCelular?> ObtenerVentaAsync(Guid celularId, CancellationToken ct) =>
+        Task.FromResult(Ventas.FirstOrDefault(v => v.CelularId == celularId));
+
+    public Task<PagedResult<ReservaConCelular>> ListarReservasAsync(string filtro, PageRequest pagina, CancellationToken ct)
+    {
+        var filas = Reservas
+            .Where(r => filtro switch
+            {
+                FiltrosDeReservas.Activas => r.EstaActiva,
+                FiltrosDeReservas.PorDecidir => r.DestinoSena == DestinosDeSena.PorDecidir,
+                _ => true,
+            })
+            .Select(r => new ReservaConCelular(r, Celulares.Single(c => c.Id == r.CelularId)));
+        var ordenadas = (filtro == FiltrosDeReservas.Activas
+            ? filas.OrderBy(f => f.Reserva.VenceEn)
+            : filas.OrderByDescending(f => f.Reserva.CreadaEn)).ToList();
+        return Task.FromResult(new PagedResult<ReservaConCelular>(
+            ordenadas.Skip(pagina.Skip).Take(pagina.PageSize).ToList(), pagina.Page, pagina.PageSize, ordenadas.Count));
+    }
+
+    public Task<PagedResult<VentaConCelular>> ListarVentasAsync(
+        DateTimeOffset? desde, DateTimeOffset? hasta, PageRequest pagina, CancellationToken ct)
+    {
+        var filas = Ventas
+            .Where(v => (desde is null || v.VendidaEn >= desde) && (hasta is null || v.VendidaEn < hasta))
+            .OrderByDescending(v => v.VendidaEn)
+            .Select(v => new VentaConCelular(v, Celulares.Single(c => c.Id == v.CelularId)))
+            .ToList();
+        return Task.FromResult(new PagedResult<VentaConCelular>(
+            filas.Skip(pagina.Skip).Take(pagina.PageSize).ToList(), pagina.Page, pagina.PageSize, filas.Count));
+    }
+
+    public Task<IReadOnlyList<ReservaPorVencer>> ListarReservasVencidasAsync(DateTimeOffset ahora, int maximo, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ReservaPorVencer>>(Reservas
+            .Where(r => r.EstaActiva && r.VenceEn < ahora)
+            .OrderBy(r => r.VenceEn)
+            .Take(maximo)
+            .Select(r => new ReservaPorVencer(r.Id, r.CelularId))
+            .ToList());
+
+    public Task BloquearReservaAsync(Guid reservaId, CancellationToken ct)
+    {
+        ReservasBloqueadas.Add(reservaId);
+        return Task.CompletedTask;
+    }
 
     public Task GuardarCambiosAsync(CancellationToken ct)
     {

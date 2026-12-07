@@ -9,8 +9,11 @@ public static class EntidadesAuditadas
     public const string Dispositivo = "dispositivo";
     public const string Reparacion = "reparacion";
 
-    /// <summary>Celular en venta (catálogo de celulares).</summary>
+    /// <summary>Celular en venta (catálogo de celulares), con sus reservas y su venta (Fase 9).</summary>
     public const string Celular = "celular";
+
+    /// <summary>Local: los ajustes de las reservas de celulares (Fase 9).</summary>
+    public const string Local = "local";
 
     /// <summary>Rol del personal, con sus permisos (S23.7).</summary>
     public const string Rol = "rol";
@@ -153,6 +156,40 @@ public static class AccionesAuditadas
     /// (vencimiento) y "motivo".
     /// </summary>
     public const string Vencido = "vencido";
+
+    /// <summary>
+    /// Se reservó el celular (Fase 9). Cambios: "reserva" (id), "cliente" (id), "precio_acordado", "monto_sena",
+    /// "metodo_pago_sena", "vence_en" y "estado" (disponible → reservado).
+    /// </summary>
+    public const string Reservado = "reservado";
+
+    /// <summary>Se cambió el vencimiento de la reserva activa. Cambios: "reserva" (id) y "vence_en" (anterior y nuevo).</summary>
+    public const string ReservaExtendida = "reserva_extendida";
+
+    /// <summary>
+    /// El personal canceló la reserva. Cambios: "reserva" (id), "motivo", "monto_sena", "destino_sena" (pendiente →
+    /// por_decidir) y "estado" (reservado → disponible).
+    /// </summary>
+    public const string ReservaCancelada = "reserva_cancelada";
+
+    /// <summary>
+    /// El vigilante venció la reserva (sin usuario). Cambios: "reserva" (id), "monto_sena", "destino_sena" (pendiente →
+    /// por_decidir) y, si el celular seguía reservado, "estado" (reservado → disponible).
+    /// </summary>
+    public const string ReservaVencida = "reserva_vencida";
+
+    /// <summary>Se devolvió la seña de una reserva vencida o cancelada. Cambios: "reserva" (id), "monto_sena" y "destino_sena".</summary>
+    public const string SenaDevuelta = "sena_devuelta";
+
+    /// <summary>Se retuvo la seña de una reserva vencida o cancelada. Cambios: "reserva" (id), "monto_sena" y "destino_sena".</summary>
+    public const string SenaRetenida = "sena_retenida";
+
+    /// <summary>
+    /// Se vendió el celular (Fase 9). Cambios: "venta" (id), "cliente" (id o vacío), "reserva" (id, si venía de una),
+    /// "precio_final", "sena_aplicada", "saldo", "metodo_pago_saldo", "garantia" y "estado" (anterior → vendido). Sin
+    /// costos (son sensibles).
+    /// </summary>
+    public const string Vendido = "vendido";
 }
 
 /// <summary>

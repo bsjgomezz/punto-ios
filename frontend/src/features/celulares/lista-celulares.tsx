@@ -2,15 +2,31 @@ import Link from "next/link";
 import { formatearMonto } from "@/features/reparaciones/api";
 import { nombreDeEstadoCelular, nombreDeEstadoFisico, type CelularResumen } from "./api";
 import { MiniaturaCelular } from "./miniatura-celular";
+import { textoDeVencimientoDeReserva } from "./reservas-api";
 
 /**
  * Filas de celulares: portada, modelo con almacenamiento y color, estado físico, precio de venta y estado. Cada fila entera es un solo
- * enlace a la ficha (igual que el listado de reparaciones); su nombre accesible empieza con el modelo.
+ * enlace a la ficha (igual que el listado de reparaciones); su nombre accesible empieza con el modelo. Los reservados
+ * suman al chip "vence en X h" si se conoce el vencimiento de su reserva (`vencimientos`: id del celular → venceEn,
+ * contado contra `ahora`, en ms).
  */
-export function ListaCelulares({ celulares, token }: { celulares: CelularResumen[]; token: string | null }) {
+export function ListaCelulares({
+  celulares,
+  token,
+  vencimientos = {},
+  ahora = 0,
+}: {
+  celulares: CelularResumen[];
+  token: string | null;
+  vencimientos?: Record<string, string>;
+  ahora?: number;
+}) {
   return (
     <ul className="client-list">
-      {celulares.map((c) => (
+      {celulares.map((c) => {
+        const venceEn = c.estado === "reservado" ? vencimientos[c.id] : undefined;
+        const vence = venceEn ? textoDeVencimientoDeReserva(venceEn, ahora) : null;
+        return (
         <li key={c.id}>
           <Link className="orden-row" href={`/celulares/${c.id}`}>
             {c.portadaFotoId && token ? (
@@ -36,10 +52,17 @@ export function ListaCelulares({ celulares, token }: { celulares: CelularResumen
             </span>{" "}
             <span className="estado-chip" data-estado={c.estado}>
               {nombreDeEstadoCelular(c.estado)}
+              {vence && (
+                <span className="reserva-vence" data-vencido={vence === "vencida" || undefined}>
+                  {" · "}
+                  {vence}
+                </span>
+              )}
             </span>
           </Link>
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }

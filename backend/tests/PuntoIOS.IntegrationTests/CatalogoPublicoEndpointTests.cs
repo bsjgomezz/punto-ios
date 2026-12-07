@@ -84,7 +84,10 @@ public class CatalogoPublicoEndpointTests(PostgresFixture postgres) : IClassFixt
         await db.Database.ExecuteSqlRawAsync(sql, parametros);
     }
 
-    /// <summary>Reservado y vendido todavía no tienen transición manual (Fase 9): se ponen directo en la base.</summary>
+    /// <summary>
+    /// Reservado y vendido no tienen transición manual: acá se ponen directo en la base para probar solo el catálogo (el
+    /// recorrido real con reserva y venta está en <c>ReservasYVentasCelularesEndpointTests</c>).
+    /// </summary>
     private static Task ForzarEstadoAsync(TestApi api, Guid celularId, string estado) =>
         SqlAsync(api, "UPDATE celulares_en_venta SET estado = {0} WHERE id = {1}", estado, celularId);
 

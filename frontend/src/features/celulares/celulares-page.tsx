@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { BackLink } from "@/components/back-link";
@@ -11,9 +12,20 @@ import { ApiError } from "@/lib/api/client";
 import { ESTADOS_DE_CELULAR, crearCelular, listarCelulares, type CelularResumen } from "./api";
 import { CelularForm } from "./celular-form";
 import { ListaCelulares } from "./lista-celulares";
+import { listarReservas } from "./reservas-api";
+
+/** Reservas activas que se leen para mostrar el "vence en X h" de los reservados (el máximo que acepta el backend). */
+const RESERVAS_PARA_VENCIMIENTOS = 100;
 
 type Resultado =
-  | { clave: string; kind: "listo"; pagina: Pagina<CelularResumen> }
+  | {
+      clave: string;
+      kind: "listo";
+      pagina: Pagina<CelularResumen>;
+      /** Id del celular → vencimiento de su reserva activa. */
+      vencimientos: Record<string, string>;
+      ahora: number;
+    }
   | { clave: string; kind: "sinPermiso" }
   | { clave: string; kind: "error" };
 
@@ -39,11 +51,26 @@ export function CelularesPage() {
 
     user
       .getIdToken()
-      .then((t) => {
+      .then(async (t) => {
         setToken(t);
-        return listarCelulares(t, consulta, controller.signal);
+        const pagina = await listarCelulares(t, consulta, controller.signal);
+        // Con reservados en la página se leen las reservas activas para su vencimiento; si fallan, el chip va sin él.
+        const vencimientos: Record<string, string> = {};
+        if (pagina.items.some((c) => c.estado === "reservado")) {
+          try {
+            const reservas = await listarReservas(
+              t,
+              { estado: "activas", page: 1, pageSize: RESERVAS_PARA_VENCIMIENTOS },
+              controller.signal,
+            );
+            for (const r of reservas.items) if (r.celularId && r.venceEn) vencimientos[r.celularId] = r.venceEn;
+          } catch (error) {
+            if (controller.signal.aborted) throw error;
+          }
+        }
+        return { pagina, vencimientos };
       })
-      .then((pagina) => setResultado({ clave, kind: "listo", pagina }))
+      .then(({ pagina, vencimientos }) => setResultado({ clave, kind: "listo", pagina, vencimientos, ahora: Date.now() }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         setResultado({ clave, kind: error instanceof ApiError && error.status === 403 ? "sinPermiso" : "error" });
@@ -79,11 +106,16 @@ export function CelularesPage() {
 
       <div className="section-head">
         <h1 className="page-title">Celulares</h1>
-        {puedeCargar && !cargando && (
-          <button type="button" className="btn" onClick={() => setCargando(true)}>
-            Cargar celular
-          </button>
-        )}
+        <div className="form-actions">
+          <Link href="/celulares/reservas" className="btn btn-quiet">
+            Reservas y ventas
+          </Link>
+          {puedeCargar && !cargando && (
+            <button type="button" className="btn" onClick={() => setCargando(true)}>
+              Cargar celular
+            </button>
+          )}
+        </div>
       </div>
 
       {cargando && (
@@ -162,7 +194,12 @@ export function CelularesPage() {
           </p>
 
           <div aria-busy={actualizando}>
-            <ListaCelulares celulares={pagina.items} token={token} />
+            <ListaCelulares
+              celulares={pagina.items}
+              token={token}
+              vencimientos={resultado?.kind === "listo" ? resultado.vencimientos : {}}
+              ahora={resultado?.kind === "listo" ? resultado.ahora : 0}
+            />
           </div>
 
           {pagina.totalPages > 1 && (

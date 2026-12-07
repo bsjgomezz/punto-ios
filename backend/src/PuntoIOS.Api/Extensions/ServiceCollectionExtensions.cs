@@ -19,7 +19,9 @@ using PuntoIOS.Application.Features.Celulares.ConsultarCelulares;
 using PuntoIOS.Application.Features.Celulares.Costos;
 using PuntoIOS.Application.Features.Celulares.CrearCelular;
 using PuntoIOS.Application.Features.Celulares.Fotos;
+using PuntoIOS.Application.Features.Celulares.Reservas;
 using PuntoIOS.Application.Features.Celulares.RevelarImei;
+using PuntoIOS.Application.Features.Celulares.Ventas;
 using PuntoIOS.Application.Features.Clientes.ActualizarCliente;
 using PuntoIOS.Application.Features.Clientes.BuscarClientes;
 using PuntoIOS.Application.Features.Clientes.CrearCliente;
@@ -171,6 +173,20 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CambiarCostoCompraHandler>();
         services.AddScoped<AgregarGastoHandler>();
         services.AddScoped<EliminarGastoHandler>();
+
+        // Reservas y ventas de celulares (Fase 9): las opciones del vigilante de vencidas (sección "ReservasDeCelulares")
+        // y el vigilante los registra AddReservasDeCelulares.
+        services.AddScoped<NotificadorDeReservas>();
+        services.AddScoped<ObtenerAjustesDeReservasHandler>();
+        services.AddScoped<CambiarAjustesDeReservasHandler>();
+        services.AddScoped<ReservarCelularHandler>();
+        services.AddScoped<ExtenderReservaHandler>();
+        services.AddScoped<CancelarReservaHandler>();
+        services.AddScoped<DecidirSenaHandler>();
+        services.AddScoped<ListarReservasHandler>();
+        services.AddScoped<VencerReservasHandler>();
+        services.AddScoped<VenderCelularHandler>();
+        services.AddScoped<ListarVentasHandler>();
 
         // Accesorios (S23.9): productos, variantes, stock (con su aviso de stock bajo) y fotos.
         services.AddScoped<ListarProductosHandler>();

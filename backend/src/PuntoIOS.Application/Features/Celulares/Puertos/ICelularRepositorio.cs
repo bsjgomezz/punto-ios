@@ -1,5 +1,6 @@
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Domain.Celulares;
+using PuntoIOS.Domain.Locales;
 
 namespace PuntoIOS.Application.Features.Celulares.Puertos;
 
@@ -13,7 +14,36 @@ public sealed record FiltroDeCelulares(string? Texto, string? Estado);
 /// <summary>Portada de un celular (su primera foto sin quitar, según el orden de las fotos) y cuántas fotos tiene.</summary>
 public sealed record PortadaDeCelular(Guid CelularId, Guid FotoId, int CantidadFotos);
 
-/// <summary>Puerto de persistencia del catálogo de celulares. Siempre opera sobre el local actual.</summary>
+/// <summary>
+/// Datos de la ficha de cliente que muestran las reservas y las ventas (Fase 9): nombre y apellido juntos, teléfono y si
+/// está anulada (no se puede reservar ni vender a una ficha anulada).
+/// </summary>
+public sealed record ClienteDeCelular(Guid Id, string Nombre, string Telefono, bool Anulada);
+
+/// <summary>Filtros del listado de reservas (Fase 9): <c>activas</c>, <c>por_decidir</c> o <c>todas</c>.</summary>
+public static class FiltrosDeReservas
+{
+    public const string Activas = "activas";
+    public const string PorDecidir = "por_decidir";
+    public const string Todas = "todas";
+
+    public static bool EsValido(string? filtro) => filtro is Activas or PorDecidir or Todas;
+}
+
+/// <summary>Una reserva con su celular, para el listado.</summary>
+public sealed record ReservaConCelular(ReservaDeCelular Reserva, CelularEnVenta Celular);
+
+/// <summary>Una venta con su celular, para el listado.</summary>
+public sealed record VentaConCelular(VentaDeCelular Venta, CelularEnVenta Celular);
+
+/// <summary>Reserva activa con el vencimiento pasado (candidata del vigilante) y su celular.</summary>
+public sealed record ReservaPorVencer(Guid ReservaId, Guid CelularId);
+
+/// <summary>
+/// Puerto de persistencia del catálogo de celulares, sus reservas y sus ventas (Fase 9). Siempre opera sobre el local
+/// actual. Orden fijo de los bloqueos: primero el celular (<see cref="EjecutarConCelularBloqueadoAsync{T}"/>), después la
+/// reserva (<see cref="BloquearReservaAsync"/>).
+/// </summary>
 public interface ICelularRepositorio
 {
     Task<CelularEnVenta?> ObtenerPorIdAsync(Guid id, CancellationToken ct);
@@ -59,6 +89,46 @@ public interface ICelularRepositorio
 
     /// <summary>Gasto del celular, o null.</summary>
     Task<GastoReacondicionamiento?> ObtenerGastoAsync(Guid celularId, Guid gastoId, CancellationToken ct);
+
+    /// <summary>El local con sus ajustes de reservas (seguido: se puede cambiar y guardar), o null si no existe.</summary>
+    Task<Local?> ObtenerLocalAsync(Guid localId, CancellationToken ct);
+
+    /// <summary>Datos de las fichas de cliente indicadas (también las anuladas), en una sola consulta. Las inexistentes no figuran.</summary>
+    Task<IReadOnlyDictionary<Guid, ClienteDeCelular>> ObtenerClientesAsync(IEnumerable<Guid> clienteIds, CancellationToken ct);
+
+    void AgregarReserva(ReservaDeCelular reserva);
+
+    void AgregarVenta(VentaDeCelular venta);
+
+    /// <summary>La reserva activa del celular (hay a lo sumo una), o null.</summary>
+    Task<ReservaDeCelular?> ObtenerReservaActivaAsync(Guid celularId, CancellationToken ct);
+
+    Task<ReservaDeCelular?> ObtenerReservaAsync(Guid reservaId, CancellationToken ct);
+
+    /// <summary>Las últimas <paramref name="maximo"/> reservas del celular, de la más nueva a la más vieja.</summary>
+    Task<IReadOnlyList<ReservaDeCelular>> ListarUltimasReservasAsync(Guid celularId, int maximo, CancellationToken ct);
+
+    /// <summary>La venta del celular (hay a lo sumo una), o null.</summary>
+    Task<VentaDeCelular?> ObtenerVentaAsync(Guid celularId, CancellationToken ct);
+
+    /// <summary>
+    /// Reservas con su celular según <paramref name="filtro"/> (<see cref="FiltrosDeReservas"/>): activas, la que vence
+    /// primero adelante; por decidir y todas, de la más reciente a la más vieja.
+    /// </summary>
+    Task<PagedResult<ReservaConCelular>> ListarReservasAsync(string filtro, PageRequest pagina, CancellationToken ct);
+
+    /// <summary>Ventas con su celular vendidas en [<paramref name="desde"/>, <paramref name="hasta"/>), la más nueva primero.</summary>
+    Task<PagedResult<VentaConCelular>> ListarVentasAsync(
+        DateTimeOffset? desde, DateTimeOffset? hasta, PageRequest pagina, CancellationToken ct);
+
+    /// <summary>Hasta <paramref name="maximo"/> reservas activas con el vencimiento pasado, la que venció antes primero.</summary>
+    Task<IReadOnlyList<ReservaPorVencer>> ListarReservasVencidasAsync(DateTimeOffset ahora, int maximo, CancellationToken ct);
+
+    /// <summary>
+    /// <c>SELECT … FOR UPDATE</c> sobre la reserva. Solo adentro de <see cref="EjecutarConCelularBloqueadoAsync{T}"/>, con
+    /// el celular ya bloqueado (orden fijo: celular y después reserva).
+    /// </summary>
+    Task BloquearReservaAsync(Guid reservaId, CancellationToken ct);
 
     Task GuardarCambiosAsync(CancellationToken ct);
 }

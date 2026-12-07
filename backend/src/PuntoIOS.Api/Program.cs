@@ -9,6 +9,7 @@ using PuntoIOS.Api.Configuration;
 using PuntoIOS.Api.Extensions;
 using PuntoIOS.Api.Health;
 using PuntoIOS.Api.MiCuenta;
+using PuntoIOS.Api.Celulares;
 using PuntoIOS.Api.Pedidos;
 using PuntoIOS.Api.PedidosWeb;
 using PuntoIOS.Api.Sesion;
@@ -92,6 +93,7 @@ builder.Services.AddLimitesDeSesion();
 builder.Services.AddLimitesDePedidosWeb();
 builder.Services.AddLimitesDeMiCuenta();
 builder.Services.AddPedidosDeLaTienda();
+builder.Services.AddReservasDeCelulares();
 
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresReadyCheck>("postgres", tags: ["ready"]);

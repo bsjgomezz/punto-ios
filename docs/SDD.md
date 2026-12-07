@@ -154,6 +154,14 @@ Cada transición exige permiso, se audita (quién, cuándo, desde/hacia) y puede
 - Al convertir reserva en venta, la seña **se aplica como pago de esa venta**, no se registra otra vez como ingreso.
 - En offline, reservar o vender queda **Pendiente de confirmación** hasta que el backend confirme disponibilidad.
 
+### 8bis. Reservas con seña y venta de celulares (Fase 9, S24–S26)
+
+- Contrato: `docs/planes/F9-reservas-y-venta-de-celulares.md`. Solo el personal reserva y vende (`celulares.vender`: Admin, Admin2, Gestión, Recepción/Ventas). Ajustes por local (`locales.porcentaje_sena_reserva` 0–100, por defecto 20; `locales.horas_de_reserva` 1–720, por defecto 72), editables con `celulares.vender` + `celulares.ver_costos`.
+- `reservas_celular`: precio copiado al reservar, seña > 0 y ≤ precio, vencimiento futuro y ≤ creada + 30 días. Estados `activa` → `convertida` / `vencida` / `cancelada`; `destino_sena` `pendiente` → `por_decidir` → `devuelta` | `retenida` (una sola vez), o `aplicada` al vender. Índice único filtrado `IX_reservas_celular_celular_id_activa` (una activa por celular).
+- `ventas_celular`: una por celular; `saldo = precio_final − sena_aplicada` (la seña no se vuelve a contar como ingreso); garantía con su vencimiento, costo total (compra + gastos; null sin costo de compra) y ganancia copiados al vender. Costo y ganancia solo con `celulares.ver_costos`.
+- Concurrencia: toda mutación corre en una transacción con `SELECT … FOR UPDATE` sobre el celular y después sobre la reserva (orden fijo). El vigilante `VigilanteDeReservasVencidas` (sección `ReservasDeCelulares`, cada 5 min) vence cada reserva en su propia transacción y la vuelve a mirar ya bloqueada; avisa `reserva_vencida` a quienes tienen `celulares.vender`. El cambio de estado manual hacia o desde reservado/vendido responde 409 `usar_reserva` / `usar_venta`.
+- Auditoría en `celular`: `reservado`, `reserva_extendida`, `reserva_cancelada`, `reserva_vencida`, `sena_devuelta`, `sena_retenida`, `vendido` (con montos, sin costos); los ajustes, en `local` (`editado`).
+
 ## 9. Finanzas
 
 - `decimal` en C#, `NUMERIC(18,2)` (o la escala definida por ADR) en PostgreSQL. Nunca `float`/`double`.

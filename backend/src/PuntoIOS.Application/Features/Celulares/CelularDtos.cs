@@ -16,7 +16,9 @@ public sealed record FotoCelularDto(Guid Id, DateTimeOffset CreadoEn)
 /// a mano desde el actual. <c>Editable</c>: si se pueden cambiar los datos y las fotos (borrador, disponible u oculto).
 /// <c>Fotos</c>: en el orden de carga; la primera es la portada. <c>PrecioVenta</c>: en pesos (null = sin precio), lo ve
 /// todo el personal. <c>Costos</c>: costo de compra, gastos y rentabilidad; null si quien consulta no tiene el permiso
-/// celulares.ver_costos. Es una vista interna: el catálogo público (S23) tendrá su propio DTO.
+/// celulares.ver_costos. Es una vista interna: el catálogo público (S23) tiene su propio DTO. Fase 9: <c>ReservaActiva</c>
+/// (null si no hay), <c>Venta</c> (null si no se vendió) y <c>Reservas</c> (historial corto: las últimas 5, de la más nueva
+/// a la más vieja, incluida la activa).
 /// </summary>
 public sealed record CelularDto(
     Guid Id,
@@ -36,10 +38,19 @@ public sealed record CelularDto(
     bool Editable,
     IReadOnlyList<FotoCelularDto> Fotos,
     DateTimeOffset CreadoEn,
-    CostosCelularDto? Costos)
+    CostosCelularDto? Costos,
+    ReservaDto? ReservaActiva,
+    VentaDto? Venta,
+    IReadOnlyList<ReservaDto> Reservas)
 {
     /// <param name="costos">Solo para quien tiene celulares.ver_costos; si no, null.</param>
-    public static CelularDto Desde(CelularEnVenta c, IReadOnlyList<FotoCelular> fotos, CostosCelularDto? costos) =>
+    public static CelularDto Desde(
+        CelularEnVenta c,
+        IReadOnlyList<FotoCelular> fotos,
+        CostosCelularDto? costos,
+        ReservaDto? reservaActiva = null,
+        VentaDto? venta = null,
+        IReadOnlyList<ReservaDto>? reservas = null) =>
         new(
             c.Id,
             c.Marca,
@@ -58,7 +69,10 @@ public sealed record CelularDto(
             c.EsEditable,
             fotos.Select(FotoCelularDto.Desde).ToList(),
             c.CreadoEn,
-            costos);
+            costos,
+            reservaActiva,
+            venta,
+            reservas ?? []);
 }
 
 public sealed record GastoReacondicionamientoDto(Guid Id, string Concepto, decimal Monto, DateTimeOffset CreadoEn)
@@ -96,9 +110,15 @@ public sealed record CostosCelularDto(
     }
 }
 
-/// <summary>Arma la ficha completa; los costos solo si quien consulta tiene el permiso celulares.ver_costos.</summary>
+/// <summary>
+/// Arma la ficha completa: los costos (y el costo y la ganancia de la venta) solo si quien consulta tiene el permiso
+/// celulares.ver_costos; la reserva activa, la venta y las últimas reservas (Fase 9) siempre.
+/// </summary>
 internal static class FichaDeCelular
 {
+    /// <summary>Cuántas reservas lleva el historial corto de la ficha.</summary>
+    public const int ReservasEnLaFicha = 5;
+
     public static bool PuedeVerCostos(ICurrentUserAccessor usuarioActual) =>
         usuarioActual.GetCurrentUser()?.Permisos?.Contains(Permisos.CelularesVerCostos) == true;
 
@@ -109,10 +129,32 @@ internal static class FichaDeCelular
         ICurrentUserAccessor usuarioActual,
         CancellationToken ct)
     {
-        var costos = PuedeVerCostos(usuarioActual)
+        var verCostos = PuedeVerCostos(usuarioActual);
+        var costos = verCostos
             ? CostosCelularDto.Desde(celular, await celulares.ListarGastosAsync(celular.Id, ct))
             : null;
-        return CelularDto.Desde(celular, fotos, costos);
+
+        // Hay a lo sumo una reserva activa y es siempre la más nueva: mientras está activa no se puede crear otra.
+        var reservas = await celulares.ListarUltimasReservasAsync(celular.Id, ReservasEnLaFicha, ct);
+        var venta = celular.Estado == EstadosDeCelular.Vendido ? await celulares.ObtenerVentaAsync(celular.Id, ct) : null;
+        var clienteIds = reservas.Select(r => r.ClienteId).ToList();
+        if (venta?.ClienteId is { } clienteDeLaVenta)
+        {
+            clienteIds.Add(clienteDeLaVenta);
+        }
+
+        var clientes = clienteIds.Count == 0
+            ? new Dictionary<Guid, ClienteDeCelular>()
+            : await celulares.ObtenerClientesAsync(clienteIds, ct);
+        var reservasDto = reservas.Select(r => ReservaDto.Desde(r, clientes)).ToList();
+        var activa = reservas.FirstOrDefault(r => r.EstaActiva);
+        return CelularDto.Desde(
+            celular,
+            fotos,
+            costos,
+            activa is null ? null : reservasDto.First(r => r.Id == activa.Id),
+            venta is null ? null : VentaDto.Desde(venta, clientes, verCostos),
+            reservasDto);
     }
 }
 

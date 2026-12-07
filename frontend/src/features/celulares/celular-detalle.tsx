@@ -28,6 +28,8 @@ import { CelularForm } from "./celular-form";
 import { CostosDelCelular } from "./costos-celular";
 import { MiniaturaCelular } from "./miniatura-celular";
 import { casilleroMasCercano, moverElemento, superaUmbral } from "./orden-de-fotos";
+import { ReservaYVenta } from "./reserva-y-venta";
+import { errorDeReserva } from "./reservas-api";
 
 /** Arrastre de una foto en curso: cuál, de qué posición salió y a cuál va (la que se ve mientras se arrastra). */
 type Arrastre = { fotoId: string; desde: number; hasta: number };
@@ -36,7 +38,7 @@ type Arrastre = { fotoId: string; desde: number; hasta: number };
 type InicioDeArrastre = Arrastre & { x: number; y: number; pointerId: number; activo: boolean; fotos: FotoCelular[] };
 
 type Datos =
-  | { kind: "listo"; celular: Celular; historial: RegistroHistorial[] }
+  | { kind: "listo"; celular: Celular; historial: RegistroHistorial[]; ahora: number }
   | { kind: "noEncontrado" }
   | { kind: "sinPermiso" }
   | { kind: "error" };
@@ -66,6 +68,13 @@ const ACCIONES: Record<string, string> = {
   costo_compra_cambiado: "Costo de compra cambiado",
   gasto_agregado: "Gasto agregado",
   gasto_eliminado: "Gasto quitado",
+  reservado: "Reservado",
+  reserva_extendida: "Reserva extendida",
+  reserva_cancelada: "Reserva cancelada",
+  reserva_vencida: "Reserva vencida",
+  sena_devuelta: "Seña devuelta",
+  sena_retenida: "Seña retenida",
+  vendido: "Vendido",
 };
 
 /** Acciones con cambios campo por campo (anterior → nuevo) que se muestran en el historial. */
@@ -131,6 +140,9 @@ function mensajeDeError(error: unknown, sinPermiso: string, porDefecto: string):
   if (error instanceof ApiError && error.problem?.codigo === "celular_sin_precio") {
     return 'Falta el precio de venta: tocá "Editar datos", cargá el precio y después publicalo.';
   }
+  // Reservar y vender tienen su propia vía (sección "Reserva y venta"); el cambio de estado genérico no los acepta.
+  const codigo = error instanceof ApiError ? error.problem?.codigo : undefined;
+  if (codigo === "usar_reserva" || codigo === "usar_venta") return errorDeReserva(error, "").mensaje;
   if (error instanceof ApiError && error.problem?.title) return error.problem.title;
   return porDefecto;
 }
@@ -143,6 +155,7 @@ export function CelularDetalle({ id }: { id: string }) {
   const puedeGestionar = permisos.includes("celulares.gestionar");
   const puedeVerImei = permisos.includes("celulares.ver_imei");
   const puedeVerCostos = permisos.includes("celulares.ver_costos");
+  const puedeVender = permisos.includes("celulares.vender");
 
   const [recarga, setRecarga] = useState(0);
   const [datos, setDatos] = useState<Datos | null>(null);
@@ -180,7 +193,7 @@ export function CelularDetalle({ id }: { id: string }) {
         setToken(t);
         return Promise.all([obtenerCelular(t, id, controller.signal), historialDeCelular(t, id, controller.signal)]);
       })
-      .then(([celular, historial]) => setDatos({ kind: "listo", celular, historial: historial.items }))
+      .then(([celular, historial]) => setDatos({ kind: "listo", celular, historial: historial.items, ahora: Date.now() }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === 404) setDatos({ kind: "noEncontrado" });
@@ -537,6 +550,23 @@ export function CelularDetalle({ id }: { id: string }) {
               </p>
             )}
           </section>
+
+          {datos?.kind === "listo" && (
+            <ReservaYVenta
+              celular={celular}
+              ahora={datos.ahora}
+              puedeVender={puedeVender}
+              puedeVerCostos={puedeVerCostos}
+              onHecho={(texto) => {
+                setMensaje(texto);
+                recargar();
+              }}
+              onRecargar={() => {
+                setMensaje(null);
+                recargar();
+              }}
+            />
+          )}
 
           <section aria-label="Fotos del celular" className="history">
             <h2 className="client-form-title">Fotos</h2>

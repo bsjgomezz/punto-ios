@@ -2418,3 +2418,106 @@ ul.chips .chip span {
   font-size: 0.8rem;
   white-space: nowrap;
 }
+
+/* Reservas y venta de celulares (F9). */
+
+/* Buscador de cliente dentro de los formularios de reserva y venta: el fieldset se ve como un campo más. */
+.buscador-cliente {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.buscador-cliente legend {
+  padding: 0;
+  margin-bottom: 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.buscador-cliente-elegido {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+/* Aviso de seña por decidir en la ficha y filas de la pestaña "Señas por decidir". */
+.sena-por-decidir {
+  margin-bottom: 1rem;
+}
+
+.sena-por-decidir-fila {
+  padding: 0.85rem 0.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.sena-por-decidir-fila p {
+  margin: 0 0 0.35rem;
+}
+
+/* "vence en X h" dentro del chip de un celular reservado; vencida, como el vencimiento de los pedidos. */
+.reserva-vence {
+  font-weight: 500;
+}
+
+.reserva-vence[data-vencido] {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+/* Pestañas de /celulares/reservas: mismo diseño que las de Mi cuenta. */
+.reservas-pestanas {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 1rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+
+.reservas-pestana {
+  flex: none;
+  min-height: 2.75rem;
+  margin-bottom: -1px;
+  padding: 0.6rem 0.9rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.reservas-pestana:hover {
+  color: var(--text);
+}
+
+.reservas-pestana[aria-selected="true"] {
+  border-bottom-color: var(--violet);
+  color: var(--text);
+}
+
+.reservas-pestana:focus-visible {
+  outline-offset: -3px;
+}
+
+.reservas-panel {
+  padding-top: 1.25rem;
+}
+
+.reservas-panel:focus-visible {
+  outline-offset: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reservas-pestana {
+    transition: none;
+  }
+}

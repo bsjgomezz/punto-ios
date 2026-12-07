@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { CampoMonto } from "@/components/campo-monto";
 import { useAuth } from "@/features/auth/auth-provider";
 import { montoEnRango } from "@/features/celulares/api";
 import type { Pagina } from "@/features/clientes/api";
@@ -35,68 +36,6 @@ function fecha(iso: string) {
 }
 
 const unidades = (n: number) => `${n} ${n === 1 ? "unidad" : "unidades"}`;
-
-/**
- * Campo de monto en pesos. Se escribe como en Argentina ("40.000", "1.500,50") y debajo muestra cómo se va a guardar,
- * así un punto de miles nunca se confunde con decimales.
- */
-function CampoMonto({
-  id,
-  name,
-  etiqueta,
-  valor,
-  onCambio,
-  requerido = false,
-  deshabilitado = false,
-}: {
-  id: string;
-  name?: string;
-  etiqueta: string;
-  valor: string;
-  onCambio: (valor: string) => void;
-  requerido?: boolean;
-  deshabilitado?: boolean;
-}) {
-  const idAyuda = useId();
-  const monto = parsearMonto(valor);
-  const ayuda =
-    monto === undefined
-      ? null
-      : Number.isNaN(monto)
-        ? { error: true, texto: 'Escribilo como "40.000" o "1.500,50".' }
-        : { error: false, texto: `Se guarda como ${formatearMonto(monto)}` };
-
-  return (
-    <div className="field">
-      <label htmlFor={id}>{etiqueta}</label>
-      <span className="presupuesto-monto">
-        <span className="presupuesto-monto-signo" aria-hidden="true">
-          $
-        </span>
-        <input
-          id={id}
-          name={name}
-          className="presupuesto-monto-input"
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          required={requerido}
-          disabled={deshabilitado}
-          value={valor}
-          placeholder="Ej.: 40.000"
-          aria-describedby={ayuda ? idAyuda : undefined}
-          aria-invalid={ayuda?.error || undefined}
-          onChange={(e) => onCambio(e.target.value)}
-        />
-      </span>
-      {ayuda && (
-        <p id={idAyuda} className="monto-ayuda" data-error={ayuda.error || undefined}>
-          {ayuda.texto}
-        </p>
-      )}
-    </div>
-  );
-}
 
 /** Entero de un campo, o NaN si no lo es. */
 function entero(valor: string): number {

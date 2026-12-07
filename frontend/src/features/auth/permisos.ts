@@ -28,6 +28,7 @@ export const NOMBRES_DE_PERMISO: Record<string, string> = {
   "celulares.gestionar": "Cargar y editar celulares en venta",
   "celulares.ver_imei": "Ver el IMEI completo de los celulares en venta",
   "celulares.ver_costos": "Ver costos, gastos y ganancia de los celulares",
+  "celulares.vender": "Reservar y vender celulares (cobrar seña y saldo)",
   "accesorios.ver": "Ver accesorios y su stock",
   "accesorios.gestionar": "Cargar y editar accesorios, sus variantes y fotos",
   "accesorios.stock": "Registrar ingresos y ajustes de stock",

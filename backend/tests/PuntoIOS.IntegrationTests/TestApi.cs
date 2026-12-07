@@ -52,6 +52,8 @@ public sealed class TestApi : IDisposable
             ["PlazosDeRetiro:Habilitado"] = "false",
             // Igual el vigilante de pedidos vencidos (S23.10): las pruebas llaman al caso de uso cuando lo necesitan.
             ["Pedidos:VigilanteHabilitado"] = "false",
+            // Igual el de reservas de celulares vencidas (Fase 9).
+            ["ReservasDeCelulares:VigilanteHabilitado"] = "false",
         };
         foreach (var (clave, valor) in configuracion ?? new Dictionary<string, string?>())
         {

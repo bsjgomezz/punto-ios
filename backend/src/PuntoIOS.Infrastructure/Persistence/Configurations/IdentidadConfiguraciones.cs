@@ -80,7 +80,7 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
             Permisos.DispositivosVer, Permisos.DispositivosCrear, Permisos.DispositivosEditar, Permisos.DispositivosVerImei,
             Permisos.ReparacionesVer, Permisos.ReparacionesCrear, Permisos.ReparacionesRecepcion,
             Permisos.PresupuestosGestionar,
-            Permisos.CelularesVer,
+            Permisos.CelularesVer, Permisos.CelularesVender,
             Permisos.AccesoriosVer, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock,
             Permisos.PedidosVer, Permisos.PedidosGestionar,
         };
@@ -103,6 +103,7 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         // (accesorios.ver_costos) queda para Administrador, Admin2 y Gestión.
         // Pedidos de la tienda (S23.10): pedidos.ver y pedidos.gestionar, los mismos roles que tienen accesorios.gestionar
         // (Recepción/Ventas, arriba, y los tres de administración, que reciben todo el catálogo).
+        // Reservas y ventas de celulares (Fase 9, celulares.vender): también los mismos roles que tienen accesorios.gestionar.
 
         // Gestión opera todo el taller salvo la administración de usuarios y roles. Admin2 hace todo lo que hace el
         // Administrador excepto gestionar roles (S23.7): ese permiso es exclusivo del Administrador. Se calcula desde el

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { apiGet } from "@/lib/api/client";
+import { apiGetConReintentos } from "@/lib/api/client";
 import { useAuth } from "./auth-provider";
 
 export type SesionPersonal = {
@@ -57,7 +57,7 @@ function esSesion(valor: unknown): valor is Sesion {
 
 /** Consulta `/sesion`. La respuesta se valida antes de decidir qué interfaz mostrar. */
 export async function consultarSesion(token: string, signal?: AbortSignal): Promise<Sesion> {
-  const respuesta = await apiGet<unknown>("/api/v1/sesion", token, signal);
+  const respuesta = await apiGetConReintentos<unknown>("/api/v1/sesion", token, signal);
   if (!esSesion(respuesta)) throw new Error("La respuesta de la sesión no es válida.");
   return respuesta;
 }

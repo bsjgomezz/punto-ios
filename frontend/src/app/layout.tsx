@@ -4,6 +4,7 @@ import { FondoDigital } from "@/components/fondo-digital";
 import { AuthProvider } from "@/features/auth/auth-provider";
 import { SCRIPT_ANIMACIONES } from "@/lib/animaciones";
 import "./globals.css";
+import "./consola.css";
 
 const display = Bricolage_Grotesque({
   variable: "--font-bricolage",

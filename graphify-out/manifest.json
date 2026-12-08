@@ -1128,9 +1128,9 @@
     "semantic_hash": ""
   },
   "frontend/src/app/seguimiento/[codigo]/page.tsx": {
-    "mtime": 1794518865.9843354,
-    "seen": 1794611394.5598218,
-    "ast_hash": "cb8fcc4dcec6edf0a43dc3db022b61ff",
+    "mtime": 1796699865.443554,
+    "seen": 1796699977.6363947,
+    "ast_hash": "fbb72d6ac43f0039a92f3803a8c994fb",
     "semantic_hash": ""
   },
   "frontend/src/features/clientes/seguimiento-cliente.test.tsx": {
@@ -1650,9 +1650,9 @@
     "semantic_hash": ""
   },
   "frontend/src/app/seguimiento/page.tsx": {
-    "mtime": 1794609955.402288,
-    "seen": 1794611394.5598218,
-    "ast_hash": "51bb7b79277f3ab66560650831a9d468",
+    "mtime": 1796699865.7892034,
+    "seen": 1796699977.6363947,
+    "ast_hash": "20cdda79c83cba87137b0d0944750880",
     "semantic_hash": ""
   },
   "frontend/src/features/portal/api.test.ts": {
@@ -2514,9 +2514,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/catalogo/encabezado-publico.tsx": {
-    "mtime": 1796697713.7112584,
-    "seen": 1796698060.8290057,
-    "ast_hash": "4ca9e0a03b7ed1ff916b4ab683a62eaf",
+    "mtime": 1796699865.8000581,
+    "seen": 1796699977.6363947,
+    "ast_hash": "bf93f3265411d8e41374c773c6faa526",
     "semantic_hash": ""
   },
   "frontend/src/features/catalogo/equipo.test.ts": {
@@ -2796,9 +2796,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/cuenta/mi-cuenta.test.tsx": {
-    "mtime": 1796697713.9873922,
-    "seen": 1796698060.8290057,
-    "ast_hash": "01065de2350fb30d634fea9919c54485",
+    "mtime": 1796699866.477619,
+    "seen": 1796699977.6363947,
+    "ast_hash": "b512d0ee74cdc3acb9553276c91d3d9d",
     "semantic_hash": ""
   },
   "frontend/src/features/cuenta/mi-cuenta.tsx": {

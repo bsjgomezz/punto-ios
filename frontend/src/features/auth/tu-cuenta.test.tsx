@@ -74,7 +74,8 @@ describe("TuCuenta", () => {
     render(<TuCuenta />);
 
     const tarjeta = within(screen.getByRole("complementary", { name: "Tu cuenta" }));
-    expect(await tarjeta.findByText("No se pudo consultar tu cuenta.")).toBeInTheDocument();
+    // Reintenta los 5xx antes de rendirse (0,6 s + 1,5 s).
+    expect(await tarjeta.findByText("No se pudo consultar tu cuenta.", undefined, { timeout: 5000 })).toBeInTheDocument();
     expect(tarjeta.queryByText("Cuenta no habilitada")).not.toBeInTheDocument();
   });
 });

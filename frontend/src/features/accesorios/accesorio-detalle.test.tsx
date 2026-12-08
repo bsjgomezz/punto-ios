@@ -225,6 +225,17 @@ describe("AccesorioDetalle", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent('Falta al menos una foto: agregala en "Fotos" y después publicalo.');
   });
 
+  it("un repuesto sin fotos no dice que hace falta una foto para publicarlo", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(GESTION, { ...base, tipo: "repuesto", tipoNombre: "Repuesto", nombre: "Módulo de pantalla" });
+
+    render(<AccesorioDetalle id="p1" />);
+    expect(await screen.findByText("Tiene una variante activa con precio")).toBeInTheDocument();
+    expect(screen.queryByText("Falta al menos una foto")).not.toBeInTheDocument();
+    expect(screen.queryByText(/hace falta al menos una para publicarlo/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Publicar" })).toBeInTheDocument();
+  });
+
   it("publicar sin variantes activas muestra el aviso de faltan_variantes", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     const sinVariantes = { ...base, fotos: [{ id: "f1", orden: 1 }], variantes: [{ ...negro, activa: false }] };

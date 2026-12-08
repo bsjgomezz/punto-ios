@@ -1,7 +1,6 @@
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Accesorios.Puertos;
 using PuntoIOS.Domain.Accesorios;
-using PuntoIOS.Domain.Identidad;
 
 namespace PuntoIOS.Application.Features.Accesorios;
 
@@ -15,8 +14,8 @@ public sealed record FotoProductoDto(Guid Id, int Orden)
 }
 
 /// <summary>
-/// Variante para el personal. <c>Costo</c>: null si quien consulta no tiene accesorios.ver_costos (o si no está
-/// cargado). <c>StockBajo</c>: activa y con el stock igual o menor a su mínimo. <c>StockReservado</c>: unidades reservadas
+/// Variante para el personal. <c>Costo</c>: null si quien consulta no tiene accesorios.ver_costos (repuestos.ver_costos
+/// en un repuesto) o si no está cargado. <c>StockBajo</c>: activa y con el stock igual o menor a su mínimo. <c>StockReservado</c>: unidades reservadas
 /// en pedidos de la tienda; <c>Disponible</c>: stock menos reservado (S23.10).
 /// </summary>
 public sealed record VarianteDto(
@@ -120,7 +119,7 @@ public sealed record ProductoResumenDto(
 
 /// <summary>
 /// Movimiento de stock. <c>Cantidad</c>: siempre positiva (el tipo dice si sumó o restó). <c>CostoUnitario</c>: null sin
-/// accesorios.ver_costos. <c>Usuario</c>: nombre de quien lo registró (null si no se conoce).
+/// accesorios.ver_costos (repuestos.ver_costos en un repuesto). <c>Usuario</c>: nombre de quien lo registró (null si no se conoce).
 /// </summary>
 public sealed record MovimientoDto(
     Guid Id,
@@ -144,11 +143,14 @@ public sealed record MovimientoDto(
             m.Fecha);
 }
 
-/// <summary>Arma la ficha completa; los costos solo si quien consulta tiene accesorios.ver_costos.</summary>
+/// <summary>
+/// Arma la ficha completa; los costos solo si quien consulta tiene accesorios.ver_costos (repuestos.ver_costos si el
+/// producto es un repuesto, S29b).
+/// </summary>
 internal static class FichaDeProducto
 {
-    public static bool PuedeVerCostos(ICurrentUserAccessor usuarioActual) =>
-        usuarioActual.GetCurrentUser()?.Permisos?.Contains(Permisos.AccesoriosVerCostos) == true;
+    public static bool PuedeVerCostos(ICurrentUserAccessor usuarioActual, Producto producto) =>
+        AccesoPorTipo.PuedeVerCostos(usuarioActual, producto.Tipo);
 
     /// <summary>Lee las fotos y las variantes del producto y arma la ficha.</summary>
     public static async Task<ProductoDto> ArmarAsync(
@@ -156,6 +158,6 @@ internal static class FichaDeProducto
     {
         var fotos = await productos.ListarFotosAsync(producto.Id, ct);
         var variantes = await productos.ListarVariantesAsync(producto.Id, ct);
-        return ProductoDto.Desde(producto, fotos, variantes, PuedeVerCostos(usuarioActual));
+        return ProductoDto.Desde(producto, fotos, variantes, PuedeVerCostos(usuarioActual, producto));
     }
 }

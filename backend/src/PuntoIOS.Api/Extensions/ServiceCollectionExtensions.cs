@@ -29,6 +29,9 @@ using PuntoIOS.Application.Features.Clientes.CuentasWeb;
 using PuntoIOS.Application.Features.Clientes.HistorialCliente;
 using PuntoIOS.Application.Features.Clientes.ObtenerCliente;
 using PuntoIOS.Application.Features.Clientes.SeguimientoCliente;
+using PuntoIOS.Application.Features.Compras.AnularCompra;
+using PuntoIOS.Application.Features.Compras.ConsultarCompras;
+using PuntoIOS.Application.Features.Compras.RegistrarCompra;
 using PuntoIOS.Application.Features.Dispositivos.ActualizarDispositivo;
 using PuntoIOS.Application.Features.Dispositivos.CrearDispositivo;
 using PuntoIOS.Application.Features.Dispositivos.HistorialDispositivo;
@@ -64,6 +67,7 @@ using PuntoIOS.Application.Features.Portal.Puertos;
 using PuntoIOS.Application.Features.Portal.ResponderPresupuesto;
 using PuntoIOS.Application.Features.Proveedores.BuscarProveedores;
 using PuntoIOS.Application.Features.Proveedores.CrearProveedor;
+using PuntoIOS.Application.Features.Proveedores.GestionarProveedores;
 using PuntoIOS.Application.Features.Reparaciones.ActualizarDatosTecnicos;
 using PuntoIOS.Application.Features.Reparaciones.CambiarEstado;
 using PuntoIOS.Application.Features.Reparaciones.ConsultarOrdenes;
@@ -156,6 +160,16 @@ public static class ServiceCollectionExtensions
         services.AddScoped<EnviarPresupuestoHandler>();
         services.AddScoped<BuscarProveedoresHandler>();
         services.AddScoped<CrearProveedorHandler>();
+
+        // Proveedores y compras (S29b).
+        services.AddScoped<ListarProveedoresHandler>();
+        services.AddScoped<ObtenerProveedorHandler>();
+        services.AddScoped<ActualizarProveedorHandler>();
+        services.AddScoped<CambiarActividadDeProveedorHandler>();
+        services.AddScoped<RegistrarCompraHandler>();
+        services.AddScoped<AnularCompraHandler>();
+        services.AddScoped<ListarComprasHandler>();
+        services.AddScoped<ObtenerCompraHandler>();
 
         // Catálogo de celulares (S21): fichas de celulares en venta, su estado, IMEI y fotos.
         services.AddScoped<ListarCelularesHandler>();
@@ -266,7 +280,8 @@ public static class ServiceCollectionExtensions
 
     /// <summary>
     /// Política por defecto: token válido Y usuario local registrado y activo.
-    /// Además una política por cada permiso del catálogo, con el código del permiso como nombre.
+    /// Además una política por cada permiso del catálogo, con el código del permiso como nombre, y las combinadas de
+    /// <see cref="Politicas.Combinadas"/>.
     /// </summary>
     public static IServiceCollection AddPoliticasDeAutorizacion(this IServiceCollection services)
     {
@@ -284,6 +299,15 @@ public static class ServiceCollectionExtensions
                 .RequireAuthenticatedUser()
                 .RequireClaim(FirebaseClaims.UsuarioId)
                 .RequireClaim(FirebaseClaims.Permiso, codigo));
+        }
+
+        // Políticas combinadas (S29b): alcanza con cualquiera de los permisos; el caso de uso decide con el dato en la mano.
+        foreach (var (nombre, permisos) in Politicas.Combinadas)
+        {
+            autorizacion.AddPolicy(nombre, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireClaim(FirebaseClaims.UsuarioId)
+                .RequireClaim(FirebaseClaims.Permiso, permisos));
         }
 
         return services;

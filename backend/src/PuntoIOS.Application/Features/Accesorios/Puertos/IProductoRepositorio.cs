@@ -7,9 +7,10 @@ namespace PuntoIOS.Application.Features.Accesorios.Puertos;
 /// Filtros del listado de accesorios del panel. <c>Texto</c>: cada palabra tiene que aparecer (sin distinguir mayúsculas
 /// ni tildes) en el nombre, la marca o los modelos compatibles, o en el SKU de alguna variante. <c>Tipo</c> y
 /// <c>Estado</c>: solo ese código (null = todos). <c>StockBajo</c> en verdadero: solo los que tienen alguna variante
-/// activa con stock igual o menor a su mínimo.
+/// activa con stock igual o menor a su mínimo. <c>ExcluirRepuestos</c> en verdadero: nunca los de tipo repuesto (el listado
+/// de la sección Accesorios, S29b).
 /// </summary>
-public sealed record FiltroDeProductos(string? Texto, string? Tipo, string? Estado, bool StockBajo);
+public sealed record FiltroDeProductos(string? Texto, string? Tipo, string? Estado, bool StockBajo, bool ExcluirRepuestos = false);
 
 /// <summary>Portada de un producto (su primera foto sin quitar, según el orden) y cuántas fotos tiene.</summary>
 public sealed record PortadaDeProducto(Guid ProductoId, Guid FotoId, int CantidadFotos);

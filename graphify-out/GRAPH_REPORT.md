@@ -1,7 +1,7 @@
 # Graph Report - Punto iOS  (2026-12-08)
 
 ## Corpus Check
-- 700 files · ~439,133 words
+- 700 files · ~439,189 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 15 file(s) not represented in the graph (top: .css 7, (none) 5, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `eed2705a`
+- Built from commit: `cfd72479`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -229,8 +229,6 @@
 10. `PuntoIOS.Domain.Identidad` - 81 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Mi cuenta → pestaña "Compras"` --references--> `DialogoConfirmacion()`  [INFERRED]
-  docs/planes/S23.10-carrito-y-pedidos.md → frontend/src/features/cuenta/dialogo-confirmacion.tsx
 - `Decisiones y desvíos` --references--> `ApiError`  [INFERRED]
   docs/planes/S23.4-S23.5-reporte.md → frontend/src/lib/api/client.ts
 - `Decisiones` --references--> `IAlmacenDeArchivos`  [INFERRED]
@@ -239,6 +237,8 @@
   docs/planes/F9-reservas-y-venta-de-celulares.md → backend/src/PuntoIOS.Domain/Locales/Local.cs
 - `S23.5 — Plazo de retiro vencido` --references--> `VigilanteDePlazosDeRetiro`  [INFERRED]
   docs/planes/S23.4-S23.5-reporte.md → backend/src/PuntoIOS.Api/Plazos/VigilanteDePlazosDeRetiro.cs
+- `Contexto que tenés que leer primero` --references--> `ResponderPresupuestoPortalHandler`  [INFERRED]
+  docs/planes/S23.3-portal-del-cliente.md → backend/src/PuntoIOS.Application/Features/Portal/ResponderPresupuesto/ResponderPresupuestoPortalHandler.cs
 
 ## Import Cycles
 - None detected.
@@ -882,16 +882,16 @@ Nodes (5): json(), me, mocks, pagina(), stubApi()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `MiCuenta()` connect `mi-cuenta.test.tsx` to `login-form.tsx`, `RequirePersonal`, `carrito/api.ts`, `useAuth`, `CuentasWebEnClientesEndpointTests.Anular_y_crear_pasa_equipos_ordenes_codigo_y_cuenta_y_el_portal_sigue_con_el_mismo_codigo`, `cuenta/api.ts`?**
-  _High betweenness centrality (0.198) - this node is a cross-community bridge._
+  _High betweenness centrality (0.179) - this node is a cross-community bridge._
 - **What connects `Microsoft.EntityFrameworkCore.Design (10.0.14)`, `coverlet.collector (6.0.4)`, `Microsoft.NET.Test.Sdk (17.14.1)` to the rest of the system?**
   _547 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Punto iOS — Software Design Document (SDD)` be split into smaller, more focused modules?**
   _Cohesion score 0.1 - nodes in this community are weakly interconnected._
 - **Why does `Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)` connect `CuentasWebEnClientesEndpointTests.Anular_y_crear_pasa_equipos_ordenes_codigo_y_cuenta_y_el_portal_sigue_con_el_mismo_codigo` to `ReservaDeCelular`, `3. Fases`, `ICurrentUserAccessor`, `PerfilDeCuentaClienteTests`, `Cliente`, `Producto`, `DateTimeOffset`, `pedido-detalle.tsx`, `MiCuentaHandlersTests`, `ProductoDto`, `AccesoriosEndpointTests`, `TestApi`, `VarianteDeProductoTests`, `List`, `PedidoDeTienda`, `AyudasPortal.CrearClienteAsync`, `MiCuentaEndpointTests`, `mi-cuenta.test.tsx`, `PedidosHandlersTests`?**
-  _High betweenness centrality (0.161) - this node is a cross-community bridge._
+  _High betweenness centrality (0.149) - this node is a cross-community bridge._
 - **Should `PuntoIOS.ArchitectureTests.csproj` be split into smaller, more focused modules?**
   _Cohesion score 0.06504065040650407 - nodes in this community are weakly interconnected._
 - **Why does `useAuth()` connect `useAuth` to `reparaciones/api.ts`, `roles-page.tsx`, `RequirePersonal`, `pedido-detalle.tsx`, `carrito-provider.tsx`, `celular-detalle.tsx`, `notificaciones-page.tsx`, `mi-cuenta.test.tsx`, `accesorios/api.ts`, `vitest`, `usuarios-page.tsx`, `cuenta/api.ts`, `clientes/api.ts`, `reserva-y-venta.tsx`, `login-form.tsx`?**
-  _High betweenness centrality (0.127) - this node is a cross-community bridge._
+  _High betweenness centrality (0.115) - this node is a cross-community bridge._
 - **Should `3. Fases` be split into smaller, more focused modules?**
   _Cohesion score 0.08333333333333333 - nodes in this community are weakly interconnected._

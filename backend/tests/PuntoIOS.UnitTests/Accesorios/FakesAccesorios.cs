@@ -35,6 +35,7 @@ internal sealed class ProductoRepoEnMemoria : IProductoRepositorio
     public Task<PagedResult<Producto>> ListarAsync(FiltroDeProductos filtro, PageRequest pagina, CancellationToken ct)
     {
         var items = Productos
+            .Where(p => !filtro.ExcluirRepuestos || p.Tipo != TiposDeAccesorio.Repuesto)
             .Where(p => filtro.Tipo is null || p.Tipo == filtro.Tipo)
             .Where(p => filtro.Estado is null || p.Estado == filtro.Estado)
             .Where(p => !filtro.StockBajo || Variantes.Any(v => v.ProductoId == p.Id && v.StockBajo))

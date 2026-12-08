@@ -21,7 +21,9 @@ public sealed record AgregarVarianteCommand(
     int? StockInicial);
 
 /// <param name="Sku">Null o vacío: queda el SKU actual.</param>
-/// <param name="Costo">Solo se aplica con accesorios.ver_costos (sin el permiso, el costo queda como está).</param>
+/// <param name="Costo">
+/// Solo se aplica con accesorios.ver_costos (repuestos.ver_costos en un repuesto); sin el permiso, el costo queda como está.
+/// </param>
 /// <param name="StockMinimo">Null: queda el actual.</param>
 /// <param name="Activa">Null: queda como está.</param>
 public sealed record ActualizarVarianteCommand(
@@ -37,8 +39,8 @@ public sealed record ActualizarVarianteCommand(
 /// <summary>
 /// Agrega una variante al producto. El SKU es opcional: si falta se genera <c>ACC-</c> + 6 dígitos de una secuencia; si
 /// viene, tiene que ser único en el local (409 <c>sku_duplicado</c>). El nombre es único dentro del producto sin
-/// distinguir mayúsculas (409 <c>variante_duplicada</c>). Cargar el costo exige accesorios.ver_costos (403
-/// <c>sin_permiso_costos</c>). Con <c>StockInicial</c> &gt; 0 registra un ingreso "Stock inicial" (el stock nunca se
+/// distinguir mayúsculas (409 <c>variante_duplicada</c>). Exige el permiso de gestión del tipo del producto (S29b); cargar
+/// el costo exige accesorios.ver_costos o, en un repuesto, repuestos.ver_costos (403 <c>sin_permiso_costos</c>). Con <c>StockInicial</c> &gt; 0 registra un ingreso "Stock inicial" (el stock nunca se
 /// escribe a mano). No se puede con el producto archivado. Corre con el producto bloqueado. Devuelve la ficha.
 /// </summary>
 public sealed class AgregarVarianteHandler(
@@ -65,11 +67,6 @@ public sealed class AgregarVarianteHandler(
                 "stock_inicial_invalido", $"El stock inicial va de 0 a {MovimientoDeStock.CantidadMaxima}."));
         }
 
-        if (comando.Costo is not null && !FichaDeProducto.PuedeVerCostos(usuarioActual))
-        {
-            return Resultado<ProductoDto>.Falla(AccesorioValidacion.SinPermisoCostos());
-        }
-
         try
         {
             return await productos.EjecutarConProductoBloqueadoAsync(comando.ProductoId, token => AgregarAsync(comando, token), ct);
@@ -86,6 +83,16 @@ public sealed class AgregarVarianteHandler(
         if (producto is null)
         {
             return Resultado<ProductoDto>.Falla(AccesorioValidacion.ProductoInexistente());
+        }
+
+        if (AccesoPorTipo.Exigir(usuarioActual, producto.Tipo, AccionSobreProducto.Gestionar) is { } prohibido)
+        {
+            return Resultado<ProductoDto>.Falla(prohibido);
+        }
+
+        if (comando.Costo is not null && !FichaDeProducto.PuedeVerCostos(usuarioActual, producto))
+        {
+            return Resultado<ProductoDto>.Falla(AccesorioValidacion.SinPermisoCostos(producto.Tipo));
         }
 
         if (!producto.EsEditable)
@@ -178,8 +185,8 @@ public sealed class AgregarVarianteHandler(
 
 /// <summary>
 /// Edita una variante (nunca su stock: el stock solo cambia con movimientos). El nombre sigue siendo único en el producto
-/// y el SKU en el local. Sin accesorios.ver_costos el costo queda como está, y mandar uno da 403
-/// <c>sin_permiso_costos</c>. Un producto publicado no puede quedarse sin variantes activas (409 <c>faltan_variantes</c>).
+/// y el SKU en el local. Exige el permiso de gestión del tipo del producto (S29b). Sin accesorios.ver_costos
+/// (repuestos.ver_costos en un repuesto) el costo queda como está, y mandar uno da 403 <c>sin_permiso_costos</c>. Un producto publicado no puede quedarse sin variantes activas (409 <c>faltan_variantes</c>).
 /// No se puede con el producto archivado. Corre con el producto y la variante bloqueados (así no se cruza con un
 /// movimiento de stock). Devuelve la ficha.
 /// </summary>
@@ -198,16 +205,10 @@ public sealed class ActualizarVarianteHandler(
             return Resultado<ProductoDto>.Falla(error);
         }
 
-        var verCostos = FichaDeProducto.PuedeVerCostos(usuarioActual);
-        if (comando.Costo is not null && !verCostos)
-        {
-            return Resultado<ProductoDto>.Falla(AccesorioValidacion.SinPermisoCostos());
-        }
-
         try
         {
             return await productos.EjecutarConProductoBloqueadoAsync(
-                comando.ProductoId, token => ActualizarAsync(comando, verCostos, token), ct);
+                comando.ProductoId, token => ActualizarAsync(comando, token), ct);
         }
         catch (ConflictoDeSkuException)
         {
@@ -215,13 +216,23 @@ public sealed class ActualizarVarianteHandler(
         }
     }
 
-    private async Task<Resultado<ProductoDto>> ActualizarAsync(
-        ActualizarVarianteCommand comando, bool verCostos, CancellationToken ct)
+    private async Task<Resultado<ProductoDto>> ActualizarAsync(ActualizarVarianteCommand comando, CancellationToken ct)
     {
         var producto = await productos.ObtenerPorIdAsync(comando.ProductoId, ct);
         if (producto is null)
         {
             return Resultado<ProductoDto>.Falla(AccesorioValidacion.ProductoInexistente());
+        }
+
+        if (AccesoPorTipo.Exigir(usuarioActual, producto.Tipo, AccionSobreProducto.Gestionar) is { } prohibido)
+        {
+            return Resultado<ProductoDto>.Falla(prohibido);
+        }
+
+        var verCostos = FichaDeProducto.PuedeVerCostos(usuarioActual, producto);
+        if (comando.Costo is not null && !verCostos)
+        {
+            return Resultado<ProductoDto>.Falla(AccesorioValidacion.SinPermisoCostos(producto.Tipo));
         }
 
         await productos.BloquearVarianteAsync(comando.VarianteId, ct);

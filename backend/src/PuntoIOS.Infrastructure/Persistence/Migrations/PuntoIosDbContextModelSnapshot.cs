@@ -23,6 +23,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("compras_numero_seq");
+
             modelBuilder.HasSequence("ordenes_reparacion_numero_seq");
 
             modelBuilder.HasSequence("pedidos_numero_seq");
@@ -916,6 +918,92 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.ToTable("dispositivos", (string)null);
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Compras.CompraAProveedor", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AnuladaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("anulada_en");
+
+                    b.Property<Guid?>("AnuladaPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("anulada_por_usuario_id");
+
+                    b.Property<string>("Comprobante")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("comprobante");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date")
+                        .HasColumnName("fecha");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("MotivoAnulacion")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("motivo_anulacion");
+
+                    b.Property<string>("Nota")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("nota");
+
+                    b.Property<string>("Numero")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("numero");
+
+                    b.Property<Guid>("ProveedorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("proveedor_id");
+
+                    b.Property<DateTimeOffset>("RegistradaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("registrada_en");
+
+                    b.Property<decimal>("Total")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)")
+                        .HasColumnName("total");
+
+                    b.Property<Guid?>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProveedorId");
+
+                    b.HasIndex("LocalId", "Fecha");
+
+                    b.HasIndex("LocalId", "Numero")
+                        .IsUnique()
+                        .HasDatabaseName("IX_compras_local_id_numero");
+
+                    b.HasIndex("LocalId", "ProveedorId", "Fecha");
+
+                    b.ToTable("compras", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_compras_estado", "estado IN ('registrada', 'anulada')");
+
+                            t.HasCheckConstraint("CK_compras_total", "total >= 0");
+                        });
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Cuentas.CuentaCliente", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1184,6 +1272,36 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             Codigo = "pedidos.gestionar",
                             Descripcion = "Preparar, entregar y cancelar pedidos"
+                        },
+                        new
+                        {
+                            Codigo = "repuestos.ver",
+                            Descripcion = "Ver los repuestos, su stock y sus movimientos (sin costos)"
+                        },
+                        new
+                        {
+                            Codigo = "repuestos.ver_costos",
+                            Descripcion = "Ver y cargar el costo de los repuestos"
+                        },
+                        new
+                        {
+                            Codigo = "repuestos.gestionar",
+                            Descripcion = "Cargar y editar repuestos, sus variantes y fotos, y registrar sus movimientos de stock"
+                        },
+                        new
+                        {
+                            Codigo = "compras.ver",
+                            Descripcion = "Ver las compras a proveedores (con sus costos) y los proveedores"
+                        },
+                        new
+                        {
+                            Codigo = "compras.gestionar",
+                            Descripcion = "Registrar y anular compras a proveedores y cargar, editar y dar de baja proveedores"
+                        },
+                        new
+                        {
+                            Codigo = "control.ver",
+                            Descripcion = "Ver el control del taller: tablero de trabajo, uso de repuestos e historial de stock"
                         });
                 });
 
@@ -1456,6 +1574,36 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "repuestos.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "repuestos.ver_costos"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "repuestos.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "compras.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "compras.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "control.ver"
+                        },
+                        new
+                        {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
                             PermisoCodigo = "clientes.ver"
                         },
@@ -1603,6 +1751,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000003"),
                             PermisoCodigo = "accesorios.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000003"),
+                            PermisoCodigo = "repuestos.ver"
                         },
                         new
                         {
@@ -1743,6 +1896,36 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
                             PermisoCodigo = "pedidos.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "repuestos.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "repuestos.ver_costos"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "repuestos.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "compras.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "compras.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "control.ver"
                         },
                         new
                         {
@@ -1898,6 +2081,36 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "pedidos.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "repuestos.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "repuestos.ver_costos"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "repuestos.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "compras.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "compras.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "control.ver"
                         });
                 });
 
@@ -2241,6 +2454,10 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activo");
+
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("creado_en");
@@ -2264,6 +2481,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("nombre_normalizado");
+
+                    b.Property<string>("Nota")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("nota");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("telefono");
 
                     b.HasKey("Id");
 
@@ -2771,6 +2998,58 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("LocalId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Compras.CompraAProveedor", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Proveedores.Proveedor", null)
+                        .WithMany()
+                        .HasForeignKey("ProveedorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsMany("PuntoIOS.Domain.Compras.ItemDeCompra", "Items", b1 =>
+                        {
+                            b1.Property<Guid>("CompraAProveedorId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<int>("Cantidad");
+
+                            b1.Property<decimal>("CostoUnitario");
+
+                            b1.Property<Guid>("ProductoId");
+
+                            b1.Property<string>("ProductoNombre")
+                                .IsRequired();
+
+                            b1.Property<decimal>("Subtotal");
+
+                            b1.Property<Guid>("VarianteId");
+
+                            b1.Property<string>("VarianteNombre")
+                                .IsRequired();
+
+                            b1.HasKey("CompraAProveedorId", "__synthesizedOrdinal");
+
+                            b1.ToTable("compras");
+
+                            b1
+                                .ToJson("items")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("CompraAProveedorId");
+                        });
+
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Cuentas.CuentaCliente", b =>

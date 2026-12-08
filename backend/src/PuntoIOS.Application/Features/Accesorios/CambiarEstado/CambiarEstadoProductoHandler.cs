@@ -14,7 +14,7 @@ public sealed record CambiarEstadoProductoCommand(Guid ProductoId, string? Estad
 /// Cambio de estado manual según <see cref="MaquinaDeEstadosDeProducto"/> (borrador → publicado ↔ oculto; cualquiera →
 /// archivado, terminal), con auditoría del estado anterior y el nuevo. Publicar exige al menos una foto (409
 /// <c>faltan_fotos</c>) y al menos una variante activa (409 <c>faltan_variantes</c>); una transición no permitida da 409
-/// <c>transicion_invalida</c>. Corre con el producto bloqueado.
+/// <c>transicion_invalida</c>. Corre con el producto bloqueado. Exige el permiso de gestión del tipo (S29b).
 /// </summary>
 public sealed class CambiarEstadoProductoHandler(
     IProductoRepositorio productos,
@@ -34,6 +34,11 @@ public sealed class CambiarEstadoProductoHandler(
             return Resultado<ProductoDto>.Falla(AccesorioValidacion.ProductoInexistente());
         }
 
+        if (AccesoPorTipo.Exigir(usuarioActual, producto.Tipo, AccionSobreProducto.Gestionar) is { } prohibido)
+        {
+            return Resultado<ProductoDto>.Falla(prohibido);
+        }
+
         if (string.IsNullOrWhiteSpace(comando.Estado) || !EstadosDeProducto.Catalogo.ContainsKey(comando.Estado))
         {
             return Resultado<ProductoDto>.Falla(TipoError.Validacion, "estado_invalido", "El estado no existe.");
@@ -51,7 +56,7 @@ public sealed class CambiarEstadoProductoHandler(
         var fotos = await productos.ListarFotosAsync(producto.Id, ct);
         var variantes = await productos.ListarVariantesAsync(producto.Id, ct);
         var activas = variantes.Count(v => v.Activa);
-        if (nuevo == EstadosDeProducto.Publicado && fotos.Count == 0)
+        if (nuevo == EstadosDeProducto.Publicado && fotos.Count == 0 && TiposDeAccesorio.ExigeFotoParaPublicar(producto.Tipo))
         {
             return Resultado<ProductoDto>.Falla(AccesorioValidacion.FaltanFotos());
         }
@@ -74,6 +79,6 @@ public sealed class CambiarEstadoProductoHandler(
         await productos.GuardarCambiosAsync(ct);
 
         return Resultado<ProductoDto>.Ok(
-            ProductoDto.Desde(producto, fotos, variantes, FichaDeProducto.PuedeVerCostos(usuarioActual)));
+            ProductoDto.Desde(producto, fotos, variantes, FichaDeProducto.PuedeVerCostos(usuarioActual, producto)));
     }
 }

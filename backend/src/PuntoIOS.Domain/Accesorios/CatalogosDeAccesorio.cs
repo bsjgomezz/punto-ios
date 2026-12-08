@@ -12,6 +12,12 @@ public static class TiposDeAccesorio
     public const string Soporte = "soporte";
     public const string Otro = "otro";
 
+    /// <summary>
+    /// Repuesto para reparaciones (S29a). Se gestiona como un producto más del panel, pero nunca se ve ni se vende en la
+    /// tienda pública, y no exige foto para publicarse.
+    /// </summary>
+    public const string Repuesto = "repuesto";
+
     /// <summary>Tipos con su nombre, en el orden en que se muestran.</summary>
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
     {
@@ -23,7 +29,14 @@ public static class TiposDeAccesorio
         [Auricular] = "Auriculares",
         [Soporte] = "Soporte",
         [Otro] = "Otro",
+        [Repuesto] = "Repuesto",
     };
+
+    /// <summary>Los repuestos nunca aparecen en la tienda pública (listado, detalle, carrito ni pedidos).</summary>
+    public static bool SeVeEnTienda(string codigo) => codigo != Repuesto;
+
+    /// <summary>Publicar exige al menos una foto, salvo para los repuestos (no se muestran en la tienda).</summary>
+    public static bool ExigeFotoParaPublicar(string codigo) => codigo != Repuesto;
 
     public static string Nombre(string codigo) => Catalogo.GetValueOrDefault(codigo, codigo);
 }
@@ -74,7 +87,7 @@ public static class MaquinaDeEstadosDeProducto
 /// <summary>
 /// Tipos de movimiento de stock (S23.9). Ingreso (compra o reposición), ajustes con motivo obligatorio y devolución
 /// suman o restan según el tipo; la cantidad siempre es positiva. "venta" no se registra a mano: lo registra el sistema al
-/// entregar un pedido de la tienda (S23.10).
+/// entregar un pedido de la tienda (S23.10). "compra" y "anulacion_compra" los registran las compras a proveedores (S29b).
 /// </summary>
 public static class TiposDeMovimientoDeStock
 {
@@ -86,6 +99,18 @@ public static class TiposDeMovimientoDeStock
     /// <summary>Lo registra el sistema al entregar un pedido de la tienda (S23.10), con motivo "Pedido PED-000012".</summary>
     public const string Venta = "venta";
 
+    /// <summary>
+    /// Lo registra el sistema al registrar una compra a un proveedor (S29b), con motivo "Compra C-000123" y el costo unitario
+    /// de la compra. Suma stock y recalcula el costo promedio de la variante.
+    /// </summary>
+    public const string Compra = "compra";
+
+    /// <summary>
+    /// Lo registra el sistema al anular una compra (S29b), con motivo "Anulación de compra C-000123". Resta lo que la compra
+    /// sumó; no recalcula el costo (el costo promedio no se "des-promedia").
+    /// </summary>
+    public const string AnulacionCompra = "anulacion_compra";
+
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
     {
         [Ingreso] = "Ingreso",
@@ -93,20 +118,22 @@ public static class TiposDeMovimientoDeStock
         [AjusteNegativo] = "Ajuste negativo",
         [Devolucion] = "Devolución",
         [Venta] = "Venta",
+        [Compra] = "Compra",
+        [AnulacionCompra] = "Anulación de compra",
     };
 
-    /// <summary>Tipos que el personal puede registrar a mano (todos menos venta).</summary>
+    /// <summary>Tipos que el personal puede registrar a mano (no venta, compra ni anulación de compra: los registra el sistema).</summary>
     public static readonly IReadOnlySet<string> Manuales =
         new HashSet<string>(StringComparer.Ordinal) { Ingreso, AjustePositivo, AjusteNegativo, Devolucion };
 
-    /// <summary>Restan stock: ajuste negativo y venta.</summary>
-    public static bool Resta(string tipo) => tipo is AjusteNegativo or Venta;
+    /// <summary>Restan stock: ajuste negativo, venta y anulación de compra.</summary>
+    public static bool Resta(string tipo) => tipo is AjusteNegativo or Venta or AnulacionCompra;
 
     /// <summary>Los ajustes exigen motivo (3 a 200 caracteres).</summary>
     public static bool ExigeMotivo(string tipo) => tipo is AjustePositivo or AjusteNegativo;
 
-    /// <summary>Solo un ingreso admite costo unitario.</summary>
-    public static bool AdmiteCostoUnitario(string tipo) => tipo is Ingreso;
+    /// <summary>Solo un ingreso o una compra admiten costo unitario.</summary>
+    public static bool AdmiteCostoUnitario(string tipo) => tipo is Ingreso or Compra;
 }
 
 /// <summary>

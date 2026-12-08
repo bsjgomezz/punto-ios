@@ -36,7 +36,10 @@ public sealed class MovimientoDeStock
 
     public string? Motivo { get; private set; }
 
-    /// <summary>Costo unitario en pesos (solo en un ingreso). Sensible: solo con accesorios.ver_costos.</summary>
+    /// <summary>
+    /// Costo unitario en pesos (solo en un ingreso o una compra). Sensible: solo con accesorios.ver_costos (o
+    /// repuestos.ver_costos si el producto es un repuesto).
+    /// </summary>
     public decimal? CostoUnitario { get; private set; }
 
     public Guid? UsuarioId { get; private set; }
@@ -60,7 +63,9 @@ public sealed class MovimientoDeStock
         return limpio.Length is >= LargoMinimoMotivo and <= LargoMaximoMotivo;
     }
 
-    /// <summary>Costo unitario válido: solo en un ingreso, cero o más, hasta 2 decimales y sin superar el tope de montos.</summary>
+    /// <summary>
+    /// Costo unitario válido: solo en un ingreso o una compra, cero o más, hasta 2 decimales y sin superar el tope de montos.
+    /// </summary>
     public static bool CostoUnitarioEsValido(string tipo, decimal? costoUnitario) =>
         costoUnitario is not { } costo
         || (TiposDeMovimientoDeStock.AdmiteCostoUnitario(tipo) && VarianteDeProducto.CostoEsValido(costo));
@@ -86,7 +91,8 @@ public sealed class MovimientoDeStock
 
         if (!CostoUnitarioEsValido(tipo, costoUnitario))
         {
-            throw new ArgumentException("El costo unitario solo va en un ingreso, y no puede ser negativo.", nameof(costoUnitario));
+            throw new ArgumentException(
+                "El costo unitario solo va en un ingreso o una compra, y no puede ser negativo.", nameof(costoUnitario));
         }
     }
 

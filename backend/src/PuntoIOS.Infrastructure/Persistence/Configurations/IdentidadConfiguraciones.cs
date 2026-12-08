@@ -94,6 +94,7 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
             Permisos.ReparacionesTrabajoTecnico, Permisos.PresupuestosGestionar,
             Permisos.CelularesVer,
             Permisos.AccesoriosVer,
+            Permisos.RepuestosVer,
         };
 
         // Celulares en venta (S21): todo el personal los ve (IMEI enmascarado); cargarlos, editarlos y ver el IMEI completo
@@ -104,6 +105,10 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         // Pedidos de la tienda (S23.10): pedidos.ver y pedidos.gestionar, los mismos roles que tienen accesorios.gestionar
         // (Recepción/Ventas, arriba, y los tres de administración, que reciben todo el catálogo).
         // Reservas y ventas de celulares (Fase 9, celulares.vender): también los mismos roles que tienen accesorios.gestionar.
+        // Repuestos, compras y control del taller (S29b): repuestos.*, compras.* y control.ver son de los tres de
+        // administración (reciben todo el catálogo); el Técnico solo ve los repuestos (repuestos.ver, sin costos) y
+        // Recepción/Ventas no recibe ninguno. Un rol "Gestión" creado a mano los recibe una sola vez por la migración
+        // ComprasProveedoresYPermisosDeRepuestos.
 
         // Gestión opera todo el taller salvo la administración de usuarios y roles. Admin2 hace todo lo que hace el
         // Administrador excepto gestionar roles (S23.7): ese permiso es exclusivo del Administrador. Se calcula desde el

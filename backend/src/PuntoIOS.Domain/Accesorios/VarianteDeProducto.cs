@@ -53,7 +53,10 @@ public sealed class VarianteDeProducto
     /// <summary>Precio de venta en pesos, mayor a cero.</summary>
     public decimal Precio { get; private set; }
 
-    /// <summary>Costo en pesos (cero o más). Sensible: solo con accesorios.ver_costos.</summary>
+    /// <summary>
+    /// Costo en pesos (cero o más). Sensible: solo con accesorios.ver_costos (repuestos.ver_costos en un repuesto). Las
+    /// compras (S29b) lo llevan al costo promedio ponderado.
+    /// </summary>
     public decimal? Costo { get; private set; }
 
     public int StockActual { get; private set; }
@@ -252,6 +255,40 @@ public sealed class VarianteDeProducto
         }
 
         return new MovimientoRegistrado(movimiento, avisar);
+    }
+
+    /// <summary>
+    /// Registra la compra de <paramref name="cantidad"/> unidades a <paramref name="costoUnitario"/> (S29b; llamar con la
+    /// fila de la variante bloqueada): un movimiento <see cref="TiposDeMovimientoDeStock.Compra"/> con ese costo y el
+    /// costo de la variante pasa al promedio ponderado (<see cref="CostoPromedio"/>), calculado con el stock y el costo de
+    /// antes de la compra. Sumar nunca avisa stock bajo; si el stock queda por encima del mínimo, el aviso se rearma.
+    /// Lanza como <see cref="RegistrarMovimiento"/>.
+    /// </summary>
+    public MovimientoRegistrado RegistrarCompra(
+        int cantidad, decimal costoUnitario, string motivo, Guid? usuarioId, DateTimeOffset ahora)
+    {
+        var stockAntes = StockActual;
+        var costoAntes = Costo;
+        var registrado = RegistrarMovimiento(
+            TiposDeMovimientoDeStock.Compra, cantidad, motivo, costoUnitario, usuarioId, ahora);
+        Costo = CostoPromedio(stockAntes, costoAntes, cantidad, costoUnitario);
+        return registrado;
+    }
+
+    /// <summary>
+    /// Costo promedio ponderado después de comprar (S29b): sin costo anterior o sin stock (≤ 0) es el costo de la compra;
+    /// si no, <c>(stockAntes × costoAntes + cantidad × costoUnitario) / (stockAntes + cantidad)</c>, redondeado a 2
+    /// decimales (el medio centavo se aleja del cero). Nunca queda fuera del rango entre los dos costos.
+    /// </summary>
+    public static decimal CostoPromedio(int stockAntes, decimal? costoAntes, int cantidad, decimal costoUnitario)
+    {
+        if (costoAntes is not { } costo || stockAntes <= 0)
+        {
+            return costoUnitario;
+        }
+
+        var promedio = ((stockAntes * costo) + (cantidad * costoUnitario)) / (stockAntes + cantidad);
+        return decimal.Round(promedio, 2, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>"ACC-000042" a partir del número de la secuencia.</summary>

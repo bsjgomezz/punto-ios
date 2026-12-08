@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, useLayoutEffect } from "react";
 import { useAuth } from "@/features/auth/auth-provider";
 import { ApiError } from "@/lib/api/client";
 import { buscarClientes, vincularCuentaWeb, type Cliente, type CuentaWeb } from "./api";
@@ -35,7 +35,8 @@ export function DialogoVincularCuenta({ cuenta, onVinculada, onCerrar }: Props) 
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  // Layout: las refs quedan al día en el mismo commit, antes de que llegue un Escape.
+  useLayoutEffect(() => {
     onCerrarRef.current = onCerrar;
     ocupadoRef.current = enviando;
   }, [onCerrar, enviando]);

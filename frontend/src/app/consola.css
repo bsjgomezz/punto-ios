@@ -313,7 +313,9 @@ html[data-animaciones="off"] .panel-link:focus-visible {
 }
 
 .history > .client-form-title,
-.history > .section-head .client-form-title {
+.history > .section-head .client-form-title,
+.client-form > .client-form-title,
+.client-form > .section-head .client-form-title {
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -322,7 +324,9 @@ html[data-animaciones="off"] .panel-link:focus-visible {
 }
 
 .history > .client-form-title::before,
-.history > .section-head .client-form-title::before {
+.history > .section-head .client-form-title::before,
+.client-form > .client-form-title::before,
+.client-form > .section-head .client-form-title::before {
   content: "";
   width: 3px;
   height: 1.05em;

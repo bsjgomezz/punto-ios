@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode, useLayoutEffect } from "react";
 
 /**
  * Confirmación en línea con el mismo patrón y estilo que la del portal (rechazo de presupuesto) y la de usuarios:
@@ -27,7 +27,8 @@ export function DialogoConfirmacion({
   const idTitulo = useId();
   const onVolverRef = useRef(onVolver);
   const ocupadoRef = useRef(ocupado);
-  useEffect(() => {
+  // Layout: las refs quedan al día en el mismo commit, antes de que llegue un Escape.
+  useLayoutEffect(() => {
     onVolverRef.current = onVolver;
     ocupadoRef.current = ocupado;
   }, [onVolver, ocupado]);

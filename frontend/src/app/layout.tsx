@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import { FondoDigital } from "@/components/fondo-digital";
 import { AuthProvider } from "@/features/auth/auth-provider";
+import { SCRIPT_ANIMACIONES } from "@/lib/animaciones";
 import "./globals.css";
 
 const display = Bricolage_Grotesque({
@@ -26,7 +27,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es" className={`${display.variable} ${body.variable}`}>
+    // suppressHydrationWarning: el script del <head> pone data-animaciones antes de que React hidrate.
+    <html lang="es" className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
+      <head>
+        {/* Aplica la preferencia de animaciones antes de pintar (ver lib/animaciones.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_ANIMACIONES }} />
+      </head>
       <body>
         <FondoDigital />
         <AuthProvider>{children}</AuthProvider>

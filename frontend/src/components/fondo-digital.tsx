@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { animacionesActivas } from "@/lib/animaciones";
 import "./fondo-digital.css";
 
 /**
@@ -30,6 +31,7 @@ export function FondoDigital() {
       elemento.style.setProperty("--fd-my", y.toFixed(3));
     };
     const mover = (evento: PointerEvent) => {
+      if (!animacionesActivas()) return; // apagadas desde el botón del encabezado
       // De -1 a 1 respecto del centro de la ventana.
       x = (evento.clientX / window.innerWidth) * 2 - 1;
       y = (evento.clientY / window.innerHeight) * 2 - 1;

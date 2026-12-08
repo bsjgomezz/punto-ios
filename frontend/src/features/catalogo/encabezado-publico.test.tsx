@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ estado: "cargando", fetchMock: vi.fn() }));
@@ -27,6 +27,34 @@ afterEach(() => {
 });
 
 describe("EncabezadoPublico", () => {
+  it("el primer acceso del menú es Celulares, con la silueta del iPhone, y vuelve al catálogo", () => {
+    render(<EncabezadoPublico />);
+
+    const celulares = screen.getByRole("link", { name: "Celulares" });
+    expect(celulares).toHaveAttribute("href", "/");
+    expect(celulares.querySelector("svg")).not.toBeNull();
+    const enlacesDelMenu = screen.getByRole("navigation", { name: "Principal" }).querySelectorAll("a");
+    expect(enlacesDelMenu[0]).toBe(celulares);
+  });
+
+  it("el botón de animaciones las apaga y las prende, y guarda la elección", () => {
+    document.documentElement.setAttribute("data-animaciones", "on");
+    render(<EncabezadoPublico />);
+
+    const boton = screen.getByRole("button", { name: "Animaciones" });
+    expect(boton).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(boton);
+    expect(boton).toHaveAttribute("aria-pressed", "false");
+    expect(document.documentElement).toHaveAttribute("data-animaciones", "off");
+    expect(localStorage.getItem("puntoios.animaciones")).toBe("off");
+
+    fireEvent.click(boton);
+    expect(boton).toHaveAttribute("aria-pressed", "true");
+    expect(document.documentElement).toHaveAttribute("data-animaciones", "on");
+    expect(localStorage.getItem("puntoios.animaciones")).toBe("on");
+  });
+
   it("sin sesión (o mientras se averigua) ofrece Ingresar", () => {
     render(<EncabezadoPublico />);
 

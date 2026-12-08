@@ -2521,3 +2521,26 @@ ul.chips .chip span {
     transition: none;
   }
 }
+
+/* Animaciones apagadas desde el encabezado (lib/animaciones.ts): sin animaciones, transiciones ni desplazamiento
+   suave en todo el sitio, y el fondo animado queda quieto. */
+html[data-animaciones="off"] *,
+html[data-animaciones="off"] *::before,
+html[data-animaciones="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-animaciones="off"] .fd-pulso,
+html[data-animaciones="off"] .fd-pulso-h {
+  display: none;
+}
+
+html[data-animaciones="off"] .fd-destello {
+  opacity: 0.6;
+}
+
+html[data-animaciones="off"] .cat-tarjeta:hover .cat-tarjeta-foto img {
+  transform: none;
+}

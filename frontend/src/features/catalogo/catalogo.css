@@ -1301,3 +1301,80 @@
     scroll-behavior: auto;
   }
 }
+
+/* Acceso al catálogo de celulares con la silueta de un iPhone: primero en el menú, para volver desde la tienda. */
+.cat-nav .cat-nav-celulares {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.85rem 0.3rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--violet) 55%, transparent);
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--violet) 12%, transparent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.cat-nav .cat-nav-celulares:hover {
+  border-color: var(--violet);
+  background: color-mix(in srgb, var(--violet) 20%, transparent);
+}
+
+.cat-icono-iphone {
+  flex: none;
+  color: var(--violet);
+}
+
+.cat-nav a[aria-current="page"]:not(.cat-nav-celulares) {
+  color: var(--text);
+}
+
+.cat-nav .cat-nav-celulares[aria-current="page"] {
+  border-color: var(--violet);
+}
+
+/* Interruptor de animaciones: discreto, con su estado en el ícono (tachado = apagadas). */
+.cat-nav-animaciones {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.cat-nav-animaciones[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.cat-nav-animaciones:hover {
+  border-color: var(--violet);
+}
+
+.cat-nav-animaciones:focus-visible,
+.cat-nav .cat-nav-celulares:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+@media (max-width: 560px) {
+  .cat-nav-animaciones span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .cat-nav-animaciones {
+    padding-inline: 0.55rem;
+  }
+}

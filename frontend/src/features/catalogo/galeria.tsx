@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { animacionesActivas } from "@/lib/animaciones";
 import { urlDeFoto, type EquipoPublico } from "./api";
 import { textoAlternativoDeFoto } from "./equipo";
 
 function sinMovimiento(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function"
-    ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    : false;
+  if (typeof window === "undefined") return false;
+  if (!animacionesActivas()) return true;
+  return typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : false;
 }
 
 /** Fotos de un equipo del catálogo (ver GaleriaDeFotos). */

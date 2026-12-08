@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mocks.replace }),
   useSearchParams: () => new URLSearchParams(mocks.query),
+  usePathname: () => "/mi-cuenta",
 }));
 vi.mock("@/features/auth/use-sesion", () => ({
   useSesion: () => mocks.sesion,

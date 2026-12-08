@@ -121,3 +121,41 @@ export async function apiGetBlob(path: string, token: string, signal?: AbortSign
   }
   return await response.blob();
 }
+
+/** Espera `ms` o corta antes si se aborta. */
+function esperar(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const id = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(id);
+      reject(signal.reason);
+    }, { once: true });
+  });
+}
+
+/** Un fallo vale reintentarlo si es de red (el túnel al backend a veces corta) o un 5xx. Nunca un 4xx. */
+function esTransitorio(error: unknown): boolean {
+  if (error instanceof ApiError) return error.status >= 500;
+  return error instanceof TypeError;
+}
+
+/**
+ * GET autenticado que reintenta los fallos transitorios (red o 5xx), hasta 3 intentos con 0,6 s y 1,5 s de espera.
+ * Para consultas de arranque como la sesión, donde un corte suelto dejaba al usuario afuera.
+ */
+export async function apiGetConReintentos<T>(
+  path: string,
+  token: string,
+  signal?: AbortSignal,
+  esperas: readonly number[] = [600, 1500],
+): Promise<T> {
+  for (let intento = 0; ; intento++) {
+    try {
+      return await apiGet<T>(path, token, signal);
+    } catch (error) {
+      if (signal?.aborted || intento >= esperas.length || !esTransitorio(error)) throw error;
+      await esperar(esperas[intento], signal);
+    }
+  }
+}

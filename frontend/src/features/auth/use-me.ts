@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { apiGet } from "@/lib/api/client";
+import { apiGetConReintentos } from "@/lib/api/client";
 import { useAuth } from "./auth-provider";
 
 export type UsuarioActual = {
@@ -30,7 +30,7 @@ export function useMe(): EstadoMe {
 
     user
       .getIdToken()
-      .then((token) => apiGet<UsuarioActual>("/api/v1/me", token, controller.signal))
+      .then((token) => apiGetConReintentos<UsuarioActual>("/api/v1/me", token, controller.signal))
       .then((me) => setEstado({ kind: "listo", me }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;

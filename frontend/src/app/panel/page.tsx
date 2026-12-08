@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IconoModulo } from "@/components/icono-modulo";
 import { LinkAccesorios } from "@/features/accesorios/link-accesorios";
 import { RequirePersonal } from "@/features/auth/require-personal";
 import { ServerIdentity } from "@/features/auth/server-identity";
@@ -30,10 +31,12 @@ export default function PanelPage() {
 
             <nav className="panel-nav" aria-label="Secciones">
               <Link href="/clientes" className="panel-link">
+                <IconoModulo nombre="clientes" />
                 <span className="panel-link-name">Clientes</span>
                 <span className="panel-link-hint">Buscar y registrar clientes</span>
               </Link>
               <Link href="/reparaciones" className="panel-link">
+                <IconoModulo nombre="reparaciones" />
                 <span className="panel-link-name">Reparaciones</span>
                 <span className="panel-link-hint">Recibir equipos y ver las órdenes</span>
               </Link>
@@ -41,6 +44,7 @@ export default function PanelPage() {
               <LinkAccesorios />
               <LinkPedidos />
               <Link href="/notificaciones" className="panel-link">
+                <IconoModulo nombre="notificaciones" />
                 <span className="panel-link-name">Notificaciones</span>
                 <span className="panel-link-hint">Avisos de presupuestos y reparaciones</span>
               </Link>

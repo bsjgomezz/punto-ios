@@ -1,0 +1,323 @@
+/*
+ * R1 — "Consola del taller" (ver docs/planes/R1-rediseno-visual.md).
+ * Capa estética que va DESPUÉS de globals.css: redefine tokens y retoca los componentes base del panel del personal.
+ * Solo presentación. Las páginas públicas (.cat-pagina) tienen su propio mundo en catalogo.css y fondo-digital.css.
+ */
+
+:root {
+  --bg: #0c0a14;
+  --surface: #171324;
+  --surface-2: #201a31;
+  --line: #2f2742;
+  --line-hi: #4a3d6b;
+  --muted: #a59cbd;
+  --radius: 14px;
+  --radius-sm: 9px;
+  --glow: 0 0 0 1px rgb(160 123 255 / 0.35), 0 8px 30px -8px rgb(124 77 255 / 0.55);
+  /* Borde de panel: más claro arriba, como luz cenital sobre el banco de trabajo. */
+  --panel-borde: linear-gradient(180deg, var(--line-hi), var(--line) 38%, rgb(47 39 66 / 0.6));
+  --panel-fondo: linear-gradient(180deg, rgb(32 26 49 / 0.92), rgb(23 19 36 / 0.92));
+}
+
+/* ---------- fondo del panel: grilla de puntos + resplandor arriba (quieto) ---------- */
+body:not(:has(.cat-pagina)) {
+  background:
+    radial-gradient(90% 40rem at 50% -12rem, rgb(124 77 255 / 0.2), transparent 70%),
+    radial-gradient(circle at 1px 1px, rgb(160 123 255 / 0.13) 1px, transparent 1.4px) 0 0 / 22px 22px,
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* ---------- superficies con borde iluminado ---------- */
+.board,
+.client-form,
+.tu-cuenta,
+.panel-link,
+.form-panel {
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background:
+    var(--panel-fondo) padding-box,
+    var(--panel-borde) border-box;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 18px 40px -28px rgb(0 0 0 / 0.9);
+}
+
+.board-head {
+  border-bottom-color: var(--line);
+  background: linear-gradient(180deg, rgb(160 123 255 / 0.06), transparent);
+}
+
+/* ---------- títulos ---------- */
+.page-title {
+  letter-spacing: -0.04em;
+  background: linear-gradient(180deg, #fff 30%, #c9bdf0);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ---------- botones ---------- */
+.btn {
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, #8d63ff, var(--violet-strong));
+  border-color: #8d63ff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 6px 18px -8px rgb(124 77 255 / 0.8);
+  transition: box-shadow 0.15s ease, transform 0.15s ease, background-color 0.15s ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #9a74ff, #7444f5);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), var(--glow);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  box-shadow: none;
+  background: transparent;
+}
+
+.btn-quiet {
+  border-color: var(--line);
+  background: rgb(32 26 49 / 0.55);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+
+.btn-quiet:hover:not(:disabled) {
+  border-color: var(--line-hi);
+  background: var(--surface-2);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+
+/* ---------- campos ---------- */
+.field input,
+.field select,
+.field textarea,
+.search input,
+.search select {
+  border-radius: var(--radius-sm);
+  border-color: var(--line);
+  background: rgb(12 10 20 / 0.7);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.45);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.field input:hover,
+.field select:hover,
+.field textarea:hover,
+.search input:hover {
+  border-color: var(--line-hi);
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus,
+.search input:focus {
+  border-color: var(--violet);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.45), 0 0 0 3px rgb(160 123 255 / 0.18);
+}
+
+/* ---------- encabezado del personal: barra translúcida pegada arriba ---------- */
+.shell:has(> .panel-head) {
+  padding-top: 0;
+}
+
+.panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding-block: 0.75rem;
+  /* Pantalla completa sin desbordar: la sombra pinta a los costados y el clip-path la recorta en alto. */
+  background: rgb(12 10 20 / 0.9);
+  box-shadow: 0 0 0 100vmax rgb(12 10 20 / 0.9), 0 1px 0 100vmax rgb(74 61 107 / 0.45);
+  clip-path: inset(0 -100vmax);
+}
+
+/* En el celular el encabezado ocupa dos o tres renglones: que no quede pegado tapando la pantalla. */
+@media (max-width: 640px) {
+  .panel-head {
+    position: static;
+  }
+
+  .orden-row {
+    column-gap: 0.75rem;
+  }
+
+  .orden-row-numero {
+    font-size: 1.35rem;
+  }
+}
+
+.panel-head + * {
+  margin-top: 1.5rem;
+}
+
+.brand {
+  color: var(--text);
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.brand-mark {
+  background: radial-gradient(circle at 35% 30%, #c9b5ff, var(--violet-strong) 60%);
+  box-shadow: 0 0 0 4px rgb(124 77 255 / 0.18), 0 0 16px rgb(124 77 255 / 0.7);
+}
+
+/* ---------- listas: filas como tarjetas finas ---------- */
+.client-list {
+  display: grid;
+  gap: 0.4rem;
+  border-top: 0;
+}
+
+.client-row,
+.orden-row,
+.pedido-row {
+  padding-inline: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgb(23 19 36 / 0.7);
+}
+
+.client-row:has(> a:hover),
+a.orden-row:hover,
+a.orden-row:focus-visible {
+  border-color: var(--line-hi);
+  background: var(--surface-2);
+  box-shadow: 0 10px 28px -18px rgb(124 77 255 / 0.7);
+}
+
+.orden-row-numero {
+  color: #d9ceff;
+}
+
+/* ---------- estados: chip con LED ---------- */
+.estado-chip[data-estado] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.estado-chip[data-estado]::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--chip);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--chip) 22%, transparent), 0 0 10px var(--chip);
+}
+
+.estado-chip[data-estado="entregado"]::before,
+.estado-chip[data-estado="cancelado"]::before {
+  box-shadow: none;
+}
+
+/* ---------- inicio del panel: módulos ---------- */
+.panel-nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr));
+  gap: 0.75rem;
+}
+
+.panel-link {
+  position: relative;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "icono nombre"
+    "icono pista";
+  align-content: center;
+  column-gap: 0.9rem;
+  min-height: 5.25rem;
+  margin: 0;
+  padding: 1rem 1.1rem;
+  border-left-width: 1px;
+  text-decoration: none;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.panel-link > :not(.panel-link-icono, .panel-link-name) {
+  grid-column: 2;
+}
+
+.panel-link-icono {
+  grid-area: icono;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid rgb(160 123 255 / 0.35);
+  border-radius: 12px;
+  background: radial-gradient(circle at 30% 20%, rgb(160 123 255 / 0.35), rgb(124 77 255 / 0.08) 70%);
+  color: #d9ceff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 18px -6px rgb(124 77 255 / 0.9);
+}
+
+.panel-link-name {
+  grid-area: nombre;
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+
+.panel-link-hint {
+  grid-area: pista;
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+
+.panel-link:hover,
+.panel-link:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), var(--glow);
+}
+
+.panel-link:hover .panel-link-icono {
+  color: #fff;
+}
+
+html[data-animaciones="off"] .panel-link:hover,
+html[data-animaciones="off"] .panel-link:focus-visible {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-link:hover,
+  .panel-link:focus-visible {
+    transform: none;
+  }
+}
+
+/* ---------- paginador y conteos ---------- */
+.list-count,
+.pager {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- diálogos ---------- */
+dialog {
+  border: 1px solid var(--line-hi);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.85), 0 0 0 1px rgb(160 123 255 / 0.12);
+}
+
+dialog::backdrop {
+  background: rgb(6 4 12 / 0.7);
+  backdrop-filter: blur(4px);
+}
+
+/* ---------- animaciones apagadas ---------- */
+html[data-animaciones="off"] .btn:active:not(:disabled) {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+}

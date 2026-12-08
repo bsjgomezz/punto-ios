@@ -135,7 +135,10 @@ describe("LoginForm", () => {
     completar("dueno@puntoios.com", "secreta123");
     fireEvent.click(screen.getByRole("button", { name: "Ingresar" }));
 
-    expect(await screen.findByText(/No pudimos verificar tu cuenta con el servidor/)).toBeInTheDocument();
+    // Antes de rendirse reintenta los 5xx (0,6 s + 1,5 s): por eso la espera es más larga.
+    expect(
+      await screen.findByText(/No pudimos verificar tu cuenta con el servidor/, undefined, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(mocks.replace).not.toHaveBeenCalled();
   });
 

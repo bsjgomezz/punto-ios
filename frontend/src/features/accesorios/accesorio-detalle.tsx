@@ -117,6 +117,8 @@ export function AccesorioDetalle({ id }: { id: string }) {
   const producto = datos?.kind === "listo" ? datos.producto : null;
   const archivado = producto?.estado === "archivado";
   const transiciones = producto ? transicionesDesde(producto.estado) : [];
+  // Un repuesto no se ve en la tienda: publicarlo no exige foto (S29a).
+  const exigeFoto = producto?.tipo !== "repuesto";
   const faltanFotos = (producto?.fotos.length ?? 0) === 0;
   const faltanVariantes = !producto?.variantes.some((v) => v.activa && v.precio > 0);
 
@@ -126,6 +128,7 @@ export function AccesorioDetalle({ id }: { id: string }) {
       fotos={producto.fotos}
       token={token}
       editable={puedeGestionar && !archivado}
+      exigeFoto={exigeFoto}
       onCambio={recargar}
       onOrdenadas={(fotosOrdenadas) =>
         setDatos((actual) =>
@@ -266,9 +269,11 @@ export function AccesorioDetalle({ id }: { id: string }) {
             <h2 className="client-form-title">Estado</h2>
             {transiciones.includes("publicado") && (
               <ul className="requisitos" aria-label="Para publicarlo">
-                <li data-ok={!faltanFotos || undefined}>
-                  {faltanFotos ? "Falta al menos una foto" : "Tiene foto"}
-                </li>
+                {exigeFoto && (
+                  <li data-ok={!faltanFotos || undefined}>
+                    {faltanFotos ? "Falta al menos una foto" : "Tiene foto"}
+                  </li>
+                )}
                 <li data-ok={!faltanVariantes || undefined}>
                   {faltanVariantes ? "Falta una variante activa con precio" : "Tiene una variante activa con precio"}
                 </li>

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Features.Accesorios;
@@ -16,7 +17,8 @@ using PuntoIOS.Domain.Identidad;
 namespace PuntoIOS.Api.Controllers;
 
 /// <summary>
-/// Alta o edición de un accesorio. <c>Tipo</c>: cargador, cable, bateria, funda, vidrio, auricular, soporte u otro.
+/// Alta o edición de un accesorio. <c>Tipo</c>: cargador, cable, bateria, funda, vidrio, auricular, soporte, otro o
+/// repuesto (este exige repuestos.gestionar; al editar no se puede pasar de repuesto a otro tipo ni al revés).
 /// <c>Nombre</c>: 2 a 80. <c>Marca</c>: hasta 40 (opcional). <c>Descripcion</c>: hasta 1000 (opcional).
 /// <c>ModelosCompatibles</c>: hasta 30 etiquetas de 2 a 40 caracteres; vacía = universal.
 /// </summary>
@@ -67,7 +69,18 @@ public sealed record RegistrarMovimientoRequest(
 /// <summary>Ids de todas las fotos sin quitar del accesorio, en el orden nuevo (la primera es la portada).</summary>
 public sealed record ReordenarFotosProductoRequest(List<Guid>? FotoIds);
 
-/// <summary>Accesorios de la tienda (S23.9): productos, variantes, movimientos de stock y fotos. Todo queda auditado.</summary>
+/// <summary>
+/// Accesorios de la tienda (S23.9): productos, variantes, movimientos de stock y fotos. Todo queda auditado.
+/// <para>
+/// Autorización por tipo (S29b): el listado nunca trae repuestos (tienen su sección, <c>/api/v1/repuestos</c>). Los
+/// endpoints por id admiten los permisos de las dos secciones y el caso de uso exige el del tipo del producto: sobre un
+/// repuesto, ver pide repuestos.ver y todo cambio (datos, estado, variantes, fotos, stock) repuestos.gestionar —
+/// accesorios.gestionar y accesorios.stock ya no alcanzan—; sobre cualquier otro tipo, accesorios.*. Sin el permiso del
+/// tipo: 403 <c>sin_permiso_repuestos</c> / <c>sin_permiso_accesorios</c> (403 y no 404: el producto existe y la
+/// política del endpoint ya admitió a quien llama). Un producto no cambia entre repuesto y otro tipo (409
+/// <c>cambio_de_tipo_no_permitido</c>).
+/// </para>
+/// </summary>
 [ApiController]
 [Route("api/v1/accesorios")]
 public sealed class AccesoriosController(
@@ -90,7 +103,7 @@ public sealed class AccesoriosController(
     /// <summary>
     /// Accesorios del más nuevo al más viejo. <c>buscar</c>: nombre, marca, modelos o SKU (sin distinguir tildes);
     /// <c>tipo</c> y <c>estado</c> filtran por código; <c>stockBajo=true</c>: solo los que tienen alguna variante activa en
-    /// su mínimo o por debajo.
+    /// su mínimo o por debajo. Nunca trae repuestos, aunque se pida <c>tipo=repuesto</c> (S29b).
     /// </summary>
     [HttpGet]
     [Authorize(Policy = Permisos.AccesoriosVer)]
@@ -113,7 +126,7 @@ public sealed class AccesoriosController(
     public ActionResult<IReadOnlyList<TipoDeAccesorioDto>> Tipos() => Ok(tipos.Handle());
 
     [HttpGet("{id:guid}")]
-    [Authorize(Policy = Permisos.AccesoriosVer)]
+    [Authorize(Policy = Politicas.ProductosVer)]
     public async Task<ActionResult<ProductoDto>> Obtener(Guid id, CancellationToken ct)
     {
         var resultado = await obtener.HandleAsync(id, ct);
@@ -122,7 +135,7 @@ public sealed class AccesoriosController(
 
     /// <summary>Carga un accesorio (nace en borrador). Queda registrado.</summary>
     [HttpPost]
-    [Authorize(Policy = Permisos.AccesoriosGestionar)]
+    [Authorize(Policy = Politicas.ProductosGestionar)]
     public async Task<ActionResult<ProductoDto>> Crear(ProductoRequest request, CancellationToken ct)
     {
         var resultado = await crear.HandleAsync(Datos(request), ct);
@@ -132,7 +145,7 @@ public sealed class AccesoriosController(
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize(Policy = Permisos.AccesoriosGestionar)]
+    [Authorize(Policy = Politicas.ProductosGestionar)]
     public async Task<ActionResult<ProductoDto>> Actualizar(Guid id, ProductoRequest request, CancellationToken ct)
     {
         var resultado = await actualizar.HandleAsync(new ActualizarProductoCommand(id, Datos(request)), ct);
@@ -141,7 +154,7 @@ public sealed class AccesoriosController(
 
     /// <summary>Publicar, ocultar o archivar. 409 transicion_invalida, faltan_fotos o faltan_variantes.</summary>
     [HttpPost("{id:guid}/estado")]
-    [Authorize(Policy = Permisos.AccesoriosGestionar)]
+    [Authorize(Policy = Politicas.ProductosGestionar)]
     public async Task<ActionResult<ProductoDto>> CambiarEstado(Guid id, CambiarEstadoProductoRequest request, CancellationToken ct)
     {
         var resultado = await cambiarEstado.HandleAsync(new CambiarEstadoProductoCommand(id, request.Estado), ct);
@@ -149,7 +162,7 @@ public sealed class AccesoriosController(
     }
 
     [HttpPost("{id:guid}/variantes")]
-    [Authorize(Policy = Permisos.AccesoriosGestionar)]
+    [Authorize(Policy = Politicas.ProductosGestionar)]
     public async Task<ActionResult<ProductoDto>> AgregarVariante(Guid id, AgregarVarianteRequest request, CancellationToken ct)
     {
         var resultado = await agregarVariante.HandleAsync(
@@ -160,7 +173,7 @@ public sealed class AccesoriosController(
     }
 
     [HttpPut("{id:guid}/variantes/{varianteId:guid}")]
-    [Authorize(Policy = Permisos.AccesoriosGestionar)]
+    [Authorize(Policy = Politicas.ProductosGestionar)]
     public async Task<ActionResult<ProductoDto>> ActualizarVariante(
         Guid id, Guid varianteId, ActualizarVarianteRequest request, CancellationToken ct)
     {
@@ -173,7 +186,7 @@ public sealed class AccesoriosController(
 
     /// <summary>Movimientos de la variante, del más nuevo al más viejo.</summary>
     [HttpGet("{id:guid}/variantes/{varianteId:guid}/movimientos")]
-    [Authorize(Policy = Permisos.AccesoriosVer)]
+    [Authorize(Policy = Politicas.ProductosVer)]
     public async Task<ActionResult<PagedResult<MovimientoDto>>> Movimientos(
         Guid id,
         Guid varianteId,
@@ -187,7 +200,7 @@ public sealed class AccesoriosController(
 
     /// <summary>Registra un movimiento de stock y devuelve la ficha (201). 409 stock_insuficiente si dejaría el stock negativo.</summary>
     [HttpPost("{id:guid}/variantes/{varianteId:guid}/movimientos")]
-    [Authorize(Policy = Permisos.AccesoriosStock)]
+    [Authorize(Policy = Politicas.ProductosStock)]
     public async Task<ActionResult<ProductoDto>> RegistrarMovimiento(
         Guid id, Guid varianteId, RegistrarMovimientoRequest request, CancellationToken ct)
     {
@@ -201,7 +214,7 @@ public sealed class AccesoriosController(
 
     /// <summary>Sube una foto (JPG, PNG o WebP, hasta 10 MB; hasta 6 por accesorio). La primera es la portada.</summary>
     [HttpPost("{id:guid}/fotos")]
-    [Authorize(Policy = Permisos.AccesoriosGestionar)]
+    [Authorize(Policy = Politicas.ProductosGestionar)]
     [RequestSizeLimit(FotoProducto.TamanoMaximoBytes + 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = FotoProducto.TamanoMaximoBytes + 1024 * 1024)]
     public async Task<ActionResult<FotoProductoDto>> AgregarFoto(Guid id, IFormFile? foto, CancellationToken ct)
@@ -217,7 +230,7 @@ public sealed class AccesoriosController(
     }
 
     [HttpGet("{id:guid}/fotos")]
-    [Authorize(Policy = Permisos.AccesoriosVer)]
+    [Authorize(Policy = Politicas.ProductosVer)]
     public async Task<ActionResult<IReadOnlyList<FotoProductoDto>>> Fotos(Guid id, CancellationToken ct)
     {
         var resultado = await listarFotos.HandleAsync(id, ct);
@@ -225,7 +238,7 @@ public sealed class AccesoriosController(
     }
 
     [HttpGet("{id:guid}/fotos/{fotoId:guid}")]
-    [Authorize(Policy = Permisos.AccesoriosVer)]
+    [Authorize(Policy = Politicas.ProductosVer)]
     public async Task<IActionResult> Foto(Guid id, Guid fotoId, CancellationToken ct)
     {
         var resultado = await obtenerFoto.HandleAsync(id, fotoId, ct);
@@ -241,7 +254,7 @@ public sealed class AccesoriosController(
 
     /// <summary>Quita una foto (queda registrado). Un accesorio publicado no puede quedarse sin fotos.</summary>
     [HttpDelete("{id:guid}/fotos/{fotoId:guid}")]
-    [Authorize(Policy = Permisos.AccesoriosGestionar)]
+    [Authorize(Policy = Politicas.ProductosGestionar)]
     public async Task<IActionResult> EliminarFoto(Guid id, Guid fotoId, CancellationToken ct)
     {
         var resultado = await eliminarFoto.HandleAsync(id, fotoId, ct);
@@ -250,7 +263,7 @@ public sealed class AccesoriosController(
 
     /// <summary>Reordena las fotos (todas, una vez cada una; si no, 400 orden_de_fotos_invalido). Queda registrado.</summary>
     [HttpPut("{id:guid}/fotos/orden")]
-    [Authorize(Policy = Permisos.AccesoriosGestionar)]
+    [Authorize(Policy = Politicas.ProductosGestionar)]
     public async Task<ActionResult<IReadOnlyList<FotoProductoDto>>> ReordenarFotos(
         Guid id, [FromBody] ReordenarFotosProductoRequest? request, CancellationToken ct)
     {

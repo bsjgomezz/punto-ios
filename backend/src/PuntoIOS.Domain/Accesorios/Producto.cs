@@ -16,7 +16,7 @@ public sealed record DatosDeProducto(
 
 /// <summary>
 /// Producto de la tienda de accesorios (S23.9), por local. Lo que se ve en la tienda; el precio y el stock son de cada
-/// <see cref="VarianteDeProducto"/>. Nace en borrador; publicarlo exige al menos una foto y una variante activa (con
+/// <see cref="VarianteDeProducto"/>. Nace en borrador; publicarlo exige al menos una foto (salvo un repuesto) y una variante activa (con
 /// precio, que toda variante tiene). <see cref="TextoBusqueda"/> guarda nombre, marca y modelos en minúsculas y sin tildes
 /// para la búsqueda del panel.
 /// </summary>
@@ -127,7 +127,7 @@ public sealed class Producto
 
     /// <summary>
     /// Pasa a otro estado si la transición está permitida (<see cref="MaquinaDeEstadosDeProducto"/>). Publicar exige al
-    /// menos una foto y al menos una variante activa.
+    /// menos una foto (salvo los repuestos, S29a) y al menos una variante activa.
     /// </summary>
     public void CambiarEstado(string nuevoEstado, int cantidadDeFotos, int variantesActivas)
     {
@@ -141,7 +141,7 @@ public sealed class Producto
             throw new ArgumentException($"No se puede pasar de \"{Estado}\" a \"{nuevoEstado}\".", nameof(nuevoEstado));
         }
 
-        if (nuevoEstado == EstadosDeProducto.Publicado && cantidadDeFotos < 1)
+        if (nuevoEstado == EstadosDeProducto.Publicado && cantidadDeFotos < 1 && TiposDeAccesorio.ExigeFotoParaPublicar(Tipo))
         {
             throw new InvalidOperationException("Para publicar el producto hace falta al menos una foto.");
         }
@@ -157,9 +157,13 @@ public sealed class Producto
     /// <summary>Se puede agregar una foto más: el producto es editable y no llegó al máximo.</summary>
     public bool PuedeAgregarFoto(int cantidadActual) => EsEditable && cantidadActual < MaximoFotos;
 
-    /// <summary>Se puede quitar una foto: el producto es editable y, si está publicado, no se queda sin fotos.</summary>
+    /// <summary>
+    /// Se puede quitar una foto: el producto es editable y, si está publicado, no se queda sin fotos (salvo un repuesto,
+    /// que no las exige).
+    /// </summary>
     public bool PuedeQuitarFoto(int cantidadActual) =>
-        EsEditable && !(Estado == EstadosDeProducto.Publicado && cantidadActual <= 1);
+        EsEditable
+        && !(Estado == EstadosDeProducto.Publicado && cantidadActual <= 1 && TiposDeAccesorio.ExigeFotoParaPublicar(Tipo));
 
     /// <summary>
     /// Se puede dejar sin variantes activas (desactivar la última): solo si no está publicado. Un producto publicado

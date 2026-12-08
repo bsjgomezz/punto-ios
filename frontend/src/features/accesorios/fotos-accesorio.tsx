@@ -25,6 +25,8 @@ type Props = {
   token: string | null;
   /** Subir, quitar y ordenar: con `accesorios.gestionar` y el producto no archivado. */
   editable: boolean;
+  /** Publicar exige al menos una foto (todos los tipos menos `repuesto`, que no se ve en la tienda). */
+  exigeFoto?: boolean;
   /** Después de subir o quitar: la ficha se vuelve a pedir. */
   onCambio: () => void;
   /** Orden ya guardado (lo que devolvió el backend). */
@@ -32,7 +34,7 @@ type Props = {
 };
 
 /** Fotos de un accesorio: misma mecánica que las de celulares (hasta 6, la primera es la portada, se ordenan arrastrando). */
-export function FotosAccesorio({ productoId, fotos, token, editable, onCambio, onOrdenadas }: Props) {
+export function FotosAccesorio({ productoId, fotos, token, editable, exigeFoto = true, onCambio, onOrdenadas }: Props) {
   const { user } = useAuth();
   const [subiendo, setSubiendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -174,7 +176,7 @@ export function FotosAccesorio({ productoId, fotos, token, editable, onCambio, o
     <section aria-label="Fotos del accesorio" className="field ficha-fotos">
       <h3 className="ficha-subtitulo">Fotos</h3>
       <p className="list-count">
-        {cantidad} de {MAXIMO_FOTOS} fotos{cantidad === 0 && editable ? " · hace falta al menos una para publicarlo" : ""}
+        {cantidad} de {MAXIMO_FOTOS} fotos{cantidad === 0 && editable && exigeFoto ? " · hace falta al menos una para publicarlo" : ""}
         {editable && cantidad > 1
           ? " · arrastrá para ordenarlas; la primera es la foto principal"
           : cantidad > 0

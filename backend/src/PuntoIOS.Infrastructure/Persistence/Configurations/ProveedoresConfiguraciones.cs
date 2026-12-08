@@ -20,6 +20,12 @@ internal sealed class ProveedorConfiguration : IEntityTypeConfiguration<Proveedo
             .HasColumnName("nombre_normalizado")
             .HasMaxLength(Proveedor.LargoMaximoNombre * 2)
             .IsRequired();
+        builder.Property(p => p.Telefono).HasColumnName("telefono").HasMaxLength(Proveedor.LargoMaximoTelefono);
+        builder.Property(p => p.Nota).HasColumnName("nota").HasMaxLength(Proveedor.LargoMaximoNota);
+
+        // Baja lógica (S29b). La migración crea la columna con valor por defecto true para los proveedores que ya existían;
+        // la app siempre escribe el valor (todo proveedor nace activo).
+        builder.Property(p => p.Activo).HasColumnName("activo");
         builder.Property(p => p.CreadoPorUsuarioId).HasColumnName("creado_por_usuario_id");
         builder.Property(p => p.CreadoEn).HasColumnName("creado_en");
 

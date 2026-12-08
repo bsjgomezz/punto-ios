@@ -113,7 +113,8 @@ public class AccesoriosEndpointTests(PostgresFixture postgres) : IClassFixture<P
         Assert.Equal((2, 5, 15_000m, true), (fila.CantidadVariantes, fila.StockTotal, fila.PrecioDesde!.Value, fila.StockBajo));
 
         var tipos = await admin.GetFromJsonAsync<List<TipoDeAccesorioDto>>($"{Ruta}/tipos");
-        Assert.Equal(8, tipos!.Count);
+        Assert.Equal(9, tipos!.Count);
+        Assert.Contains(new TipoDeAccesorioDto("repuesto", "Repuesto"), tipos);
         Assert.Contains(new TipoDeAccesorioDto("vidrio", "Vidrio templado"), tipos);
     }
 

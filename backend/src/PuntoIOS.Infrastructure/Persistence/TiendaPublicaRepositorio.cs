@@ -7,7 +7,7 @@ namespace PuntoIOS.Infrastructure.Persistence;
 /// <summary>
 /// Lecturas de la tienda pública de accesorios (S23.9). Solo lectura (sin seguimiento de cambios). Además del filtro
 /// global por local, cada consulta filtra explícitamente por el <c>localId</c> recibido, sin IgnoreQueryFilters. Visible =
-/// publicado y con al menos una variante activa.
+/// publicado, con al menos una variante activa y que no sea un repuesto (S29a: los repuestos nunca se ven en la tienda).
 /// </summary>
 internal sealed class TiendaPublicaRepositorio(PuntoIosDbContext db) : ITiendaPublicaRepositorio
 {
@@ -64,6 +64,7 @@ internal sealed class TiendaPublicaRepositorio(PuntoIosDbContext db) : ITiendaPu
         db.Productos.AsNoTracking()
             .Where(p => p.LocalId == localId
                 && p.Estado == EstadosDeProducto.Publicado
+                && p.Tipo != TiposDeAccesorio.Repuesto
                 && db.VariantesProducto.Any(v => v.ProductoId == p.Id && v.LocalId == localId && v.Activa));
 
     /// <summary>Variantes activas y fotos sin quitar de los productos, en dos consultas, en el orden de <paramref name="productos"/>.</summary>

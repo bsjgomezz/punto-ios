@@ -57,8 +57,9 @@ internal static class ArmadorDeCarrito
         foreach (var linea in lineas)
         {
             var enVenta = variantes.GetValueOrDefault(linea.VarianteId);
-            if (enVenta is null)
+            if (enVenta is null || !enVenta.EsDeTienda)
             {
+                // Inexistente o repuesto (S29a): no_disponible sin datos del producto.
                 items.Add(new ItemDeCarritoDto(
                     linea.VarianteId, Guid.Empty, string.Empty, string.Empty, null, 0m, linea.Cantidad, 0m, 0,
                     ProblemasDeCarrito.NoDisponible));
@@ -101,6 +102,10 @@ internal static class ArmadorDeCarrito
         return new CarritoDto(items, items.Sum(i => i.Subtotal), items.Any(i => i.Problema is not null));
     }
 
+    /// <summary>La variante existe y su producto es de la tienda (no un repuesto): solo esas se guardan en el carrito.</summary>
+    public static bool EsDeTienda(IReadOnlyDictionary<Guid, VarianteEnVenta> variantes, Guid varianteId) =>
+        variantes.TryGetValue(varianteId, out var enVenta) && enVenta.EsDeTienda;
+
     public static IEnumerable<LineaDeCarrito> Lineas(IEnumerable<ItemDeCarrito> items) =>
         items.Select(i => new LineaDeCarrito(i.VarianteId, i.Cantidad));
 }
@@ -138,7 +143,7 @@ public sealed class ObtenerCarritoHandler(ICuentaClienteRepositorio cuentas, IPe
 
 /// <summary>
 /// Reemplaza todo el carrito de la cuenta (<c>PUT /mi-cuenta/carrito</c>; cantidad 0 = quitar). Ignora las variantes que
-/// no existen y recorta las cantidades a 1–10 y a 20 ítems, sin fallar. Corre con la cuenta bloqueada.
+/// no existen y las de repuestos, y recorta las cantidades a 1–10 y a 20 ítems, sin fallar. Corre con la cuenta bloqueada.
 /// </summary>
 public sealed class ReemplazarCarritoHandler(ICuentaClienteRepositorio cuentas, IPedidoRepositorio pedidos, TimeProvider reloj)
 {
@@ -157,7 +162,7 @@ public sealed class ReemplazarCarritoHandler(ICuentaClienteRepositorio cuentas, 
         {
             await pedidos.BloquearCuentaAsync(cuentaId, token);
             var variantes = await pedidos.ObtenerVariantesAsync(deseadas.Select(l => l.VarianteId), token);
-            var validas = deseadas.Where(l => variantes.ContainsKey(l.VarianteId)).ToDictionary(l => l.VarianteId, l => l.Cantidad);
+            var validas = deseadas.Where(l => ArmadorDeCarrito.EsDeTienda(variantes, l.VarianteId)).ToDictionary(l => l.VarianteId, l => l.Cantidad);
             var actuales = await pedidos.ListarCarritoAsync(cuentaId, token);
 
             var final = new List<LineaDeCarrito>();
@@ -191,7 +196,7 @@ public sealed class ReemplazarCarritoHandler(ICuentaClienteRepositorio cuentas, 
 /// <summary>
 /// Suma el carrito del navegador al de la cuenta (<c>POST /mi-cuenta/carrito/fusionar</c>, al iniciar sesión): las
 /// cantidades de una misma variante se suman con el tope de 10 y las variantes nuevas se agregan al final mientras no pase
-/// de 20. Ignora las variantes que no existen. Corre con la cuenta bloqueada.
+/// de 20. Ignora las variantes que no existen y las de repuestos. Corre con la cuenta bloqueada.
 /// </summary>
 public sealed class FusionarCarritoHandler(ICuentaClienteRepositorio cuentas, IPedidoRepositorio pedidos, TimeProvider reloj)
 {
@@ -217,7 +222,7 @@ public sealed class FusionarCarritoHandler(ICuentaClienteRepositorio cuentas, IP
             var cantidadDeItems = actuales.Count;
             var ahora = reloj.GetUtcNow();
             var nuevos = new List<LineaDeCarrito>();
-            foreach (var linea in entrantes.Where(l => variantes.ContainsKey(l.VarianteId)))
+            foreach (var linea in entrantes.Where(l => ArmadorDeCarrito.EsDeTienda(variantes, l.VarianteId)))
             {
                 if (porVariante.TryGetValue(linea.VarianteId, out var existente))
                 {

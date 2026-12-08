@@ -29,6 +29,15 @@ public static class EntidadesAuditadas
 
     /// <summary>Pedido de la tienda (S23.10): creado, preparado, entregado, cancelado o vencido.</summary>
     public const string Pedido = "pedido";
+
+    /// <summary>
+    /// Compra a un proveedor (S29b): creada (cambios "numero", "proveedor", "fecha", "comprobante", "items", "unidades" y
+    /// "total") o anulada (cambios "estado" y "motivo"). Cada variante además registra su <c>stock_movido</c> en el producto.
+    /// </summary>
+    public const string Compra = "compra";
+
+    /// <summary>Proveedor (S29b): creado, editado, dado de baja o de alta.</summary>
+    public const string Proveedor = "proveedor";
 }
 
 public static class AccionesAuditadas
@@ -110,7 +119,8 @@ public static class AccionesAuditadas
     public const string Desvinculada = "desvinculada";
 
     /// <summary>
-    /// Se anuló la ficha de cliente por duplicada (S23.8b). Cambios: "reemplazada_por" (id de la ficha nueva),
+    /// Se anuló la ficha de cliente por duplicada (S23.8b), o una compra a un proveedor (S29b, cambios "estado" y "motivo").
+    /// En la ficha de cliente, cambios: "reemplazada_por" (id de la ficha nueva),
     /// "equipos_movidos" y "reparaciones_movidas" (cantidades) y, si tenía, "codigo_seguimiento" y "cuenta_web" (email).
     /// </summary>
     public const string Anulada = "anulada";
@@ -190,6 +200,12 @@ public static class AccionesAuditadas
     /// costos (son sensibles).
     /// </summary>
     public const string Vendido = "vendido";
+
+    /// <summary>Se dio de baja un proveedor (S29b, baja lógica). Cambio: "activo" (si → no).</summary>
+    public const string DadoDeBaja = "dado_de_baja";
+
+    /// <summary>Se volvió a dar de alta un proveedor dado de baja (S29b). Cambio: "activo" (no → si).</summary>
+    public const string DadoDeAlta = "dado_de_alta";
 }
 
 /// <summary>

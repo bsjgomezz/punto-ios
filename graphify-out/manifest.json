@@ -2514,9 +2514,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/catalogo/encabezado-publico.tsx": {
-    "mtime": 1796699865.8000581,
-    "seen": 1796699977.6363947,
-    "ast_hash": "bf93f3265411d8e41374c773c6faa526",
+    "mtime": 1796703612.0508597,
+    "seen": 1796703735.880763,
+    "ast_hash": "f218d07886507162f187ecbedd4d5c91",
     "semantic_hash": ""
   },
   "frontend/src/features/catalogo/equipo.test.ts": {
@@ -4194,9 +4194,9 @@
     "semantic_hash": ""
   },
   "docs/planes/R1-rediseno-visual.md": {
-    "mtime": 1796701795.1283097,
-    "seen": 1796702341.496807,
-    "ast_hash": "863fa2ae9ca2cb93daab32877a5ddbab",
+    "mtime": 1796703257.0906186,
+    "seen": 1796703735.880763,
+    "ast_hash": "9ddb1da09937422144edf4d44f65bbe0",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

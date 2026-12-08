@@ -257,6 +257,42 @@ public class TiendaPublicaEndpointTests(PostgresFixture postgres) : IClassFixtur
     }
 
     [Fact]
+    public async Task Un_repuesto_publicado_sin_foto_nunca_se_ve_en_la_tienda_publica()
+    {
+        using var api = await CrearApiAsync();
+        var admin = api.ClienteAdministrador();
+        // S29a: un repuesto se publica sin foto (no la exige) y aun así nunca sale en la tienda pública.
+        var repuesto = await CrearAsync(admin, "Módulo de pantalla iPhone 13", ["iPhone 13"], tipo: "repuesto", marca: null);
+        await AgregarVarianteAsync(admin, repuesto.Id, "OLED", 90_000m, 4);
+        await CambiarEstadoAsync(admin, repuesto.Id, "publicado");
+        var conFoto = await CrearAsync(admin, "Batería iPhone 12", ["iPhone 12"], tipo: "repuesto", marca: null);
+        await AgregarVarianteAsync(admin, conFoto.Id, "Original", 30_000m, 2);
+        var foto = await SubirFotoAsync(admin, conFoto.Id);
+        await CambiarEstadoAsync(admin, conFoto.Id, "publicado");
+        await PublicarAsync(admin, "Funda visible", ["iPhone 13"]);
+        var anonimo = api.Cliente();
+
+        Assert.Equal(["Funda visible"], await NombresAsync(anonimo));
+        Assert.Equal(["Funda visible"], await NombresAsync(anonimo, "?modelo=iPhone%2013"));
+        Assert.Empty(await NombresAsync(anonimo, "?tipo=repuesto"));
+        Assert.Equal(["iPhone 13"], (await anonimo.GetFromJsonAsync<List<string>>($"{RutaPublica}/modelos"))!);
+
+        foreach (var id in new[] { repuesto.Id, conFoto.Id })
+        {
+            var respuesta = await anonimo.GetAsync($"{RutaPublica}/{id}");
+            Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
+            Assert.Equal(TiendaPublicaErrores.ProductoNoDisponible, await CodigoAsync(respuesta));
+        }
+
+        var fotoPublica = await anonimo.GetAsync($"{RutaPublica}/{conFoto.Id}/fotos/{foto.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, fotoPublica.StatusCode);
+
+        // En el panel sigue publicado y visible.
+        var enElPanel = (await admin.GetFromJsonAsync<ProductoDto>($"{RutaPrivada}/{repuesto.Id}"))!;
+        Assert.Equal(("publicado", "Repuesto"), (enElPanel.Estado, enElPanel.TipoNombre));
+    }
+
+    [Fact]
     public async Task La_foto_de_un_accesorio_visible_se_sirve_con_cache_publica()
     {
         using var api = await CrearApiAsync();

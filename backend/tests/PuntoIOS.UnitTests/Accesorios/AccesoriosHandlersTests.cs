@@ -353,7 +353,7 @@ public class AccesoriosHandlersTests
             new ListarProductosQuery(null, null, "vendido", false, new PageRequest()), default)).Error!.Codigo);
         Assert.Equal("tipo_invalido", (await listar.HandleAsync(
             new ListarProductosQuery(null, "parlante", null, false, new PageRequest()), default)).Error!.Codigo);
-        Assert.Equal(8, new ListarTiposDeAccesorioHandler().Handle().Count);
+        Assert.Equal(9, new ListarTiposDeAccesorioHandler().Handle().Count);
     }
 
     [Fact]

@@ -17,6 +17,11 @@ internal sealed class ProductoRepositorio(PuntoIosDbContext db) : IProductoRepos
     {
         IQueryable<Producto> consulta = db.Productos;
 
+        if (filtro.ExcluirRepuestos)
+        {
+            consulta = consulta.Where(p => p.Tipo != TiposDeAccesorio.Repuesto);
+        }
+
         if (filtro.Tipo is { } tipo)
         {
             consulta = consulta.Where(p => p.Tipo == tipo);

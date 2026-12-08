@@ -8,7 +8,11 @@ using PuntoIOS.Domain.Auditoria;
 
 namespace PuntoIOS.Application.Features.Accesorios.CrearProducto;
 
-/// <summary>Carga un accesorio nuevo (nace en borrador, sin variantes ni fotos). Queda registrado.</summary>
+/// <summary>
+/// Carga un accesorio nuevo (nace en borrador, sin variantes ni fotos). Queda registrado. Un repuesto exige
+/// repuestos.gestionar y cualquier otro tipo accesorios.gestionar (403 <c>sin_permiso_repuestos</c> /
+/// <c>sin_permiso_accesorios</c>, S29b).
+/// </summary>
 public sealed class CrearProductoHandler(
     IProductoRepositorio productos,
     IAuditoriaRepositorio auditoria,
@@ -23,6 +27,11 @@ public sealed class CrearProductoHandler(
             return Resultado<ProductoDto>.Falla(error);
         }
 
+        if (AccesoPorTipo.Exigir(usuarioActual, datos.Tipo!, AccionSobreProducto.Gestionar) is { } prohibido)
+        {
+            return Resultado<ProductoDto>.Falla(prohibido);
+        }
+
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         var ahora = reloj.GetUtcNow();
         var producto = Producto.Registrar(local.LocalId, datos.ADominio(), usuarioId, ahora);
@@ -33,6 +42,6 @@ public sealed class CrearProductoHandler(
         await productos.GuardarCambiosAsync(ct);
 
         return Resultado<ProductoDto>.Ok(
-            ProductoDto.Desde(producto, [], [], FichaDeProducto.PuedeVerCostos(usuarioActual)));
+            ProductoDto.Desde(producto, [], [], FichaDeProducto.PuedeVerCostos(usuarioActual, producto)));
     }
 }

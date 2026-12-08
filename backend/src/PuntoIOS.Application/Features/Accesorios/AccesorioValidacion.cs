@@ -136,9 +136,14 @@ internal static class AccesorioValidacion
     public static Error MaximoVariantes() =>
         new(TipoError.Conflicto, "maximo_variantes", $"Cada accesorio admite hasta {Producto.MaximoVariantes} variantes.");
 
-    /// <summary>Cargar un costo exige accesorios.ver_costos.</summary>
-    public static Error SinPermisoCostos() =>
-        new(TipoError.Prohibido, "sin_permiso_costos", "No tenés permiso para cargar costos de accesorios.");
+    /// <summary>Cargar un costo exige accesorios.ver_costos (repuestos.ver_costos en un repuesto).</summary>
+    public static Error SinPermisoCostos(string tipo) =>
+        new(
+            TipoError.Prohibido,
+            "sin_permiso_costos",
+            AccesoPorTipo.EsRepuesto(tipo)
+                ? "No tenés permiso para cargar costos de repuestos."
+                : "No tenés permiso para cargar costos de accesorios.");
 
     public static Error StockInsuficiente(int stockActual) =>
         new(

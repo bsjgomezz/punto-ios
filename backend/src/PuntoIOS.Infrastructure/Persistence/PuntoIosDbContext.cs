@@ -4,6 +4,7 @@ using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Clientes;
+using PuntoIOS.Domain.Compras;
 using PuntoIOS.Domain.Cuentas;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Locales;
@@ -64,6 +65,8 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<ItemDeCarrito> ItemsCarrito => Set<ItemDeCarrito>();
 
+    public DbSet<CompraAProveedor> Compras => Set<CompraAProveedor>();
+
     public DbSet<RegistroAuditoria> Auditoria => Set<RegistroAuditoria>();
 
     public DbSet<Notificacion> Notificaciones => Set<Notificacion>();
@@ -76,6 +79,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.HasSequence<long>(OrdenReparacionConfiguration.SecuenciaNumero).StartsAt(1);
         modelBuilder.HasSequence<long>(VarianteDeProductoConfiguration.SecuenciaSku).StartsAt(1);
         modelBuilder.HasSequence<long>(PedidoDeTiendaConfiguration.SecuenciaNumero).StartsAt(1);
+        modelBuilder.HasSequence<long>(CompraAProveedorConfiguration.SecuenciaNumero).StartsAt(1);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PuntoIosDbContext).Assembly);
 
         // Filtro por local aplicado de forma centralizada a toda entidad operativa.
@@ -95,6 +99,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<MovimientoDeStock>().HasQueryFilter(m => m.LocalId == LocalActualId);
         modelBuilder.Entity<FotoProducto>().HasQueryFilter(f => f.LocalId == LocalActualId);
         modelBuilder.Entity<PedidoDeTienda>().HasQueryFilter(p => p.LocalId == LocalActualId);
+        modelBuilder.Entity<CompraAProveedor>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<RegistroAuditoria>().HasQueryFilter(r => r.LocalId == LocalActualId);
         modelBuilder.Entity<Notificacion>().HasQueryFilter(n => n.LocalId == LocalActualId);
     }

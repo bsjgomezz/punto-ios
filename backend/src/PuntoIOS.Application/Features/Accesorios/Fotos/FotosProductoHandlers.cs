@@ -15,7 +15,8 @@ public sealed record ArchivoDeFotoProducto(Stream Contenido, string TipoContenid
 /// <summary>
 /// Agrega una foto al producto, con la misma validación que las de los celulares: solo JPEG, PNG o WebP (reconocidos por
 /// su contenido) y hasta 10 MB. Hasta 6 fotos por producto (409 <c>maximo_fotos</c>) y no con el producto archivado
-/// (409 <c>producto_no_editable</c>).
+/// (409 <c>producto_no_editable</c>). Exige el permiso de gestión del tipo del producto (S29b; el tipo no cambia entre
+/// repuesto y no repuesto, así que basta con revisarlo antes de bloquear).
 /// </summary>
 public sealed class AgregarFotoProductoHandler(
     IProductoRepositorio productos,
@@ -27,9 +28,15 @@ public sealed class AgregarFotoProductoHandler(
 {
     public async Task<Resultado<FotoProductoDto>> HandleAsync(Guid productoId, Stream contenido, long tamano, CancellationToken ct)
     {
-        if (await productos.ObtenerPorIdAsync(productoId, ct) is null)
+        var existente = await productos.ObtenerPorIdAsync(productoId, ct);
+        if (existente is null)
         {
             return Resultado<FotoProductoDto>.Falla(AccesorioValidacion.ProductoInexistente());
+        }
+
+        if (AccesoPorTipo.Exigir(usuarioActual, existente.Tipo, AccionSobreProducto.Gestionar) is { } prohibido)
+        {
+            return Resultado<FotoProductoDto>.Falla(prohibido);
         }
 
         if (tamano <= 0 || tamano > FotoProducto.TamanoMaximoBytes)
@@ -94,13 +101,20 @@ public sealed class AgregarFotoProductoHandler(
     }
 }
 
-public sealed class ListarFotosProductoHandler(IProductoRepositorio productos)
+/// <summary>Fotos del producto, en su orden. Un repuesto exige repuestos.ver; cualquier otro, accesorios.ver (S29b).</summary>
+public sealed class ListarFotosProductoHandler(IProductoRepositorio productos, ICurrentUserAccessor usuarioActual)
 {
     public async Task<Resultado<IReadOnlyList<FotoProductoDto>>> HandleAsync(Guid productoId, CancellationToken ct)
     {
-        if (await productos.ObtenerPorIdAsync(productoId, ct) is null)
+        var producto = await productos.ObtenerPorIdAsync(productoId, ct);
+        if (producto is null)
         {
             return Resultado<IReadOnlyList<FotoProductoDto>>.Falla(AccesorioValidacion.ProductoInexistente());
+        }
+
+        if (AccesoPorTipo.Exigir(usuarioActual, producto.Tipo, AccionSobreProducto.Ver) is { } prohibido)
+        {
+            return Resultado<IReadOnlyList<FotoProductoDto>>.Falla(prohibido);
         }
 
         var fotos = await productos.ListarFotosAsync(productoId, ct);
@@ -108,10 +122,18 @@ public sealed class ListarFotosProductoHandler(IProductoRepositorio productos)
     }
 }
 
-public sealed class ObtenerFotoProductoHandler(IProductoRepositorio productos, IAlmacenDeArchivos almacen)
+/// <summary>El archivo de una foto. Un repuesto exige repuestos.ver; cualquier otro, accesorios.ver (S29b).</summary>
+public sealed class ObtenerFotoProductoHandler(
+    IProductoRepositorio productos, IAlmacenDeArchivos almacen, ICurrentUserAccessor usuarioActual)
 {
     public async Task<Resultado<ArchivoDeFotoProducto>> HandleAsync(Guid productoId, Guid fotoId, CancellationToken ct)
     {
+        if (await productos.ObtenerPorIdAsync(productoId, ct) is { } producto
+            && AccesoPorTipo.Exigir(usuarioActual, producto.Tipo, AccionSobreProducto.Ver) is { } prohibido)
+        {
+            return Resultado<ArchivoDeFotoProducto>.Falla(prohibido);
+        }
+
         var foto = await productos.ObtenerFotoAsync(productoId, fotoId, ct);
         var contenido = foto is null ? null : await almacen.AbrirAsync(foto.Ruta, ct);
         return foto is null || contenido is null
@@ -122,7 +144,7 @@ public sealed class ObtenerFotoProductoHandler(IProductoRepositorio productos, I
 
 /// <summary>
 /// Quita una foto (borrado lógico, con quién y cuándo). No con el producto archivado, y un producto publicado no puede
-/// quedarse sin fotos (409 <c>faltan_fotos</c>).
+/// quedarse sin fotos (409 <c>faltan_fotos</c>). Exige el permiso de gestión del tipo del producto (S29b).
 /// </summary>
 public sealed class EliminarFotoProductoHandler(
     IProductoRepositorio productos,
@@ -140,6 +162,11 @@ public sealed class EliminarFotoProductoHandler(
         if (producto is null)
         {
             return Resultado<bool>.Falla(AccesorioValidacion.ProductoInexistente());
+        }
+
+        if (AccesoPorTipo.Exigir(usuarioActual, producto.Tipo, AccionSobreProducto.Gestionar) is { } prohibido)
+        {
+            return Resultado<bool>.Falla(prohibido);
         }
 
         var foto = await productos.ObtenerFotoAsync(productoId, fotoId, ct);
@@ -182,7 +209,7 @@ public sealed class EliminarFotoProductoHandler(
 /// <summary>
 /// Reordena las fotos: <paramref name="fotoIds"/> tiene que nombrar exactamente las fotos sin quitar (si no, 400
 /// <c>orden_de_fotos_invalido</c>); la primera pasa a ser la portada. No con el producto archivado. Devuelve las fotos en
-/// el orden nuevo. Si el orden no cambia no queda registro.
+/// el orden nuevo. Si el orden no cambia no queda registro. Exige el permiso de gestión del tipo del producto (S29b).
 /// </summary>
 public sealed class ReordenarFotosProductoHandler(
     IProductoRepositorio productos,
@@ -202,6 +229,11 @@ public sealed class ReordenarFotosProductoHandler(
         if (producto is null)
         {
             return Resultado<IReadOnlyList<FotoProductoDto>>.Falla(AccesorioValidacion.ProductoInexistente());
+        }
+
+        if (AccesoPorTipo.Exigir(usuarioActual, producto.Tipo, AccionSobreProducto.Gestionar) is { } prohibido)
+        {
+            return Resultado<IReadOnlyList<FotoProductoDto>>.Falla(prohibido);
         }
 
         if (!producto.EsEditable)

@@ -27,6 +27,9 @@ public sealed record RegistrarMovimientoCommand(
 /// (409 <c>stock_reservado</c>, S23.10). Los ajustes exigen motivo (3 a 200 caracteres); el costo
 /// unitario solo va en un ingreso y exige accesorios.ver_costos (403 <c>sin_permiso_costos</c>). Si la variante cruza
 /// hacia abajo su mínimo, avisa a quienes gestionan accesorios (una vez por cruce). Queda registrado. Devuelve la ficha.
+/// En un repuesto (S29b) mover stock exige repuestos.gestionar (accesorios.stock no alcanza) y el costo unitario
+/// repuestos.ver_costos; en cualquier otro tipo, accesorios.stock (403 <c>sin_permiso_repuestos</c> /
+/// <c>sin_permiso_accesorios</c>).
 /// </summary>
 public sealed class RegistrarMovimientoHandler(
     IProductoRepositorio productos,
@@ -67,11 +70,6 @@ public sealed class RegistrarMovimientoHandler(
                 "El costo unitario solo va en un ingreso; no puede ser negativo y admite hasta 2 decimales."));
         }
 
-        if (comando.CostoUnitario is not null && !FichaDeProducto.PuedeVerCostos(usuarioActual))
-        {
-            return Resultado<ProductoDto>.Falla(AccesorioValidacion.SinPermisoCostos());
-        }
-
         return await productos.EjecutarConVarianteBloqueadaAsync(
             comando.VarianteId, token => RegistrarAsync(comando, tipo, cantidad, token), ct);
     }
@@ -83,6 +81,16 @@ public sealed class RegistrarMovimientoHandler(
         if (producto is null)
         {
             return Resultado<ProductoDto>.Falla(AccesorioValidacion.ProductoInexistente());
+        }
+
+        if (AccesoPorTipo.Exigir(usuarioActual, producto.Tipo, AccionSobreProducto.MoverStock) is { } prohibido)
+        {
+            return Resultado<ProductoDto>.Falla(prohibido);
+        }
+
+        if (comando.CostoUnitario is not null && !FichaDeProducto.PuedeVerCostos(usuarioActual, producto))
+        {
+            return Resultado<ProductoDto>.Falla(AccesorioValidacion.SinPermisoCostos(producto.Tipo));
         }
 
         var variante = await productos.ObtenerVarianteAsync(producto.Id, comando.VarianteId, ct);
@@ -137,18 +145,31 @@ public sealed class RegistrarMovimientoHandler(
     }
 }
 
-/// <summary>Movimientos de una variante, del más nuevo al más viejo; el costo unitario solo con accesorios.ver_costos.</summary>
+/// <summary>
+/// Movimientos de una variante, del más nuevo al más viejo; el costo unitario solo con accesorios.ver_costos
+/// (repuestos.ver_costos en un repuesto). Mismo acceso por sección y tipo que la ficha (<see cref="ConsultarProductos.ObtenerProductoHandler"/>).
+/// </summary>
 public sealed class ListarMovimientosHandler(
     IProductoRepositorio productos,
     IDirectorioDeUsuarios directorio,
     ICurrentUserAccessor usuarioActual)
 {
+    public Task<Resultado<PagedResult<MovimientoDto>>> HandleAsync(
+        Guid productoId, Guid varianteId, PageRequest pagina, CancellationToken ct) =>
+        HandleAsync(productoId, varianteId, pagina, SeccionDeProductos.Accesorios, ct);
+
     public async Task<Resultado<PagedResult<MovimientoDto>>> HandleAsync(
-        Guid productoId, Guid varianteId, PageRequest pagina, CancellationToken ct)
+        Guid productoId, Guid varianteId, PageRequest pagina, SeccionDeProductos seccion, CancellationToken ct)
     {
-        if (await productos.ObtenerPorIdAsync(productoId, ct) is null)
+        var producto = await productos.ObtenerPorIdAsync(productoId, ct);
+        if (producto is null || !AccesoPorTipo.EsDeLaSeccion(producto.Tipo, seccion))
         {
             return Resultado<PagedResult<MovimientoDto>>.Falla(AccesorioValidacion.ProductoInexistente());
+        }
+
+        if (AccesoPorTipo.Exigir(usuarioActual, producto.Tipo, AccionSobreProducto.Ver) is { } prohibido)
+        {
+            return Resultado<PagedResult<MovimientoDto>>.Falla(prohibido);
         }
 
         if (await productos.ObtenerVarianteAsync(productoId, varianteId, ct) is null)
@@ -161,7 +182,7 @@ public sealed class ListarMovimientosHandler(
         var nombres = usuarios.Count == 0
             ? new Dictionary<Guid, string>()
             : await directorio.ObtenerNombresAsync(usuarios, ct);
-        var verCostos = FichaDeProducto.PuedeVerCostos(usuarioActual);
+        var verCostos = FichaDeProducto.PuedeVerCostos(usuarioActual, producto);
 
         return Resultado<PagedResult<MovimientoDto>>.Ok(new PagedResult<MovimientoDto>(
             movimientos.Items.Select(m => MovimientoDto.Desde(m, nombres, verCostos)).ToList(),

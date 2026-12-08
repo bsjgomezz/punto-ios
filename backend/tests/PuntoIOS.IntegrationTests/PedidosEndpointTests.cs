@@ -253,6 +253,61 @@ public class PedidosEndpointTests(PostgresFixture postgres) : IClassFixture<Post
     }
 
     [Fact]
+    public async Task Un_repuesto_no_entra_al_carrito_ni_se_puede_pedir()
+    {
+        using var api = await CrearApiAsync();
+        var admin = api.ClienteAdministrador();
+        // S29a: un repuesto publicado (sin foto) con stock.
+        var creado = await admin.PostAsJsonAsync(
+            RutaAccesorios, new ProductoRequest("repuesto", "Módulo de pantalla iPhone 13", null, null, ["iPhone 13"]));
+        var repuesto = (await creado.Content.ReadFromJsonAsync<ProductoDto>())!;
+        var conVariante = await admin.PostAsJsonAsync(
+            $"{RutaAccesorios}/{repuesto.Id}/variantes", new AgregarVarianteRequest("OLED", null, 90_000m, null, 0, 5));
+        var repuestoVarianteId = (await conVariante.Content.ReadFromJsonAsync<ProductoDto>())!.Variantes.Single().Id;
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await admin.PostAsJsonAsync($"{RutaAccesorios}/{repuesto.Id}/estado", new CambiarEstadoProductoRequest("publicado"))).StatusCode);
+
+        // Carrito del navegador: no_disponible, sin datos del producto.
+        var anonimo = api.Cliente();
+        var publico = await anonimo.PostAsJsonAsync(
+            $"{RutaPublica}/carrito", new CarritoRequest([new ItemDeCarritoRequest(repuestoVarianteId, 1)]));
+        Assert.Equal(HttpStatusCode.OK, publico.StatusCode);
+        var item = Assert.Single((await publico.Content.ReadFromJsonAsync<CarritoDto>())!.Items);
+        Assert.Equal(("no_disponible", 0, 0m, string.Empty), (item.Problema, item.CantidadMaxima, item.Subtotal, item.ProductoNombre));
+
+        // Carrito de la cuenta: no se guarda (ni al reemplazar ni al fusionar); el pedido queda vacío.
+        var cliente = await ClienteAsync(api);
+        Assert.Empty((await PonerEnElCarritoAsync(cliente, repuestoVarianteId, 1)).Items);
+        var fusion = await cliente.PostAsJsonAsync(
+            $"{RutaCuenta}/carrito/fusionar", new CarritoRequest([new ItemDeCarritoRequest(repuestoVarianteId, 1)]));
+        Assert.Equal(HttpStatusCode.OK, fusion.StatusCode);
+        Assert.Empty((await fusion.Content.ReadFromJsonAsync<CarritoDto>())!.Items);
+        Assert.Empty((await cliente.GetFromJsonAsync<CarritoDto>($"{RutaCuenta}/carrito"))!.Items);
+        Assert.Equal("carrito_vacio", await CodigoAsync(await PedirAsync(cliente, 90_000m)));
+
+        // Un accesorio que estaba en el carrito y pasa a ser repuesto: el pedido lo rechaza como a una variante que ya no
+        // se vende (409 sin stock con disponible 0) y el carrito lo muestra no_disponible. Desde S29b la API no deja
+        // cambiar un producto entre accesorio y repuesto (409 cambio_de_tipo_no_permitido), así que el cambio se hace en
+        // la base (como un dato anterior a esa regla) para seguir cubriendo la defensa del carrito y del pedido.
+        var (productoId, varianteId) = await PublicarAsync(admin, "Batería iPhone 12", 30_000m, 5);
+        await PonerEnElCarritoAsync(cliente, varianteId, 1);
+        var cambio = await admin.PutAsJsonAsync(
+            $"{RutaAccesorios}/{productoId}", new ProductoRequest("repuesto", "Batería iPhone 12", null, null, []));
+        Assert.Equal(HttpStatusCode.Conflict, cambio.StatusCode);
+        Assert.Equal("cambio_de_tipo_no_permitido", await CodigoAsync(cambio));
+        await EnLaBaseAsync(api, db => db.Database.ExecuteSqlAsync($"UPDATE productos SET tipo = 'repuesto' WHERE id = {productoId}"));
+        var leido = (await cliente.GetFromJsonAsync<CarritoDto>($"{RutaCuenta}/carrito"))!;
+        Assert.Equal("no_disponible", Assert.Single(leido.Items).Problema);
+        var pedido = await PedirAsync(cliente, 30_000m);
+        Assert.Equal(HttpStatusCode.Conflict, pedido.StatusCode);
+        var sinStock = (await pedido.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items");
+        Assert.Equal(varianteId, sinStock[0].GetProperty("varianteId").GetGuid());
+        Assert.Equal(0, sinStock[0].GetProperty("disponible").GetInt32());
+        Assert.Empty(await EnLaBaseAsync(api, db => db.PedidosTienda.ToListAsync()));
+    }
+
+    [Fact]
     public async Task El_cliente_cancela_su_pedido_pendiente_y_libera_la_reserva()
     {
         using var api = await CrearApiAsync();

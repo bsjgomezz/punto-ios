@@ -1,3 +1,4 @@
+using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Features.Proveedores;
 using PuntoIOS.Application.Features.Proveedores.BuscarProveedores;
@@ -32,12 +33,28 @@ internal sealed class ProveedorRepoEnMemoria : IProveedorRepositorio
     public Task<Proveedor?> ObtenerPorNombreNormalizadoAsync(string nombreNormalizado, CancellationToken ct) =>
         Task.FromResult(Proveedores.FirstOrDefault(p => p.NombreNormalizado == nombreNormalizado));
 
+    public Task<Proveedor?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(Proveedores.FirstOrDefault(p => p.Id == id));
+
     public Task<IReadOnlyList<Proveedor>> BuscarAsync(string nombreNormalizado, int maximo, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Proveedor>>(Proveedores
+            .Where(p => p.Activo)
             .Where(p => p.NombreNormalizado.Contains(nombreNormalizado, StringComparison.Ordinal))
             .OrderBy(p => p.NombreNormalizado, StringComparer.Ordinal)
             .Take(maximo)
             .ToList());
+
+    public Task<PagedResult<Proveedor>> ListarAsync(
+        string nombreNormalizado, bool incluirInactivos, PageRequest pagina, CancellationToken ct)
+    {
+        var items = Proveedores
+            .Where(p => incluirInactivos || p.Activo)
+            .Where(p => p.NombreNormalizado.Contains(nombreNormalizado, StringComparison.Ordinal))
+            .OrderBy(p => p.NombreNormalizado, StringComparer.Ordinal)
+            .ToList();
+        return Task.FromResult(new PagedResult<Proveedor>(
+            items.Skip(pagina.Skip).Take(pagina.PageSize).ToList(), pagina.Page, pagina.PageSize, items.Count));
+    }
 
     public void Agregar(Proveedor proveedor) => _pendientes.Add(proveedor);
 
@@ -109,9 +126,10 @@ public class CrearProveedorHandlerTests
     private static readonly Guid UsuarioId = Guid.NewGuid();
 
     private readonly ProveedorRepoEnMemoria _proveedores = new();
+    private readonly AuditoriaRepoEnMemoria _auditoria = new();
 
     private CrearProveedorHandler Crear() =>
-        new(_proveedores, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora));
+        new(_proveedores, _auditoria, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora));
 
     [Fact]
     public async Task Registra_el_proveedor_en_el_local_y_lo_devuelve()

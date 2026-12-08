@@ -6,11 +6,14 @@ namespace PuntoIOS.Application.Features.Pedidos.Puertos;
 
 /// <summary>
 /// Una variante con su producto y la portada del producto (su primera foto sin quitar, o null), para el carrito y el
-/// pedido. <see cref="SeVende"/>: la variante está activa y el producto, publicado.
+/// pedido. <see cref="SeVende"/>: la variante está activa, el producto publicado y es de la tienda (no un repuesto).
 /// </summary>
 public sealed record VarianteEnVenta(VarianteDeProducto Variante, Producto Producto, Guid? PortadaFotoId)
 {
-    public bool SeVende => Variante.Activa && Producto.Estado == EstadosDeProducto.Publicado;
+    /// <summary>El producto puede verse en la tienda: los repuestos nunca (S29a), para el cliente es como si no existieran.</summary>
+    public bool EsDeTienda => TiposDeAccesorio.SeVeEnTienda(Producto.Tipo);
+
+    public bool SeVende => EsDeTienda && Variante.Activa && Producto.Estado == EstadosDeProducto.Publicado;
 }
 
 /// <summary>

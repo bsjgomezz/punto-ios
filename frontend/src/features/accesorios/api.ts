@@ -11,6 +11,7 @@ export const TIPOS_DE_ACCESORIO = [
   { codigo: "auricular", nombre: "Auriculares" },
   { codigo: "soporte", nombre: "Soporte" },
   { codigo: "otro", nombre: "Otro" },
+  { codigo: "repuesto", nombre: "Repuesto" },
 ] as const;
 
 /** Estados de un producto: borrador → publicado ↔ oculto; cualquiera → archivado (definitivo). */

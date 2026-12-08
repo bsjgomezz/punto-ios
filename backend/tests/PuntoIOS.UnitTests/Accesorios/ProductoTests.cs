@@ -48,7 +48,8 @@ public class ProductoTests
         Assert.Throws<ArgumentException>(() => Nuevo(Datos(tipo: "parlante")));
         Assert.Throws<ArgumentException>(() => Nuevo(Datos(marca: new string('m', Producto.LargoMaximoMarca + 1))));
         Assert.Throws<ArgumentException>(() => Nuevo(Datos(descripcion: new string('d', Producto.LargoMaximoDescripcion + 1))));
-        Assert.Equal(8, TiposDeAccesorio.Catalogo.Count);
+        Assert.Equal(9, TiposDeAccesorio.Catalogo.Count);
+        Assert.Equal("Repuesto", TiposDeAccesorio.Nombre(TiposDeAccesorio.Repuesto));
         Assert.Equal("Vidrio templado", TiposDeAccesorio.Nombre(TiposDeAccesorio.Vidrio));
     }
 
@@ -99,6 +100,30 @@ public class ProductoTests
 
         producto.CambiarEstado(EstadosDeProducto.Publicado, 1, 1);
         Assert.Equal(EstadosDeProducto.Publicado, producto.Estado);
+    }
+
+    [Fact]
+    public void Un_repuesto_se_publica_sin_foto_pero_con_una_variante_activa()
+    {
+        var repuesto = Nuevo(Datos(tipo: TiposDeAccesorio.Repuesto, nombre: "Módulo de pantalla iPhone 13"));
+
+        Assert.Throws<InvalidOperationException>(() => repuesto.CambiarEstado(EstadosDeProducto.Publicado, 0, 0));
+
+        repuesto.CambiarEstado(EstadosDeProducto.Publicado, 0, 1);
+        Assert.Equal(EstadosDeProducto.Publicado, repuesto.Estado);
+        Assert.True(repuesto.PuedeQuitarFoto(1));
+        Assert.False(TiposDeAccesorio.SeVeEnTienda(TiposDeAccesorio.Repuesto));
+    }
+
+    [Fact]
+    public void Un_accesorio_sigue_exigiendo_foto_para_publicarse()
+    {
+        foreach (var tipo in TiposDeAccesorio.Catalogo.Keys.Where(t => t != TiposDeAccesorio.Repuesto))
+        {
+            var producto = Nuevo(Datos(tipo: tipo));
+            Assert.Throws<InvalidOperationException>(() => producto.CambiarEstado(EstadosDeProducto.Publicado, 0, 1));
+            Assert.True(TiposDeAccesorio.SeVeEnTienda(tipo));
+        }
     }
 
     [Fact]

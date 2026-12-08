@@ -73,6 +73,30 @@ public static class Permisos
     /// <summary>Preparar, entregar y cancelar pedidos de la tienda. Los mismos roles que tienen accesorios.gestionar.</summary>
     public const string PedidosGestionar = "pedidos.gestionar";
 
+    /// <summary>
+    /// Sección Repuestos del panel (S29b): ver los productos de tipo repuesto, su stock y sus movimientos, sin costos.
+    /// Lo tienen los roles de administración (y el rol Gestión, por la migración) y el Técnico.
+    /// </summary>
+    public const string RepuestosVer = "repuestos.ver";
+
+    /// <summary>Ver y cargar el costo de los repuestos (S29b). Separado de accesorios.ver_costos.</summary>
+    public const string RepuestosVerCostos = "repuestos.ver_costos";
+
+    /// <summary>
+    /// Alta y edición de repuestos (datos, estado, variantes y fotos) y sus movimientos de stock (S29b). Sobre un repuesto
+    /// reemplaza a accesorios.gestionar y accesorios.stock, que ya no alcanzan.
+    /// </summary>
+    public const string RepuestosGestionar = "repuestos.gestionar";
+
+    /// <summary>Ver las compras a proveedores (con sus costos) y el listado de proveedores (S29b).</summary>
+    public const string ComprasVer = "compras.ver";
+
+    /// <summary>Registrar y anular compras a proveedores y gestionar los proveedores (S29b).</summary>
+    public const string ComprasGestionar = "compras.gestionar";
+
+    /// <summary>Control del taller (S30c): tablero de trabajo, uso de repuestos e historial de stock. Solo lectura.</summary>
+    public const string ControlVer = "control.ver";
+
     /// <summary>Todos los permisos con su descripción (se siembran en la base de datos).</summary>
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
     {
@@ -108,6 +132,12 @@ public static class Permisos
         [AccesoriosVerCostos] = "Ver y cargar el costo de los accesorios",
         [PedidosVer] = "Ver los pedidos de la tienda",
         [PedidosGestionar] = "Preparar, entregar y cancelar pedidos",
+        [RepuestosVer] = "Ver los repuestos, su stock y sus movimientos (sin costos)",
+        [RepuestosVerCostos] = "Ver y cargar el costo de los repuestos",
+        [RepuestosGestionar] = "Cargar y editar repuestos, sus variantes y fotos, y registrar sus movimientos de stock",
+        [ComprasVer] = "Ver las compras a proveedores (con sus costos) y los proveedores",
+        [ComprasGestionar] = "Registrar y anular compras a proveedores y cargar, editar y dar de baja proveedores",
+        [ControlVer] = "Ver el control del taller: tablero de trabajo, uso de repuestos e historial de stock",
     };
 
     /// <summary>Secciones en las que se muestra el catálogo, en el orden acordado para la pantalla de roles.</summary>
@@ -119,6 +149,9 @@ public static class Permisos
     public const string GrupoCelulares = "Celulares en venta";
     public const string GrupoAccesorios = "Accesorios";
     public const string GrupoPedidos = "Pedidos";
+    public const string GrupoRepuestos = "Repuestos";
+    public const string GrupoCompras = "Compras y proveedores";
+    public const string GrupoControl = "Control del taller";
 
     public static readonly IReadOnlyList<string> OrdenDeGrupos =
     [
@@ -130,6 +163,9 @@ public static class Permisos
         GrupoCelulares,
         GrupoAccesorios,
         GrupoPedidos,
+        GrupoRepuestos,
+        GrupoCompras,
+        GrupoControl,
     ];
 
     /// <summary>Grupo al que pertenece cada permiso. Toda clave del catálogo tiene que estar acá.</summary>
@@ -167,5 +203,11 @@ public static class Permisos
         [AccesoriosVerCostos] = GrupoAccesorios,
         [PedidosVer] = GrupoPedidos,
         [PedidosGestionar] = GrupoPedidos,
+        [RepuestosVer] = GrupoRepuestos,
+        [RepuestosVerCostos] = GrupoRepuestos,
+        [RepuestosGestionar] = GrupoRepuestos,
+        [ComprasVer] = GrupoCompras,
+        [ComprasGestionar] = GrupoCompras,
+        [ControlVer] = GrupoControl,
     };
 }

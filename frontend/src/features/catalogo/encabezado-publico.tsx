@@ -97,9 +97,9 @@ function Encabezado({
           href="/tienda/carrito"
           className="cat-nav-carrito"
           aria-label={nombreDelCarrito(unidades)}
+          title={nombreDelCarrito(unidades)}
         >
           <IconoCarrito />
-          <span className="cat-nav-carrito-texto">Carrito</span>
           {unidades ? (
             <span className="cat-nav-insignia" aria-hidden="true">
               {unidades}
@@ -120,19 +120,20 @@ function IconoCarrito() {
   return (
     <svg
       className="cat-icono-carrito"
-      viewBox="0 0 20 20"
-      width="16"
-      height="16"
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
     >
-      <path
-        d="M4.5 7h11l-1 10h-9zM7.5 7V5.5a2.5 2.5 0 0 1 5 0V7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
+      <path d="M2.75 3.5h2.1l2.4 11.2a1.5 1.5 0 0 0 1.47 1.18h8.6a1.5 1.5 0 0 0 1.46-1.14l1.6-6.74H6.1" />
+      <circle cx="9.5" cy="19.75" r="1.25" />
+      <circle cx="17" cy="19.75" r="1.25" />
     </svg>
   );
 }

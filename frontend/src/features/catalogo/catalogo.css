@@ -1525,3 +1525,35 @@
 .cat-principal-angosto > * {
   max-width: 40rem;
 }
+
+/* Carrito: solo el ícono en todos los tamaños (el nombre accesible lo da aria-label, con la cantidad). */
+.cat-icono-carrito {
+  display: block;
+}
+
+.cat-utilidades .cat-nav-carrito {
+  position: relative;
+  justify-content: center;
+  width: 2.5rem;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cat-utilidades .cat-nav-carrito:hover,
+.cat-utilidades .cat-nav-carrito[aria-current="page"] {
+  border-color: var(--violet);
+  box-shadow: 0 0 16px -4px rgb(124 77 255 / 0.8);
+}
+
+.cat-utilidades .cat-nav-carrito .cat-nav-insignia {
+  position: absolute;
+  top: -0.4rem;
+  right: -0.4rem;
+}

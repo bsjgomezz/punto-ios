@@ -1926,9 +1926,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/usuarios/registrar-usuario-form.tsx": {
-    "mtime": 1796006599.442519,
-    "seen": 1796006916.2669883,
-    "ast_hash": "13a503b03edba58c668441b6a5d9e208",
+    "mtime": 1796702097.114746,
+    "seen": 1796702341.496807,
+    "ast_hash": "82de151c19315602267e99206990886d",
     "semantic_hash": ""
   },
   "frontend/src/features/usuarios/usuarios-page.test.tsx": {
@@ -2910,9 +2910,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/roles/dialogo-roles.tsx": {
-    "mtime": 1796009683.380802,
-    "seen": 1796010239.5192618,
-    "ast_hash": "cca5784703144fbdbdd9add9600cca86",
+    "mtime": 1796702097.1316793,
+    "seen": 1796702341.496807,
+    "ast_hash": "0293eabf02d544f6a3d220b46e9be031",
     "semantic_hash": ""
   },
   "frontend/src/features/roles/editor-rol.tsx": {
@@ -3216,9 +3216,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/cuenta/dialogo-confirmacion.tsx": {
-    "mtime": 1796555792.4428067,
-    "seen": 1796574344.8865917,
-    "ast_hash": "2127b52eba3d238b5d87c094ac0927c0",
+    "mtime": 1796702096.8044393,
+    "seen": 1796702341.496807,
+    "ast_hash": "6bfb635354a0fcdbb109ed80d44200dd",
     "semantic_hash": ""
   },
   "frontend/src/features/cuenta/pestana-datos.tsx": {
@@ -3288,9 +3288,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/clientes/dialogo-vincular-cuenta.tsx": {
-    "mtime": 1796340903.7914002,
-    "seen": 1796389507.4095492,
-    "ast_hash": "c56eb0b60815f570d645fb6bf8adca70",
+    "mtime": 1796702097.1232018,
+    "seen": 1796702341.496807,
+    "ast_hash": "52a2dd2ea945744699883cbcde4d79de",
     "semantic_hash": ""
   },
   "docs/planes/S23.8b-cuentas-web-en-clientes.md": {
@@ -4194,9 +4194,9 @@
     "semantic_hash": ""
   },
   "docs/planes/R1-rediseno-visual.md": {
-    "mtime": 1796701400.7798846,
-    "seen": 1796701574.400922,
-    "ast_hash": "3b8c3c11405469ccb4fdabeb7b08e26c",
+    "mtime": 1796701795.1283097,
+    "seen": 1796702341.496807,
+    "ast_hash": "863fa2ae9ca2cb93daab32877a5ddbab",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

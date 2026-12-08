@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { cambiarAnimaciones, useAnimaciones } from "@/lib/animaciones";
 import { useSesion, type EstadoSesion } from "@/features/auth/use-sesion";
-import { useCarritoOpcional, useUnidadesLocales } from "@/features/tienda/carrito/carrito-provider";
+import {
+  useCarritoOpcional,
+  useUnidadesLocales,
+} from "@/features/tienda/carrito/carrito-provider";
 
 /** "Carrito, 1 unidad" / "Carrito, 3 unidades"; sin unidades (o sin saber cuántas), solo "Carrito". */
 export function nombreDelCarrito(unidades: number | null): string {
@@ -29,13 +32,25 @@ export function EncabezadoPublico() {
 function EncabezadoSinCarrito() {
   const { estado } = useSesion();
   const unidadesLocales = useUnidadesLocales();
-  return <Encabezado estado={estado} unidades={estado === "cliente" ? null : unidadesLocales} />;
+  return (
+    <Encabezado
+      estado={estado}
+      unidades={estado === "cliente" ? null : unidadesLocales}
+    />
+  );
 }
 
-function Encabezado({ estado, unidades }: { estado: EstadoSesion["estado"]; unidades: number | null }) {
+function Encabezado({
+  estado,
+  unidades,
+}: {
+  estado: EstadoSesion["estado"];
+  unidades: number | null;
+}) {
   const ruta = useRutaActual();
   const enCelulares = ruta === "/" || ruta.startsWith("/equipos");
-  const enAccesorios = ruta === "/tienda" || /^\/tienda\/(?!carrito)/.test(ruta);
+  const enAccesorios =
+    ruta === "/tienda" || /^\/tienda\/(?!carrito)/.test(ruta);
   const acceso =
     estado === "personal"
       ? { href: "/panel", texto: "Panel" }
@@ -49,7 +64,7 @@ function Encabezado({ estado, unidades }: { estado: EstadoSesion["estado"]; unid
         <span className="brand-mark" aria-hidden="true" />
         Punto iOS
       </Link>
-      <nav aria-label="Principal">
+      <nav aria-label="Principal" className="cat-nav-principal">
         <ul className="cat-nav">
           <li>
             <Link
@@ -62,7 +77,10 @@ function Encabezado({ estado, unidades }: { estado: EstadoSesion["estado"]; unid
             </Link>
           </li>
           <li>
-            <Link href="/tienda" aria-current={enAccesorios ? "page" : undefined}>
+            <Link
+              href="/tienda"
+              aria-current={enAccesorios ? "page" : undefined}
+            >
               Accesorios
             </Link>
           </li>
@@ -72,36 +90,82 @@ function Encabezado({ estado, unidades }: { estado: EstadoSesion["estado"]; unid
           <li>
             <Link href="/reparar">Solicitá tu reparación</Link>
           </li>
-          <li>
-            <Link href="/tienda/carrito" className="cat-nav-carrito" aria-label={nombreDelCarrito(unidades)}>
-              Carrito
-              {unidades ? (
-                <span className="cat-nav-insignia" aria-hidden="true">
-                  {unidades}
-                </span>
-              ) : null}
-            </Link>
-          </li>
-          <li>
-            <BotonAnimaciones />
-          </li>
-          <li>
-            <Link href={acceso.href} className="cat-nav-acceso">
-              {acceso.texto}
-            </Link>
-          </li>
         </ul>
       </nav>
+      <div className="cat-utilidades">
+        <Link
+          href="/tienda/carrito"
+          className="cat-nav-carrito"
+          aria-label={nombreDelCarrito(unidades)}
+        >
+          <IconoCarrito />
+          <span className="cat-nav-carrito-texto">Carrito</span>
+          {unidades ? (
+            <span className="cat-nav-insignia" aria-hidden="true">
+              {unidades}
+            </span>
+          ) : null}
+        </Link>
+        <BotonAnimaciones />
+        <Link href={acceso.href} className="cat-nav-acceso">
+          {acceso.texto}
+        </Link>
+      </div>
     </header>
+  );
+}
+
+/** Bolsa del carrito (en el celular queda solo el ícono, con la insignia de unidades). */
+function IconoCarrito() {
+  return (
+    <svg
+      className="cat-icono-carrito"
+      viewBox="0 0 20 20"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="M4.5 7h11l-1 10h-9zM7.5 7V5.5a2.5 2.5 0 0 1 5 0V7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
 /** Silueta de iPhone (cuerpo redondeado y la isla de arriba): el acceso al catálogo de celulares. */
 function IconoIphone() {
   return (
-    <svg className="cat-icono-iphone" viewBox="0 0 16 26" width="14" height="22" aria-hidden="true" focusable="false">
-      <rect x="1" y="1" width="14" height="24" rx="3.6" fill="none" stroke="currentColor" strokeWidth="1.6" />
-      <rect x="5.4" y="3.1" width="5.2" height="1.7" rx="0.85" fill="currentColor" />
+    <svg
+      className="cat-icono-iphone"
+      viewBox="0 0 16 26"
+      width="14"
+      height="22"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect
+        x="1"
+        y="1"
+        width="14"
+        height="24"
+        rx="3.6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+      <rect
+        x="5.4"
+        y="3.1"
+        width="5.2"
+        height="1.7"
+        rx="0.85"
+        fill="currentColor"
+      />
     </svg>
   );
 }
@@ -120,7 +184,13 @@ function BotonAnimaciones() {
       title={activas ? "Apagar las animaciones" : "Prender las animaciones"}
       onClick={() => cambiarAnimaciones(!activas)}
     >
-      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false">
+      <svg
+        viewBox="0 0 20 20"
+        width="16"
+        height="16"
+        aria-hidden="true"
+        focusable="false"
+      >
         <path
           d="M2 10c2-4 4-4 6 0s4 4 6 0 3-3 4-1"
           fill="none"
@@ -128,7 +198,14 @@ function BotonAnimaciones() {
           strokeWidth="1.8"
           strokeLinecap="round"
         />
-        {!activas && <path d="M3 17 17 3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}
+        {!activas && (
+          <path
+            d="M3 17 17 3"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        )}
       </svg>
       <span>Animaciones</span>
     </button>
@@ -142,5 +219,9 @@ const sinSuscripcion = () => () => {};
  * encabezado en un <Suspense> en cada página. El encabezado se vuelve a montar con cada página, así que alcanza.
  */
 function useRutaActual(): string {
-  return useSyncExternalStore(sinSuscripcion, () => window.location.pathname, () => "");
+  return useSyncExternalStore(
+    sinSuscripcion,
+    () => window.location.pathname,
+    () => "",
+  );
 }

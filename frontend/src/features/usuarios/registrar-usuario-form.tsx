@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, useLayoutEffect } from "react";
 import { useAuth } from "@/features/auth/auth-provider";
 import type { Pagina } from "@/features/clientes/api";
 import { ApiError } from "@/lib/api/client";
@@ -43,7 +43,8 @@ function DialogoPasarAPersonal({
   const onCerrarRef = useRef(onCerrar);
   const [rolId, setRolId] = useState("");
   const [nombre, setNombre] = useState(cuenta.nombre ?? "");
-  useEffect(() => {
+  // Layout: las refs quedan al día en el mismo commit, antes de que llegue un Escape.
+  useLayoutEffect(() => {
     onCerrarRef.current = onCerrar;
   }, [onCerrar]);
 

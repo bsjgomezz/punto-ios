@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useEffect, type ReactNode } from "react";
+import { useId, useRef, useEffect, type ReactNode, useLayoutEffect } from "react";
 
 /** Diálogo accesible reutilizado por las confirmaciones de roles: foco atrapado y Escape. */
 export function DialogoRoles({
@@ -15,7 +15,8 @@ export function DialogoRoles({
   const tituloId = useId();
   const dialogo = useRef<HTMLDivElement>(null);
   const onCerrarRef = useRef(onCerrar);
-  useEffect(() => {
+  // Layout: las refs quedan al día en el mismo commit, antes de que llegue un Escape.
+  useLayoutEffect(() => {
     onCerrarRef.current = onCerrar;
   }, [onCerrar]);
 

@@ -49,7 +49,7 @@ trabajo": quieto, legible, para usar ocho horas por día.
    "Panel" y `SessionBar`. Cada página del personal ya la usa: solo CSS + ajustar márgenes.
 5. ✅ **Listados** (filas como tarjetas, colores de estado de celulares, accesorios y pedidos, filtros alineados): Reparaciones, Clientes, Celulares, Accesorios, Pedidos, Reservas, Usuarios, Roles,
    Notificaciones. Filas como tarjetas finas con hover elevado, columnas alineadas, números tabulares.
-6. ✅ (parcial) **Fichas y formularios**: hecho que cada `section.history` y cada `.detail-list` suelta sea un panel, y en el celular los datos se apilan. Falta revisar a mano: diálogos de acciones, presupuesto con ítems, formulario de recibir equipo, fichas de celular y accesorio con fotos, usuarios y roles.: orden de reparación (cabecera con número grande y estado LED, bloques como paneles),
+6. ✅ **Fichas y formularios**: cada `section.history`, cada `.client-form` y cada `.detail-list` suelta es un panel con título marcado; en el celular los datos se apilan. Revisadas con capturas: orden, cliente, celular, accesorio, pedido, usuarios, roles, reservas. Queda mirar a mano: diálogos de acciones, presupuesto con ítems y el formulario de recibir equipo.
    cliente, celular, accesorio, pedido. Formularios en paneles con secciones.
 7. **Parte pública**: revisar que siga coherente con los tokens nuevos (no rehacerla: ya fue pulida).
 8. **Verificación**: `npx vitest run`, `npm run lint`, `npx tsc --noEmit`, `npm run build`, capturas a 1440 y 390 px.

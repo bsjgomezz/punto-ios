@@ -1,6 +1,6 @@
 # R1 — Rediseño visual: "Consola del taller"
 
-Estado: en curso (lo empezó Claude; si se cortó, seguí desde la primera etapa sin ✅).
+Estado: terminado (diciembre 2026). Si aparece una pantalla que desentona, usar las mismas clases y tokens de `src/app/consola.css`.
 Alcance: **solo estética**. No cambia lógica, endpoints, textos funcionales ni tests de comportamiento.
 
 ## Idea
@@ -49,10 +49,10 @@ trabajo": quieto, legible, para usar ocho horas por día.
    "Panel" y `SessionBar`. Cada página del personal ya la usa: solo CSS + ajustar márgenes.
 5. ✅ **Listados** (filas como tarjetas, colores de estado de celulares, accesorios y pedidos, filtros alineados): Reparaciones, Clientes, Celulares, Accesorios, Pedidos, Reservas, Usuarios, Roles,
    Notificaciones. Filas como tarjetas finas con hover elevado, columnas alineadas, números tabulares.
-6. ✅ **Fichas y formularios**: cada `section.history`, cada `.client-form` y cada `.detail-list` suelta es un panel con título marcado; en el celular los datos se apilan. Revisadas con capturas: orden, cliente, celular, accesorio, pedido, usuarios, roles, reservas. Queda mirar a mano: diálogos de acciones, presupuesto con ítems y el formulario de recibir equipo.
+6. ✅ **Fichas y formularios**: cada `section.history`, cada `.client-form` y cada `.detail-list` suelta es un panel con título marcado; en el celular los datos se apilan. Revisadas con capturas: orden, cliente, celular, accesorio, pedido, usuarios, roles, reservas. También revisados: recibir equipo, presupuesto con ítems y el informe de "No realizarlo". Los controles sin clase propia toman el estilo de los campos (`:where(main) :where(select, textarea, input…)`), y las tablas anchas tienen fundido en el borde en el celular.
    cliente, celular, accesorio, pedido. Formularios en paneles con secciones.
-7. **Parte pública**: revisar que siga coherente con los tokens nuevos (no rehacerla: ya fue pulida).
-8. **Verificación**: `npx vitest run`, `npm run lint`, `npx tsc --noEmit`, `npm run build`, capturas a 1440 y 390 px.
+7. ✅ **Parte pública** (inicio, tienda, Solicitá tu reparación y Seguimiento revisados con datos reales: sin cambios necesarios): revisar que siga coherente con los tokens nuevos (no rehacerla: ya fue pulida).
+8. ✅ **Verificación**: `npx vitest run`, `npm run lint`, `npx tsc --noEmit`, `npm run build`, capturas a 1440 y 390 px.
 
 ## Reglas para quien siga
 

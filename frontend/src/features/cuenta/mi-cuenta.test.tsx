@@ -334,9 +334,16 @@ describe("MiCuenta: cabecera de identidad", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Quitar foto" }));
 
-    await waitFor(() => expect(screen.queryByRole("img")).not.toBeInTheDocument());
+    // Con la suite entera corriendo en paralelo, quitar la foto y liberar el blob puede tardar más de 1 s:
+    // se esperan las dos cosas juntas y con margen (antes fallaba de vez en cuando).
+    await waitFor(
+      () => {
+        expect(screen.queryByRole("img")).not.toBeInTheDocument();
+        expect(revocarObjectURL).toHaveBeenCalledWith("blob:foto-1");
+      },
+      { timeout: 4000 },
+    );
     expect(llamadasA(fetchMock, "DELETE", "/api/v1/mi-cuenta/foto")).toHaveLength(1);
-    expect(revocarObjectURL).toHaveBeenCalledWith("blob:foto-1");
   });
 });
 

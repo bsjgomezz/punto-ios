@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "frontend/src/app/layout.tsx": {
-    "mtime": 1796555014.028547,
-    "seen": 1796555449.3340304,
-    "ast_hash": "4e9ac4565526e074679bd2c5e9b84fdf",
+    "mtime": 1796697713.3616698,
+    "seen": 1796698060.8290057,
+    "ast_hash": "0c1bc209755f2ce2499dd526e55f1ed6",
     "semantic_hash": ""
   },
   "frontend/src/app/page.tsx": {
@@ -2514,9 +2514,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/catalogo/encabezado-publico.tsx": {
-    "mtime": 1796576633.535048,
-    "seen": 1796586531.4759064,
-    "ast_hash": "090b7915c76a83f286db523f5cd4728b",
+    "mtime": 1796697713.7112584,
+    "seen": 1796698060.8290057,
+    "ast_hash": "4ca9e0a03b7ed1ff916b4ab683a62eaf",
     "semantic_hash": ""
   },
   "frontend/src/features/catalogo/equipo.test.ts": {
@@ -2544,9 +2544,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/catalogo/galeria.tsx": {
-    "mtime": 1796555873.4387763,
-    "seen": 1796574344.8865917,
-    "ast_hash": "46d1f61d9feeee6a6aca88c1ecee33b5",
+    "mtime": 1796697713.7150638,
+    "seen": 1796698060.8290057,
+    "ast_hash": "e87fcffff227757951404cc78beed85a",
     "semantic_hash": ""
   },
   "frontend/src/features/catalogo/indicadores.tsx": {
@@ -2790,15 +2790,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/catalogo/encabezado-publico.test.tsx": {
-    "mtime": 1796576633.4219098,
-    "seen": 1796586531.4759064,
-    "ast_hash": "79cedef393f44c1a18c7ffb964001a96",
+    "mtime": 1796697713.680291,
+    "seen": 1796698060.8290057,
+    "ast_hash": "2522d4bcff5452ffe0b8bfe6436114b7",
     "semantic_hash": ""
   },
   "frontend/src/features/cuenta/mi-cuenta.test.tsx": {
-    "mtime": 1796576633.7524798,
-    "seen": 1796586531.4759064,
-    "ast_hash": "429f5cb97b9d4998832dc27d3d741b99",
+    "mtime": 1796697713.9873922,
+    "seen": 1796698060.8290057,
+    "ast_hash": "01065de2350fb30d634fea9919c54485",
     "semantic_hash": ""
   },
   "frontend/src/features/cuenta/mi-cuenta.tsx": {
@@ -3300,9 +3300,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/fondo-digital.tsx": {
-    "mtime": 1796555013.646065,
-    "seen": 1796555449.3340304,
-    "ast_hash": "14557454fd1bd7e7e8b54e1130bc4a5c",
+    "mtime": 1796697713.3758562,
+    "seen": 1796698060.8290057,
+    "ast_hash": "f2f2e32eb212420fa161b178a90d4a8d",
     "semantic_hash": ""
   },
   "docs/planes/S23.9-accesorios.md": {
@@ -4161,6 +4161,18 @@
     "mtime": 1796596999.2569773,
     "seen": 1796601750.1721973,
     "ast_hash": "60f53e23f0727e010864ca739dbf019c",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/animaciones.test.ts": {
+    "mtime": 1796697714.013116,
+    "seen": 1796698060.8290057,
+    "ast_hash": "6a96fb2274dc6267a8d1a56b7dac58e8",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/animaciones.ts": {
+    "mtime": 1796697714.0309248,
+    "seen": 1796698060.8290057,
+    "ast_hash": "0a82fe5b030f90348725360e2462661d",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

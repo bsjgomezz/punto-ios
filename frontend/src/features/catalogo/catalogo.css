@@ -128,7 +128,7 @@
   color: var(--text);
 }
 
-.cat-nav .cat-nav-acceso {
+.cat-utilidades .cat-nav-acceso {
   display: inline-flex;
   align-items: center;
   min-height: 2.25rem;
@@ -139,12 +139,12 @@
   font-weight: 600;
 }
 
-.cat-nav .cat-nav-acceso:hover {
+.cat-utilidades .cat-nav-acceso:hover {
   border-color: var(--violet);
 }
 
 /* Carrito (S23.10): texto y, si hay unidades, una insignia chica con la cantidad. */
-.cat-nav .cat-nav-carrito {
+.cat-utilidades .cat-nav-carrito {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -217,6 +217,8 @@
 
 /* ---------- Filtros (fijos arriba al hacer scroll) ---------- */
 .cat-filtros {
+  /* minmax(0, 1fr): la fila de modelos se desliza adentro en vez de ensanchar la página en el celular. */
+  grid-template-columns: minmax(0, 1fr);
   position: sticky;
   top: 0;
   z-index: 5;
@@ -231,6 +233,8 @@
 }
 
 .cat-chips {
+  /* relative: los textos solo para lectores de pantalla quedan dentro de la fila que se desliza. */
+  position: relative;
   display: flex;
   gap: 0.5rem;
   margin: 0 -1rem;
@@ -1364,7 +1368,7 @@
   outline-offset: 2px;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .cat-nav-animaciones span {
     position: absolute;
     width: 1px;
@@ -1377,4 +1381,147 @@
   .cat-nav-animaciones {
     padding-inline: 0.55rem;
   }
+}
+
+/* ---------- Encabezado: menú principal + utilidades (carrito, animaciones, cuenta) ---------- */
+.cat-encabezado {
+  flex-wrap: nowrap;
+}
+
+.cat-nav-principal {
+  margin-left: auto;
+}
+
+.cat-utilidades {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.95rem;
+}
+
+.cat-utilidades .cat-nav-carrito {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.cat-utilidades .cat-nav-carrito:hover {
+  color: var(--text);
+}
+
+.cat-icono-carrito {
+  display: none;
+}
+
+.cat-utilidades .cat-nav-acceso {
+  text-decoration: none;
+}
+
+/* Tablet: el menú baja a su propia línea si no entra. */
+@media (max-width: 1080px) {
+  .cat-encabezado {
+    flex-wrap: wrap;
+  }
+
+  .cat-nav-principal {
+    order: 3;
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .cat-nav-principal .cat-nav {
+    justify-content: flex-start;
+  }
+
+  .cat-utilidades {
+    margin-left: auto;
+  }
+}
+
+/* Celular: arriba la marca y las utilidades compactas; abajo el menú en una sola fila que se desliza. */
+@media (max-width: 640px) {
+  .cat-encabezado {
+    gap: 0.6rem 0.5rem;
+    padding: 0.85rem 0 0.6rem;
+  }
+
+  .cat-nav-principal {
+    margin-inline: -1rem;
+    min-width: 0;
+  }
+
+  .cat-nav-principal .cat-nav {
+    position: relative;
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+    padding: 0.1rem 1rem 0.2rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    font-size: 0.9rem;
+  }
+
+  /* Fundido a la derecha: avisa que la fila sigue deslizando. */
+  .cat-nav-principal .cat-nav {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+  }
+
+  .cat-nav-principal .cat-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cat-nav-principal .cat-nav li {
+    flex: none;
+  }
+
+  .cat-nav-principal .cat-nav a:not(.cat-nav-celulares) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.25rem;
+    padding: 0.3rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .cat-utilidades {
+    gap: 0.4rem;
+  }
+
+  .cat-icono-carrito {
+    display: block;
+  }
+
+  .cat-nav-carrito-texto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .cat-utilidades .cat-nav-carrito {
+    position: relative;
+    justify-content: center;
+    min-width: 2.25rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    gap: 0;
+  }
+
+  .cat-utilidades .cat-nav-carrito .cat-nav-insignia {
+    position: absolute;
+    top: -0.35rem;
+    right: -0.35rem;
+  }
+
+  .cat-utilidades .cat-nav-acceso {
+    padding-inline: 0.8rem;
+  }
+}
+
+/* Seguimiento: contenido angosto dentro del marco público. */
+.cat-principal-angosto > * {
+  max-width: 40rem;
 }

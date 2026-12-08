@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { EncabezadoPublico } from "@/features/catalogo/encabezado-publico";
+import { PiePublico } from "@/features/catalogo/pie-publico";
 import { PortalSeguimiento } from "@/features/portal/portal-seguimiento";
+import "@/features/catalogo/catalogo.css";
 
 export const metadata: Metadata = {
   title: "Seguimiento · Punto iOS",
@@ -22,22 +25,24 @@ async function Portal({ params }: PageProps<"/seguimiento/[codigo]">) {
 }
 
 /** Destino del link que reciben los clientes: portal público, sin cuenta. */
-export default function SeguimientoRoute(props: PageProps<"/seguimiento/[codigo]">) {
+export default function SeguimientoRoute(
+  props: PageProps<"/seguimiento/[codigo]">,
+) {
   return (
-    <main className="shell shell-narrow">
-      <p className="brand">
-        <span className="brand-mark" aria-hidden="true" />
-        Punto iOS
-      </p>
-      <Suspense
-        fallback={
-          <p className="gate-message" role="status">
-            Cargando tus equipos…
-          </p>
-        }
-      >
-        <Portal {...props} />
-      </Suspense>
-    </main>
+    <div className="cat-pagina">
+      <EncabezadoPublico />
+      <main className="cat-principal cat-principal-angosto">
+        <Suspense
+          fallback={
+            <p className="gate-message" role="status">
+              Cargando tus equipos…
+            </p>
+          }
+        >
+          <Portal {...props} />
+        </Suspense>
+      </main>
+      <PiePublico />
+    </div>
   );
 }

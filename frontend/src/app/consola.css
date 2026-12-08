@@ -291,6 +291,116 @@ html[data-animaciones="off"] .panel-link:focus-visible {
   }
 }
 
+/* ---------- fichas: cada sección es un panel ---------- */
+.history {
+  margin-top: 1.25rem;
+  padding: 1.15rem 1.35rem 1.3rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background:
+    var(--panel-fondo) padding-box,
+    var(--panel-borde) border-box;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 18px 40px -28px rgb(0 0 0 / 0.9);
+}
+
+/* Secciones anidadas (raro, pero existe): sin doble marco. */
+.history .history,
+.client-form .history {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.history > .client-form-title,
+.history > .section-head .client-form-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+  font-size: 1.2rem;
+}
+
+.history > .client-form-title::before,
+.history > .section-head .client-form-title::before {
+  content: "";
+  width: 3px;
+  height: 1.05em;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #c9b5ff, var(--violet-strong));
+  box-shadow: 0 0 10px rgb(124 77 255 / 0.8);
+}
+
+.history > .section-head {
+  margin-bottom: 0.9rem;
+}
+
+.history > .section-head .client-form-title {
+  margin-bottom: 0;
+}
+
+.history > .field + .field,
+.history > .field + .btn,
+.history > .field + .form-actions {
+  margin-top: 0.95rem;
+}
+
+.history-item:last-child,
+.detail-list > div:last-child {
+  border-bottom: 0;
+}
+
+/* Lista de datos suelta (fuera de un panel): también va en panel. */
+main .detail-list:not(.history .detail-list, .client-form .detail-list, .tu-cuenta .detail-list, dialog .detail-list) {
+  margin-top: 1.25rem;
+  padding: 0.35rem 1.35rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background:
+    var(--panel-fondo) padding-box,
+    var(--panel-borde) border-box;
+}
+
+.detail-list > div {
+  padding-inline: 0;
+}
+
+/* Etiquetas de alerta de las órdenes (plazo vencido): rojo, no violeta. */
+.orden-etiqueta[data-alerta="plazo-vencido"] {
+  border-color: rgb(255 133 148 / 0.55);
+  background: rgb(255 133 148 / 0.1);
+  color: #ffb3bc;
+}
+
+/* Estados de celulares, accesorios y pedidos: mismo idioma de colores que las órdenes. */
+.estado-chip[data-estado="borrador"] { --chip: #9b95a8; border-style: dashed; }
+.estado-chip[data-estado="disponible"],
+.estado-chip[data-estado="publicado"] { --chip: #3ccf7a; }
+.estado-chip[data-estado="reservado"],
+.estado-chip[data-estado="pendiente"] { --chip: #e8b04a; }
+.estado-chip[data-estado="vendido"],
+.estado-chip[data-estado="preparado"] { --chip: #22c3d6; }
+.estado-chip[data-estado="oculto"],
+.estado-chip[data-estado="archivado"] { --chip: #7d7889; }
+
+/* En el celular los datos van dato arriba, valor abajo: dos columnas angostas cortaban todo. */
+@media (max-width: 520px) {
+  .detail-list > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15rem;
+  }
+
+  .history,
+  main .detail-list:not(.history .detail-list, .client-form .detail-list, .tu-cuenta .detail-list, dialog .detail-list) {
+    padding-inline: 1rem;
+  }
+}
+
+/* Barra de filtros: buscador y selectores con etiqueta alineados por abajo. */
+.toolbar {
+  align-items: flex-end;
+}
+
 /* ---------- paginador y conteos ---------- */
 .list-count,
 .pager {

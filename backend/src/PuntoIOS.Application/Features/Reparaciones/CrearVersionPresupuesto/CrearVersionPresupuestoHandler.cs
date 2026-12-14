@@ -208,6 +208,12 @@ public sealed class CrearVersionPresupuestoHandler(
                         return SinCosto(descripcion);
                     }
 
+                    // Sin monto (0) se completa con el regulado; otro monto distinto es 409, igual que "a comprar".
+                    if (monto > 0 && monto != sugerido)
+                    {
+                        return MontoNoPermitido(descripcion, sugerido);
+                    }
+
                     monto = sugerido;
                 }
                 else if (monto <= 0)

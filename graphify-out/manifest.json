@@ -4320,9 +4320,9 @@
     "semantic_hash": ""
   },
   "docs/planes/F10-repuestos-compras-mostrador.md": {
-    "mtime": 1796744444.96601,
-    "seen": 1797216711.1115131,
-    "ast_hash": "a9fe3e0c4cb477f896c46b449dd666cb",
+    "mtime": 1797216716.490543,
+    "seen": 1797216767.2539442,
+    "ast_hash": "64e14ab68f1727f697516502d34ad942",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Reparaciones/AjustesDelPresupuesto/AjustesDePresupuestoHandlers.cs": {

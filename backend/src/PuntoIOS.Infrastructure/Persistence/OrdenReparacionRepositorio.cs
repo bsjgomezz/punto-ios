@@ -261,8 +261,9 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
     {
         if (db.Entry(ajustes).State == EntityState.Detached)
         {
-            // Si la fila ya existe (otra solicitud la creó), EF lo detecta por la clave y actualiza en vez de insertar.
-            db.AjustesPresupuesto.Update(ajustes);
+            // Sin seguimiento = vino de AjustesDePresupuesto.PorDefecto porque el local no tenía fila: se inserta. (Update
+            // con la clave cargada manda un UPDATE sobre una fila que no existe y falla con DbUpdateConcurrencyException.)
+            db.AjustesPresupuesto.Add(ajustes);
         }
     }
 

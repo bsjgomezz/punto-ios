@@ -6,6 +6,7 @@ using PuntoIOS.Application.Features.Clientes.CrearCliente;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Reparaciones;
 using PuntoIOS.Application.Features.Reparaciones.ActualizarDatosTecnicos;
+using PuntoIOS.Application.Features.Reparaciones.AjustesDelPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.CambiarEstado;
 using PuntoIOS.Application.Features.Reparaciones.ConsultarOrdenes;
 using PuntoIOS.Application.Features.Reparaciones.CrearVersionPresupuesto;
@@ -59,8 +60,11 @@ public sealed record ActualizarDatosTecnicosRequest(
 
 /// <summary>
 /// Ítem del presupuesto. <c>Tipo</c>: "mano_obra" o "repuesto". Mano de obra: solo el monto (la descripción es opcional;
-/// sin ella queda "Mano de obra"), sin marca, calidad ni proveedor. Repuesto: descripción, <c>Marca</c> y
-/// <c>ProveedorId</c> (de GET /api/v1/proveedores) obligatorios; <c>Calidad</c> opcional (p. ej. "OLED").
+/// sin ella queda "Mano de obra"), sin marca, calidad ni proveedor. Repuesto <b>a comprar</b> (sin <c>VarianteId</c>):
+/// descripción, <c>Marca</c> y <c>ProveedorId</c> (de GET /api/v1/proveedores) obligatorios; <c>Calidad</c> opcional.
+/// Repuesto <b>del stock</b> (S30a): <c>VarianteId</c> + <c>Cantidad</c> (1 a 20); el servidor copia la descripción y el
+/// costo del inventario y no exige marca ni proveedor. <c>CostoUnitario</c> es interno (solo lo ve quien gestiona
+/// presupuestos) y lo usa el cálculo del precio sugerido.
 /// </summary>
 public sealed record ItemPresupuestoRequest(
     string? Descripcion,
@@ -68,7 +72,10 @@ public sealed record ItemPresupuestoRequest(
     decimal Monto,
     string? Marca = null,
     string? Calidad = null,
-    Guid? ProveedorId = null);
+    Guid? ProveedorId = null,
+    Guid? VarianteId = null,
+    int Cantidad = 1,
+    decimal? CostoUnitario = null);
 
 /// <summary>
 /// Versión nueva del presupuesto (de 1 a 30 ítems). <c>Enviar</c>: false (por defecto) = "Guardar borrador", que el
@@ -78,6 +85,13 @@ public sealed record CrearVersionPresupuestoRequest(List<ItemPresupuestoRequest>
 
 /// <summary>Respuesta a la versión vigente del presupuesto: true = aprobado, false = rechazado.</summary>
 public sealed record ResponderPresupuestoRequest(bool Aprobado);
+
+/// <summary>
+/// Ajustes del local para el precio del presupuesto (S30a-bis). <c>Bloqueado</c>: null = no cambiarlo (solo quien tiene
+/// <c>presupuestos.ajustes_bloquear</c> puede prenderlo o apagarlo).
+/// </summary>
+public sealed record AjustesDePresupuestoRequest(
+    decimal MultiplicadorRepuesto, decimal ManoDeObraBase, bool? Bloqueado = null);
 
 /// <summary>
 /// Entrega del equipo: código de garantía, monto cobrado y método de pago. Reparado (listo para retirar): los tres
@@ -105,7 +119,9 @@ public sealed class ReparacionesController(
     ResponderPresupuestoHandler responderPresupuesto,
     EliminarPresupuestoHandler eliminarPresupuesto,
     EntregarOrdenHandler entregarOrden,
-    EnviarPresupuestoHandler enviarPresupuesto) : ControllerBase
+    EnviarPresupuestoHandler enviarPresupuesto,
+    ObtenerAjustesDePresupuestoHandler obtenerAjustes,
+    ActualizarAjustesDePresupuestoHandler actualizarAjustes) : ControllerBase
 {
     /// <summary>
     /// Órdenes de la más nueva a la más vieja. Con <c>clienteId</c>, solo las de ese cliente; con <c>tecnicoId</c>,
@@ -267,7 +283,9 @@ public sealed class ReparacionesController(
             new CrearVersionPresupuestoCommand(
                 id,
                 request.Items?
-                    .Select(i => new ItemPresupuestoInput(i?.Descripcion, i?.Tipo, i?.Monto ?? 0, i?.Marca, i?.Calidad, i?.ProveedorId))
+                    .Select(i => new ItemPresupuestoInput(
+                        i?.Descripcion, i?.Tipo, i?.Monto ?? 0, i?.Marca, i?.Calidad, i?.ProveedorId,
+                        i?.VarianteId, i?.Cantidad ?? 1, i?.CostoUnitario))
                     .ToList(),
                 request.Enviar),
             ct);
@@ -334,6 +352,31 @@ public sealed class ReparacionesController(
     public async Task<ActionResult<IReadOnlyList<VersionDePresupuestoDto>>> ListarVersionesPresupuesto(Guid id, CancellationToken ct)
     {
         var resultado = await listarPresupuestos.HandleAsync(id, ct);
+        return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>
+    /// Ajustes del local para el precio del presupuesto (S30a-bis): multiplicador de los repuestos, mano de obra base y si
+    /// los montos están bloqueados. Si nunca se guardaron, devuelve los valores iniciales (2.00, $20.000, sin bloquear).
+    /// </summary>
+    [HttpGet("presupuesto/ajustes")]
+    [Authorize(Policy = Permisos.PresupuestosGestionar)]
+    public async Task<ActionResult<AjustesDePresupuestoDto>> ObtenerAjustes(CancellationToken ct) =>
+        Ok(await obtenerAjustes.HandleAsync(ct));
+
+    /// <summary>
+    /// Cambia los ajustes del local. <c>presupuestos.ajustes</c> cambia los valores mientras no estén bloqueados;
+    /// <c>presupuestos.ajustes_bloquear</c> cambia siempre y prende o apaga el bloqueo.
+    /// </summary>
+    [HttpPut("presupuesto/ajustes")]
+    [Authorize(Policy = Permisos.PresupuestosAjustes)]
+    public async Task<ActionResult<AjustesDePresupuestoDto>> ActualizarAjustes(
+        AjustesDePresupuestoRequest request, CancellationToken ct)
+    {
+        var resultado = await actualizarAjustes.HandleAsync(
+            new ActualizarAjustesDePresupuestoCommand(
+                request.MultiplicadorRepuesto, request.ManoDeObraBase, request.Bloqueado),
+            ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 

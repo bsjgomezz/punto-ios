@@ -18,6 +18,11 @@ public static class TiposDeItemPresupuesto
 /// calidad (opcional) y el proveedor; <c>ProveedorNombre</c> es una copia del nombre del proveedor al crear la versión
 /// (como el resto de la versión, no cambia después). Una mano de obra no lleva ninguno de esos datos. Las versiones
 /// creadas antes de que existieran esos datos no los tienen (quedan en null).
+/// <para>
+/// S30a: un repuesto puede venir del stock (<c>VarianteId</c> + <c>Cantidad</c>, con la descripción y el costo del
+/// servidor) o ser "a comprar" (sin variante). <c>CostoUnitario</c> es lo que le cuesta al local: nunca se expone en
+/// el portal ni en DTOs públicos.
+/// </para>
 /// </summary>
 public sealed record ItemDePresupuesto(
     string Descripcion,
@@ -26,11 +31,17 @@ public sealed record ItemDePresupuesto(
     string? Marca = null,
     string? Calidad = null,
     Guid? ProveedorId = null,
-    string? ProveedorNombre = null)
+    string? ProveedorNombre = null,
+    Guid? VarianteId = null,
+    int Cantidad = 1,
+    decimal? CostoUnitario = null)
 {
     public const int LargoMaximoDescripcion = 200;
     public const int LargoMaximoMarca = 100;
     public const int LargoMaximoCalidad = 50;
+
+    /// <summary>Unidades de un repuesto del stock en un mismo ítem.</summary>
+    public const int CantidadMaxima = 20;
 
     /// <summary>Tope por ítem: con <see cref="VersionDePresupuesto.MaximoItems"/> ítems el total entra en numeric(12,2).</summary>
     public const decimal MontoMaximo = 99_999_999.99m;

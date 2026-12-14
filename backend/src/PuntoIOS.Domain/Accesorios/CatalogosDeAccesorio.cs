@@ -111,6 +111,12 @@ public static class TiposDeMovimientoDeStock
     /// </summary>
     public const string AnulacionCompra = "anulacion_compra";
 
+    /// <summary>
+    /// Lo registra el sistema al terminar una reparación (S30a): descuenta los repuestos reservados, con motivo
+    /// "Orden 1040" y el costo promedio del momento. Resta stock.
+    /// </summary>
+    public const string ConsumoReparacion = "consumo_reparacion";
+
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
     {
         [Ingreso] = "Ingreso",
@@ -120,20 +126,21 @@ public static class TiposDeMovimientoDeStock
         [Venta] = "Venta",
         [Compra] = "Compra",
         [AnulacionCompra] = "Anulación de compra",
+        [ConsumoReparacion] = "Consumo en reparación",
     };
 
-    /// <summary>Tipos que el personal puede registrar a mano (no venta, compra ni anulación de compra: los registra el sistema).</summary>
+    /// <summary>Tipos que el personal puede registrar a mano (no venta, compra, anulación de compra ni consumo: los registra el sistema).</summary>
     public static readonly IReadOnlySet<string> Manuales =
         new HashSet<string>(StringComparer.Ordinal) { Ingreso, AjustePositivo, AjusteNegativo, Devolucion };
 
-    /// <summary>Restan stock: ajuste negativo, venta y anulación de compra.</summary>
-    public static bool Resta(string tipo) => tipo is AjusteNegativo or Venta or AnulacionCompra;
+    /// <summary>Restan stock: ajuste negativo, venta, anulación de compra y consumo en reparación.</summary>
+    public static bool Resta(string tipo) => tipo is AjusteNegativo or Venta or AnulacionCompra or ConsumoReparacion;
 
     /// <summary>Los ajustes exigen motivo (3 a 200 caracteres).</summary>
     public static bool ExigeMotivo(string tipo) => tipo is AjustePositivo or AjusteNegativo;
 
-    /// <summary>Solo un ingreso o una compra admiten costo unitario.</summary>
-    public static bool AdmiteCostoUnitario(string tipo) => tipo is Ingreso or Compra;
+    /// <summary>Solo un ingreso, una compra o un consumo en reparación admiten costo unitario.</summary>
+    public static bool AdmiteCostoUnitario(string tipo) => tipo is Ingreso or Compra or ConsumoReparacion;
 }
 
 /// <summary>

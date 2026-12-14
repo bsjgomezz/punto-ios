@@ -109,6 +109,47 @@ internal sealed class ProductoRepositorio(PuntoIosDbContext db) : IProductoRepos
     public Task BloquearVarianteAsync(Guid varianteId, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"SELECT id FROM variantes_producto WHERE id = {varianteId} FOR UPDATE", ct);
 
+    public async Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct)
+    {
+        var ids = varianteIds.Distinct().OrderBy(id => id).ToArray();
+        if (ids.Length == 0)
+        {
+            return;
+        }
+
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT id FROM variantes_producto WHERE id = ANY({ids}) ORDER BY id FOR UPDATE", ct);
+    }
+
+    public async Task<IReadOnlyList<VarianteDeProducto>> ObtenerVariantesPorIdsAsync(
+        IEnumerable<Guid> varianteIds, CancellationToken ct)
+    {
+        var ids = varianteIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.VariantesProducto
+            .Where(v => ids.Contains(v.Id))
+            .OrderBy(v => v.Id)
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, Producto>> ObtenerProductosPorIdsAsync(
+        IEnumerable<Guid> productoIds, CancellationToken ct)
+    {
+        var ids = productoIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, Producto>();
+        }
+
+        return await db.Productos
+            .Where(p => ids.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, ct);
+    }
+
     public void Agregar(Producto producto) => db.Productos.Add(producto);
 
     public void AgregarVariante(VarianteDeProducto variante) => db.VariantesProducto.Add(variante);

@@ -16,6 +16,7 @@ using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Cuentas;
 using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.Infrastructure.Portal;
+using PuntoIOS.UnitTests.Accesorios;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
 using PuntoIOS.UnitTests.Notificaciones;
@@ -92,7 +93,7 @@ public class MiCuentaHandlersTests
         new(_cuentas, _clientes, _control, _bitacora, _auditoria, _local, _reloj);
 
     private ResponderPresupuestoDesdeCuentaHandler Responder() =>
-        new(_cuentas, _clientes, _dispositivos, _ordenes, _auditoria, _reloj, Notificadores.SinDestinatarios(_clientes, _dispositivos));
+        new(_cuentas, _clientes, _dispositivos, _ordenes, new ProductoRepoEnMemoria(), _auditoria, _reloj, Notificadores.SinDestinatarios(_clientes, _dispositivos));
 
     private Task<Resultado<PerfilDto>> VincularAsync(string? codigo, string uid = Uid) =>
         Vincular().HandleAsync(new VincularReparacionesCommand(uid, codigo, Ip), default);

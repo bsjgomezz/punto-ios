@@ -1,12 +1,14 @@
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
+using PuntoIOS.Application.Features.Accesorios.Puertos;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
+using PuntoIOS.Application.Features.Reparaciones.Reservas;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Reparaciones;
 
@@ -45,6 +47,7 @@ public sealed class CambiarEstadoOrdenHandler(
     IOrdenReparacionRepositorio ordenes,
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
+    IProductoRepositorio productos,
     IAuditoriaRepositorio auditoria,
     IDirectorioDeUsuarios directorio,
     ILocalActual local,
@@ -57,6 +60,9 @@ public sealed class CambiarEstadoOrdenHandler(
     public const string InformeInvalido = "informe_invalido";
     public const string ConfirmacionRequerida = "confirmacion_requerida";
     public const string AccionNoSoportada = "accion_no_soportada";
+
+    /// <summary>Al terminar, el stock físico no alcanza para consumir los repuestos reservados (S30a).</summary>
+    public const string RepuestoSinStock = "repuesto_sin_stock";
 
     /// <summary>Campo de auditoría con el informe de "No realizarlo".</summary>
     public const string CampoInforme = "informe_no_realizado";
@@ -92,7 +98,7 @@ public sealed class CambiarEstadoOrdenHandler(
 
         // Ya confirmado, fuera del bloqueo (armar el DTO no necesita retenerlo). La orden es la que leyó y guardó la
         // operación, que sigue seguida por el contexto.
-        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio);
+        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, usuarioActual);
         return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([resultado.Valor!], ct))[0]);
     }
 
@@ -153,6 +159,27 @@ public sealed class CambiarEstadoOrdenHandler(
         var ahora = reloj.GetUtcNow();
         var estadoAnterior = orden.Estado;
         var cambios = new List<CambioDeCampo>();
+
+        if (comando.Accion == AccionDeEstado.Terminar)
+        {
+            // S30a: se consumen los repuestos reservados al aprobar. Se valida el stock físico de todos antes de tocar
+            // nada; si falta alguno, la orden no avanza (409 repuesto_sin_stock).
+            var faltantes = await new ReservasDeRepuestos(ordenes, productos, notificador)
+                .ConsumirAsync(orden, usuarioId, ahora, ct);
+            if (faltantes.Count > 0)
+            {
+                return Resultado<OrdenReparacion>.Falla(
+                    TipoError.Conflicto,
+                    RepuestoSinStock,
+                    $"No hay stock suficiente para consumir los repuestos reservados: {string.Join("; ", faltantes)}. " +
+                    "Cargá la compra o ajustá el stock antes de terminar la reparación.");
+            }
+        }
+        else if (comando.Accion is AccionDeEstado.NoRealizar or AccionDeEstado.Cancelar)
+        {
+            // S30a: la reparación no se hace o se cancela: los repuestos vuelven al stock disponible.
+            await ReservasDeRepuestos.LiberarAsync(ordenes, productos, orden, ahora, ct);
+        }
 
         if (comando.Accion == AccionDeEstado.NoRealizar)
         {

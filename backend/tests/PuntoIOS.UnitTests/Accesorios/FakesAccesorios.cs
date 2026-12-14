@@ -91,6 +91,30 @@ internal sealed class ProductoRepoEnMemoria : IProductoRepositorio
         return Task.CompletedTask;
     }
 
+    public Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct)
+    {
+        BloqueosDeVariante++;
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<VarianteDeProducto>> ObtenerVariantesPorIdsAsync(
+        IEnumerable<Guid> varianteIds, CancellationToken ct)
+    {
+        var ids = varianteIds.ToHashSet();
+        return Task.FromResult<IReadOnlyList<VarianteDeProducto>>(
+            Variantes.Where(v => ids.Contains(v.Id)).OrderBy(v => v.Id).ToList());
+    }
+
+    public Task<IReadOnlyDictionary<Guid, Producto>> ObtenerProductosPorIdsAsync(
+        IEnumerable<Guid> productoIds, CancellationToken ct)
+    {
+        var ids = productoIds.ToHashSet();
+        IReadOnlyDictionary<Guid, Producto> productos = Productos
+            .Where(p => ids.Contains(p.Id))
+            .ToDictionary(p => p.Id);
+        return Task.FromResult(productos);
+    }
+
     public void Agregar(Producto producto) => Productos.Add(producto);
 
     public void AgregarVariante(VarianteDeProducto variante) => Variantes.Add(variante);

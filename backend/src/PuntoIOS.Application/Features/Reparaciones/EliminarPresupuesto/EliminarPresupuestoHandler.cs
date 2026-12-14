@@ -60,7 +60,7 @@ public sealed class EliminarPresupuestoHandler(
         }
 
         // Ya confirmado, fuera del bloqueo. El armador lee la vigente ya confirmada (la anterior no eliminada, o ninguna).
-        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio);
+        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, usuarioActual);
         return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([resultado.Valor!], ct))[0]);
     }
 

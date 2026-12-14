@@ -1,6 +1,7 @@
 # F10 — Repuestos en stock, compras a proveedores y venta de mostrador
 
-Estado: plan aprobado en decisiones (8 dic 2026), sin implementar.
+Estado (13 dic 2026): **S29a ✅ y S29b ✅ (backend y frontend).** S30a + S30a-bis: backend 🟡 (compila; pruebas
+de dominio hechas; faltan las de integración de reservas y el frontend). Faltan S30b y S30c.
 Roadmap: completa la Fase 10 (S29 proveedores y compras, S30 venta de accesorios y consumo de repuestos).
 S27 y S28 ya están hechos por S23.9 (productos, variantes, movimientos) y S23.10 (reserva de stock).
 
@@ -44,7 +45,7 @@ El listado de Accesorios del panel excluye los repuestos; la sección Repuestos 
   `EnviarPresupuesto` también desde `aprobado` (nueva versión), `Terminar` (aprobado → listo_para_retirar),
   `RechazarPresupuesto`/`NoRealizar` → devolucion_sin_reparar, `Cancelar`.
 
-## S29a — Repuestos como tipo de producto
+## S29a — Repuestos como tipo de producto ✅
 
 - `TiposDeAccesorio`: sumar `repuesto` ("Repuesto"). Mantener el nombre de la clase (renombrar es ruido).
 - Tienda pública (`/api/v1/publico/accesorios`, carrito, pedidos): excluir `tipo = repuesto` siempre (filtro en la
@@ -53,7 +54,7 @@ El listado de Accesorios del panel excluye los repuestos; la sección Repuestos 
   tiene sentido en la tienda (exigir foto para publicar no aplica: un repuesto puede quedar `publicado` sin foto,
   o directamente usar solo borrador/oculto — **decisión de implementación: repuestos no exigen foto**).
 
-## S29b — Proveedores y compras ✅ backend (8 dic 2026)
+## S29b — Proveedores y compras ✅ backend y frontend (8 dic 2026)
 
 > Backend hecho (permisos, migración de Gestión, sección Repuestos con autorización por tipo, proveedores y compras;
 > ver SDD). Pendiente: el frontend (`/repuestos`, `/compras`, `/proveedores`). Decisiones de implementación: lecturas por

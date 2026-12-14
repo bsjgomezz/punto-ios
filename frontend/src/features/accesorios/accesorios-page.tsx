@@ -10,7 +10,7 @@ import type { Pagina } from "@/features/clientes/api";
 import { ApiError } from "@/lib/api/client";
 import {
   ESTADOS_DE_ACCESORIO,
-  TIPOS_DE_ACCESORIO,
+  TIPOS_SIN_REPUESTO,
   crearAccesorio,
   listarAccesorios,
   type FiltrosAccesorios,
@@ -18,18 +18,23 @@ import {
 } from "./api";
 import { AccesorioForm } from "./accesorio-form";
 import { ListaAccesorios } from "./lista-accesorios";
+import { SECCION_ACCESORIOS, nombreDeEstadoEnSeccion, type SeccionDeProductos } from "./seccion";
 
 type Resultado =
   | { clave: string; kind: "listo"; pagina: Pagina<ProductoResumen> }
   | { clave: string; kind: "sinPermiso" }
   | { clave: string; kind: "error" };
 
-/** Accesorios: búsqueda, filtros por tipo, estado y stock bajo, listado paginado y alta de un producto nuevo. */
-export function AccesoriosPage() {
+/**
+ * Accesorios (o Repuestos, según `seccion`): búsqueda, filtros por tipo (solo accesorios), estado y stock bajo, listado
+ * paginado y alta de un producto nuevo.
+ */
+export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: SeccionDeProductos }) {
   const { user } = useAuth();
   const me = useMe();
   const router = useRouter();
-  const puedeCargar = me.kind === "listo" && me.me.permisos.includes("accesorios.gestionar");
+  const puedeCargar = me.kind === "listo" && me.me.permisos.includes(seccion.permisos.gestionar);
+  const { singular, plural } = seccion;
 
   const [texto, setTexto] = useState("");
   const [consulta, setConsulta] = useState<FiltrosAccesorios>({ buscar: "", tipo: "", estado: "", stockBajo: false, page: 1 });
@@ -48,7 +53,7 @@ export function AccesoriosPage() {
       .getIdToken()
       .then((t) => {
         setToken(t);
-        return listarAccesorios(t, consulta, controller.signal);
+        return listarAccesorios(t, consulta, controller.signal, seccion.lecturas);
       })
       .then((pagina) => setResultado({ clave, kind: "listo", pagina }))
       .catch((error: unknown) => {
@@ -57,7 +62,7 @@ export function AccesoriosPage() {
       });
 
     return () => controller.abort();
-  }, [user, consulta, clave]);
+  }, [user, consulta, clave, seccion.lecturas]);
 
   function buscar(evento: FormEvent) {
     evento.preventDefault();
@@ -85,31 +90,34 @@ export function AccesoriosPage() {
       <BackLink href="/panel">Volver al panel</BackLink>
 
       <div className="section-head">
-        <h1 className="page-title">Accesorios</h1>
+        <h1 className="page-title">{seccion.titulo}</h1>
         {puedeCargar && !cargando && (
           <button type="button" className="btn" onClick={() => setCargando(true)}>
-            Nuevo accesorio
+            Nuevo {singular}
           </button>
         )}
       </div>
+      {seccion.lead && <p className="hero-lead">{seccion.lead}</p>}
 
       {cargando && (
         <AccesorioForm
-          titulo="Nuevo accesorio"
-          etiquetaGuardar="Guardar accesorio"
+          titulo={`Nuevo ${singular}`}
+          etiquetaGuardar={`Guardar ${singular}`}
+          singular={singular}
+          tipoFijo={seccion.tipoFijo}
           guardar={(t, datos) => crearAccesorio(t, datos)}
-          onGuardado={(producto) => router.push(`/accesorios/${producto.id}`)}
+          onGuardado={(producto) => router.push(`${seccion.ruta}/${producto.id}`)}
           onCancelar={() => setCargando(false)}
         />
       )}
 
       <div className="toolbar">
         <form className="search" role="search" onSubmit={buscar}>
-          <label htmlFor="busqueda-accesorios" className="sr-only">
-            Buscar accesorios
+          <label htmlFor={`busqueda-${plural}`} className="sr-only">
+            Buscar {plural}
           </label>
           <input
-            id="busqueda-accesorios"
+            id={`busqueda-${plural}`}
             type="search"
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
@@ -125,21 +133,23 @@ export function AccesoriosPage() {
           )}
         </form>
 
-        <div className="field">
-          <label htmlFor="filtro-tipo-accesorio">Tipo</label>
-          <select
-            id="filtro-tipo-accesorio"
-            value={consulta.tipo}
-            onChange={(e) => setConsulta((c) => ({ ...c, tipo: e.target.value, page: 1 }))}
-          >
-            <option value="">Todos los tipos</option>
-            {TIPOS_DE_ACCESORIO.map((t) => (
-              <option key={t.codigo} value={t.codigo}>
-                {t.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!seccion.tipoFijo && (
+          <div className="field">
+            <label htmlFor="filtro-tipo-accesorio">Tipo</label>
+            <select
+              id="filtro-tipo-accesorio"
+              value={consulta.tipo}
+              onChange={(e) => setConsulta((c) => ({ ...c, tipo: e.target.value, page: 1 }))}
+            >
+              <option value="">Todos los tipos</option>
+              {TIPOS_SIN_REPUESTO.map((t) => (
+                <option key={t.codigo} value={t.codigo}>
+                  {t.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div className="field">
           <label htmlFor="filtro-estado-accesorio">Estado</label>
@@ -151,7 +161,7 @@ export function AccesoriosPage() {
             <option value="">Todos los estados</option>
             {ESTADOS_DE_ACCESORIO.map((e) => (
               <option key={e.codigo} value={e.codigo}>
-                {e.nombre}
+                {nombreDeEstadoEnSeccion(seccion, e.codigo)}
               </option>
             ))}
           </select>
@@ -171,7 +181,7 @@ export function AccesoriosPage() {
 
       {resultado?.kind === "sinPermiso" && (
         <p className="form-error" role="alert">
-          Tu rol no permite ver los accesorios.
+          Tu rol no permite ver los {plural}.
         </p>
       )}
       {resultado?.kind === "error" && (
@@ -181,7 +191,7 @@ export function AccesoriosPage() {
       )}
       {!resultado && (
         <p className="gate-message" role="status">
-          Cargando accesorios…
+          Cargando {plural}…
         </p>
       )}
 
@@ -190,17 +200,17 @@ export function AccesoriosPage() {
           <p className="list-count" role="status">
             {pagina.totalCount === 0
               ? filtrando
-                ? "Ningún accesorio coincide con la búsqueda."
-                : "Todavía no hay accesorios cargados."
-              : `${pagina.totalCount} ${pagina.totalCount === 1 ? "accesorio" : "accesorios"}`}
+                ? `Ningún ${singular} coincide con la búsqueda.`
+                : `Todavía no hay ${plural} cargados.`
+              : `${pagina.totalCount} ${pagina.totalCount === 1 ? singular : plural}`}
           </p>
 
           <div aria-busy={actualizando}>
-            <ListaAccesorios productos={pagina.items} token={token} />
+            <ListaAccesorios productos={pagina.items} token={token} seccion={seccion} />
           </div>
 
           {pagina.totalPages > 1 && (
-            <nav className="pager" aria-label="Páginas de accesorios">
+            <nav className="pager" aria-label={`Páginas de ${plural}`}>
               <button
                 type="button"
                 className="btn btn-quiet"

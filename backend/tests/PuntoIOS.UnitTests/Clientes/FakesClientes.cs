@@ -309,6 +309,41 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
         Guardados++;
         return Task.CompletedTask;
     }
+
+    // Reservas de repuestos del stock (S30a).
+
+    public List<PuntoIOS.Domain.Reparaciones.ReservaDeRepuesto> Reservas { get; } = [];
+
+    public void AgregarReserva(PuntoIOS.Domain.Reparaciones.ReservaDeRepuesto reserva) => Reservas.Add(reserva);
+
+    public Task<IReadOnlyList<PuntoIOS.Domain.Reparaciones.ReservaDeRepuesto>> ListarReservasReservadasAsync(
+        Guid ordenId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<PuntoIOS.Domain.Reparaciones.ReservaDeRepuesto>>(
+            Reservas
+                .Where(r => r.OrdenId == ordenId && r.Estado == PuntoIOS.Domain.Reparaciones.EstadosDeReservaDeRepuesto.Reservada)
+                .OrderBy(r => r.CreadaEn).ThenBy(r => r.Id)
+                .ToList());
+
+    public Task<IReadOnlyList<PuntoIOS.Domain.Reparaciones.ReservaDeRepuesto>> ListarReservasDeAsync(
+        IEnumerable<Guid> ordenIds, CancellationToken ct)
+    {
+        var ids = ordenIds.ToHashSet();
+        return Task.FromResult<IReadOnlyList<PuntoIOS.Domain.Reparaciones.ReservaDeRepuesto>>(
+            Reservas
+                .Where(r => ids.Contains(r.OrdenId))
+                .OrderBy(r => r.CreadaEn).ThenBy(r => r.Id)
+                .ToList());
+    }
+
+    // Ajustes de precio del presupuesto por local (S30a-bis).
+
+    public PuntoIOS.Domain.Reparaciones.AjustesDePresupuesto? AjustesPresupuesto { get; set; }
+
+    public Task<PuntoIOS.Domain.Reparaciones.AjustesDePresupuesto?> ObtenerAjustesPresupuestoAsync(CancellationToken ct) =>
+        Task.FromResult(AjustesPresupuesto);
+
+    public void GuardarAjustesPresupuesto(PuntoIOS.Domain.Reparaciones.AjustesDePresupuesto ajustes) =>
+        AjustesPresupuesto = ajustes;
 }
 
 internal sealed class AlmacenEnMemoria : PuntoIOS.Application.Common.Archivos.IAlmacenDeArchivos

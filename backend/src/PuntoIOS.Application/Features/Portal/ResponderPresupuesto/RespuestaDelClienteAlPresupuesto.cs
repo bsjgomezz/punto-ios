@@ -1,8 +1,10 @@
 using System.Globalization;
 using PuntoIOS.Application.Common.Results;
+using PuntoIOS.Application.Features.Accesorios.Puertos;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
+using PuntoIOS.Application.Features.Reparaciones.Reservas;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Reparaciones;
 
@@ -29,6 +31,7 @@ internal enum DesenlaceDeRespuesta
 /// </summary>
 internal sealed class RespuestaDelClienteAlPresupuesto(
     IOrdenReparacionRepositorio ordenes,
+    IProductoRepositorio productos,
     IAuditoriaRepositorio auditoria,
     TimeProvider reloj,
     NotificadorDeReparaciones notificador)
@@ -148,6 +151,16 @@ internal sealed class RespuestaDelClienteAlPresupuesto(
         // Mismo patrón que ResponderPresupuestoHandler (respuesta + cambio de estado + dos auditorías), sin usuario.
         vigente.RegistrarRespuesta(aprobado, usuarioId: null, ahora);
         orden.Ejecutar(accion, ahora);
+
+        if (aprobado)
+        {
+            await new ReservasDeRepuestos(ordenes, productos, notificador)
+                .AprobarAsync(orden, vigente, ahora, ct);
+        }
+        else
+        {
+            await ReservasDeRepuestos.LiberarAsync(ordenes, productos, orden, ahora, ct);
+        }
 
         // El local es el de la orden: el cliente no es un usuario del personal del que tomarlo.
         auditoria.Agregar(RegistroAuditoria.Registrar(

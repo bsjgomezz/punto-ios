@@ -12,6 +12,7 @@ using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Notificaciones;
 using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.Infrastructure.Portal;
+using PuntoIOS.UnitTests.Accesorios;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
 using PuntoIOS.UnitTests.Portal;
@@ -79,7 +80,7 @@ public class NotificacionesEnHandlersTests
     }
 
     private CambiarEstadoOrdenHandler CambiarEstado(Guid actor) =>
-        new(_ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
+        new(_ordenes, _clientes, _dispositivos, new ProductoRepoEnMemoria(), _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
             new UsuarioFijo(actor), new RelojFijo(Ahora), Notificador());
 
     private EntregarOrdenHandler Entregar() =>
@@ -87,11 +88,11 @@ public class NotificacionesEnHandlersTests
             new UsuarioFijo(Recepcion), new RelojFijo(Ahora), Notificador());
 
     private ResponderPresupuestoHandler Responder() =>
-        new(_ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
+        new(_ordenes, _clientes, _dispositivos, new ProductoRepoEnMemoria(), _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
             new UsuarioFijo(Recepcion), new RelojFijo(Ahora), Notificador());
 
     private CrearVersionPresupuestoHandler CrearPresupuesto() =>
-        new(_ordenes, _clientes, _dispositivos, new ProveedorRepoEnMemoria(), _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
+        new(_ordenes, _clientes, _dispositivos, new ProveedorRepoEnMemoria(), new ProductoRepoEnMemoria(), _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
             new UsuarioFijo(Recepcion), new RelojFijo(Ahora), Notificador());
 
     private RecibirEquipoHandler Recibir(Guid actor) =>
@@ -281,7 +282,7 @@ public class NotificacionesEnHandlersTests
         typeof(OrdenReparacion).GetProperty(nameof(OrdenReparacion.Numero))!.SetValue(orden, 7L);
         Version(orden, 1);
         var portal = new ResponderPresupuestoPortalHandler(
-            control, new BitacoraEnMemoria(), _clientes, _dispositivos, _ordenes, _auditoria, reloj, Notificador());
+            control, new BitacoraEnMemoria(), _clientes, _dispositivos, _ordenes, new ProductoRepoEnMemoria(), _auditoria, reloj, Notificador());
 
         var desactualizada = await portal.HandleAsync(new ResponderPresupuestoPortalCommand(codigo, 7, 2, true, Ip), default);
         Assert.Equal(ResponderPresupuestoPortalHandler.PresupuestoDesactualizado, desactualizada.Error!.Codigo);

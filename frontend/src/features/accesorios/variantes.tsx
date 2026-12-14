@@ -61,8 +61,12 @@ type Props = {
   puedeGestionar: boolean;
   /** Movimientos de stock (`accesorios.stock`, producto no archivado). */
   puedeMoverStock: boolean;
-  /** Columna y campos de costo (`accesorios.ver_costos`). */
+  /** Columna y campos de costo (`accesorios.ver_costos` o `repuestos.ver_costos`). */
   puedeVerCostos: boolean;
+  /** "accesorio" o "repuesto", para las etiquetas. */
+  singular?: string;
+  /** Base de las lecturas de movimientos (`/api/v1/accesorios` o `/api/v1/repuestos`). */
+  lecturas?: string;
   /** Ficha actualizada que devolvió el backend. */
   onProducto: (producto: Producto) => void;
   /** Volver a pedir la ficha (p. ej. si el stock cambió mientras tanto). */
@@ -70,7 +74,16 @@ type Props = {
 };
 
 /** Variantes del accesorio: tabla con precio, costo (con permiso) y stock, y sus acciones por fila. */
-export function VariantesAccesorio({ producto, puedeGestionar, puedeMoverStock, puedeVerCostos, onProducto, onRecargar }: Props) {
+export function VariantesAccesorio({
+  producto,
+  puedeGestionar,
+  puedeMoverStock,
+  puedeVerCostos,
+  singular = "accesorio",
+  lecturas,
+  onProducto,
+  onRecargar,
+}: Props) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
 
@@ -88,7 +101,7 @@ export function VariantesAccesorio({ producto, puedeGestionar, puedeMoverStock, 
   }
 
   return (
-    <section aria-label="Variantes del accesorio" className="client-form ficha-variantes">
+    <section aria-label={`Variantes del ${singular}`} className="client-form ficha-variantes">
       <div className="section-head">
         <h2 className="client-form-title">Variantes</h2>
         {puedeGestionar && panel?.kind !== "agregar" && (
@@ -232,7 +245,13 @@ export function VariantesAccesorio({ producto, puedeGestionar, puedeMoverStock, 
         />
       )}
       {panel?.kind === "movimientos" && variante && (
-        <MovimientosDeVariante key={variante.id} productoId={producto.id} variante={variante} onCerrar={() => setPanel(null)} />
+        <MovimientosDeVariante
+          key={variante.id}
+          productoId={producto.id}
+          variante={variante}
+          lecturas={lecturas}
+          onCerrar={() => setPanel(null)}
+        />
       )}
     </section>
   );
@@ -591,7 +610,17 @@ type EstadoMovimientos =
   | { clave: number; kind: "error" };
 
 /** Movimientos de stock de una variante, paginados, el más nuevo primero. */
-function MovimientosDeVariante({ productoId, variante, onCerrar }: { productoId: string; variante: Variante; onCerrar: () => void }) {
+function MovimientosDeVariante({
+  productoId,
+  variante,
+  lecturas,
+  onCerrar,
+}: {
+  productoId: string;
+  variante: Variante;
+  lecturas?: string;
+  onCerrar: () => void;
+}) {
   const { user } = useAuth();
   const [page, setPage] = useState(1);
   const [estado, setEstado] = useState<EstadoMovimientos | null>(null);
@@ -602,14 +631,14 @@ function MovimientosDeVariante({ productoId, variante, onCerrar }: { productoId:
     const controller = new AbortController();
     user
       .getIdToken()
-      .then((t) => listarMovimientos(t, productoId, variante.id, page, controller.signal))
+      .then((t) => listarMovimientos(t, productoId, variante.id, page, controller.signal, lecturas))
       .then((pagina) => setEstado({ clave: page, kind: "listo", pagina }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         setEstado({ clave: page, kind: error instanceof ApiError && error.status === 403 ? "sinPermiso" : "error" });
       });
     return () => controller.abort();
-  }, [user, productoId, variante.id, page]);
+  }, [user, productoId, variante.id, page, lecturas]);
 
   const pagina = estado?.kind === "listo" ? estado.pagina : null;
 

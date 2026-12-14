@@ -1,3 +1,4 @@
+using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Clientes;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos;
@@ -54,7 +55,34 @@ public sealed record OrdenReparacionDto(
     DateTimeOffset? PlazoRetiroDesde,
     DateTimeOffset? PlazoRetiroHasta,
     bool PlazoVencido,
-    SolicitudWebDto? SolicitudWeb);
+    SolicitudWebDto? SolicitudWeb,
+    IReadOnlyList<ReservaDeRepuestoDto> RepuestosReservados);
+
+/// <summary>
+/// Repuesto del stock reservado para la orden (S30a). <c>Cantidad</c> es lo que pide la reparación y
+/// <c>CantidadReservada</c> lo que se apartó; <c>Faltante</c> = no se pudo apartar todo (hay que comprar o ajustar stock).
+/// </summary>
+public sealed record ReservaDeRepuestoDto(
+    Guid Id,
+    string Descripcion,
+    int Cantidad,
+    int CantidadReservada,
+    string Estado,
+    bool Faltante,
+    DateTimeOffset CreadaEn,
+    DateTimeOffset? CerradaEn)
+{
+    public static ReservaDeRepuestoDto Desde(ReservaDeRepuesto reserva) =>
+        new(
+            reserva.Id,
+            reserva.Descripcion,
+            reserva.Cantidad,
+            reserva.CantidadReservada,
+            reserva.Estado,
+            reserva.Faltante,
+            reserva.CreadaEn,
+            reserva.CerradaEn);
+}
 
 /// <summary>Datos del pedido web para el personal (S23.4). NUNCA se copian al DTO público del portal.</summary>
 public sealed record SolicitudWebDto(
@@ -78,6 +106,7 @@ public sealed record FotoDto(Guid Id, DateTimeOffset CreadoEn);
 /// Ítem del presupuesto para el personal. <c>Marca</c>, <c>Calidad</c>, <c>ProveedorId</c> y <c>ProveedorNombre</c>
 /// (copia del nombre al crear la versión) son solo de los repuestos, y null en las versiones creadas antes de que
 /// existieran. Son datos internos del taller: el portal del cliente usa su propio record sin ellos.
+/// <c>CostoUnitario</c> (S30a) solo viaja si el usuario tiene <c>presupuestos.gestionar</c>: nunca se expone a Recepción.
 /// </summary>
 public sealed record ItemPresupuestoDto(
     string Descripcion,
@@ -86,10 +115,24 @@ public sealed record ItemPresupuestoDto(
     string? Marca,
     string? Calidad,
     Guid? ProveedorId,
-    string? ProveedorNombre)
+    string? ProveedorNombre,
+    Guid? VarianteId = null,
+    int Cantidad = 1,
+    decimal? CostoUnitario = null)
 {
-    public static ItemPresupuestoDto Desde(ItemDePresupuesto item) =>
-        new(item.Descripcion, item.Tipo, item.Monto, item.Marca, item.Calidad, item.ProveedorId, item.ProveedorNombre);
+    public static ItemPresupuestoDto Desde(ItemDePresupuesto item, bool incluirCosto) =>
+        new(
+            item.Descripcion,
+            item.Tipo,
+            item.Monto,
+            item.Marca,
+            item.Calidad,
+            item.ProveedorId,
+            item.ProveedorNombre,
+            item.VarianteId,
+            // Los ítems guardados antes de S30a no tienen "Cantidad" en el JSON y EF los lee con 0: valen 1.
+            Math.Max(item.Cantidad, 1),
+            incluirCosto ? item.CostoUnitario : null);
 }
 
 /// <summary>
@@ -118,11 +161,12 @@ public sealed record VersionDePresupuestoDto(
     DateTimeOffset? EnviadaEn,
     string? EnviadaPor)
 {
-    public static VersionDePresupuestoDto Desde(VersionDePresupuesto version, IReadOnlyDictionary<Guid, string> nombres) =>
+    public static VersionDePresupuestoDto Desde(
+        VersionDePresupuesto version, IReadOnlyDictionary<Guid, string> nombres, bool incluirCostos = false) =>
         new(
             version.Id,
             version.Numero,
-            version.Items.Select(ItemPresupuestoDto.Desde).ToList(),
+            version.Items.Select(i => ItemPresupuestoDto.Desde(i, incluirCostos)).ToList(),
             version.Total,
             version.CreadoPorUsuarioId is { } c ? nombres.GetValueOrDefault(c) : null,
             version.CreadoEn,
@@ -156,7 +200,8 @@ public sealed record OrdenResumenDto(
     DateTimeOffset CreadoEn,
     bool EsPedidoWeb,
     DateTimeOffset? PlazoRetiroHasta,
-    bool PlazoVencido);
+    bool PlazoVencido,
+    bool FaltanRepuestos);
 
 /// <summary>
 /// Arma los DTO buscando en una sola consulta por tipo los clientes, equipos, presupuestos vigentes y usuarios involucrados.
@@ -166,14 +211,18 @@ internal sealed class ArmadorDeOrdenes(
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
     IDirectorioDeUsuarios directorio,
+    ICurrentUserAccessor? usuarioActual = null,
     TimeProvider? reloj = null)
 {
     public async Task<IReadOnlyList<OrdenReparacionDto>> CompletasAsync(IReadOnlyList<OrdenReparacion> ordenes, CancellationToken ct)
     {
         var ahora = Reloj().GetUtcNow();
-        var vigentes = (await repositorioDeOrdenes.ObtenerVersionesVigentesPresupuestoAsync(ordenes.Select(o => o.Id), ct))
+        var ids = ordenes.Select(o => o.Id).ToList();
+        var vigentes = (await repositorioDeOrdenes.ObtenerVersionesVigentesPresupuestoAsync(ids, ct))
             .ToDictionary(v => v.OrdenId);
+        var reservas = (await repositorioDeOrdenes.ListarReservasDeAsync(ids, ct)).ToLookup(r => r.OrdenId);
         var (porCliente, porEquipo, nombres) = await BuscarAsync(ordenes, vigentes.Values.SelectMany(v => VersionDePresupuestoDto.UsuariosDe(v)), ct);
+        var incluirCostos = PuedeVerCostos();
         return ordenes
             .Select(o => new OrdenReparacionDto(
                 o.Id,
@@ -203,18 +252,21 @@ internal sealed class ArmadorDeOrdenes(
                 o.MontoCobrado,
                 o.MetodoPago,
                 o.EntregadoEn,
-                vigentes.TryGetValue(o.Id, out var vigente) ? VersionDePresupuestoDto.Desde(vigente, nombres) : null,
+                vigentes.TryGetValue(o.Id, out var vigente) ? VersionDePresupuestoDto.Desde(vigente, nombres, incluirCostos) : null,
                 o.InformeNoRealizado,
                 o.PlazoRetiroDesde,
                 o.PlazoRetiroDesde is { } desde ? PlazoDeRetiro.Hasta(desde) : null,
                 PlazoDeRetiro.Vencido(o.PlazoRetiroDesde, ahora),
-                o.SolicitudWeb is { } solicitud ? SolicitudWebDto.Desde(solicitud) : null))
+                o.SolicitudWeb is { } solicitud ? SolicitudWebDto.Desde(solicitud) : null,
+                reservas[o.Id].Select(ReservaDeRepuestoDto.Desde).ToList()))
             .ToList();
     }
 
     public async Task<IReadOnlyList<OrdenResumenDto>> ResumenesAsync(IReadOnlyList<OrdenReparacion> ordenes, CancellationToken ct)
     {
         var ahora = Reloj().GetUtcNow();
+        var ids = ordenes.Select(o => o.Id).ToList();
+        var reservas = (await repositorioDeOrdenes.ListarReservasDeAsync(ids, ct)).ToLookup(r => r.OrdenId);
         var (porCliente, porEquipo, nombres) = await BuscarAsync(ordenes, [], ct);
         return ordenes
             .Select(o =>
@@ -233,10 +285,15 @@ internal sealed class ArmadorDeOrdenes(
                     o.CreadoEn,
                     o.SolicitudWeb is not null,
                     o.PlazoRetiroDesde is { } desde ? PlazoDeRetiro.Hasta(desde) : null,
-                    PlazoDeRetiro.Vencido(o.PlazoRetiroDesde, ahora));
+                    PlazoDeRetiro.Vencido(o.PlazoRetiroDesde, ahora),
+                    reservas[o.Id].Any(r => r.Estado == EstadosDeReservaDeRepuesto.Reservada && r.Faltante));
             })
             .ToList();
     }
+
+    /// <summary>El costo de los repuestos solo lo ve quien arma presupuestos (nunca Recepción ni el portal).</summary>
+    private bool PuedeVerCostos() =>
+        usuarioActual?.GetCurrentUser()?.Permisos?.Contains(Domain.Identidad.Permisos.PresupuestosGestionar) == true;
 
     private TimeProvider Reloj() => reloj ?? TimeProvider.System;
 

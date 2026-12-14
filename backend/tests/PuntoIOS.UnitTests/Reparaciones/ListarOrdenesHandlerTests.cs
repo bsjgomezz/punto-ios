@@ -60,6 +60,7 @@ public class ListarOrdenesHandlerTests
         var handler = new ListarOrdenesHandler(
             _ordenes, _clientes, _dispositivos,
             new DirectorioFijo(new Dictionary<Guid, string> { [TecnicoA] = "A", [TecnicoB] = "B" }),
+            new UsuarioFijo(Guid.NewGuid()),
             reloj ?? new RelojFijo(Ahora));
         var resultado = await handler.HandleAsync(filtro, new PageRequest(1, PageRequest.MaxPageSize), default);
         return resultado.Items.Select(o => o.Id).Order().ToList();

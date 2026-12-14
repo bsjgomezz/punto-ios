@@ -14,6 +14,9 @@ export const TIPOS_DE_ACCESORIO = [
   { codigo: "repuesto", nombre: "Repuesto" },
 ] as const;
 
+/** Tipos de la sección Accesorios: los repuestos tienen su propia sección (S29b). */
+export const TIPOS_SIN_REPUESTO = TIPOS_DE_ACCESORIO.filter((t) => t.codigo !== "repuesto");
+
 /** Estados de un producto: borrador → publicado ↔ oculto; cualquiera → archivado (definitivo). */
 export const ESTADOS_DE_ACCESORIO = [
   { codigo: "borrador", nombre: "Borrador" },
@@ -190,21 +193,28 @@ const BASE = "/api/v1/accesorios";
 const ruta = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
 const rutaVariante = (id: string, varianteId: string) => `${ruta(id)}/variantes/${encodeURIComponent(varianteId)}`;
 
-export function listarAccesorios(token: string, filtros: FiltrosAccesorios, signal?: AbortSignal): Promise<Pagina<ProductoResumen>> {
-  const params = new URLSearchParams({ page: String(filtros.page), pageSize: String(TAMANO_PAGINA) });
+/** `base`: `/api/v1/accesorios` o `/api/v1/repuestos` (la sección Repuestos lee por su propio endpoint). */
+export function listarAccesorios(
+  token: string,
+  filtros: FiltrosAccesorios,
+  signal?: AbortSignal,
+  base: string = BASE,
+  pageSize: number = TAMANO_PAGINA,
+): Promise<Pagina<ProductoResumen>> {
+  const params = new URLSearchParams({ page: String(filtros.page), pageSize: String(pageSize) });
   if (filtros.buscar.trim()) params.set("buscar", filtros.buscar.trim());
   if (filtros.tipo) params.set("tipo", filtros.tipo);
   if (filtros.estado) params.set("estado", filtros.estado);
   if (filtros.stockBajo) params.set("stockBajo", "true");
-  return apiGet<Pagina<ProductoResumen>>(`${BASE}?${params}`, token, signal);
+  return apiGet<Pagina<ProductoResumen>>(`${base}?${params}`, token, signal);
 }
 
 export function listarTiposDeAccesorio(token: string, signal?: AbortSignal): Promise<TipoDeAccesorio[]> {
   return apiGet<TipoDeAccesorio[]>(`${BASE}/tipos`, token, signal);
 }
 
-export function obtenerAccesorio(token: string, id: string, signal?: AbortSignal): Promise<Producto> {
-  return apiGet<Producto>(ruta(id), token, signal);
+export function obtenerAccesorio(token: string, id: string, signal?: AbortSignal, base: string = BASE): Promise<Producto> {
+  return apiGet<Producto>(`${base}/${encodeURIComponent(id)}`, token, signal);
 }
 
 /** Crea el producto en borrador. */
@@ -236,8 +246,10 @@ export function listarMovimientos(
   varianteId: string,
   page: number,
   signal?: AbortSignal,
+  base: string = BASE,
 ): Promise<Pagina<Movimiento>> {
-  return apiGet<Pagina<Movimiento>>(`${rutaVariante(id, varianteId)}/movimientos?page=${page}`, token, signal);
+  const variante = `${base}/${encodeURIComponent(id)}/variantes/${encodeURIComponent(varianteId)}`;
+  return apiGet<Pagina<Movimiento>>(`${variante}/movimientos?page=${page}`, token, signal);
 }
 
 /** Registra un movimiento de stock. 409 `stock_insuficiente` si dejaría el stock negativo. */

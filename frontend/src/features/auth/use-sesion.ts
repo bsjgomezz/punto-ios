@@ -36,6 +36,9 @@ const RUTAS_DEL_PANEL = [
   "/usuarios",
   "/estado",
   "/roles",
+  "/repuestos",
+  "/compras",
+  "/proveedores",
 ];
 
 function esSesion(valor: unknown): valor is Sesion {

@@ -2,6 +2,7 @@ using PuntoIOS.Application.Features.Reparaciones.CambiarEstado;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Reparaciones;
+using PuntoIOS.UnitTests.Accesorios;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
 using PuntoIOS.UnitTests.Notificaciones;
@@ -37,7 +38,7 @@ public class CambiarEstadoOrdenHandlerTests
     }
 
     private CambiarEstadoOrdenHandler Crear() =>
-        new(_ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]),
+        new(_ordenes, _clientes, _dispositivos, new ProductoRepoEnMemoria(), _auditoria, new DirectorioFijo([]),
             new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
             Notificadores.SinDestinatarios(_clientes, _dispositivos));
 
@@ -259,7 +260,7 @@ public class CambiarEstadoOrdenHandlerTests
         var notificaciones = new NotificacionRepoEnMemoria();
         var destinatarios = new DestinatariosEnMemoria().Con(tecnicoId);
         var handler = new CambiarEstadoOrdenHandler(
-            _ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
+            _ordenes, _clientes, _dispositivos, new ProductoRepoEnMemoria(), _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
             new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
             new PuntoIOS.Application.Features.Notificaciones.NotificadorDeReparaciones(notificaciones, destinatarios, _clientes, _dispositivos));
 

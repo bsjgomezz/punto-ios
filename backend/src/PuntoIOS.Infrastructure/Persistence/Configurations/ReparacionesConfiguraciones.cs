@@ -123,3 +123,53 @@ internal sealed class VersionDePresupuestoConfiguration : IEntityTypeConfigurati
         builder.HasOne<OrdenReparacion>().WithMany().HasForeignKey(v => v.OrdenId).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal sealed class ReservaDeRepuestoConfiguration : IEntityTypeConfiguration<ReservaDeRepuesto>
+{
+    public void Configure(EntityTypeBuilder<ReservaDeRepuesto> builder)
+    {
+        builder.ToTable("reservas_repuesto");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(r => r.LocalId).HasColumnName("local_id");
+        builder.Property(r => r.OrdenId).HasColumnName("orden_id");
+        builder.Property(r => r.VersionPresupuestoId).HasColumnName("version_presupuesto_id");
+        builder.Property(r => r.VarianteId).HasColumnName("variante_id");
+        builder.Property(r => r.ProductoId).HasColumnName("producto_id");
+        builder.Property(r => r.Descripcion).HasColumnName("descripcion")
+            .HasMaxLength(ReservaDeRepuesto.LargoMaximoDescripcion).IsRequired();
+        builder.Property(r => r.Cantidad).HasColumnName("cantidad");
+        builder.Property(r => r.CantidadReservada).HasColumnName("cantidad_reservada");
+        builder.Property(r => r.Estado).HasColumnName("estado").HasMaxLength(20).IsRequired();
+        builder.Property(r => r.CreadaEn).HasColumnName("creada_en");
+        builder.Property(r => r.CerradaEn).HasColumnName("cerrada_en");
+        builder.Ignore(r => r.Faltante);
+
+        builder.HasIndex(r => new { r.LocalId, r.OrdenId, r.Estado });
+        builder.HasIndex(r => new { r.LocalId, r.VarianteId, r.Estado });
+        builder.HasOne<Local>().WithMany().HasForeignKey(r => r.LocalId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<OrdenReparacion>().WithMany().HasForeignKey(r => r.OrdenId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<VersionDePresupuesto>().WithMany().HasForeignKey(r => r.VersionPresupuestoId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Domain.Accesorios.VarianteDeProducto>().WithMany().HasForeignKey(r => r.VarianteId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class AjustesDePresupuestoConfiguration : IEntityTypeConfiguration<AjustesDePresupuesto>
+{
+    public void Configure(EntityTypeBuilder<AjustesDePresupuesto> builder)
+    {
+        builder.ToTable("ajustes_presupuesto");
+        builder.HasKey(a => a.LocalId);
+        builder.Property(a => a.LocalId).HasColumnName("local_id").ValueGeneratedNever();
+        builder.Property(a => a.MultiplicadorRepuesto).HasColumnName("multiplicador_repuesto").HasPrecision(4, 2);
+        builder.Property(a => a.ManoDeObraBase).HasColumnName("mano_de_obra_base").HasPrecision(12, 2);
+        builder.Property(a => a.Bloqueado).HasColumnName("bloqueado");
+        builder.Property(a => a.ActualizadoPorUsuarioId).HasColumnName("actualizado_por_usuario_id");
+        builder.Property(a => a.ActualizadoEn).HasColumnName("actualizado_en");
+
+        builder.HasOne<Local>().WithMany().HasForeignKey(a => a.LocalId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(a => a.ActualizadoPorUsuarioId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

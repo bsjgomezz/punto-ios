@@ -146,7 +146,7 @@ public sealed class RecibirEquipoHandler(
             },
             ct);
 
-        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio);
+        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, usuarioActual);
         return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([orden], ct))[0]);
     }
 

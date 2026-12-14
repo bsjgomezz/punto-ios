@@ -62,6 +62,18 @@ public interface IProductoRepositorio
     /// </summary>
     Task BloquearVarianteAsync(Guid varianteId, CancellationToken ct);
 
+    /// <summary>
+    /// Bloquea en exclusiva las filas de las variantes indicadas (<c>SELECT … FOR UPDATE</c>), siempre en el mismo orden
+    /// (por id) para que dos operaciones simultáneas que tocan varias variantes no se traben entre sí.
+    /// </summary>
+    Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct);
+
+    /// <summary>Las variantes indicadas (activas e inactivas) de una sola consulta.</summary>
+    Task<IReadOnlyList<VarianteDeProducto>> ObtenerVariantesPorIdsAsync(IEnumerable<Guid> varianteIds, CancellationToken ct);
+
+    /// <summary>Los productos indicados, de una sola consulta (para validar tipo y copiar nombres).</summary>
+    Task<IReadOnlyDictionary<Guid, Producto>> ObtenerProductosPorIdsAsync(IEnumerable<Guid> productoIds, CancellationToken ct);
+
     void Agregar(Producto producto);
 
     void AgregarVariante(VarianteDeProducto variante);

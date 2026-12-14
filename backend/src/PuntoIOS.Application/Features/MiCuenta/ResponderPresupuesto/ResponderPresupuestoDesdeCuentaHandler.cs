@@ -1,4 +1,5 @@
 using PuntoIOS.Application.Common.Results;
+using PuntoIOS.Application.Features.Accesorios.Puertos;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
@@ -35,6 +36,7 @@ public sealed class ResponderPresupuestoDesdeCuentaHandler(
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
     IOrdenReparacionRepositorio ordenes,
+    IProductoRepositorio productos,
     IAuditoriaRepositorio auditoria,
     TimeProvider reloj,
     NotificadorDeReparaciones notificador)
@@ -66,7 +68,7 @@ public sealed class ResponderPresupuestoDesdeCuentaHandler(
             return Resultado<PortalDto>.Falla(ErrorSolicitudInvalida);
         }
 
-        var desenlace = await new RespuestaDelClienteAlPresupuesto(ordenes, auditoria, reloj, notificador)
+        var desenlace = await new RespuestaDelClienteAlPresupuesto(ordenes, productos, auditoria, reloj, notificador)
             .ResponderAsync(cliente.Id, numeroOrden, numeroVersion, aprobado, CuentaDelCliente.CanalCuenta, ct);
         if (desenlace is not (DesenlaceDeRespuesta.Aplicada or DesenlaceDeRespuesta.Repetida))
         {

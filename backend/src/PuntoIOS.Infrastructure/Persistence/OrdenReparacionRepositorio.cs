@@ -231,5 +231,40 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
             .ToListAsync(ct);
     }
 
+    public void AgregarReserva(ReservaDeRepuesto reserva) => db.ReservasRepuesto.Add(reserva);
+
+    public async Task<IReadOnlyList<ReservaDeRepuesto>> ListarReservasReservadasAsync(Guid ordenId, CancellationToken ct) =>
+        await db.ReservasRepuesto
+            .Where(r => r.OrdenId == ordenId && r.Estado == EstadosDeReservaDeRepuesto.Reservada)
+            .OrderBy(r => r.CreadaEn).ThenBy(r => r.Id)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<ReservaDeRepuesto>> ListarReservasDeAsync(
+        IEnumerable<Guid> ordenIds, CancellationToken ct)
+    {
+        var ids = ordenIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.ReservasRepuesto
+            .Where(r => ids.Contains(r.OrdenId))
+            .OrderBy(r => r.CreadaEn).ThenBy(r => r.Id)
+            .ToListAsync(ct);
+    }
+
+    public Task<AjustesDePresupuesto?> ObtenerAjustesPresupuestoAsync(CancellationToken ct) =>
+        db.AjustesPresupuesto.FirstOrDefaultAsync(ct);
+
+    public void GuardarAjustesPresupuesto(AjustesDePresupuesto ajustes)
+    {
+        if (db.Entry(ajustes).State == EntityState.Detached)
+        {
+            // Si la fila ya existe (otra solicitud la creó), EF lo detecta por la clave y actualiza en vez de insertar.
+            db.AjustesPresupuesto.Update(ajustes);
+        }
+    }
+
     public Task GuardarCambiosAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 }

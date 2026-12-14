@@ -2,12 +2,14 @@ using System.Globalization;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
+using PuntoIOS.Application.Features.Accesorios.Puertos;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
+using PuntoIOS.Application.Features.Reparaciones.Reservas;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Reparaciones;
 
@@ -33,6 +35,7 @@ public sealed class ResponderPresupuestoHandler(
     IOrdenReparacionRepositorio ordenes,
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
+    IProductoRepositorio productos,
     IAuditoriaRepositorio auditoria,
     IDirectorioDeUsuarios directorio,
     ILocalActual local,
@@ -51,7 +54,7 @@ public sealed class ResponderPresupuestoHandler(
 
         // Ya confirmado, fuera del bloqueo (armar el DTO no necesita retenerlo). La orden es la que leyó y guardó la
         // operación: sigue seguida por el contexto, así que el armador ve la respuesta recién registrada.
-        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio);
+        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, usuarioActual);
         return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([resultado.Valor!], ct))[0]);
     }
 
@@ -98,6 +101,20 @@ public sealed class ResponderPresupuestoHandler(
 
         vigente.RegistrarRespuesta(comando.Aprobado, usuarioId, ahora);
         orden.Ejecutar(accion, ahora);
+
+        if (comando.Aprobado)
+        {
+            // S30a: aparta del stock los repuestos del presupuesto aprobado. La aprobación no se rechaza por falta de
+            // stock: lo que no alcanza queda faltante y se avisa a Compras.
+            await new ReservasDeRepuestos(ordenes, productos, notificador)
+                .AprobarAsync(orden, vigente, ahora, ct);
+        }
+        else
+        {
+            // Libera las reservas de una aprobación anterior, si quedó alguna (p. ej. una versión rechazada después de
+            // haber estado aprobada).
+            await ReservasDeRepuestos.LiberarAsync(ordenes, productos, orden, ahora, ct);
+        }
 
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId,

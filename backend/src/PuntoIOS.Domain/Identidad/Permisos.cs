@@ -44,6 +44,17 @@ public static class Permisos
     /// <summary>Cancelar una orden a la espera de recibir o recibida. Solo roles de administración.</summary>
     public const string ReparacionesCancelar = "reparaciones.cancelar";
     public const string PresupuestosGestionar = "presupuestos.gestionar";
+
+    /// <summary>
+    /// Cambiar el multiplicador de los repuestos y la mano de obra base del presupuesto, solo mientras los ajustes no
+    /// estén bloqueados (S30a-bis). Se le da al Técnico.
+    /// </summary>
+    public const string PresupuestosAjustes = "presupuestos.ajustes";
+
+    /// <summary>
+    /// Bloquear o desbloquear la regulación de montos del presupuesto y cambiarla siempre (S30a-bis). Administrador.
+    /// </summary>
+    public const string PresupuestosAjustesBloquear = "presupuestos.ajustes_bloquear";
     public const string CelularesVer = "celulares.ver";
     public const string CelularesGestionar = "celulares.gestionar";
     public const string CelularesVerImei = "celulares.ver_imei";
@@ -121,6 +132,8 @@ public static class Permisos
         [ReparacionesTrabajoTecnico] = "Empezar a diagnosticar, no realizar la reparación (con informe) y marcarla terminada (queda registrado)",
         [ReparacionesCancelar] = "Cancelar una orden a la espera de recibir o recibida (queda registrado)",
         [PresupuestosGestionar] = "Armar, enviar y eliminar versiones del presupuesto y registrar su aprobación o rechazo (queda registrado)",
+        [PresupuestosAjustes] = "Cambiar el multiplicador de los repuestos y la mano de obra del presupuesto mientras no estén bloqueados",
+        [PresupuestosAjustesBloquear] = "Bloquear o desbloquear los montos del presupuesto y cambiarlos siempre (queda registrado)",
         [CelularesVer] = "Ver celulares en venta",
         [CelularesGestionar] = "Cargar y editar celulares en venta",
         [CelularesVerImei] = "Ver el IMEI completo de los celulares en venta (queda registrado)",
@@ -192,6 +205,8 @@ public static class Permisos
         [ReparacionesTrabajoTecnico] = GrupoReparaciones,
         [ReparacionesCancelar] = GrupoReparaciones,
         [PresupuestosGestionar] = GrupoPresupuestos,
+        [PresupuestosAjustes] = GrupoPresupuestos,
+        [PresupuestosAjustesBloquear] = GrupoPresupuestos,
         [CelularesVer] = GrupoCelulares,
         [CelularesGestionar] = GrupoCelulares,
         [CelularesVerImei] = GrupoCelulares,

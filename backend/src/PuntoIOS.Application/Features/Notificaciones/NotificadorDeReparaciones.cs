@@ -133,6 +133,37 @@ public sealed class NotificadorDeReparaciones(
     }
 
     /// <summary>
+    /// Repuestos del presupuesto que no se pudieron reservar por falta de stock (S30a): un aviso a quienes gestionan las
+    /// compras (<c>compras.gestionar</c>). No hay actor: la aprobación la puede haber hecho el cliente desde el portal.
+    /// </summary>
+    public async Task<bool> RepuestoFaltanteAsync(
+        OrdenReparacion orden, IReadOnlyList<string> faltantes, DateTimeOffset ahora, CancellationToken ct)
+    {
+        if (faltantes.Count == 0)
+        {
+            return false;
+        }
+
+        var ids = await DestinatariosConPermisosAsync([Permisos.ComprasGestionar], actorId: null, ct);
+        if (ids.Count == 0)
+        {
+            return false;
+        }
+
+        var detalle = string.Join("; ", faltantes);
+        Agregar(
+            orden,
+            ids,
+            TiposDeNotificacion.RepuestoFaltante,
+            $"Orden {Numero(orden)}: falta stock de repuestos",
+            Notificacion.Recortar(
+                $"Al aprobar el presupuesto no alcanzaba el stock de: {detalle}. Cargá la compra o ajustá el stock antes de terminar la reparación.",
+                Notificacion.LargoMaximoTexto),
+            ahora);
+        return true;
+    }
+
+    /// <summary>
     /// Evento "respuesta del cliente desde el portal" (solo cuando la respuesta se aplicó): al técnico asignado y a
     /// Recepción. No hay actor (respondió el cliente). Reemplaza al aviso de cambio de estado: no se manda también ese.
     /// </summary>

@@ -26,6 +26,9 @@ public static class TiposDeNotificacion
     /// <summary>Una variante de accesorio cruzó hacia abajo su stock mínimo (S23.9).</summary>
     public const string StockBajo = "stock_bajo";
 
+    /// <summary>Al aprobar un presupuesto no alcanzaba el stock de un repuesto (S30a): hay que comprar o ajustar.</summary>
+    public const string RepuestoFaltante = "repuesto_faltante";
+
     /// <summary>Un cliente hizo un pedido en la tienda (S23.10).</summary>
     public const string PedidoTienda = "pedido_tienda";
 
@@ -35,7 +38,7 @@ public static class TiposDeNotificacion
     public static readonly IReadOnlySet<string> Todos = new HashSet<string>(StringComparer.Ordinal)
     {
         PresupuestoRespondidoPortal, PresupuestoCreado, EstadoCambiado, EquipoRecibido, PedidoWeb, PlazoVencido, StockBajo,
-        PedidoTienda, ReservaVencida,
+        PedidoTienda, ReservaVencida, RepuestoFaltante,
     };
 }
 

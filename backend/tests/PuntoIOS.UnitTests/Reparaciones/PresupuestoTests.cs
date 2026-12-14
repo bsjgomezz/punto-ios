@@ -5,6 +5,7 @@ using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Proveedores;
 using PuntoIOS.Domain.Reparaciones;
+using PuntoIOS.UnitTests.Accesorios;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
 using PuntoIOS.UnitTests.Notificaciones;
@@ -254,7 +255,7 @@ public class CrearVersionPresupuestoHandlerTests
     ];
 
     private CrearVersionPresupuestoHandler Crear() =>
-        new(_ordenes, _clientes, _dispositivos, _proveedores, _auditoria, new DirectorioFijo(new Dictionary<Guid, string> { [UsuarioId] = "Juan" }),
+        new(_ordenes, _clientes, _dispositivos, _proveedores, new ProductoRepoEnMemoria(), _auditoria, new DirectorioFijo(new Dictionary<Guid, string> { [UsuarioId] = "Juan" }),
             new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
             Notificadores.SinDestinatarios(_clientes, _dispositivos));
 
@@ -452,7 +453,7 @@ public class CrearVersionPresupuestoHandlerTests
         var notificaciones = new NotificacionRepoEnMemoria();
         var destinatarios = new DestinatariosEnMemoria().Con(recepcionista, true, PuntoIOS.Domain.Identidad.Permisos.ReparacionesRecepcion);
         CrearVersionPresupuestoHandler ConAvisos() =>
-            new(_ordenes, _clientes, _dispositivos, _proveedores, _auditoria, new DirectorioFijo([]),
+            new(_ordenes, _clientes, _dispositivos, _proveedores, new ProductoRepoEnMemoria(), _auditoria, new DirectorioFijo([]),
                 new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
                 new PuntoIOS.Application.Features.Notificaciones.NotificadorDeReparaciones(notificaciones, destinatarios, _clientes, _dispositivos));
         Llevar(EstadosDeReparacion.Diagnosticando);
@@ -579,7 +580,7 @@ public class EnviarPresupuestoHandlerTests
     }
 
     private PuntoIOS.Application.Features.Reparaciones.EnviarPresupuesto.EnviarPresupuestoHandler Crear() =>
-        new(_ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]),
+        new(_ordenes, _clientes, _dispositivos, new ProductoRepoEnMemoria(), _auditoria, new DirectorioFijo([]),
             new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
             Notificadores.SinDestinatarios(_clientes, _dispositivos));
 

@@ -4,7 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "@/features/auth/auth-provider";
 import { MODELOS_SUGERIDOS } from "@/features/dispositivos/campos-equipo";
 import { ApiError } from "@/lib/api/client";
-import { LIMITES, TIPOS_DE_ACCESORIO, type DatosProducto, type Producto } from "./api";
+import { LIMITES, TIPOS_SIN_REPUESTO, type DatosProducto, type Producto } from "./api";
 
 type Props = {
   titulo: string;
@@ -16,18 +16,32 @@ type Props = {
   onCancelar: () => void;
   /** Lo que va al lado de "Modelos compatibles" (en la ficha: las fotos). */
   junto?: ReactNode;
+  /** "accesorio" o "repuesto", para los mensajes. */
+  singular?: string;
+  /** Tipo fijo (Repuestos): sin selector de tipo. */
+  tipoFijo?: string;
 };
 
-function mensajeDeError(error: unknown, editando: boolean): string {
+function mensajeDeError(error: unknown, editando: boolean, singular: string): string {
   if (error instanceof ApiError && error.status === 403) {
-    return editando ? "Tu rol no permite editar accesorios." : "Tu rol no permite cargar accesorios.";
+    return editando ? `Tu rol no permite editar ${singular}s.` : `Tu rol no permite cargar ${singular}s.`;
   }
   if (error instanceof ApiError && error.status >= 400 && error.status < 500) return error.message;
-  return "No se pudo guardar el accesorio. Verificá la conexión e intentá de nuevo.";
+  return `No se pudo guardar el ${singular}. Verificá la conexión e intentá de nuevo.`;
 }
 
 /** Datos de un accesorio (producto), para el alta y la edición. Las variantes, el stock y las fotos van aparte. */
-export function AccesorioForm({ titulo, etiquetaGuardar, inicial, guardar, onGuardado, onCancelar, junto }: Props) {
+export function AccesorioForm({
+  titulo,
+  etiquetaGuardar,
+  inicial,
+  guardar,
+  onGuardado,
+  onCancelar,
+  junto,
+  singular = "accesorio",
+  tipoFijo,
+}: Props) {
   const { user } = useAuth();
   const editando = inicial !== undefined;
   const [modelos, setModelos] = useState<string[]>(inicial?.modelosCompatibles ?? []);
@@ -61,7 +75,7 @@ export function AccesorioForm({ titulo, etiquetaGuardar, inicial, guardar, onGua
     const datos = new FormData(evento.currentTarget);
     const texto = (campo: string) => String(datos.get(campo) ?? "").trim();
 
-    const tipo = texto("tipo");
+    const tipo = tipoFijo ?? texto("tipo");
     const nombre = texto("nombre");
     // Lo que quedó escrito en el campo de modelos también cuenta.
     const lista = sumarModelo(modelos, nuevoModelo);
@@ -84,7 +98,7 @@ export function AccesorioForm({ titulo, etiquetaGuardar, inicial, guardar, onGua
       });
       onGuardado(producto);
     } catch (e) {
-      setError(mensajeDeError(e, editando));
+      setError(mensajeDeError(e, editando, singular));
     } finally {
       setEnviando(false);
     }
@@ -95,17 +109,19 @@ export function AccesorioForm({ titulo, etiquetaGuardar, inicial, guardar, onGua
       <h2 className="client-form-title">{titulo}</h2>
 
       <div className="form-grid">
-        <div className="field">
-          <label htmlFor="accesorio-tipo">Tipo</label>
-          <select id="accesorio-tipo" name="tipo" required defaultValue={inicial?.tipo ?? ""}>
-            <option value="">Elegí el tipo</option>
-            {TIPOS_DE_ACCESORIO.map((t) => (
-              <option key={t.codigo} value={t.codigo}>
-                {t.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!tipoFijo && (
+          <div className="field">
+            <label htmlFor="accesorio-tipo">Tipo</label>
+            <select id="accesorio-tipo" name="tipo" required defaultValue={inicial?.tipo ?? ""}>
+              <option value="">Elegí el tipo</option>
+              {TIPOS_SIN_REPUESTO.map((t) => (
+                <option key={t.codigo} value={t.codigo}>
+                  {t.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="field">
           <label htmlFor="accesorio-nombre">Nombre</label>
           <input

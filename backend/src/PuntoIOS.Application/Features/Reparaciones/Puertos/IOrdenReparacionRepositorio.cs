@@ -117,4 +117,22 @@ public interface IOrdenReparacionRepositorio
 
     /// <summary>Guarda los cambios. Al guardar una orden nueva, la base le asigna el número.</summary>
     Task GuardarCambiosAsync(CancellationToken ct);
+
+    // Reservas de repuestos (S30a).
+
+    void AgregarReserva(ReservaDeRepuesto reserva);
+
+    /// <summary>Reservas de la orden que siguen reservadas (de las que hay que liberar o consumir el stock).</summary>
+    Task<IReadOnlyList<ReservaDeRepuesto>> ListarReservasReservadasAsync(Guid ordenId, CancellationToken ct);
+
+    /// <summary>Todas las reservas de las órdenes indicadas, para mostrarlas en la ficha (todas las versiones y estados).</summary>
+    Task<IReadOnlyList<ReservaDeRepuesto>> ListarReservasDeAsync(IEnumerable<Guid> ordenIds, CancellationToken ct);
+
+    // Ajustes de precio del presupuesto por local (S30a-bis).
+
+    /// <summary>Los ajustes del local, o null si todavía no se guardaron nunca (se usan los valores por defecto).</summary>
+    Task<AjustesDePresupuesto?> ObtenerAjustesPresupuestoAsync(CancellationToken ct);
+
+    /// <summary>Agrega los ajustes del local si no existen; si ya existen, se actualizan por seguimiento de EF.</summary>
+    void GuardarAjustesPresupuesto(AjustesDePresupuesto ajustes);
 }

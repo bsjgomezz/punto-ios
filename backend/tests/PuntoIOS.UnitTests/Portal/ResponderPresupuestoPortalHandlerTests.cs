@@ -8,6 +8,7 @@ using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.Infrastructure.Portal;
+using PuntoIOS.UnitTests.Accesorios;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
 using PuntoIOS.UnitTests.Notificaciones;
@@ -55,7 +56,7 @@ public class ResponderPresupuestoPortalHandlerTests
         typeof(OrdenReparacion).GetProperty(nameof(OrdenReparacion.Numero))!.SetValue(orden, numero);
 
     private ResponderPresupuestoPortalHandler Crear(IControlDeIntentosDelPortal? control = null) =>
-        new(control ?? _control, _bitacora, _clientes, _dispositivos, _ordenes, _auditoria, _reloj,
+        new(control ?? _control, _bitacora, _clientes, _dispositivos, _ordenes, new ProductoRepoEnMemoria(), _auditoria, _reloj,
             Notificadores.SinDestinatarios(_clientes, _dispositivos));
 
     private Task<Resultado<PortalDto>> ResponderAsync(

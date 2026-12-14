@@ -2,6 +2,7 @@ using System.Globalization;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
+using PuntoIOS.Application.Features.Accesorios.Puertos;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
@@ -9,6 +10,7 @@ using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Reparaciones.CrearVersionPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
+using PuntoIOS.Application.Features.Reparaciones.Reservas;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Reparaciones;
 
@@ -24,14 +26,26 @@ namespace PuntoIOS.Application.Features.Reparaciones.EnviarPresupuesto;
 /// <item>Esperando aprobación → queda igual: el cliente pasa a responder la versión nueva.</item>
 /// </list>
 /// Registra <see cref="AccionesAuditadas.PresupuestoEnviado"/> y avisa a Recepción (y al técnico si cambió el estado).
-/// Que la orden esté en un estado que permite presupuestar lo controla quien llama.
+/// Si la orden estaba aprobada (S30a), antes del cambio libera las reservas de repuestos de la versión aprobada: el
+/// presupuesto nuevo tiene que aprobarse de nuevo. Que la orden esté en un estado que permite presupuestar lo controla
+/// quien llama.
 /// </summary>
-internal sealed class EnvioDePresupuesto(IAuditoriaRepositorio auditoria, ILocalActual local, NotificadorDeReparaciones notificador)
+internal sealed class EnvioDePresupuesto(
+    IOrdenReparacionRepositorio ordenes,
+    IProductoRepositorio productos,
+    IAuditoriaRepositorio auditoria,
+    ILocalActual local,
+    NotificadorDeReparaciones notificador)
 {
     public async Task EnviarAsync(
         OrdenReparacion orden, VersionDePresupuesto version, Guid? usuarioId, DateTimeOffset ahora, CancellationToken ct)
     {
         var estadoInicial = orden.Estado;
+        if (estadoInicial == EstadosDeReparacion.Aprobado)
+        {
+            await ReservasDeRepuestos.LiberarAsync(ordenes, productos, orden, ahora, ct);
+        }
+
         version.Enviar(usuarioId, ahora);
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId,
@@ -69,6 +83,7 @@ public sealed class EnviarPresupuestoHandler(
     IOrdenReparacionRepositorio ordenes,
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
+    IProductoRepositorio productos,
     IAuditoriaRepositorio auditoria,
     IDirectorioDeUsuarios directorio,
     ILocalActual local,
@@ -88,7 +103,7 @@ public sealed class EnviarPresupuestoHandler(
             return Resultado<OrdenReparacionDto>.Falla(error);
         }
 
-        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio);
+        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, usuarioActual);
         return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([resultado.Valor!], ct))[0]);
     }
 
@@ -121,7 +136,8 @@ public sealed class EnviarPresupuestoHandler(
 
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         var ahora = reloj.GetUtcNow();
-        await new EnvioDePresupuesto(auditoria, local, notificador).EnviarAsync(orden, vigente, usuarioId, ahora, ct);
+        await new EnvioDePresupuesto(ordenes, productos, auditoria, local, notificador)
+            .EnviarAsync(orden, vigente, usuarioId, ahora, ct);
 
         // El envío, el cambio de estado, sus registros y los avisos se guardan juntos, dentro del bloqueo.
         await ordenes.GuardarCambiosAsync(ct);

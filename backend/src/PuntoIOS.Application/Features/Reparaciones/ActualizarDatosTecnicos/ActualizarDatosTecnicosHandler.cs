@@ -52,7 +52,7 @@ public sealed class ActualizarDatosTecnicosHandler(
 
         // Ya confirmado, fuera del bloqueo (armar el DTO no necesita retenerlo). La orden es la que leyó (y guardó, si
         // hubo cambios) la operación, que sigue seguida por el contexto.
-        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio);
+        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, usuarioActual);
         return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([resultado.Valor!], ct))[0]);
     }
 

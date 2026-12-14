@@ -1,5 +1,6 @@
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Results;
+using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
@@ -13,6 +14,7 @@ public sealed class ObtenerOrdenHandler(
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
     IDirectorioDeUsuarios directorio,
+    ICurrentUserAccessor usuarioActual,
     TimeProvider reloj)
 {
     public async Task<Resultado<OrdenReparacionDto>> HandleAsync(Guid id, CancellationToken ct)
@@ -23,7 +25,7 @@ public sealed class ObtenerOrdenHandler(
             return Resultado<OrdenReparacionDto>.Falla(TipoError.NoEncontrado, "orden_inexistente", "La orden no existe.");
         }
 
-        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, reloj);
+        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, usuarioActual, reloj);
         return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([orden], ct))[0]);
     }
 }
@@ -33,13 +35,14 @@ public sealed class ListarOrdenesHandler(
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
     IDirectorioDeUsuarios directorio,
+    ICurrentUserAccessor usuarioActual,
     TimeProvider reloj)
 {
     public async Task<PagedResult<OrdenResumenDto>> HandleAsync(FiltroDeOrdenes filtro, PageRequest pagina, CancellationToken ct)
     {
         var resultado = await ordenes.ListarAsync(
             filtro.PlazoVencido ? filtro with { Corte = reloj.GetUtcNow() } : filtro, pagina, ct);
-        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, reloj);
+        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, usuarioActual, reloj);
         var items = await armador.ResumenesAsync(resultado.Items, ct);
         return new PagedResult<OrdenResumenDto>(items, resultado.Page, resultado.PageSize, resultado.TotalCount);
     }

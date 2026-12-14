@@ -469,3 +469,35 @@ html[data-animaciones="off"] .btn:active:not(:disabled) {
     transform: none;
   }
 }
+
+/* F10 */
+/* Compras y proveedores: registrada/activo en verde, anulada/inactivo en gris (anulada tachada). */
+.estado-chip[data-estado="registrada"],
+.estado-chip[data-estado="activo"] { --chip: #3ccf7a; }
+.estado-chip[data-estado="anulada"],
+.estado-chip[data-estado="inactivo"] { --chip: #7d7889; opacity: 0.85; }
+.estado-chip[data-estado="anulada"] { text-decoration: line-through; }
+.estado-chip[data-estado="anulada"]::before,
+.estado-chip[data-estado="inactivo"]::before { box-shadow: none; }
+
+/* Fila de compra: el número C-000123 es más ancho que el de una orden; total y estado a la derecha. */
+.compra-row { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.compra-row-total,
+.compra-total { font-variant-numeric: tabular-nums; }
+.compra-row-total { font-weight: 600; }
+.compra-total {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  color: var(--muted);
+}
+.compra-total strong {
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.8rem;
+  color: var(--text);
+}
+@media (max-width: 520px) {
+  .compra-row { grid-template-columns: minmax(0, 1fr) auto; }
+}

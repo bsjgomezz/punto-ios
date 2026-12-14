@@ -1,4 +1,5 @@
 using PuntoIOS.Application.Common.Results;
+using PuntoIOS.Application.Features.Accesorios.Puertos;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
@@ -54,6 +55,7 @@ public sealed class ResponderPresupuestoPortalHandler(
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
     IOrdenReparacionRepositorio ordenes,
+    IProductoRepositorio productos,
     IAuditoriaRepositorio auditoria,
     TimeProvider reloj,
     NotificadorDeReparaciones notificador)
@@ -119,7 +121,7 @@ public sealed class ResponderPresupuestoPortalHandler(
 
         // 4 a 8. La orden, solo entre las del dueño del código (no suma al bloqueo: el código es válido) y, con la orden
         // bloqueada, la validación y la escritura (o no). Lógica común con la respuesta desde la cuenta.
-        var desenlace = await new RespuestaDelClienteAlPresupuesto(ordenes, auditoria, reloj, notificador)
+        var desenlace = await new RespuestaDelClienteAlPresupuesto(ordenes, productos, auditoria, reloj, notificador)
             .ResponderAsync(cliente.Id, numeroOrden, numeroVersion, aprobado, CanalPortal, ct);
 
         switch (desenlace)

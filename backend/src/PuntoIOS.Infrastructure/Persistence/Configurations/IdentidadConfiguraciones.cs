@@ -91,7 +91,7 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         {
             Permisos.ClientesVer, Permisos.DispositivosVer, Permisos.DispositivosVerImei,
             Permisos.ReparacionesVer, Permisos.ReparacionesReparar, Permisos.ReparacionesVerDesbloqueo,
-            Permisos.ReparacionesTrabajoTecnico, Permisos.PresupuestosGestionar,
+            Permisos.ReparacionesTrabajoTecnico, Permisos.PresupuestosGestionar, Permisos.PresupuestosAjustes,
             Permisos.CelularesVer,
             Permisos.AccesoriosVer,
             Permisos.RepuestosVer,

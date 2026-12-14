@@ -250,7 +250,26 @@ public sealed class VersionDePresupuesto
                 throw new ArgumentException("Un ítem de mano de obra no lleva marca, calidad ni proveedor.", "items");
             }
 
+            if (item.VarianteId is not null || item.CostoUnitario is not null || item.Cantidad != 1)
+            {
+                throw new ArgumentException("Un ítem de mano de obra no lleva stock, costo ni cantidad.", "items");
+            }
+
             return item with { Descripcion = descripcion, Marca = null, Calidad = null, ProveedorId = null, ProveedorNombre = null };
+        }
+
+        if (item.Cantidad is < 1 or > ItemDePresupuesto.CantidadMaxima)
+        {
+            throw new ArgumentException(
+                $"La cantidad de un repuesto va de 1 a {ItemDePresupuesto.CantidadMaxima}.", "items");
+        }
+
+        if (item.CostoUnitario is { } costo
+            && (costo < 0 || costo > ItemDePresupuesto.MontoMaximo || decimal.Round(costo, 2) != costo))
+        {
+            throw new ArgumentException(
+                "El costo del repuesto no puede ser negativo, admite hasta 2 decimales y no puede superar 99.999.999,99.",
+                "items");
         }
 
         if (marca?.Length > ItemDePresupuesto.LargoMaximoMarca)

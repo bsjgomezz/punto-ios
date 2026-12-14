@@ -1220,6 +1220,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Codigo = "presupuestos.ajustes",
+                            Descripcion = "Cambiar el multiplicador de los repuestos y la mano de obra del presupuesto mientras no estén bloqueados"
+                        },
+                        new
+                        {
+                            Codigo = "presupuestos.ajustes_bloquear",
+                            Descripcion = "Bloquear o desbloquear los montos del presupuesto y cambiarlos siempre (queda registrado)"
+                        },
+                        new
+                        {
                             Codigo = "celulares.ver",
                             Descripcion = "Ver celulares en venta"
                         },
@@ -1520,6 +1530,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "presupuestos.ajustes"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "presupuestos.ajustes_bloquear"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
                             PermisoCodigo = "celulares.ver"
                         },
                         new
@@ -1745,6 +1765,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000003"),
+                            PermisoCodigo = "presupuestos.ajustes"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000003"),
                             PermisoCodigo = "celulares.ver"
                         },
                         new
@@ -1841,6 +1866,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
                             PermisoCodigo = "presupuestos.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "presupuestos.ajustes"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "presupuestos.ajustes_bloquear"
                         },
                         new
                         {
@@ -2026,6 +2061,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "presupuestos.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "presupuestos.ajustes"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "presupuestos.ajustes_bloquear"
                         },
                         new
                         {
@@ -2500,6 +2545,41 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.ToTable("proveedores", (string)null);
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Reparaciones.AjustesDePresupuesto", b =>
+                {
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<DateTimeOffset?>("ActualizadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizado_en");
+
+                    b.Property<Guid?>("ActualizadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actualizado_por_usuario_id");
+
+                    b.Property<bool>("Bloqueado")
+                        .HasColumnType("boolean")
+                        .HasColumnName("bloqueado");
+
+                    b.Property<decimal>("ManoDeObraBase")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("mano_de_obra_base");
+
+                    b.Property<decimal>("MultiplicadorRepuesto")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)")
+                        .HasColumnName("multiplicador_repuesto");
+
+                    b.HasKey("LocalId");
+
+                    b.HasIndex("ActualizadoPorUsuarioId");
+
+                    b.ToTable("ajustes_presupuesto", (string)null);
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Reparaciones.FotoOrden", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2724,6 +2804,75 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.HasIndex("LocalId", "TecnicoUsuarioId", "Estado");
 
                     b.ToTable("ordenes_reparacion", (string)null);
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Reparaciones.ReservaDeRepuesto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Cantidad")
+                        .HasColumnType("integer")
+                        .HasColumnName("cantidad");
+
+                    b.Property<int>("CantidadReservada")
+                        .HasColumnType("integer")
+                        .HasColumnName("cantidad_reservada");
+
+                    b.Property<DateTimeOffset?>("CerradaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cerrada_en");
+
+                    b.Property<DateTimeOffset>("CreadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creada_en");
+
+                    b.Property<string>("Descripcion")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("descripcion");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<Guid>("OrdenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("orden_id");
+
+                    b.Property<Guid>("ProductoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("producto_id");
+
+                    b.Property<Guid>("VarianteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("variante_id");
+
+                    b.Property<Guid>("VersionPresupuestoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("version_presupuesto_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrdenId");
+
+                    b.HasIndex("VarianteId");
+
+                    b.HasIndex("VersionPresupuestoId");
+
+                    b.HasIndex("LocalId", "OrdenId", "Estado");
+
+                    b.HasIndex("LocalId", "VarianteId", "Estado");
+
+                    b.ToTable("reservas_repuesto", (string)null);
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Reparaciones.VersionDePresupuesto", b =>
@@ -3167,6 +3316,20 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Reparaciones.AjustesDePresupuesto", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Identidad.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("ActualizadoPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Reparaciones.FotoOrden", b =>
                 {
                     b.HasOne("PuntoIOS.Domain.Locales.Local", null)
@@ -3269,6 +3432,33 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.Navigation("SolicitudWeb");
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Reparaciones.ReservaDeRepuesto", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Reparaciones.OrdenReparacion", null)
+                        .WithMany()
+                        .HasForeignKey("OrdenId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Accesorios.VarianteDeProducto", null)
+                        .WithMany()
+                        .HasForeignKey("VarianteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Reparaciones.VersionDePresupuesto", null)
+                        .WithMany()
+                        .HasForeignKey("VersionPresupuestoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Reparaciones.VersionDePresupuesto", b =>
                 {
                     b.HasOne("PuntoIOS.Domain.Locales.Local", null)
@@ -3292,6 +3482,10 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
                             b1.Property<string>("Calidad");
 
+                            b1.Property<int>("Cantidad");
+
+                            b1.Property<decimal?>("CostoUnitario");
+
                             b1.Property<string>("Descripcion")
                                 .IsRequired();
 
@@ -3305,6 +3499,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
                             b1.Property<string>("Tipo")
                                 .IsRequired();
+
+                            b1.Property<Guid?>("VarianteId");
 
                             b1.HasKey("VersionDePresupuestoId", "__synthesizedOrdinal");
 

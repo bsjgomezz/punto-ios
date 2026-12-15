@@ -7,6 +7,7 @@ import { SessionBar } from "@/features/auth/session-bar";
 import { TuCuenta } from "@/features/auth/tu-cuenta";
 import { LinkCelulares } from "@/features/celulares/link-celulares";
 import { LinkCompras } from "@/features/compras/link-compras";
+import { LinkMostrador } from "@/features/mostrador/link-mostrador";
 import { LinkPedidos } from "@/features/pedidos/link-pedidos";
 import { LinkProveedores } from "@/features/proveedores/link-proveedores";
 import { LinkRepuestos } from "@/features/repuestos/link-repuestos";
@@ -43,6 +44,7 @@ export default function PanelPage() {
                 <span className="panel-link-name">Reparaciones</span>
                 <span className="panel-link-hint">Recibir equipos y ver las órdenes</span>
               </Link>
+              <LinkMostrador />
               <LinkCelulares />
               <LinkAccesorios />
               <LinkRepuestos />

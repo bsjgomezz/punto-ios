@@ -8,6 +8,7 @@ using PuntoIOS.Domain.Compras;
 using PuntoIOS.Domain.Cuentas;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Locales;
+using PuntoIOS.Domain.Mostrador;
 using PuntoIOS.Domain.Notificaciones;
 using PuntoIOS.Domain.Pedidos;
 using PuntoIOS.Domain.Proveedores;
@@ -71,6 +72,8 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<CompraAProveedor> Compras => Set<CompraAProveedor>();
 
+    public DbSet<VentaDeMostrador> VentasMostrador => Set<VentaDeMostrador>();
+
     public DbSet<RegistroAuditoria> Auditoria => Set<RegistroAuditoria>();
 
     public DbSet<Notificacion> Notificaciones => Set<Notificacion>();
@@ -84,6 +87,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.HasSequence<long>(VarianteDeProductoConfiguration.SecuenciaSku).StartsAt(1);
         modelBuilder.HasSequence<long>(PedidoDeTiendaConfiguration.SecuenciaNumero).StartsAt(1);
         modelBuilder.HasSequence<long>(CompraAProveedorConfiguration.SecuenciaNumero).StartsAt(1);
+        modelBuilder.HasSequence<long>(VentaDeMostradorConfiguration.SecuenciaNumero).StartsAt(1);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PuntoIosDbContext).Assembly);
 
         // Filtro por local aplicado de forma centralizada a toda entidad operativa.
@@ -106,6 +110,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<FotoProducto>().HasQueryFilter(f => f.LocalId == LocalActualId);
         modelBuilder.Entity<PedidoDeTienda>().HasQueryFilter(p => p.LocalId == LocalActualId);
         modelBuilder.Entity<CompraAProveedor>().HasQueryFilter(c => c.LocalId == LocalActualId);
+        modelBuilder.Entity<VentaDeMostrador>().HasQueryFilter(v => v.LocalId == LocalActualId);
         modelBuilder.Entity<RegistroAuditoria>().HasQueryFilter(r => r.LocalId == LocalActualId);
         modelBuilder.Entity<Notificacion>().HasQueryFilter(n => n.LocalId == LocalActualId);
     }

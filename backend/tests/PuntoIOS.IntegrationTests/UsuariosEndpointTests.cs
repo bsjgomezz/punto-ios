@@ -33,9 +33,9 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(esperados.Order(StringComparer.Ordinal), roles.Select(r => r.Nombre).Order(StringComparer.Ordinal));
         Assert.All(roles, r => Assert.True(r.EsDeSistema));
         Assert.Equal(Permisos.Catalogo.Count, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
-        Assert.Equal(41, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
+        Assert.Equal(44, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
         Assert.Equal(Permisos.Catalogo.Count - 1, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
-        Assert.Equal(40, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
+        Assert.Equal(43, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
 
         // Admin2: todo el catálogo excepto la gestión de roles (S23.7).
         var todos = Permisos.Catalogo.Keys.Order(StringComparer.Ordinal).ToList();
@@ -53,7 +53,7 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
             }),
             gestion.Permisos);
         Assert.Equal(Permisos.Catalogo.Count - 4, gestion.Permisos.Count);
-        Assert.Equal(37, gestion.Permisos.Count);
+        Assert.Equal(40, gestion.Permisos.Count);
         Assert.DoesNotContain(Permisos.UsuariosVer, gestion.Permisos);
         Assert.DoesNotContain(Permisos.UsuariosGestionar, gestion.Permisos);
         Assert.DoesNotContain(Permisos.RolesVer, gestion.Permisos);
@@ -80,8 +80,9 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Contains(Permisos.AccesoriosVerCostos, gestion.Permisos);
         Assert.Contains(Permisos.AccesoriosVerCostos, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos);
 
-        // Técnico (11, con repuestos.ver desde S29b: consulta el stock de repuestos sin costos) y Recepción/Ventas (20, con
-        // clientes.anular desde S23.8b, accesorios desde S23.9, pedidos desde S23.10 y celulares.vender desde la Fase 9) no
+        // Técnico (11, con repuestos.ver desde S29b: consulta el stock de repuestos sin costos) y Recepción/Ventas (21, con
+        // clientes.anular desde S23.8b, accesorios desde S23.9, pedidos desde S23.10, celulares.vender desde la Fase 9 y
+        // ventas_mostrador.registrar desde S30b; descuento y anular quedan para administración) no
         // ven costos de celulares, accesorios ni repuestos: sus listas exactas no incluyen ningún ver_costos. Pedidos (ver y gestionar) y celulares.vender los tienen
         // los mismos roles que accesorios.gestionar; el técnico no reserva ni vende celulares.
         // Ninguno de los dos cancela órdenes; el técnico no recibe ni entrega y Recepción no hace el trabajo técnico.
@@ -105,6 +106,7 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
                 Permisos.PedidosGestionar, Permisos.PedidosVer,
                 Permisos.PresupuestosGestionar, Permisos.ReparacionesCrear, Permisos.ReparacionesRecepcion,
                 Permisos.ReparacionesVer,
+                Permisos.VentasMostradorRegistrar,
             ],
             roles.Single(r => r.Id == RolesDeSistema.RecepcionVentasId).Permisos);
     }

@@ -1,0 +1,64 @@
+using PuntoIOS.Domain.Mostrador;
+
+namespace PuntoIOS.UnitTests.Mostrador;
+
+public class VentaDeMostradorTests
+{
+    private static readonly DateTimeOffset Ahora = new(2026, 12, 15, 13, 0, 0, TimeSpan.Zero);
+
+    private static ItemDeVentaDeMostrador Item(int cantidad = 1, decimal lista = 1_000m, decimal? precio = null) =>
+        ItemDeVentaDeMostrador.Crear(
+            Guid.NewGuid(), Guid.NewGuid(), "Funda", "Única", "ACC-000001", "funda", cantidad, lista, precio ?? lista);
+
+    private static VentaDeMostrador Venta(params ItemDeVentaDeMostrador[] items) =>
+        VentaDeMostrador.Registrar(Guid.NewGuid(), "V-000001", items, "efectivo", null, "  nota  ", Guid.NewGuid(), Ahora);
+
+    [Fact]
+    public void Registrar_calcula_total_unidades_y_descuento()
+    {
+        var venta = Venta(Item(2, 1_000m), Item(1, 5_000m, 4_500.50m));
+
+        Assert.Equal((6_500.50m, 3, true), (venta.Total, venta.CantidadDeUnidades, venta.TieneDescuento));
+        Assert.Equal(("registrada", "nota", Ahora), (venta.Estado, venta.Nota, venta.RegistradaEn));
+        Assert.Equal("Venta V-000001", venta.MotivoDeMovimiento());
+        Assert.Equal("Anulación de venta V-000001", venta.MotivoDeAnulacion());
+    }
+
+    [Fact]
+    public void El_numero_tiene_prefijo_y_seis_digitos() =>
+        Assert.Equal("V-000045", VentaDeMostrador.NumeroGenerado(45));
+
+    [Theory]
+    [InlineData(0, 1_000, 1_000)]
+    [InlineData(1_000, 1_000, 1_000.01)]
+    [InlineData(1, 1_000, 0)]
+    [InlineData(1, 1_000, 10.001)]
+    public void Rechaza_cantidades_y_precios_invalidos(int cantidad, double lista, double precio) =>
+        Assert.Throws<ArgumentException>(() => Venta(Item(cantidad, (decimal)lista, (decimal)precio)));
+
+    [Fact]
+    public void Rechaza_items_repetidos_vacios_metodo_y_nota_invalidos()
+    {
+        var item = Item();
+        Assert.Throws<ArgumentException>(() => Venta(item, item));
+        Assert.Throws<ArgumentException>(() => Venta());
+        Assert.Throws<ArgumentException>(() =>
+            VentaDeMostrador.Registrar(Guid.NewGuid(), "V-1", [Item()], "cheque", null, null, null, Ahora));
+        Assert.Throws<ArgumentException>(() =>
+            VentaDeMostrador.Registrar(Guid.NewGuid(), "V-1", [Item()], "efectivo", null, new string('x', 301), null, Ahora));
+    }
+
+    [Fact]
+    public void Anular_una_sola_vez_con_motivo()
+    {
+        var venta = Venta(Item());
+        var usuario = Guid.NewGuid();
+
+        Assert.Throws<ArgumentException>(() => venta.Anular("no", usuario, Ahora));
+        venta.Anular("  Se   arrepintió ", usuario, Ahora);
+
+        Assert.True(venta.EstaAnulada);
+        Assert.Equal(("Se arrepintió", usuario, (DateTimeOffset?)Ahora), (venta.MotivoAnulacion, venta.AnuladaPorUsuarioId, venta.AnuladaEn));
+        Assert.Throws<InvalidOperationException>(() => venta.Anular("Otra vez", usuario, Ahora));
+    }
+}

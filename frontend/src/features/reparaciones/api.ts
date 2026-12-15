@@ -140,11 +140,19 @@ export type ItemPresupuesto = {
   calidad?: string | null;
   proveedorId?: string | null;
   proveedorNombre?: string | null;
+  /** S30a: repuesto del stock (variante del producto); null si es "a comprar" o no es repuesto. */
+  varianteId?: string | null;
+  /** Unidades (1 si falta: versiones anteriores a S30a). */
+  cantidad?: number;
+  /** Lo que le cuesta al local (solo para quien gestiona presupuestos; nunca lo ve el cliente). */
+  costoUnitario?: number | null;
 };
 
 /**
  * Ítem para crear una versión. Mano de obra: solo `tipo` y `monto` (el backend la guarda como "Mano de obra").
- * Repuesto: además `descripcion`, `marca` y `proveedorId` obligatorios, y `calidad` opcional.
+ * Repuesto "a comprar": además `descripcion`, `marca` y `proveedorId` obligatorios, `calidad` y `costoUnitario`
+ * opcionales. Repuesto del stock: `varianteId` y `cantidad`; la descripción, la marca y el costo los pone el backend, y
+ * con monto 0 también el precio (costo × cantidad × multiplicador).
  */
 export type NuevoItemPresupuesto = {
   tipo: string;
@@ -153,6 +161,9 @@ export type NuevoItemPresupuesto = {
   marca?: string;
   calidad?: string;
   proveedorId?: string;
+  varianteId?: string;
+  cantidad?: number;
+  costoUnitario?: number;
 };
 
 /**
@@ -239,7 +250,78 @@ export type Orden = {
   plazoVencido?: boolean;
   /** Datos que escribió la persona al pedir la reparación por la web (S23.4); solo para el personal. */
   solicitudWeb?: SolicitudWeb | null;
+  /** Repuestos del stock reservados para la orden (S30a). Puede faltar en respuestas viejas: vale []. */
+  repuestosReservados?: ReservaDeRepuesto[];
 };
+
+/** Estados de una reserva de repuesto (mismos códigos que el backend). */
+export const ESTADOS_DE_RESERVA_DE_REPUESTO: { codigo: string; nombre: string }[] = [
+  { codigo: "reservada", nombre: "Reservada" },
+  { codigo: "consumida", nombre: "Consumida" },
+  { codigo: "liberada", nombre: "Liberada" },
+];
+
+export const nombreDeEstadoDeReserva = (codigo: string) =>
+  ESTADOS_DE_RESERVA_DE_REPUESTO.find((e) => e.codigo === codigo)?.nombre ?? codigo;
+
+/**
+ * Repuesto del stock reservado para la orden al aprobar el presupuesto. `cantidad` es lo que pide la reparación y
+ * `cantidadReservada` lo que se pudo apartar: si es menos, queda `faltante` (hay que comprar o ajustar el stock).
+ */
+export type ReservaDeRepuesto = {
+  id: string;
+  descripcion: string;
+  cantidad: number;
+  cantidadReservada: number;
+  estado: string;
+  faltante: boolean;
+  creadaEn: string;
+  cerradaEn: string | null;
+};
+
+/**
+ * Regla de precio del presupuesto (S30a-bis): cada repuesto se cobra a su costo × `multiplicadorRepuesto` y la mano de
+ * obra tiene un monto base. Con `bloqueado`, el backend exige esos montos y el técnico no los puede cambiar.
+ */
+export type AjustesDePresupuesto = {
+  multiplicadorRepuesto: number;
+  manoDeObraBase: number;
+  bloqueado: boolean;
+  actualizadoPor: string | null;
+  actualizadoEn: string | null;
+};
+
+export const PERMISO_AJUSTES_PRESUPUESTO = "presupuestos.ajustes";
+export const PERMISO_AJUSTES_PRESUPUESTO_BLOQUEAR = "presupuestos.ajustes_bloquear";
+
+/** Valores iniciales del local (los del backend), para mostrar algo mientras cargan los guardados. */
+export const AJUSTES_POR_DEFECTO: AjustesDePresupuesto = {
+  multiplicadorRepuesto: 2,
+  manoDeObraBase: 20000,
+  bloqueado: false,
+  actualizadoPor: null,
+  actualizadoEn: null,
+};
+
+/** Cantidad máxima de un repuesto del stock en un ítem (la del backend). */
+export const CANTIDAD_MAXIMA_REPUESTO = 20;
+
+/** Precio sugerido de un repuesto: costo × cantidad × multiplicador, redondeado a 2 decimales (igual que el backend). */
+export function precioSugerido(costoUnitario: number, cantidad: number, multiplicador: number): number {
+  return Math.round(costoUnitario * cantidad * multiplicador * 100) / 100;
+}
+
+export function obtenerAjustesDePresupuesto(token: string, signal?: AbortSignal): Promise<AjustesDePresupuesto> {
+  return apiGet<AjustesDePresupuesto>("/api/v1/reparaciones/presupuesto/ajustes", token, signal);
+}
+
+/** `bloqueado`: undefined = no cambiarlo (es lo que manda quien no tiene permiso para bloquear). */
+export function actualizarAjustesDePresupuesto(
+  token: string,
+  datos: { multiplicadorRepuesto: number; manoDeObraBase: number; bloqueado?: boolean },
+): Promise<AjustesDePresupuesto> {
+  return apiPut<AjustesDePresupuesto>("/api/v1/reparaciones/presupuesto/ajustes", token, datos);
+}
 
 export type SolicitudWeb = {
   nombre: string;

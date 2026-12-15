@@ -1,7 +1,7 @@
 # F10 — Repuestos en stock, compras a proveedores y venta de mostrador
 
-Estado (13 dic 2026): **S29a ✅ y S29b ✅ (backend y frontend).** S30a + S30a-bis: backend ✅ (pruebas de dominio e integración
-con reservas, consumo y concurrencia; 1273 pruebas en verde). Falta su frontend, S30b y S30c.
+Estado (14 dic 2026): **S29a ✅, S29b ✅ y S30a + S30a-bis ✅ (backend y frontend).** Faltan S30b (mostrador) y
+S30c (control del taller).
 Roadmap: completa la Fase 10 (S29 proveedores y compras, S30 venta de accesorios y consumo de repuestos).
 S27 y S28 ya están hechos por S23.9 (productos, variantes, movimientos) y S23.10 (reserva de stock).
 

@@ -1,16 +1,23 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { BackLink } from "@/components/back-link";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import { buscarClientes, type Cliente } from "@/features/clientes/api";
 import { ApiError } from "@/lib/api/client";
-import { listarOrdenes, type OrdenResumen } from "./api";
+import {
+  listarOrdenes,
+  PERMISO_AJUSTES_PRESUPUESTO,
+  PERMISO_AJUSTES_PRESUPUESTO_BLOQUEAR,
+  PERMISO_PRESUPUESTOS,
+  type OrdenResumen,
+} from "./api";
 import { ListaOrdenes } from "./lista-ordenes";
 import { NuevaOrdenForm } from "./nueva-orden-form";
+import { AjustesDePrecio } from "./repuestos-del-presupuesto";
 
 type Lista =
   | { pagina: number; kind: "listo"; items: OrdenResumen[]; totalPages: number; total: number }
@@ -28,6 +35,16 @@ export function ReparacionesPage() {
   const esTecnico =
     permisos.includes("reparaciones.trabajo_tecnico") && !permisos.includes("reparaciones.recepcion");
   const perfilCargando = me.kind === "cargando";
+  // Ajustes del precio del presupuesto (S30a-bis): leerlos pide presupuestos.gestionar; cambiarlos, alguno de los dos.
+  const puedeBloquearAjustes = permisos.includes(PERMISO_AJUSTES_PRESUPUESTO_BLOQUEAR);
+  const verAjustes =
+    permisos.includes(PERMISO_PRESUPUESTOS) &&
+    (permisos.includes(PERMISO_AJUSTES_PRESUPUESTO) || puedeBloquearAjustes);
+  // Estable: AjustesDePrecio carga los ajustes cuando cambia.
+  const obtenerToken = useCallback(async () => {
+    if (!user) throw new Error("No hay sesión.");
+    return user.getIdToken();
+  }, [user]);
 
   const [pagina, setPagina] = useState(1);
   const [lista, setLista] = useState<Lista | null>(null);
@@ -220,6 +237,12 @@ export function ReparacionesPage() {
             </nav>
           )}
         </>
+      )}
+      {verAjustes && (
+        <details className="ajustes-presupuesto">
+          <summary>Precio del presupuesto (repuestos × multiplicador + mano de obra)</summary>
+          <AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear={puedeBloquearAjustes} />
+        </details>
       )}
     </main>
   );

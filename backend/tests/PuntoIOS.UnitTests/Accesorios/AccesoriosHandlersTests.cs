@@ -1,4 +1,4 @@
-using PuntoIOS.Application.Common.Pagination;
+﻿using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Features.Accesorios;
 using PuntoIOS.Application.Features.Accesorios.ActualizarProducto;
@@ -32,7 +32,8 @@ public class AccesoriosHandlersTests
 
     private static readonly UsuarioConPermisos ConCostos = new(
         UsuarioId,
-        Permisos.AccesoriosVer, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock, Permisos.AccesoriosVerCostos);
+        Permisos.AccesoriosVer, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock, Permisos.AccesoriosVerCostos,
+        Permisos.AccesoriosStockMinimo);
 
     private static readonly UsuarioConPermisos SinCostos = new(
         UsuarioId, Permisos.AccesoriosVer, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock);
@@ -248,6 +249,41 @@ public class AccesoriosHandlersTests
         Assert.Equal(8_500m, conVista.Valor!.Items.Single().CostoUnitario);
         Assert.Null(sinVista.Valor!.Items.Single().CostoUnitario);
         Assert.Equal("Ana", sinVista.Valor.Items.Single().Usuario);
+    }
+
+    [Fact]
+    public async Task El_stock_minimo_solo_lo_ve_y_lo_cambia_quien_tiene_el_permiso_y_el_resto_ve_si_hay_stock_bajo()
+    {
+        var producto = await CrearAsync();
+        var ficha = (await AgregarVariante().HandleAsync(
+            new AgregarVarianteCommand(producto.Id, "Negro", null, 15_000m, null, 3, 2), default)).Valor!;
+        var varianteId = ficha.Variantes.Single().Id;
+        Assert.Equal(3, ficha.Variantes.Single().StockMinimo);
+        Assert.True(ficha.Variantes.Single().StockBajo);
+
+        // Sin el permiso: no ve el número, pero sí que el stock está bajo.
+        var sinPermiso = (await new ObtenerProductoHandler(_productos, SinCostos).HandleAsync(producto.Id, default)).Valor!;
+        Assert.Null(sinPermiso.Variantes.Single().StockMinimo);
+        Assert.True(sinPermiso.Variantes.Single().StockBajo);
+
+        // Mandarlo sin el permiso da 403, al agregar y al editar; sin mandarlo, editar no lo pisa.
+        var agregar = await AgregarVariante(SinCostos).HandleAsync(
+            new AgregarVarianteCommand(producto.Id, "Lila", null, 1m, null, 1, null), default);
+        Assert.Equal((TipoError.Prohibido, "sin_permiso_stock_minimo"), (agregar.Error!.Tipo, agregar.Error.Codigo));
+        var editar = await ActualizarVariante(SinCostos).HandleAsync(
+            new ActualizarVarianteCommand(producto.Id, varianteId, "Negro", null, 15_000m, null, 0, null), default);
+        Assert.Equal("sin_permiso_stock_minimo", editar.Error!.Codigo);
+        var sinMandarlo = await ActualizarVariante(SinCostos).HandleAsync(
+            new ActualizarVarianteCommand(producto.Id, varianteId, "Negro", null, 16_000m, null, null, null), default);
+        Assert.True(sinMandarlo.EsExitoso);
+        Assert.Null(sinMandarlo.Valor!.Variantes.Single().StockMinimo);
+        Assert.Equal(3, _productos.Variantes.Single().StockMinimo);
+
+        // Una variante nueva sin el campo arranca con mínimo 0.
+        var nueva = await AgregarVariante(SinCostos).HandleAsync(
+            new AgregarVarianteCommand(producto.Id, "Lila", null, 1m, null, null, null), default);
+        Assert.True(nueva.EsExitoso);
+        Assert.Equal(0, _productos.Variantes.Single(v => v.Nombre == "Lila").StockMinimo);
     }
 
     [Fact]

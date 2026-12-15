@@ -1275,6 +1275,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Codigo = "accesorios.stock_minimo",
+                            Descripcion = "Ver y cambiar el stock mínimo de accesorios y repuestos (sin el permiso solo se ve si hay stock bajo)"
+                        },
+                        new
+                        {
                             Codigo = "pedidos.ver",
                             Descripcion = "Ver los pedidos de la tienda"
                         },
@@ -1585,6 +1590,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "accesorios.stock_minimo"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
                             PermisoCodigo = "pedidos.ver"
                         },
                         new
@@ -1921,6 +1931,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
                             PermisoCodigo = "accesorios.ver_costos"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "accesorios.stock_minimo"
                         },
                         new
                         {
@@ -2116,6 +2131,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "accesorios.ver_costos"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "accesorios.stock_minimo"
                         },
                         new
                         {

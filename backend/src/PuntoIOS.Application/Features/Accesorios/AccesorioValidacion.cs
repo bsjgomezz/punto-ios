@@ -137,6 +137,9 @@ internal static class AccesorioValidacion
         new(TipoError.Conflicto, "maximo_variantes", $"Cada accesorio admite hasta {Producto.MaximoVariantes} variantes.");
 
     /// <summary>Cargar un costo exige accesorios.ver_costos (repuestos.ver_costos en un repuesto).</summary>
+    public static Error SinPermisoStockMinimo() =>
+        new(TipoError.Prohibido, "sin_permiso_stock_minimo", "No tenés permiso para cambiar el stock mínimo.");
+
     public static Error SinPermisoCostos(string tipo) =>
         new(
             TipoError.Prohibido,

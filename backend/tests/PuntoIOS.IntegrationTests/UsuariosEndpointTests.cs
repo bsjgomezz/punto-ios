@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -33,9 +33,9 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(esperados.Order(StringComparer.Ordinal), roles.Select(r => r.Nombre).Order(StringComparer.Ordinal));
         Assert.All(roles, r => Assert.True(r.EsDeSistema));
         Assert.Equal(Permisos.Catalogo.Count, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
-        Assert.Equal(40, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
+        Assert.Equal(41, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
         Assert.Equal(Permisos.Catalogo.Count - 1, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
-        Assert.Equal(39, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
+        Assert.Equal(40, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
 
         // Admin2: todo el catálogo excepto la gestión de roles (S23.7).
         var todos = Permisos.Catalogo.Keys.Order(StringComparer.Ordinal).ToList();
@@ -53,7 +53,7 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
             }),
             gestion.Permisos);
         Assert.Equal(Permisos.Catalogo.Count - 4, gestion.Permisos.Count);
-        Assert.Equal(36, gestion.Permisos.Count);
+        Assert.Equal(37, gestion.Permisos.Count);
         Assert.DoesNotContain(Permisos.UsuariosVer, gestion.Permisos);
         Assert.DoesNotContain(Permisos.UsuariosGestionar, gestion.Permisos);
         Assert.DoesNotContain(Permisos.RolesVer, gestion.Permisos);

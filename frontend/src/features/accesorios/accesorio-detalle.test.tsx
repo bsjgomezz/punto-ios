@@ -44,7 +44,8 @@ const base: Producto = {
 
 const VER = ["accesorios.ver"];
 const GESTION = ["accesorios.ver", "accesorios.gestionar", "accesorios.stock"];
-const COSTOS = [...GESTION, "accesorios.ver_costos"];
+// Como Administrador o Gestión: costos y stock mínimo. GESTION es como Recepción/Ventas: carga, pero sin esos dos.
+const COSTOS = [...GESTION, "accesorios.ver_costos", "accesorios.stock_minimo"];
 
 const pesos = (monto: number) => formatearMonto(monto).replace(/\s/g, " ");
 
@@ -135,6 +136,8 @@ describe("AccesorioDetalle", () => {
     expect(fila).toHaveTextContent(pesos(15000));
     expect(within(fila).getByText("Bajo")).toBeInTheDocument();
     expect(within(await filaDe("iPhone 15 · Negro")).queryByText("Bajo")).not.toBeInTheDocument();
+    // Solo ve si hay stock bajo: el número del mínimo es de quien lo configura.
+    expect(screen.queryByRole("columnheader", { name: "Mínimo" })).not.toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Costo" })).not.toBeInTheDocument();
 
     await new Promise((r) => setTimeout(r, 0));
@@ -160,7 +163,7 @@ describe("AccesorioDetalle", () => {
     expect(screen.getByLabelText("Costo (opcional)")).toBeInTheDocument();
   });
 
-  it("sin accesorios.ver_costos no hay campo de costo ni lo manda al editar una variante", async () => {
+  it("sin accesorios.ver_costos ni accesorios.stock_minimo no hay campos de costo ni de mínimo y no los manda al editar", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     const fetchMock = stubApi(GESTION, base, (url, init) =>
       init?.method === "PUT" && url.endsWith("/variantes/v1")
@@ -172,7 +175,10 @@ describe("AccesorioDetalle", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Editar iPhone 15 · Negro" }));
     const form = screen.getByRole("form", { name: "Editar variante iPhone 15 · Negro" });
     expect(within(form).queryByLabelText("Costo (opcional)")).not.toBeInTheDocument();
+    expect(within(form).queryByLabelText("Stock mínimo")).not.toBeInTheDocument();
     expect(within(form).queryByLabelText("Stock inicial")).not.toBeInTheDocument();
+    // Tampoco la columna del mínimo: solo el aviso de stock bajo.
+    expect(screen.queryByRole("columnheader", { name: "Mínimo" })).not.toBeInTheDocument();
     fireEvent.change(within(form).getByLabelText("Nombre"), { target: { value: "Negro" } });
     fireEvent.click(within(form).getByRole("checkbox", { name: "Activa" }));
     fireEvent.click(within(form).getByRole("button", { name: "Guardar cambios" }));
@@ -180,7 +186,7 @@ describe("AccesorioDetalle", () => {
     expect(await screen.findByText("Cambios guardados: Negro.")).toBeInTheDocument();
     const put = llamadas(fetchMock, "PUT")[0];
     expect(put[0]).toMatch(/\/api\/v1\/accesorios\/p1\/variantes\/v1$/);
-    expect(cuerpo(put)).toEqual({ nombre: "Negro", sku: "ACC-000001", precio: 15000, stockMinimo: 2, activa: false });
+    expect(cuerpo(put)).toEqual({ nombre: "Negro", sku: "ACC-000001", precio: 15000, activa: false });
     expect(within(await filaDe("Negro")).getByText("Inactiva")).toBeInTheDocument();
   });
 
@@ -338,6 +344,17 @@ describe("AccesorioDetalle", () => {
     const post = llamadas(fetchMock, "POST")[0];
     expect(post[0]).toMatch(/\/api\/v1\/accesorios\/p1\/variantes$/);
     expect(cuerpo(post)).toEqual({ nombre: "20 W", precio: 25000, costo: 12000, stockMinimo: 1, stockInicial: 4 });
+  });
+
+  it("con accesorios.stock_minimo ve la columna Mínimo con el número", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(COSTOS, base);
+
+    render(<AccesorioDetalle id="p1" />);
+
+    expect(await screen.findByRole("columnheader", { name: "Mínimo" })).toBeInTheDocument();
+    const fila = await filaDe("iPhone 15 · Negro");
+    expect(within(fila).getAllByRole("cell").some((c) => c.textContent === "2")).toBe(true);
   });
 
   it("lee los montos como se escriben en Argentina: el punto separa miles", async () => {

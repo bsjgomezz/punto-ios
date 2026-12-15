@@ -1,6 +1,7 @@
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Accesorios.Puertos;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Identidad;
 
 namespace PuntoIOS.Application.Features.Accesorios;
 
@@ -16,7 +17,8 @@ public sealed record FotoProductoDto(Guid Id, int Orden)
 /// <summary>
 /// Variante para el personal. <c>Costo</c>: null si quien consulta no tiene accesorios.ver_costos (repuestos.ver_costos
 /// en un repuesto) o si no está cargado. <c>StockBajo</c>: activa y con el stock igual o menor a su mínimo. <c>StockReservado</c>: unidades reservadas
-/// en pedidos de la tienda; <c>Disponible</c>: stock menos reservado (S23.10).
+/// en pedidos de la tienda; <c>Disponible</c>: stock menos reservado (S23.10). <c>StockMinimo</c>: null sin
+/// accesorios.stock_minimo (quien no lo configura solo ve <c>StockBajo</c>).
 /// </summary>
 public sealed record VarianteDto(
     Guid Id,
@@ -25,13 +27,13 @@ public sealed record VarianteDto(
     decimal Precio,
     decimal? Costo,
     int StockActual,
-    int StockMinimo,
+    int? StockMinimo,
     bool Activa,
     bool StockBajo,
     int StockReservado,
     int Disponible)
 {
-    public static VarianteDto Desde(VarianteDeProducto v, bool verCostos) =>
+    public static VarianteDto Desde(VarianteDeProducto v, bool verCostos, bool verStockMinimo) =>
         new(
             v.Id,
             v.Nombre,
@@ -39,7 +41,7 @@ public sealed record VarianteDto(
             v.Precio,
             verCostos ? v.Costo : null,
             v.StockActual,
-            v.StockMinimo,
+            verStockMinimo ? v.StockMinimo : null,
             v.Activa,
             v.StockBajo,
             v.StockReservado,
@@ -64,7 +66,11 @@ public sealed record ProductoDto(
     DateTimeOffset CreadoEn)
 {
     public static ProductoDto Desde(
-        Producto p, IReadOnlyList<FotoProducto> fotos, IReadOnlyList<VarianteDeProducto> variantes, bool verCostos) =>
+        Producto p,
+        IReadOnlyList<FotoProducto> fotos,
+        IReadOnlyList<VarianteDeProducto> variantes,
+        bool verCostos,
+        bool verStockMinimo) =>
         new(
             p.Id,
             p.Tipo,
@@ -75,7 +81,7 @@ public sealed record ProductoDto(
             p.ModelosCompatibles.ToList(),
             p.Estado,
             fotos.Select(FotoProductoDto.Desde).ToList(),
-            variantes.Select(v => VarianteDto.Desde(v, verCostos)).ToList(),
+            variantes.Select(v => VarianteDto.Desde(v, verCostos, verStockMinimo)).ToList(),
             p.CreadoEn);
 }
 
@@ -152,12 +158,25 @@ internal static class FichaDeProducto
     public static bool PuedeVerCostos(ICurrentUserAccessor usuarioActual, Producto producto) =>
         AccesoPorTipo.PuedeVerCostos(usuarioActual, producto.Tipo);
 
+    /// <summary>Ver y cambiar el stock mínimo (accesorios.stock_minimo), para accesorios y repuestos por igual.</summary>
+    public static bool PuedeConfigurarStockMinimo(ICurrentUserAccessor usuarioActual) =>
+        AccesoPorTipo.Tiene(usuarioActual, Permisos.AccesoriosStockMinimo);
+
+    /// <summary>La ficha con lo que puede ver quien consulta (costos y stock mínimo).</summary>
+    public static ProductoDto Desde(
+        Producto producto,
+        IReadOnlyList<FotoProducto> fotos,
+        IReadOnlyList<VarianteDeProducto> variantes,
+        ICurrentUserAccessor usuarioActual) =>
+        ProductoDto.Desde(
+            producto, fotos, variantes, PuedeVerCostos(usuarioActual, producto), PuedeConfigurarStockMinimo(usuarioActual));
+
     /// <summary>Lee las fotos y las variantes del producto y arma la ficha.</summary>
     public static async Task<ProductoDto> ArmarAsync(
         IProductoRepositorio productos, Producto producto, ICurrentUserAccessor usuarioActual, CancellationToken ct)
     {
         var fotos = await productos.ListarFotosAsync(producto.Id, ct);
         var variantes = await productos.ListarVariantesAsync(producto.Id, ct);
-        return ProductoDto.Desde(producto, fotos, variantes, PuedeVerCostos(usuarioActual, producto));
+        return Desde(producto, fotos, variantes, usuarioActual);
     }
 }

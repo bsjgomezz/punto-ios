@@ -79,6 +79,6 @@ public sealed class CambiarEstadoProductoHandler(
         await productos.GuardarCambiosAsync(ct);
 
         return Resultado<ProductoDto>.Ok(
-            ProductoDto.Desde(producto, fotos, variantes, FichaDeProducto.PuedeVerCostos(usuarioActual, producto)));
+            FichaDeProducto.Desde(producto, fotos, variantes, usuarioActual));
     }
 }

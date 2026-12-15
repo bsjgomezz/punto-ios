@@ -24,7 +24,7 @@ public sealed record AgregarVarianteCommand(
 /// <param name="Costo">
 /// Solo se aplica con accesorios.ver_costos (repuestos.ver_costos en un repuesto); sin el permiso, el costo queda como está.
 /// </param>
-/// <param name="StockMinimo">Null: queda el actual.</param>
+/// <param name="StockMinimo">Null: queda el actual. Mandarlo exige accesorios.stock_minimo.</param>
 /// <param name="Activa">Null: queda como está.</param>
 public sealed record ActualizarVarianteCommand(
     Guid ProductoId,
@@ -40,7 +40,8 @@ public sealed record ActualizarVarianteCommand(
 /// Agrega una variante al producto. El SKU es opcional: si falta se genera <c>ACC-</c> + 6 dígitos de una secuencia; si
 /// viene, tiene que ser único en el local (409 <c>sku_duplicado</c>). El nombre es único dentro del producto sin
 /// distinguir mayúsculas (409 <c>variante_duplicada</c>). Exige el permiso de gestión del tipo del producto (S29b); cargar
-/// el costo exige accesorios.ver_costos o, en un repuesto, repuestos.ver_costos (403 <c>sin_permiso_costos</c>). Con <c>StockInicial</c> &gt; 0 registra un ingreso "Stock inicial" (el stock nunca se
+/// el costo exige accesorios.ver_costos o, en un repuesto, repuestos.ver_costos (403 <c>sin_permiso_costos</c>); el stock
+/// mínimo, accesorios.stock_minimo (403 <c>sin_permiso_stock_minimo</c>; sin mandarlo queda en 0). Con <c>StockInicial</c> &gt; 0 registra un ingreso "Stock inicial" (el stock nunca se
 /// escribe a mano). No se puede con el producto archivado. Corre con el producto bloqueado. Devuelve la ficha.
 /// </summary>
 public sealed class AgregarVarianteHandler(
@@ -93,6 +94,11 @@ public sealed class AgregarVarianteHandler(
         if (comando.Costo is not null && !FichaDeProducto.PuedeVerCostos(usuarioActual, producto))
         {
             return Resultado<ProductoDto>.Falla(AccesorioValidacion.SinPermisoCostos(producto.Tipo));
+        }
+
+        if (comando.StockMinimo is not null && !FichaDeProducto.PuedeConfigurarStockMinimo(usuarioActual))
+        {
+            return Resultado<ProductoDto>.Falla(AccesorioValidacion.SinPermisoStockMinimo());
         }
 
         if (!producto.EsEditable)
@@ -235,6 +241,11 @@ public sealed class ActualizarVarianteHandler(
             return Resultado<ProductoDto>.Falla(AccesorioValidacion.SinPermisoCostos(producto.Tipo));
         }
 
+        if (comando.StockMinimo is not null && !FichaDeProducto.PuedeConfigurarStockMinimo(usuarioActual))
+        {
+            return Resultado<ProductoDto>.Falla(AccesorioValidacion.SinPermisoStockMinimo());
+        }
+
         await productos.BloquearVarianteAsync(comando.VarianteId, ct);
         var variante = await productos.ObtenerVarianteAsync(producto.Id, comando.VarianteId, ct);
         if (variante is null)
@@ -289,7 +300,7 @@ public sealed class ActualizarVarianteHandler(
 
         await productos.GuardarCambiosAsync(ct);
 
-        return Resultado<ProductoDto>.Ok(ProductoDto.Desde(
-            producto, await productos.ListarFotosAsync(producto.Id, ct), variantes, verCostos));
+        return Resultado<ProductoDto>.Ok(FichaDeProducto.Desde(
+            producto, await productos.ListarFotosAsync(producto.Id, ct), variantes, usuarioActual));
     }
 }

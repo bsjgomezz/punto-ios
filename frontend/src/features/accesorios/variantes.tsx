@@ -26,9 +26,13 @@ import {
 } from "./api";
 import { montoParaCampo, parsearMonto } from "./monto";
 
-const MENSAJE_MONTO = 'escrito como "40.000" o "1.500,50", y no puede superar 99.999.999,99';
+const MENSAJE_MONTO =
+  'escrito como "40.000" o "1.500,50", y no puede superar 99.999.999,99';
 
-const formatoFecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" });
+const formatoFecha = new Intl.DateTimeFormat("es-AR", {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 
 function fecha(iso: string) {
   const f = new Date(iso);
@@ -43,9 +47,14 @@ function entero(valor: string): number {
   return valor !== "" && Number.isInteger(n) ? n : Number.NaN;
 }
 
-function mensajeDeError(error: unknown, sinPermiso: string, porDefecto: string): string {
+function mensajeDeError(
+  error: unknown,
+  sinPermiso: string,
+  porDefecto: string,
+): string {
   if (error instanceof ApiError && error.status === 403) return sinPermiso;
-  if (error instanceof ApiError && error.status >= 400 && error.status < 500) return error.message;
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500)
+    return error.message;
   return porDefecto;
 }
 
@@ -63,6 +72,8 @@ type Props = {
   puedeMoverStock: boolean;
   /** Columna y campos de costo (`accesorios.ver_costos` o `repuestos.ver_costos`). */
   puedeVerCostos: boolean;
+  /** Columna y campo del stock mínimo (`accesorios.stock_minimo`); sin él solo se ve el aviso de stock bajo. */
+  puedeStockMinimo?: boolean;
   /** "accesorio" o "repuesto", para las etiquetas. */
   singular?: string;
   /** Base de las lecturas de movimientos (`/api/v1/accesorios` o `/api/v1/repuestos`). */
@@ -79,6 +90,7 @@ export function VariantesAccesorio({
   puedeGestionar,
   puedeMoverStock,
   puedeVerCostos,
+  puedeStockMinimo = false,
   singular = "accesorio",
   lecturas,
   onProducto,
@@ -87,7 +99,10 @@ export function VariantesAccesorio({
   const [panel, setPanel] = useState<Panel | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
 
-  const variante = panel && panel.kind !== "agregar" ? producto.variantes.find((v) => v.id === panel.varianteId) : undefined;
+  const variante =
+    panel && panel.kind !== "agregar"
+      ? producto.variantes.find((v) => v.id === panel.varianteId)
+      : undefined;
 
   function abrir(p: Panel) {
     setMensaje(null);
@@ -101,11 +116,18 @@ export function VariantesAccesorio({
   }
 
   return (
-    <section aria-label={`Variantes del ${singular}`} className="client-form ficha-variantes">
+    <section
+      aria-label={`Variantes del ${singular}`}
+      className="client-form ficha-variantes"
+    >
       <div className="section-head">
         <h2 className="client-form-title">Variantes</h2>
         {puedeGestionar && panel?.kind !== "agregar" && (
-          <button type="button" className="btn btn-quiet" onClick={() => abrir({ kind: "agregar" })}>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            onClick={() => abrir({ kind: "agregar" })}
+          >
             Agregar variante
           </button>
         )}
@@ -118,11 +140,16 @@ export function VariantesAccesorio({
       )}
 
       {producto.variantes.length === 0 ? (
-        <p className="list-count">Todavía no tiene variantes. Cada variante lleva su precio y su stock (por ejemplo, un color).</p>
+        <p className="list-count">
+          Todavía no tiene variantes. Cada variante lleva su precio y su stock
+          (por ejemplo, un color).
+        </p>
       ) : (
         <div className="tabla-variantes-marco">
           <table className="tabla-variantes">
-            <caption className="sr-only">Variantes de {producto.nombre}</caption>
+            <caption className="sr-only">
+              Variantes de {producto.nombre}
+            </caption>
             <thead>
               <tr>
                 <th scope="col">Variante</th>
@@ -137,9 +164,11 @@ export function VariantesAccesorio({
                 <th scope="col" className="num">
                   Stock
                 </th>
-                <th scope="col" className="num">
-                  Mínimo
-                </th>
+                {puedeStockMinimo && (
+                  <th scope="col" className="num">
+                    Mínimo
+                  </th>
+                )}
                 <th scope="col">
                   <span className="sr-only">Acciones</span>
                 </th>
@@ -152,18 +181,25 @@ export function VariantesAccesorio({
                     <span>{v.nombre}</span>{" "}
                     <span className="variante-meta">
                       <code>{v.sku}</code>
-                      {!v.activa && <span className="variante-inactiva">Inactiva</span>}
+                      {!v.activa && (
+                        <span className="variante-inactiva">Inactiva</span>
+                      )}
                     </span>
                   </th>
                   <td className="num">{formatearMonto(v.precio)}</td>
-                  {puedeVerCostos && <td className="num">{v.costo === null ? "—" : formatearMonto(v.costo)}</td>}
+                  {puedeVerCostos && (
+                    <td className="num">
+                      {v.costo === null ? "—" : formatearMonto(v.costo)}
+                    </td>
+                  )}
                   <td className="num">
                     <span className="stock-celda">
                       {v.stockActual}
                       {reservadasDe(v) > 0 && " "}
                       {reservadasDe(v) > 0 && (
                         <span className="client-meta stock-reservado">
-                          ({reservadasDe(v)} {reservadasDe(v) === 1 ? "reservada" : "reservadas"})
+                          ({reservadasDe(v)}{" "}
+                          {reservadasDe(v) === 1 ? "reservada" : "reservadas"})
                         </span>
                       )}
                       {v.activa && v.stockActual === 0 ? (
@@ -175,7 +211,9 @@ export function VariantesAccesorio({
                       )}
                     </span>
                   </td>
-                  <td className="num">{v.stockMinimo}</td>
+                  {puedeStockMinimo && (
+                    <td className="num">{v.stockMinimo ?? "—"}</td>
+                  )}
                   <td>
                     <span className="tabla-variantes-acciones">
                       {puedeGestionar && (
@@ -183,7 +221,9 @@ export function VariantesAccesorio({
                           type="button"
                           className="btn btn-quiet btn-small"
                           aria-label={`Editar ${v.nombre}`}
-                          onClick={() => abrir({ kind: "editar", varianteId: v.id })}
+                          onClick={() =>
+                            abrir({ kind: "editar", varianteId: v.id })
+                          }
                         >
                           Editar
                         </button>
@@ -193,7 +233,9 @@ export function VariantesAccesorio({
                           type="button"
                           className="btn btn-quiet btn-small"
                           aria-label={`Mover stock de ${v.nombre}`}
-                          onClick={() => abrir({ kind: "mover", varianteId: v.id })}
+                          onClick={() =>
+                            abrir({ kind: "mover", varianteId: v.id })
+                          }
                         >
                           Mover stock
                         </button>
@@ -202,7 +244,9 @@ export function VariantesAccesorio({
                         type="button"
                         className="btn btn-quiet btn-small"
                         aria-label={`Ver movimientos de ${v.nombre}`}
-                        onClick={() => abrir({ kind: "movimientos", varianteId: v.id })}
+                        onClick={() =>
+                          abrir({ kind: "movimientos", varianteId: v.id })
+                        }
                       >
                         Movimientos
                       </button>
@@ -219,6 +263,7 @@ export function VariantesAccesorio({
         <VarianteForm
           productoId={producto.id}
           puedeVerCostos={puedeVerCostos}
+          puedeStockMinimo={puedeStockMinimo}
           onGuardado={(p, nombre) => listo(p, `Variante agregada: ${nombre}.`)}
           onCancelar={() => setPanel(null)}
         />
@@ -229,6 +274,7 @@ export function VariantesAccesorio({
           productoId={producto.id}
           inicial={variante}
           puedeVerCostos={puedeVerCostos}
+          puedeStockMinimo={puedeStockMinimo}
           onGuardado={(p, nombre) => listo(p, `Cambios guardados: ${nombre}.`)}
           onCancelar={() => setPanel(null)}
         />
@@ -239,7 +285,12 @@ export function VariantesAccesorio({
           productoId={producto.id}
           variante={variante}
           puedeVerCostos={puedeVerCostos}
-          onRegistrado={(p, resultante) => listo(p, `Movimiento registrado: ${variante.nombre} quedó en ${unidades(resultante)}.`)}
+          onRegistrado={(p, resultante) =>
+            listo(
+              p,
+              `Movimiento registrado: ${variante.nombre} quedó en ${unidades(resultante)}.`,
+            )
+          }
           onVolver={() => setPanel(null)}
           onDesactualizado={onRecargar}
         />
@@ -262,12 +313,14 @@ function VarianteForm({
   productoId,
   inicial,
   puedeVerCostos,
+  puedeStockMinimo,
   onGuardado,
   onCancelar,
 }: {
   productoId: string;
   inicial?: Variante;
   puedeVerCostos: boolean;
+  puedeStockMinimo: boolean;
   onGuardado: (producto: Producto, nombre: string) => void;
   onCancelar: () => void;
 }) {
@@ -275,9 +328,13 @@ function VarianteForm({
   const editando = inicial !== undefined;
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [precioTexto, setPrecioTexto] = useState(montoParaCampo(inicial?.precio));
+  const [precioTexto, setPrecioTexto] = useState(
+    montoParaCampo(inicial?.precio),
+  );
   const [costoTexto, setCostoTexto] = useState(montoParaCampo(inicial?.costo));
-  const titulo = editando ? `Editar variante ${inicial.nombre}` : "Agregar variante";
+  const titulo = editando
+    ? `Editar variante ${inicial.nombre}`
+    : "Agregar variante";
 
   async function onSubmit(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -289,23 +346,41 @@ function VarianteForm({
     const sku = texto("sku");
     const precio = parsearMonto(precioTexto);
     const costo = puedeVerCostos ? parsearMonto(costoTexto) : undefined;
-    const stockMinimo = texto("stockMinimo") === "" ? 0 : entero(texto("stockMinimo"));
-    const stockInicial = editando || texto("stockInicial") === "" ? 0 : entero(texto("stockInicial"));
+    // Sin el permiso el campo no está y no se manda: el backend deja el actual (0 en una variante nueva).
+    const stockMinimo = !puedeStockMinimo
+      ? undefined
+      : texto("stockMinimo") === ""
+        ? 0
+        : entero(texto("stockMinimo"));
+    const stockInicial =
+      editando || texto("stockInicial") === ""
+        ? 0
+        : entero(texto("stockInicial"));
 
     if (nombre.length < 1 || nombre.length > LIMITES.varianteNombreMax) {
-      return setError(`El nombre de la variante tiene que tener entre 1 y ${LIMITES.varianteNombreMax} caracteres.`);
+      return setError(
+        `El nombre de la variante tiene que tener entre 1 y ${LIMITES.varianteNombreMax} caracteres.`,
+      );
     }
     if (editando && !sku) return setError("El SKU no puede quedar vacío.");
     if (precio === undefined || !(precio > 0) || !montoEnRango(precio)) {
-      return setError(`El precio tiene que ser mayor a cero, ${MENSAJE_MONTO}.`);
+      return setError(
+        `El precio tiene que ser mayor a cero, ${MENSAJE_MONTO}.`,
+      );
     }
     if (costo !== undefined && (!(costo > 0) || !montoEnRango(costo))) {
       return setError(`El costo tiene que ser mayor a cero, ${MENSAJE_MONTO}.`);
     }
-    if (!(stockMinimo >= 0 && stockMinimo <= LIMITES.stockMinimoMax)) {
-      return setError(`El stock mínimo es un número entero de 0 a ${LIMITES.stockMinimoMax}.`);
+    if (
+      stockMinimo !== undefined &&
+      !(stockMinimo >= 0 && stockMinimo <= LIMITES.stockMinimoMax)
+    ) {
+      return setError(
+        `El stock mínimo es un número entero de 0 a ${LIMITES.stockMinimoMax}.`,
+      );
     }
-    if (!(stockInicial >= 0)) return setError("El stock inicial es un número entero, 0 o más.");
+    if (!(stockInicial >= 0))
+      return setError("El stock inicial es un número entero, 0 o más.");
 
     setEnviando(true);
     setError(null);
@@ -317,7 +392,7 @@ function VarianteForm({
             sku,
             precio,
             ...(puedeVerCostos ? { costo: costo ?? null } : {}),
-            stockMinimo,
+            ...(stockMinimo !== undefined ? { stockMinimo } : {}),
             activa: datos.get("activa") === "on",
           })
         : await agregarVariante(token, productoId, {
@@ -325,7 +400,7 @@ function VarianteForm({
             sku: sku || undefined,
             precio,
             costo,
-            stockMinimo,
+            ...(stockMinimo !== undefined ? { stockMinimo } : {}),
             stockInicial: stockInicial > 0 ? stockInicial : undefined,
           });
       onGuardado(producto, nombre);
@@ -333,7 +408,9 @@ function VarianteForm({
       setError(
         mensajeDeError(
           e,
-          editando ? "Tu rol no permite editar variantes." : "Tu rol no permite agregar variantes.",
+          editando
+            ? "Tu rol no permite editar variantes."
+            : "Tu rol no permite agregar variantes.",
           "No se pudo guardar la variante. Verificá la conexión e intentá de nuevo.",
         ),
       );
@@ -343,7 +420,11 @@ function VarianteForm({
   }
 
   return (
-    <form className="client-form" onSubmit={(e) => void onSubmit(e)} aria-label={titulo}>
+    <form
+      className="client-form"
+      onSubmit={(e) => void onSubmit(e)}
+      aria-label={titulo}
+    >
       <h3 className="client-form-title">{titulo}</h3>
       <div className="form-grid">
         <div className="field">
@@ -358,7 +439,9 @@ function VarianteForm({
           />
         </div>
         <div className="field">
-          <label htmlFor="variante-sku">{editando ? "SKU" : "SKU (opcional)"}</label>
+          <label htmlFor="variante-sku">
+            {editando ? "SKU" : "SKU (opcional)"}
+          </label>
           <input
             id="variante-sku"
             name="sku"
@@ -367,26 +450,41 @@ function VarianteForm({
             autoComplete="off"
             spellCheck={false}
             defaultValue={inicial?.sku}
-            placeholder={editando ? undefined : "Si lo dejás vacío se genera solo"}
+            placeholder={
+              editando ? undefined : "Si lo dejás vacío se genera solo"
+            }
           />
         </div>
-        <CampoMonto id="variante-precio" etiqueta="Precio" valor={precioTexto} onCambio={setPrecioTexto} requerido />
+        <CampoMonto
+          id="variante-precio"
+          etiqueta="Precio"
+          valor={precioTexto}
+          onCambio={setPrecioTexto}
+          requerido
+        />
         {puedeVerCostos && (
-          <CampoMonto id="variante-costo" etiqueta="Costo (opcional)" valor={costoTexto} onCambio={setCostoTexto} />
-        )}
-        <div className="field">
-          <label htmlFor="variante-minimo">Stock mínimo</label>
-          <input
-            id="variante-minimo"
-            name="stockMinimo"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={LIMITES.stockMinimoMax}
-            step={1}
-            defaultValue={inicial?.stockMinimo ?? 0}
+          <CampoMonto
+            id="variante-costo"
+            etiqueta="Costo (opcional)"
+            valor={costoTexto}
+            onCambio={setCostoTexto}
           />
-        </div>
+        )}
+        {puedeStockMinimo && (
+          <div className="field">
+            <label htmlFor="variante-minimo">Stock mínimo</label>
+            <input
+              id="variante-minimo"
+              name="stockMinimo"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={LIMITES.stockMinimoMax}
+              step={1}
+              defaultValue={inicial?.stockMinimo ?? 0}
+            />
+          </div>
+        )}
         {!editando && (
           <div className="field">
             <label htmlFor="variante-stock-inicial">Stock inicial</label>
@@ -404,13 +502,21 @@ function VarianteForm({
         {editando && (
           <div className="field">
             <label className="chip">
-              <input type="checkbox" name="activa" defaultChecked={inicial.activa} />
+              <input
+                type="checkbox"
+                name="activa"
+                defaultChecked={inicial.activa}
+              />
               <span>Activa</span>
             </label>
           </div>
         )}
       </div>
-      {editando && <p className="client-meta">El stock no se edita acá: usá &quot;Mover stock&quot;.</p>}
+      {editando && (
+        <p className="client-meta">
+          El stock no se edita acá: usá &quot;Mover stock&quot;.
+        </p>
+      )}
 
       {error && (
         <p className="form-error" role="alert">
@@ -420,7 +526,11 @@ function VarianteForm({
 
       <div className="form-actions">
         <button type="submit" className="btn" disabled={enviando}>
-          {enviando ? "Guardando…" : editando ? "Guardar cambios" : "Guardar variante"}
+          {enviando
+            ? "Guardando…"
+            : editando
+              ? "Guardar cambios"
+              : "Guardar variante"}
         </button>
         <button type="button" className="btn btn-quiet" onClick={onCancelar}>
           Cancelar
@@ -469,7 +579,9 @@ function MoverStock({
 
   const cantidad = entero(cantidadTexto);
   const cantidadValida = cantidad > 0;
-  const resultante = cantidadValida ? variante.stockActual + signoDeMovimiento(tipo) * cantidad : null;
+  const resultante = cantidadValida
+    ? variante.stockActual + signoDeMovimiento(tipo) * cantidad
+    : null;
   const conMotivo = exigeMotivo(tipo);
   const conCosto = tipo === "ingreso" && puedeVerCostos;
 
@@ -477,35 +589,65 @@ function MoverStock({
     if (!user) return;
     const textoMotivo = motivo.trim();
     const costo = conCosto ? parsearMonto(costoTexto) : undefined;
-    if (!cantidadValida) return setError("La cantidad tiene que ser un número entero mayor a cero.");
+    if (!cantidadValida)
+      return setError(
+        "La cantidad tiene que ser un número entero mayor a cero.",
+      );
     if (resultante !== null && resultante < 0) {
-      return setError(`No alcanza el stock: hay ${unidades(variante.stockActual)}.`);
+      return setError(
+        `No alcanza el stock: hay ${unidades(variante.stockActual)}.`,
+      );
     }
     if (conMotivo && textoMotivo.length < LIMITES.motivoMin) {
-      return setError(`En un ajuste el motivo es obligatorio (de ${LIMITES.motivoMin} a ${LIMITES.motivoMax} caracteres).`);
+      return setError(
+        `En un ajuste el motivo es obligatorio (de ${LIMITES.motivoMin} a ${LIMITES.motivoMax} caracteres).`,
+      );
     }
-    if (textoMotivo.length > LIMITES.motivoMax) return setError(`El motivo admite hasta ${LIMITES.motivoMax} caracteres.`);
+    if (textoMotivo.length > LIMITES.motivoMax)
+      return setError(
+        `El motivo admite hasta ${LIMITES.motivoMax} caracteres.`,
+      );
     if (costo !== undefined && (!(costo > 0) || !montoEnRango(costo))) {
-      return setError(`El costo unitario tiene que ser mayor a cero, ${MENSAJE_MONTO}.`);
+      return setError(
+        `El costo unitario tiene que ser mayor a cero, ${MENSAJE_MONTO}.`,
+      );
     }
 
     setEnviando(true);
     setError(null);
     try {
-      const producto = await registrarMovimiento(await user.getIdToken(), productoId, variante.id, {
-        tipo,
-        cantidad,
-        motivo: textoMotivo || undefined,
-        costoUnitario: costo,
-      });
-      const actualizada = Array.isArray(producto?.variantes) ? producto.variantes.find((v) => v.id === variante.id) : undefined;
-      onRegistrado(producto, actualizada?.stockActual ?? resultante ?? variante.stockActual);
+      const producto = await registrarMovimiento(
+        await user.getIdToken(),
+        productoId,
+        variante.id,
+        {
+          tipo,
+          cantidad,
+          motivo: textoMotivo || undefined,
+          costoUnitario: costo,
+        },
+      );
+      const actualizada = Array.isArray(producto?.variantes)
+        ? producto.variantes.find((v) => v.id === variante.id)
+        : undefined;
+      onRegistrado(
+        producto,
+        actualizada?.stockActual ?? resultante ?? variante.stockActual,
+      );
     } catch (e) {
       if (e instanceof ApiError && e.problem?.codigo === "stock_insuficiente") {
-        setError("No hay stock suficiente para ese movimiento: el stock cambió mientras tanto. Revisá el stock actual e intentá de nuevo.");
+        setError(
+          "No hay stock suficiente para ese movimiento: el stock cambió mientras tanto. Revisá el stock actual e intentá de nuevo.",
+        );
         onDesactualizado();
       } else {
-        setError(mensajeDeError(e, "Tu rol no permite registrar movimientos de stock.", "No se pudo registrar el movimiento. Intentá de nuevo."));
+        setError(
+          mensajeDeError(
+            e,
+            "Tu rol no permite registrar movimientos de stock.",
+            "No se pudo registrar el movimiento. Intentá de nuevo.",
+          ),
+        );
       }
     } finally {
       setEnviando(false);
@@ -557,14 +699,18 @@ function MoverStock({
           />
         </div>
         <div className="field field-wide">
-          <label htmlFor="movimiento-motivo">{conMotivo ? "Motivo" : "Motivo (opcional)"}</label>
+          <label htmlFor="movimiento-motivo">
+            {conMotivo ? "Motivo" : "Motivo (opcional)"}
+          </label>
           <input
             id="movimiento-motivo"
             value={motivo}
             maxLength={LIMITES.motivoMax}
             required={conMotivo}
             disabled={enviando}
-            placeholder={conMotivo ? "Ej.: conteo de inventario, unidad dañada" : undefined}
+            placeholder={
+              conMotivo ? "Ej.: conteo de inventario, unidad dañada" : undefined
+            }
             onChange={(e) => {
               setError(null);
               setMotivo(e.target.value);
@@ -587,11 +733,14 @@ function MoverStock({
 
       <p className="list-count" aria-live="polite">
         Stock actual: {unidades(variante.stockActual)}
-        {resultante !== null && resultante >= 0 && <> · queda en {unidades(resultante)}</>}
+        {resultante !== null && resultante >= 0 && (
+          <> · queda en {unidades(resultante)}</>
+        )}
       </p>
       {resultante !== null && resultante < 0 && !error && (
         <p className="form-error">
-          No alcanza el stock: hay {unidades(variante.stockActual)}. Bajá la cantidad o registrá primero un ingreso.
+          No alcanza el stock: hay {unidades(variante.stockActual)}. Bajá la
+          cantidad o registrá primero un ingreso.
         </p>
       )}
 
@@ -631,11 +780,26 @@ function MovimientosDeVariante({
     const controller = new AbortController();
     user
       .getIdToken()
-      .then((t) => listarMovimientos(t, productoId, variante.id, page, controller.signal, lecturas))
+      .then((t) =>
+        listarMovimientos(
+          t,
+          productoId,
+          variante.id,
+          page,
+          controller.signal,
+          lecturas,
+        ),
+      )
       .then((pagina) => setEstado({ clave: page, kind: "listo", pagina }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setEstado({ clave: page, kind: error instanceof ApiError && error.status === 403 ? "sinPermiso" : "error" });
+        setEstado({
+          clave: page,
+          kind:
+            error instanceof ApiError && error.status === 403
+              ? "sinPermiso"
+              : "error",
+        });
       });
     return () => controller.abort();
   }, [user, productoId, variante.id, page, lecturas]);
@@ -643,10 +807,17 @@ function MovimientosDeVariante({
   const pagina = estado?.kind === "listo" ? estado.pagina : null;
 
   return (
-    <section aria-label={`Movimientos de ${variante.nombre}`} className="client-form">
+    <section
+      aria-label={`Movimientos de ${variante.nombre}`}
+      className="client-form"
+    >
       <div className="section-head">
         <h3 className="client-form-title">Movimientos de {variante.nombre}</h3>
-        <button type="button" className="btn btn-quiet btn-small" onClick={onCerrar}>
+        <button
+          type="button"
+          className="btn btn-quiet btn-small"
+          onClick={onCerrar}
+        >
           Cerrar
         </button>
       </div>
@@ -676,7 +847,8 @@ function MovimientosDeVariante({
               <li key={m.id} className="history-item">
                 <p className="history-head">
                   <strong>
-                    {nombreDeTipoDeMovimiento(m.tipo)} {signoDeMovimiento(m.tipo) < 0 ? "−" : "+"}
+                    {nombreDeTipoDeMovimiento(m.tipo)}{" "}
+                    {signoDeMovimiento(m.tipo) < 0 ? "−" : "+"}
                     {m.cantidad}
                   </strong>
                   <span className="client-meta">
@@ -688,7 +860,9 @@ function MovimientosDeVariante({
                 {(m.motivo || m.costoUnitario !== null) && (
                   <ul className="history-changes">
                     {m.motivo && <li>{m.motivo}</li>}
-                    {m.costoUnitario !== null && <li>Costo unitario: {formatearMonto(m.costoUnitario)}</li>}
+                    {m.costoUnitario !== null && (
+                      <li>Costo unitario: {formatearMonto(m.costoUnitario)}</li>
+                    )}
                   </ul>
                 )}
               </li>
@@ -697,7 +871,10 @@ function MovimientosDeVariante({
         ))}
 
       {pagina && pagina.totalPages > 1 && (
-        <nav className="pager" aria-label={`Páginas de movimientos de ${variante.nombre}`}>
+        <nav
+          className="pager"
+          aria-label={`Páginas de movimientos de ${variante.nombre}`}
+        >
           <button
             type="button"
             className="btn btn-quiet"

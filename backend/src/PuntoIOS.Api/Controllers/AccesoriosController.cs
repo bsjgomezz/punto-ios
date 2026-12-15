@@ -33,7 +33,7 @@ public sealed record CambiarEstadoProductoRequest(string? Estado);
 
 /// <summary>
 /// Variante nueva. <c>Sku</c>: opcional (si falta se genera ACC-000001…). <c>Precio</c>: en pesos, mayor a cero.
-/// <c>Costo</c>: opcional, exige accesorios.ver_costos. <c>StockMinimo</c>: 0 a 9999 (por defecto 0).
+/// <c>Costo</c>: opcional, exige accesorios.ver_costos. <c>StockMinimo</c>: 0 a 9999 (por defecto 0), exige accesorios.stock_minimo.
 /// <c>StockInicial</c>: mayor a cero registra un ingreso "Stock inicial".
 /// </summary>
 public sealed record AgregarVarianteRequest(
@@ -46,7 +46,7 @@ public sealed record AgregarVarianteRequest(
 
 /// <summary>
 /// Edición de una variante (sin stock: el stock solo cambia con movimientos). <c>Sku</c> vacío deja el actual;
-/// <c>Costo</c> solo se aplica con accesorios.ver_costos; <c>StockMinimo</c> y <c>Activa</c> null dejan los actuales.
+/// <c>Costo</c> solo se aplica con accesorios.ver_costos; <c>StockMinimo</c> (exige accesorios.stock_minimo) y <c>Activa</c> null dejan los actuales.
 /// </summary>
 public sealed record ActualizarVarianteRequest(
     string? Nombre,

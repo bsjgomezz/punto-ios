@@ -11,34 +11,55 @@ import {
   actualizarAccesorio,
   cambiarEstadoDeAccesorio,
   obtenerAccesorio,
+  PERMISO_STOCK_MINIMO,
   transicionesDesde,
   type Producto,
 } from "./api";
 import { AccesorioForm } from "./accesorio-form";
 import { FotosAccesorio } from "./fotos-accesorio";
-import { SECCION_ACCESORIOS, accionesDe, etiquetaDeTransicion, nombreDeEstadoEnSeccion, type SeccionDeProductos } from "./seccion";
+import {
+  SECCION_ACCESORIOS,
+  accionesDe,
+  etiquetaDeTransicion,
+  nombreDeEstadoEnSeccion,
+  type SeccionDeProductos,
+} from "./seccion";
 import { VariantesAccesorio } from "./variantes";
 
-type Datos = { kind: "listo"; producto: Producto } | { kind: "noEncontrado" } | { kind: "sinPermiso" } | { kind: "error" };
+type Datos =
+  | { kind: "listo"; producto: Producto }
+  | { kind: "noEncontrado" }
+  | { kind: "sinPermiso" }
+  | { kind: "error" };
 
-const formatoFecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" });
+const formatoFecha = new Intl.DateTimeFormat("es-AR", {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 
 function fecha(iso: string) {
   const f = new Date(iso);
   return Number.isNaN(f.getTime()) ? iso : formatoFecha.format(f);
 }
 
-function mensajeDeErrorDeEstado(error: unknown, singular: string, publicalo: string): string {
-  if (error instanceof ApiError && error.status === 403) return `Tu rol no permite cambiar el estado del ${singular}.`;
+function mensajeDeErrorDeEstado(
+  error: unknown,
+  singular: string,
+  publicalo: string,
+): string {
+  if (error instanceof ApiError && error.status === 403)
+    return `Tu rol no permite cambiar el estado del ${singular}.`;
   const codigo = error instanceof ApiError ? error.problem?.codigo : undefined;
-  if (codigo === "faltan_fotos") return `Falta al menos una foto: agregala en "Fotos" y después ${publicalo}.`;
+  if (codigo === "faltan_fotos")
+    return `Falta al menos una foto: agregala en "Fotos" y después ${publicalo}.`;
   if (codigo === "faltan_variantes") {
     return `Falta al menos una variante activa con precio: agregala en "Variantes" y después ${publicalo}.`;
   }
   if (codigo === "transicion_invalida") {
     return `Ese cambio de estado ya no es posible: el ${singular} cambió mientras tanto. Actualizamos la ficha.`;
   }
-  if (error instanceof ApiError && error.problem?.title) return error.problem.title;
+  if (error instanceof ApiError && error.problem?.title)
+    return error.problem.title;
   return "No se pudo cambiar el estado. Intentá de nuevo.";
 }
 
@@ -46,13 +67,21 @@ function mensajeDeErrorDeEstado(error: unknown, singular: string, publicalo: str
  * Ficha de un accesorio (o de un repuesto, según `seccion`): datos con las fotos al lado de los modelos, variantes con
  * su stock y, al final, el estado.
  */
-export function AccesorioDetalle({ id, seccion = SECCION_ACCESORIOS }: { id: string; seccion?: SeccionDeProductos }) {
+export function AccesorioDetalle({
+  id,
+  seccion = SECCION_ACCESORIOS,
+}: {
+  id: string;
+  seccion?: SeccionDeProductos;
+}) {
   const { user } = useAuth();
   const me = useMe();
   const permisos = me.kind === "listo" ? me.me.permisos : [];
   const puedeGestionar = permisos.includes(seccion.permisos.gestionar);
   const puedeMoverStock = permisos.includes(seccion.permisos.stock);
   const puedeVerCostos = permisos.includes(seccion.permisos.verCostos);
+  // El stock mínimo lo configuran Administrador, Admin2 y Gestión; el resto solo ve el aviso de stock bajo.
+  const puedeStockMinimo = permisos.includes(PERMISO_STOCK_MINIMO);
   const { singular, plural } = seccion;
 
   const [recarga, setRecarga] = useState(0);
@@ -77,8 +106,10 @@ export function AccesorioDetalle({ id, seccion = SECCION_ACCESORIOS }: { id: str
       .then((producto) => setDatos({ kind: "listo", producto }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        if (error instanceof ApiError && error.status === 404) setDatos({ kind: "noEncontrado" });
-        else if (error instanceof ApiError && error.status === 403) setDatos({ kind: "sinPermiso" });
+        if (error instanceof ApiError && error.status === 404)
+          setDatos({ kind: "noEncontrado" });
+        else if (error instanceof ApiError && error.status === 403)
+          setDatos({ kind: "sinPermiso" });
         else setDatos({ kind: "error" });
       });
 
@@ -89,7 +120,12 @@ export function AccesorioDetalle({ id, seccion = SECCION_ACCESORIOS }: { id: str
 
   /** Muestra la ficha que devolvió el backend; si no vino completa, la vuelve a pedir. */
   function aplicar(producto: Producto | undefined) {
-    if (producto && Array.isArray(producto.variantes) && Array.isArray(producto.fotos)) setDatos({ kind: "listo", producto });
+    if (
+      producto &&
+      Array.isArray(producto.variantes) &&
+      Array.isArray(producto.fotos)
+    )
+      setDatos({ kind: "listo", producto });
     else recargar();
   }
 
@@ -101,12 +137,20 @@ export function AccesorioDetalle({ id, seccion = SECCION_ACCESORIOS }: { id: str
     try {
       await cambiarEstadoDeAccesorio(await user.getIdToken(), id, estado);
       setConfirmandoArchivar(false);
-      setMensaje(`Estado actualizado: ${nombreDeEstadoEnSeccion(seccion, estado)}.`);
+      setMensaje(
+        `Estado actualizado: ${nombreDeEstadoEnSeccion(seccion, estado)}.`,
+      );
       recargar();
     } catch (error) {
       setConfirmandoArchivar(false);
-      setErrorEstado(mensajeDeErrorDeEstado(error, singular, accionesDe(seccion).publicalo));
-      if (error instanceof ApiError && error.problem?.codigo === "transicion_invalida") recargar();
+      setErrorEstado(
+        mensajeDeErrorDeEstado(error, singular, accionesDe(seccion).publicalo),
+      );
+      if (
+        error instanceof ApiError &&
+        error.problem?.codigo === "transicion_invalida"
+      )
+        recargar();
     } finally {
       setCambiandoEstado(false);
     }
@@ -118,7 +162,9 @@ export function AccesorioDetalle({ id, seccion = SECCION_ACCESORIOS }: { id: str
   // Un repuesto no se ve en la tienda: publicarlo no exige foto (S29a).
   const exigeFoto = producto?.tipo !== "repuesto";
   const faltanFotos = (producto?.fotos.length ?? 0) === 0;
-  const faltanVariantes = !producto?.variantes.some((v) => v.activa && v.precio > 0);
+  const faltanVariantes = !producto?.variantes.some(
+    (v) => v.activa && v.precio > 0,
+  );
 
   const fotos = producto ? (
     <FotosAccesorio
@@ -130,7 +176,12 @@ export function AccesorioDetalle({ id, seccion = SECCION_ACCESORIOS }: { id: str
       onCambio={recargar}
       onOrdenadas={(fotosOrdenadas) =>
         setDatos((actual) =>
-          actual?.kind === "listo" ? { ...actual, producto: { ...actual.producto, fotos: fotosOrdenadas } } : actual,
+          actual?.kind === "listo"
+            ? {
+                ...actual,
+                producto: { ...actual.producto, fotos: fotosOrdenadas },
+              }
+            : actual,
         )
       }
     />
@@ -160,7 +211,8 @@ export function AccesorioDetalle({ id, seccion = SECCION_ACCESORIOS }: { id: str
       )}
       {datos?.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo cargar el {singular}. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo cargar el {singular}. Verificá que el backend esté
+          corriendo e intentá de nuevo.
         </p>
       )}
       {!datos && (
@@ -194,14 +246,19 @@ export function AccesorioDetalle({ id, seccion = SECCION_ACCESORIOS }: { id: str
               guardar={(t, d) => actualizarAccesorio(t, id, d)}
               onGuardado={(actualizado) => {
                 setEditando(false);
-                setMensaje(`Cambios guardados: ${actualizado.nombre ?? producto.nombre}.`);
+                setMensaje(
+                  `Cambios guardados: ${actualizado.nombre ?? producto.nombre}.`,
+                );
                 aplicar(actualizado);
               }}
               onCancelar={() => setEditando(false)}
               junto={fotos}
             />
           ) : (
-            <section aria-label={`Datos del ${singular}`} className="client-form">
+            <section
+              aria-label={`Datos del ${singular}`}
+              className="client-form"
+            >
               <div className="section-head">
                 <h2 className="client-form-title">Datos</h2>
                 {puedeGestionar && !archivado && (
@@ -254,7 +311,11 @@ export function AccesorioDetalle({ id, seccion = SECCION_ACCESORIOS }: { id: str
                 </div>
                 {fotos}
               </div>
-              {puedeGestionar && archivado && <p className="list-count">Un {singular} archivado no se puede editar.</p>}
+              {puedeGestionar && archivado && (
+                <p className="list-count">
+                  Un {singular} archivado no se puede editar.
+                </p>
+              )}
             </section>
           )}
 
@@ -263,28 +324,39 @@ export function AccesorioDetalle({ id, seccion = SECCION_ACCESORIOS }: { id: str
             puedeGestionar={puedeGestionar && !archivado}
             puedeMoverStock={puedeMoverStock && !archivado}
             puedeVerCostos={puedeVerCostos}
+            puedeStockMinimo={puedeStockMinimo}
             singular={singular}
             lecturas={seccion.lecturas}
             onProducto={aplicar}
             onRecargar={recargar}
           />
 
-          <section aria-label={`Estado del ${singular}`} className="client-form">
+          <section
+            aria-label={`Estado del ${singular}`}
+            className="client-form"
+          >
             <h2 className="client-form-title">Estado</h2>
             {transiciones.includes("publicado") && (
-              <ul className="requisitos" aria-label={accionesDe(seccion).paraPublicarlo}>
+              <ul
+                className="requisitos"
+                aria-label={accionesDe(seccion).paraPublicarlo}
+              >
                 {exigeFoto && (
                   <li data-ok={!faltanFotos || undefined}>
                     {faltanFotos ? "Falta al menos una foto" : "Tiene foto"}
                   </li>
                 )}
                 <li data-ok={!faltanVariantes || undefined}>
-                  {faltanVariantes ? "Falta una variante activa con precio" : "Tiene una variante activa con precio"}
+                  {faltanVariantes
+                    ? "Falta una variante activa con precio"
+                    : "Tiene una variante activa con precio"}
                 </li>
               </ul>
             )}
             {archivado ? (
-              <p className="list-count">Archivado: es definitivo, ya no se puede publicar ni editar.</p>
+              <p className="list-count">
+                Archivado: es definitivo, ya no se puede publicar ni editar.
+              </p>
             ) : (
               puedeGestionar &&
               !confirmandoArchivar && (
@@ -293,7 +365,9 @@ export function AccesorioDetalle({ id, seccion = SECCION_ACCESORIOS }: { id: str
                     <button
                       key={hacia}
                       type="button"
-                      className={hacia === "publicado" ? "btn" : "btn btn-quiet"}
+                      className={
+                        hacia === "publicado" ? "btn" : "btn btn-quiet"
+                      }
                       disabled={cambiandoEstado}
                       onClick={() => {
                         if (hacia === "archivado") {

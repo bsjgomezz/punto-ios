@@ -35,6 +35,7 @@ export const NOMBRES_DE_PERMISO: Record<string, string> = {
   "accesorios.gestionar": "Cargar y editar accesorios, sus variantes y fotos",
   "accesorios.stock": "Registrar ingresos y ajustes de stock",
   "accesorios.ver_costos": "Ver y cargar el costo de los accesorios",
+  "accesorios.stock_minimo": "Ver y cambiar el stock mínimo de accesorios y repuestos (sin el permiso solo se ve si hay stock bajo)",
   "pedidos.ver": "Ver los pedidos de la tienda",
   "pedidos.gestionar": "Preparar, entregar y cancelar pedidos",
 };

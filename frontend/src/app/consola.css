@@ -154,16 +154,26 @@ body:not(:has(.cat-pagina)) {
   top: 0;
   z-index: 20;
   padding-block: 0.75rem;
-  /* Pantalla completa sin desbordar: la sombra pinta a los costados y el clip-path la recorta en alto. */
+}
+
+/* Fondo a pantalla completa sin desbordar: la sombra pinta a los costados y el clip-path la recorta en alto. Va en
+   una capa aparte: con el clip-path en el encabezado, la bandeja de notificaciones (que baja de él) quedaba cortada. */
+.panel-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background: rgb(12 10 20 / 0.9);
   box-shadow: 0 0 0 100vmax rgb(12 10 20 / 0.9), 0 1px 0 100vmax rgb(74 61 107 / 0.45);
   clip-path: inset(0 -100vmax);
+  pointer-events: none;
 }
 
 /* En el celular el encabezado ocupa dos o tres renglones: que no quede pegado tapando la pantalla. */
 @media (max-width: 640px) {
   .panel-head {
-    position: static;
+    /* relative y no static: el fondo (::before) se ubica respecto del encabezado. */
+    position: relative;
   }
 
   .orden-row {
@@ -500,4 +510,43 @@ html[data-animaciones="off"] .btn:active:not(:disabled) {
 }
 @media (max-width: 520px) {
   .compra-row { grid-template-columns: minmax(0, 1fr) auto; }
+}
+
+/* S30a: repuestos reservados de una orden. Reservada ámbar, faltante rojo, consumida verde, liberada gris. */
+.reserva-chip { font-size: 0.85rem; }
+.estado-chip.reserva-chip[data-estado="reservada"] { --chip: #e8b04a; }
+.estado-chip.reserva-chip[data-estado="faltante"] { --chip: #ff6b7d; }
+.estado-chip.reserva-chip[data-estado="consumida"] { --chip: #3ccf7a; }
+.estado-chip.reserva-chip[data-estado="liberada"] { --chip: #7d7889; box-shadow: none; }
+
+.repuestos-reservados {
+  margin-top: 0.75rem;
+}
+
+/* Editor del presupuesto: repuesto del stock elegido, cantidad y explicación del precio. */
+.presupuesto-stock-elegido {
+  align-self: center;
+  font-weight: 600;
+}
+
+.presupuesto-cantidad {
+  width: 5rem;
+}
+
+.presupuesto-precio {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.presupuesto-buscador .client-list {
+  margin-top: 0.4rem;
+}
+
+.ajustes-presupuesto {
+  margin-top: 1.5rem;
+}
+
+.ajustes-presupuesto > summary {
+  cursor: pointer;
+  font-weight: 600;
 }

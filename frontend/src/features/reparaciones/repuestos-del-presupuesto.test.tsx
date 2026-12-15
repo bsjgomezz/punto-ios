@@ -1,0 +1,333 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => {
+  const getIdToken = vi.fn();
+  // Referencia estable, como el `user` real del AuthProvider.
+  return { getIdToken, user: { email: "a@b.com", getIdToken } };
+});
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+vi.mock("@/features/auth/auth-provider", () => ({
+  useAuth: () => ({ user: mocks.user, signOut: vi.fn() }),
+}));
+
+import { formatearMonto, type AjustesDePresupuesto } from "./api";
+import { OrdenDetalle } from "./orden-detalle";
+import { AjustesDePrecio, RepuestosReservados } from "./repuestos-del-presupuesto";
+
+const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
+const montoEnPantalla = (monto: number) => formatearMonto(monto).replace(/\s/g, " ");
+
+const orden = {
+  id: "o1",
+  numero: 25,
+  estado: "diagnosticando",
+  cliente: { id: "c1", nombre: "Ana", apellido: "Pérez", telefono: "3498 111111" },
+  equipo: {
+    id: "d1",
+    clienteId: "c1",
+    marca: "Apple",
+    modelo: "iPhone 13",
+    almacenamiento: null,
+    color: null,
+    imeiSerieEnmascarado: null,
+    observaciones: null,
+    creadoEn: "2026-11-07T12:00:00Z",
+  },
+  problemaInformado: "Pantalla rota",
+  tiposReparacion: ["pantalla"],
+  otroTipoDescripcion: null,
+  tecnico: null,
+  fechaEstimadaEntrega: null,
+  desbloqueoTipo: null,
+  creadoPor: "Recepción 1",
+  creadoEn: "2026-11-07T12:00:00Z",
+  presupuestoVigente: null,
+};
+
+const me = (permisos: string[]) => ({
+  uid: "u",
+  email: "a@b.com",
+  emailVerificado: true,
+  nombre: null,
+  usuarioId: "id",
+  rol: "Técnico",
+  permisos,
+});
+
+const AJUSTES: AjustesDePresupuesto = {
+  multiplicadorRepuesto: 2,
+  manoDeObraBase: 20000,
+  bloqueado: false,
+  actualizadoPor: null,
+  actualizadoEn: null,
+};
+
+/** Un repuesto en la sección Repuestos con dos variantes (una inactiva, que no se ofrece). */
+const PANTALLA = {
+  id: "r1",
+  tipo: "repuesto",
+  tipoNombre: "Repuesto",
+  nombre: "Pantalla iPhone 13",
+  marca: "Genérica",
+  estado: "publicado",
+  fotos: [],
+  variantes: [
+    {
+      id: "var1",
+      nombre: "OLED",
+      sku: "ACC-000010",
+      precio: 50000,
+      costo: 15000,
+      stockActual: 3,
+      stockReservado: 1,
+      disponible: 2,
+      stockMinimo: 0,
+      activa: true,
+      stockBajo: false,
+    },
+    {
+      id: "var2",
+      nombre: "Incell",
+      sku: "ACC-000011",
+      precio: 30000,
+      costo: 9000,
+      stockActual: 5,
+      stockReservado: 0,
+      disponible: 5,
+      stockMinimo: 0,
+      activa: false,
+      stockBajo: false,
+    },
+  ],
+};
+
+/** API de la ficha con ajustes, búsqueda de repuestos y el POST del presupuesto que responde la orden actualizada. */
+function stubApi(ajustes: AjustesDePresupuesto = AJUSTES, ordenInicial: unknown = orden) {
+  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url, init) => {
+    if (url.includes("/api/v1/me")) return Promise.resolve(json(me(["reparaciones.ver", "presupuestos.gestionar"])));
+    if (url.includes("/presupuesto/ajustes")) return Promise.resolve(json(ajustes));
+    if (url.match(/\/api\/v1\/repuestos\/r1$/)) return Promise.resolve(json(PANTALLA));
+    if (url.includes("/api/v1/repuestos")) {
+      return Promise.resolve(json({ items: [{ ...PANTALLA, cantidadVariantes: 2 }], page: 1, pageSize: 5, totalCount: 1 }));
+    }
+    if (init?.method === "POST" && url.endsWith("/presupuestos")) {
+      return Promise.resolve(json({ ...orden, estado: "esperando_aprobacion" }));
+    }
+    if (url.endsWith("/presupuestos")) return Promise.resolve(json([]));
+    if (url.includes("/historial")) return Promise.resolve(json({ items: [] }));
+    if (url.endsWith("/fotos")) return Promise.resolve(json([]));
+    return Promise.resolve(json(ordenInicial));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const postDePresupuesto = (fetchMock: ReturnType<typeof stubApi>) =>
+  fetchMock.mock.calls.find(([url, init]) => init?.method === "POST" && url.endsWith("/reparaciones/o1/presupuestos"));
+
+async function abrirCrear() {
+  fireEvent.click(await screen.findByRole("button", { name: "Crear presupuesto" }));
+  return within(screen.getByRole("group", { name: "Crear presupuesto" }));
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+});
+
+describe("presupuesto con repuestos del stock (S30a)", () => {
+  it("busca un repuesto del stock, muestra lo disponible y el precio sugerido, y lo manda con variante y cantidad", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi();
+    render(<OrdenDetalle id="o1" />);
+
+    const form = await abrirCrear();
+    fireEvent.click(form.getByRole("button", { name: "Agregar ítem" }));
+    const item2 = within(form.getByRole("group", { name: "Ítem 2" }));
+    fireEvent.change(item2.getByRole("combobox", { name: "Tipo" }), { target: { value: "repuesto" } });
+    fireEvent.change(item2.getByRole("combobox", { name: "Origen del repuesto" }), { target: { value: "stock" } });
+
+    fireEvent.change(item2.getByRole("searchbox", { name: "Buscar repuesto del stock" }), { target: { value: "iphone 13" } });
+    fireEvent.click(item2.getByRole("button", { name: "Buscar" }));
+
+    const resultados = within(await item2.findByRole("list", { name: "Repuestos del stock encontrados" }));
+    expect(resultados.getByText(/disponible 2/)).toBeInTheDocument();
+    // La variante inactiva no se ofrece.
+    expect(resultados.queryByText(/Incell/)).not.toBeInTheDocument();
+    fireEvent.click(resultados.getByRole("button", { name: "Elegir Pantalla iPhone 13 · OLED" }));
+
+    expect(item2.getByText("Pantalla iPhone 13 · OLED")).toBeInTheDocument();
+    fireEvent.change(item2.getByRole("spinbutton", { name: "Cantidad" }), { target: { value: "2" } });
+    // 15.000 × 2 unidades × 2 = 60.000, más la mano de obra base de 20.000.
+    expect(item2.getByText(new RegExp(`Precio al cliente: ${montoEnPantalla(60000).replace(/\$/g, "\\$")}`))).toBeInTheDocument();
+    expect(form.getByText(montoEnPantalla(80000), { selector: "strong" })).toBeInTheDocument();
+
+    fireEvent.click(form.getByRole("button", { name: "Guardar y enviar" }));
+
+    await waitFor(() => expect(postDePresupuesto(fetchMock)).toBeDefined());
+    expect(JSON.parse(String(postDePresupuesto(fetchMock)![1]!.body))).toEqual({
+      items: [
+        { tipo: "mano_obra", monto: 20000 },
+        { tipo: "repuesto", monto: 0, varianteId: "var1", cantidad: 2 },
+      ],
+      enviar: true,
+    });
+  });
+
+  it("un repuesto del stock sin elegir lo marca en la fila y no llama a la API", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi();
+    render(<OrdenDetalle id="o1" />);
+
+    const form = await abrirCrear();
+    fireEvent.click(form.getByRole("button", { name: "Agregar ítem" }));
+    const item2 = within(form.getByRole("group", { name: "Ítem 2" }));
+    fireEvent.change(item2.getByRole("combobox", { name: "Tipo" }), { target: { value: "repuesto" } });
+    fireEvent.change(item2.getByRole("combobox", { name: "Origen del repuesto" }), { target: { value: "stock" } });
+    fireEvent.change(item2.getByRole("spinbutton", { name: "Monto" }), { target: { value: "5000" } });
+    fireEvent.click(form.getByRole("button", { name: "Guardar y enviar" }));
+
+    expect(await item2.findByText(/Falta elegir el repuesto del stock/)).toBeInTheDocument();
+    expect(postDePresupuesto(fetchMock)).toBeUndefined();
+  });
+
+  it("un repuesto a comprar con costo sugiere el precio y manda el costo", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi();
+    const proveedores = [{ id: "p1", nombre: "Repuestos Ñandú" }];
+    fetchMock.mockImplementation((url, init) => {
+      if (url.includes("/api/v1/proveedores")) return Promise.resolve(json(proveedores));
+      if (url.includes("/api/v1/me")) return Promise.resolve(json(me(["reparaciones.ver", "presupuestos.gestionar"])));
+      if (url.includes("/presupuesto/ajustes")) return Promise.resolve(json(AJUSTES));
+      if (init?.method === "POST" && url.endsWith("/presupuestos")) return Promise.resolve(json({ ...orden, estado: "esperando_aprobacion" }));
+      if (url.endsWith("/presupuestos")) return Promise.resolve(json([]));
+      if (url.includes("/historial")) return Promise.resolve(json({ items: [] }));
+      if (url.endsWith("/fotos")) return Promise.resolve(json([]));
+      return Promise.resolve(json(orden));
+    });
+    render(<OrdenDetalle id="o1" />);
+
+    const form = await abrirCrear();
+    const item1 = within(form.getByRole("group", { name: "Ítem 1" }));
+    fireEvent.change(item1.getByRole("combobox", { name: "Tipo" }), { target: { value: "repuesto" } });
+    fireEvent.change(item1.getByRole("spinbutton", { name: "Monto" }), { target: { value: "" } });
+    fireEvent.change(item1.getByRole("textbox", { name: "Descripción" }), { target: { value: "Batería" } });
+    fireEvent.change(item1.getByRole("textbox", { name: "Marca" }), { target: { value: "Genérica" } });
+    fireEvent.change(item1.getByRole("spinbutton", { name: "Costo" }), { target: { value: "8000" } });
+    const proveedor = item1.getByRole("combobox", { name: "Proveedor" });
+    fireEvent.change(proveedor, { target: { value: "nandu" } });
+    fireEvent.click(await item1.findByRole("option", { name: "Repuestos Ñandú" }));
+
+    expect(item1.getByRole("spinbutton", { name: "Monto" })).toHaveAttribute("placeholder", "16000");
+    expect(form.getByText(montoEnPantalla(16000), { selector: "strong" })).toBeInTheDocument();
+    fireEvent.click(form.getByRole("button", { name: "Guardar y enviar" }));
+
+    await waitFor(() => expect(postDePresupuesto(fetchMock)).toBeDefined());
+    expect(JSON.parse(String(postDePresupuesto(fetchMock)![1]!.body)).items).toEqual([
+      { tipo: "repuesto", descripcion: "Batería", monto: 16000, marca: "Genérica", proveedorId: "p1", costoUnitario: 8000 },
+    ]);
+  });
+
+  it("con los montos regulados no deja cambiar los montos: la mano de obra es la base", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi({ ...AJUSTES, bloqueado: true, manoDeObraBase: 25000 });
+    render(<OrdenDetalle id="o1" />);
+
+    const form = await abrirCrear();
+    const item1 = within(form.getByRole("group", { name: "Ítem 1" }));
+    await waitFor(() => expect(item1.getByRole("textbox", { name: "Monto" })).toHaveValue("25000"));
+    expect(item1.getByRole("textbox", { name: "Monto" })).toBeDisabled();
+  });
+});
+
+describe("RepuestosReservados", () => {
+  const base = { creadaEn: "2026-12-01T12:00:00Z", cerradaEn: null };
+
+  it("muestra cada reserva con su LED y avisa si falta stock", () => {
+    render(
+      <RepuestosReservados
+        reservas={[
+          { id: "a", descripcion: "Pantalla", cantidad: 1, cantidadReservada: 1, estado: "reservada", faltante: false, ...base },
+          { id: "b", descripcion: "Batería", cantidad: 3, cantidadReservada: 1, estado: "reservada", faltante: true, ...base },
+          { id: "c", descripcion: "Flex", cantidad: 1, cantidadReservada: 1, estado: "consumida", faltante: false, ...base },
+          { id: "d", descripcion: "Cámara", cantidad: 1, cantidadReservada: 0, estado: "liberada", faltante: true, ...base },
+        ]}
+      />,
+    );
+
+    const bloque = within(screen.getByRole("group", { name: "Repuestos reservados" }));
+    expect(bloque.getByText("Reservada")).toHaveAttribute("data-estado", "reservada");
+    expect(bloque.getByText("Falta stock: hay 1 de 3")).toHaveAttribute("data-estado", "faltante");
+    expect(bloque.getByText("Consumida")).toHaveAttribute("data-estado", "consumida");
+    // Una liberada ya no falta: LED gris aunque no se haya podido reservar.
+    expect(bloque.getByText("Liberada")).toHaveAttribute("data-estado", "liberada");
+    expect(bloque.getByText(/cargá la compra/)).toBeInTheDocument();
+  });
+
+  it("sin reservas no muestra nada", () => {
+    const { container } = render(<RepuestosReservados reservas={[]} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("AjustesDePrecio", () => {
+  const obtenerToken = () => Promise.resolve("t");
+
+  function stubAjustes(ajustes: AjustesDePresupuesto) {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((_url, init) =>
+      Promise.resolve(json(init?.method === "PUT" ? { ...ajustes, ...JSON.parse(String(init.body)) } : ajustes)),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("quien puede bloquear cambia los valores y prende la regulación", async () => {
+    const fetchMock = stubAjustes(AJUSTES);
+    render(<AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear />);
+
+    const multiplicador = await screen.findByLabelText("Multiplicador de los repuestos");
+    expect(multiplicador).toHaveValue(2);
+    fireEvent.change(multiplicador, { target: { value: "2.5" } });
+    fireEvent.change(screen.getByLabelText("Mano de obra base ($)"), { target: { value: "25000" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Regular yo los montos/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar ajustes" }));
+
+    expect(await screen.findByText("Ajustes guardados.")).toBeInTheDocument();
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT");
+    expect(JSON.parse(String(put![1]!.body))).toEqual({ multiplicadorRepuesto: 2.5, manoDeObraBase: 25000, bloqueado: true });
+  });
+
+  it("sin permiso de bloqueo no ofrece la regulación y no manda el bloqueo", async () => {
+    const fetchMock = stubAjustes(AJUSTES);
+    render(<AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear={false} />);
+
+    fireEvent.change(await screen.findByLabelText("Multiplicador de los repuestos"), { target: { value: "3" } });
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar ajustes" }));
+
+    await screen.findByText("Ajustes guardados.");
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT");
+    expect(JSON.parse(String(put![1]!.body))).toEqual({ multiplicadorRepuesto: 3, manoDeObraBase: 20000 });
+  });
+
+  it("con los montos regulados, quien no puede bloquear los ve sin poder cambiarlos", async () => {
+    stubAjustes({ ...AJUSTES, bloqueado: true });
+    render(<AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear={false} />);
+
+    expect(await screen.findByLabelText("Multiplicador de los repuestos")).toBeDisabled();
+    expect(screen.getByText(/Los montos están regulados/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Guardar ajustes" })).not.toBeInTheDocument();
+  });
+
+  it("un multiplicador fuera de rango no se puede guardar", async () => {
+    stubAjustes(AJUSTES);
+    render(<AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear />);
+
+    fireEvent.change(await screen.findByLabelText("Multiplicador de los repuestos"), { target: { value: "0.5" } });
+    expect(screen.getByRole("button", { name: "Guardar ajustes" })).toBeDisabled();
+  });
+});

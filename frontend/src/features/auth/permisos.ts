@@ -24,6 +24,8 @@ export const NOMBRES_DE_PERMISO: Record<string, string> = {
   "reparaciones.trabajo_tecnico": "Empezar a diagnosticar, no realizar una reparación y marcarla terminada",
   "reparaciones.cancelar": "Cancelar una orden a la espera de recibir o recibida",
   "presupuestos.gestionar": "Armar, enviar y eliminar presupuestos y registrar su aprobación o rechazo",
+  "presupuestos.ajustes": "Cambiar el multiplicador de los repuestos y la mano de obra del presupuesto mientras no estén bloqueados",
+  "presupuestos.ajustes_bloquear": "Bloquear o desbloquear los montos del presupuesto y cambiarlos siempre",
   "celulares.ver": "Ver celulares en venta",
   "celulares.gestionar": "Cargar y editar celulares en venta",
   "celulares.ver_imei": "Ver el IMEI completo de los celulares en venta",

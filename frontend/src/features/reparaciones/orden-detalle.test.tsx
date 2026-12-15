@@ -796,7 +796,9 @@ describe("OrdenDetalle", () => {
       render(<OrdenDetalle id="o1" />);
 
       const form = await abrirCrear();
-      expect(form.getByRole("button", { name: "Guardar y enviar" })).toBeDisabled();
+      // Arranca con la mano de obra base del local (S30a-bis): ya se puede guardar.
+      expect(within(form.getByRole("group", { name: "Ítem 1" })).getByRole("spinbutton", { name: "Monto" })).toHaveValue(20000);
+      expect(form.getByRole("button", { name: "Guardar y enviar" })).toBeEnabled();
 
       const item1 = within(form.getByRole("group", { name: "Ítem 1" }));
       completarRepuesto(item1);
@@ -893,7 +895,7 @@ describe("OrdenDetalle", () => {
       completarRepuesto(item1, "Pantalla", "");
       fireEvent.click(screen.getByRole("button", { name: "Guardar y enviar" }));
 
-      expect(await screen.findByRole("alert")).toHaveTextContent("Completá la marca y elegí el proveedor de cada repuesto.");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Completá lo que le falta a cada repuesto.");
       expect(item1.getByText("Falta la marca y elegir el proveedor de la lista (o agregarlo con +).")).toBeInTheDocument();
       expect(item1.getByRole("textbox", { name: "Marca" })).toHaveAttribute("aria-invalid", "true");
       expect(item1.getByRole("combobox", { name: "Proveedor" })).toHaveAttribute("aria-invalid", "true");
@@ -1063,6 +1065,10 @@ describe("OrdenDetalle", () => {
         const guardarYEnviar = form.getByRole("button", { name: "Guardar y enviar" });
         expect(guardarBorrador).toHaveClass("btn-quiet");
         expect(guardarYEnviar).toHaveClass("btn-enviar");
+        // Sin monto en la única fila no hay nada que guardar.
+        fireEvent.change(within(form.getByRole("group", { name: "Ítem 1" })).getByRole("spinbutton", { name: "Monto" }), {
+          target: { value: "" },
+        });
         expect(guardarBorrador).toBeDisabled();
 
         fireEvent.change(within(form.getByRole("group", { name: "Ítem 1" })).getByRole("spinbutton", { name: "Monto" }), {

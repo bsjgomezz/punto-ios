@@ -12,6 +12,8 @@ import { ApiError, apiGet } from "@/lib/api/client";
 import {
   AVISO_FECHA_ESTIMADA,
   CALIDADES_SUGERIDAS,
+  AJUSTES_POR_DEFECTO,
+  CANTIDAD_MAXIMA_REPUESTO,
   CHECKLIST_CATALOGO,
   ESTADOS_CON_PRESUPUESTO_EDITABLE,
   ESTADOS_ENTREGABLES,
@@ -42,6 +44,8 @@ import {
   marcarRecibido,
   noRealizar,
   nombreDeTipoItemPresupuesto,
+  obtenerAjustesDePresupuesto,
+  precioSugerido,
   nombreDeEstado,
   nombreDeGarantia,
   nombreDeMetodoDePago,
@@ -53,6 +57,7 @@ import {
   subirFoto,
   terminarReparacion,
   verDesbloqueo,
+  type AjustesDePresupuesto,
   type DatosTecnicos,
   type Foto,
   type ItemPresupuesto,
@@ -63,6 +68,7 @@ import {
   type VersionDePresupuesto,
 } from "./api";
 import { PatronDesbloqueo } from "./patron-desbloqueo";
+import { BuscadorDeRepuestoDelStock, RepuestosReservados, type RepuestoDelStock } from "./repuestos-del-presupuesto";
 
 type Registro = { id: string; accion: string; usuario: string | null; fecha: string; cambios?: CambioDeCampo[] };
 
@@ -272,104 +278,211 @@ const TIPO_MANO_DE_OBRA = "mano_obra";
 const TIPO_REPUESTO = "repuesto";
 
 /**
- * Una fila del editor de ítems del presupuesto: el monto va como string, tal cual está en el input. Descripción,
- * marca, calidad y proveedor solo se ven (y se mandan) en los repuestos: la mano de obra lleva solo el monto.
+ * Una fila del editor de ítems del presupuesto: montos, cantidad y costo van como string, tal cual están en los inputs.
+ * La mano de obra lleva solo el monto. Un repuesto es "a comprar" (descripción, marca, calidad, proveedor y costo
+ * opcional, como siempre) o "del stock" (S30a: una variante elegida y la cantidad; el resto lo pone el backend).
+ * El monto de un repuesto puede quedar vacío: entonces el precio es el sugerido (costo × cantidad × multiplicador).
  * `descripcionManoDeObra`: al editar, la descripción propia que ya tenía una mano de obra (no se ve en el formulario,
  * pero se vuelve a mandar para no perderla en la versión nueva).
  */
 type FilaPresupuesto = {
   clave: number;
   tipo: string;
+  origen: "compra" | "stock";
   descripcion: string;
   monto: string;
   marca: string;
   calidad: string;
   proveedor: ValorProveedor;
+  /** Costo unitario de un repuesto "a comprar" (opcional; obligatorio con los montos regulados). */
+  costo: string;
+  /** Repuesto del stock elegido (solo con origen "stock"). */
+  stock: RepuestoDelStock | null;
+  cantidad: string;
   descripcionManoDeObra?: string;
 };
 
 const filaVacia = (clave: number): FilaPresupuesto => ({
   clave,
   tipo: TIPOS_DE_ITEM_PRESUPUESTO[0].codigo,
+  origen: "compra",
   descripcion: "",
   monto: "",
   marca: "",
   calidad: "",
   proveedor: PROVEEDOR_VACIO,
+  costo: "",
+  stock: null,
+  cantidad: "1",
+});
+
+/** Mano de obra con el monto base del local: con la que arranca un presupuesto nuevo (se puede quitar). */
+const filaManoDeObra = (clave: number, ajustes: AjustesDePresupuesto): FilaPresupuesto => ({
+  ...filaVacia(clave),
+  tipo: TIPO_MANO_DE_OBRA,
+  monto: String(ajustes.manoDeObraBase),
 });
 
 const esManoDeObra = (fila: FilaPresupuesto) => fila.tipo === TIPO_MANO_DE_OBRA;
+const esDelStock = (fila: FilaPresupuesto) => fila.tipo === TIPO_REPUESTO && fila.origen === "stock";
 
 /**
  * Filas del formulario con los ítems de una versión, para editarla (al guardar se crea una versión nueva). El
- * proveedor queda elegido con su id y el nombre que se copió a la versión.
+ * proveedor queda elegido con su id y el nombre que se copió a la versión; un repuesto del stock queda elegido con la
+ * descripción que se copió (lo disponible no se sabe hasta buscarlo de nuevo).
  */
 function filasDeVersion(version: VersionDePresupuesto, nuevaClave: () => number): FilaPresupuesto[] {
   if (version.items.length === 0) return [filaVacia(nuevaClave())];
   const nombreManoDeObra = nombreDeTipoItemPresupuesto(TIPO_MANO_DE_OBRA);
   return version.items.map((item) => {
     const manoDeObra = item.tipo === TIPO_MANO_DE_OBRA;
+    const delStock = !manoDeObra && !!item.varianteId;
     return {
       clave: nuevaClave(),
       tipo: item.tipo,
-      descripcion: manoDeObra ? "" : item.descripcion,
+      origen: delStock ? "stock" : "compra",
+      descripcion: manoDeObra || delStock ? "" : item.descripcion,
       descripcionManoDeObra: manoDeObra && item.descripcion !== nombreManoDeObra ? item.descripcion : undefined,
       monto: String(item.monto),
-      marca: item.marca ?? "",
-      calidad: item.calidad ?? "",
+      marca: delStock ? "" : (item.marca ?? ""),
+      calidad: delStock ? "" : (item.calidad ?? ""),
       proveedor:
         item.proveedorId && item.proveedorNombre
           ? { texto: item.proveedorNombre, proveedor: { id: item.proveedorId, nombre: item.proveedorNombre } }
           : PROVEEDOR_VACIO,
+      costo: !delStock && item.costoUnitario != null ? String(item.costoUnitario) : "",
+      stock: delStock
+        ? { varianteId: item.varianteId!, nombre: item.descripcion, sku: "", disponible: null, costo: item.costoUnitario ?? null }
+        : null,
+      cantidad: String(Math.max(item.cantidad ?? 1, 1)),
     };
   });
 }
 
-const montoDeFila = (fila: FilaPresupuesto) => {
-  const monto = Number(fila.monto);
-  return fila.monto.trim() !== "" && Number.isFinite(monto) ? monto : 0;
-};
+/** Número de un campo de monto, o null si está vacío o no es un número >= 0. */
+function numeroDeCampo(texto: string): number | null {
+  if (texto.trim() === "") return null;
+  const n = Number(texto);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
 
-/** Mano de obra: alcanza con el monto. Repuesto: además la descripción (marca y proveedor se revisan al guardar). */
-const filaCompleta = (fila: FilaPresupuesto) => montoDeFila(fila) > 0 && (esManoDeObra(fila) || fila.descripcion.trim() !== "");
+/** Cantidad de un repuesto: entero de 1 a CANTIDAD_MAXIMA_REPUESTO, o null. */
+function cantidadDeFila(fila: FilaPresupuesto): number | null {
+  const n = Number(fila.cantidad);
+  return fila.cantidad.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= CANTIDAD_MAXIMA_REPUESTO ? n : null;
+}
+
+/** Costo unitario conocido del repuesto: el de la variante (del stock) o el que se cargó (a comprar). */
+function costoDeFila(fila: FilaPresupuesto): number | null {
+  if (fila.tipo !== TIPO_REPUESTO) return null;
+  return esDelStock(fila) ? (fila.stock?.costo ?? null) : numeroDeCampo(fila.costo);
+}
+
+/** Precio sugerido de un repuesto (costo × cantidad × multiplicador), o null si no se conoce el costo. */
+function sugeridoDeFila(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): number | null {
+  const costo = costoDeFila(fila);
+  if (costo === null) return null;
+  return precioSugerido(costo, esDelStock(fila) ? (cantidadDeFila(fila) ?? 1) : 1, ajustes.multiplicadorRepuesto);
+}
+
+/**
+ * Monto que se le cobra al cliente por la fila. Con los montos regulados manda la regla (el sugerido y la mano de obra
+ * base); si no, lo escrito, o el sugerido si el monto quedó vacío. 0 si todavía no se sabe.
+ */
+function montoDeFila(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): number {
+  if (ajustes.bloqueado) {
+    if (esManoDeObra(fila)) return ajustes.manoDeObraBase;
+    if (fila.tipo === TIPO_REPUESTO) return sugeridoDeFila(fila, ajustes) ?? 0;
+  }
+  return numeroDeCampo(fila.monto) ?? (fila.tipo === TIPO_REPUESTO ? (sugeridoDeFila(fila, ajustes) ?? 0) : 0);
+}
+
+/**
+ * Se puede guardar: mano de obra con monto; repuesto del stock con la variante elegida (el precio lo puede poner el
+ * backend aunque acá no se vea el costo); repuesto a comprar con descripción y un precio (escrito o sugerido).
+ */
+function filaCompleta(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): boolean {
+  if (esManoDeObra(fila)) return montoDeFila(fila, ajustes) > 0;
+  if (esDelStock(fila)) return fila.stock !== null && cantidadDeFila(fila) !== null;
+  return fila.descripcion.trim() !== "" && montoDeFila(fila, ajustes) > 0;
+}
 
 /** Fila sin nada escrito en los campos que se ven para su tipo: no se manda. */
-const filaSinDatos = (fila: FilaPresupuesto) =>
-  fila.monto.trim() === "" &&
-  (esManoDeObra(fila) || [fila.descripcion, fila.marca, fila.calidad, fila.proveedor.texto].every((t) => t.trim() === ""));
+const filaSinDatos = (fila: FilaPresupuesto) => {
+  if (esManoDeObra(fila)) return fila.monto.trim() === "";
+  if (esDelStock(fila)) return fila.stock === null && fila.monto.trim() === "";
+  return (
+    fila.monto.trim() === "" &&
+    [fila.descripcion, fila.marca, fila.calidad, fila.proveedor.texto, fila.costo].every((t) => t.trim() === "")
+  );
+};
 
-/** Lo que le falta a un repuesto para poder guardarse (marca y proveedor elegido), o null si no le falta nada. */
-function faltanteDeFila(fila: FilaPresupuesto): string | null {
+/** Lo que le falta a un repuesto para poder guardarse, o null si no le falta nada. */
+function faltanteDeFila(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): string | null {
   if (fila.tipo !== TIPO_REPUESTO || filaSinDatos(fila)) return null;
+  if (esDelStock(fila)) {
+    if (fila.stock === null) return "Falta elegir el repuesto del stock (buscalo y tocá \"Elegir\").";
+    if (cantidadDeFila(fila) === null) return `La cantidad va de 1 a ${CANTIDAD_MAXIMA_REPUESTO}.`;
+    return null;
+  }
   const sinMarca = fila.marca.trim() === "";
   const sinProveedor = fila.proveedor.proveedor === null;
   if (sinMarca && sinProveedor) return "Falta la marca y elegir el proveedor de la lista (o agregarlo con +).";
   if (sinMarca) return "Falta la marca.";
   if (sinProveedor) return "Falta elegir el proveedor de la lista (o agregarlo con +).";
+  if (ajustes.bloqueado && numeroDeCampo(fila.costo) === null) return "Con los montos regulados, cargá el costo del repuesto.";
   return null;
 }
 
 /**
  * Las filas que quedaron del todo vacías no se mandan; el resto va tal cual y lo valida el backend. La mano de obra
- * va sin descripción (el backend la guarda como "Mano de obra"), salvo la propia que ya tenía al editar.
+ * va sin descripción (el backend la guarda como "Mano de obra"), salvo la propia que ya tenía al editar. Un repuesto
+ * del stock va con monto 0 si no se escribió (o si los montos están regulados): el precio lo calcula el backend.
  */
-function itemsDeFilas(filas: FilaPresupuesto[]): NuevoItemPresupuesto[] {
+function itemsDeFilas(filas: FilaPresupuesto[], ajustes: AjustesDePresupuesto): NuevoItemPresupuesto[] {
   return filas
     .filter((f) => !filaSinDatos(f))
-    .map((f) =>
-      esManoDeObra(f)
-        ? f.descripcionManoDeObra
-          ? { tipo: f.tipo, descripcion: f.descripcionManoDeObra, monto: montoDeFila(f) }
-          : { tipo: f.tipo, monto: montoDeFila(f) }
-        : {
-            tipo: f.tipo,
-            descripcion: f.descripcion.trim(),
-            monto: montoDeFila(f),
-            marca: f.marca.trim(),
-            calidad: f.calidad.trim() || undefined,
-            proveedorId: f.proveedor.proveedor?.id,
-          },
-    );
+    .map((f): NuevoItemPresupuesto => {
+      if (esManoDeObra(f)) {
+        const monto = montoDeFila(f, ajustes);
+        return f.descripcionManoDeObra ? { tipo: f.tipo, descripcion: f.descripcionManoDeObra, monto } : { tipo: f.tipo, monto };
+      }
+      if (esDelStock(f)) {
+        return {
+          tipo: f.tipo,
+          monto: ajustes.bloqueado ? 0 : (numeroDeCampo(f.monto) ?? 0),
+          varianteId: f.stock?.varianteId,
+          cantidad: cantidadDeFila(f) ?? 1,
+        };
+      }
+      const costo = numeroDeCampo(f.costo);
+      return {
+        tipo: f.tipo,
+        descripcion: f.descripcion.trim(),
+        monto: montoDeFila(f, ajustes),
+        marca: f.marca.trim(),
+        calidad: f.calidad.trim() || undefined,
+        proveedorId: f.proveedor.proveedor?.id,
+        costoUnitario: costo ?? undefined,
+      };
+    });
+}
+
+/** Explica de dónde sale el precio al cliente de un repuesto (o que lo va a calcular el sistema). */
+function textoDePrecio(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): string {
+  const sugerido = sugeridoDeFila(fila, ajustes);
+  const costo = costoDeFila(fila);
+  const cantidad = esDelStock(fila) ? (cantidadDeFila(fila) ?? 1) : 1;
+  const regla = `× ${ajustes.multiplicadorRepuesto.toLocaleString("es-AR")}`;
+  if (sugerido !== null && costo !== null) {
+    const base = cantidad > 1 ? `${formatearMonto(costo)} × ${cantidad}` : formatearMonto(costo);
+    const usado = ajustes.bloqueado || fila.monto.trim() === "" ? "Precio al cliente" : "Sugerido";
+    return `${usado}: ${formatearMonto(sugerido)} (costo ${base} ${regla})${ajustes.bloqueado ? " · regulado" : ""}`;
+  }
+  if (esDelStock(fila)) return `Precio al cliente: lo calcula el sistema al guardar (costo ${regla}).`;
+  return ajustes.bloqueado
+    ? `Cargá el costo: el precio al cliente es el costo ${regla}.`
+    : `Con el costo cargado, el precio sugerido es el costo ${regla}.`;
 }
 
 /** "Repuesto: Pantalla"; una mano de obra sin descripción propia se muestra solo como "Mano de obra". */
@@ -575,6 +688,9 @@ export function OrdenDetalle({ id }: { id: string }) {
   const [mostrarFaltantes, setMostrarFaltantes] = useState(false);
   // El formulario de ítems está cerrado (null) hasta que se elige crear o editar el presupuesto.
   const [modoPresupuesto, setModoPresupuesto] = useState<"crear" | "editar" | null>(null);
+  // Regla de precio del local (S30a-bis): hasta que carga, los valores iniciales.
+  const [ajustesPresupuesto, setAjustesPresupuesto] = useState<AjustesDePresupuesto | null>(null);
+  const ajustes = ajustesPresupuesto ?? AJUSTES_POR_DEFECTO;
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
   const [eliminandoPresupuesto, setEliminandoPresupuesto] = useState(false);
   const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
@@ -620,6 +736,20 @@ export function OrdenDetalle({ id }: { id: string }) {
   }, [user, id, recarga]);
 
   const idVigente = estado?.kind === "listo" ? (estado.orden.presupuestoVigente?.id ?? null) : null;
+
+  // La regla de precio del presupuesto se pide una vez, solo si puede armar presupuestos. Si falla se usan los valores
+  // iniciales: el backend recalcula y valida igual.
+  useEffect(() => {
+    if (!token || !puedePresupuestar) return;
+    const controller = new AbortController();
+    obtenerAjustesDePresupuesto(token, controller.signal)
+      .then((a) => {
+        // Solo si vino con la forma esperada: si no, quedan los valores iniciales.
+        if (typeof a?.multiplicadorRepuesto === "number" && typeof a.manoDeObraBase === "number") setAjustesPresupuesto(a);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [token, puedePresupuestar]);
 
   // Las versiones anteriores se muestran con su cantidad: se piden apenas hay una vigente y de nuevo cuando la
   // vigente cambia (se creó una versión o se eliminó la vigente). Una respuesta no cambia las anteriores.
@@ -763,10 +893,22 @@ export function OrdenDetalle({ id }: { id: string }) {
 
   function cambiarFilaPresupuesto(
     clave: number,
-    campo: "tipo" | "descripcion" | "monto" | "marca" | "calidad",
+    campo: "tipo" | "descripcion" | "monto" | "marca" | "calidad" | "costo" | "cantidad",
     valor: string,
   ) {
     setFilasPresupuesto((actuales) => actuales.map((f) => (f.clave === clave ? { ...f, [campo]: valor } : f)));
+  }
+
+  /** "Del stock" / "A comprar": cambiar de origen borra el monto (el sugerido cambia). */
+  function cambiarOrigenDeFila(clave: number, origen: FilaPresupuesto["origen"]) {
+    setFilasPresupuesto((actuales) =>
+      actuales.map((f) => (f.clave === clave && f.origen !== origen ? { ...f, origen, monto: "", stock: null, cantidad: "1" } : f)),
+    );
+  }
+
+  /** Elegir otro repuesto del stock borra el monto escrito: el precio pasa a ser el sugerido del nuevo. */
+  function elegirRepuestoDeFila(clave: number, stock: RepuestoDelStock) {
+    setFilasPresupuesto((actuales) => actuales.map((f) => (f.clave === clave ? { ...f, stock, monto: "" } : f)));
   }
 
   function cambiarProveedorDeFila(clave: number, proveedor: ValorProveedor) {
@@ -781,10 +923,10 @@ export function OrdenDetalle({ id }: { id: string }) {
   }
 
   async function guardarPresupuesto(enviar: boolean) {
-    if (!user || !filasPresupuesto.some(filaCompleta)) return;
+    if (!user || !filasPresupuesto.some((f) => filaCompleta(f, ajustes))) return;
     setErrorPresupuesto(null);
-    // Cada repuesto necesita marca y un proveedor elegido: si falta, se marca en la fila y no se llama a la API.
-    if (filasPresupuesto.some((f) => faltanteDeFila(f) !== null)) {
+    // A cada repuesto le falta algo (marca y proveedor, o el repuesto del stock): se marca en la fila y no se llama a la API.
+    if (filasPresupuesto.some((f) => faltanteDeFila(f, ajustes) !== null)) {
       setMostrarFaltantes(true);
       return;
     }
@@ -793,7 +935,7 @@ export function OrdenDetalle({ id }: { id: string }) {
     setGuardandoComo(enviar ? "enviar" : "borrador");
     try {
       const t = token ?? (await user.getIdToken());
-      const actualizada = await crearVersionPresupuesto(t, id, itemsDeFilas(filasPresupuesto), enviar);
+      const actualizada = await crearVersionPresupuesto(t, id, itemsDeFilas(filasPresupuesto, ajustes), enviar);
       setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
       // Guardado: se cierra el formulario. La vigente cambió, así que las versiones se vuelven a pedir solas.
       setModoPresupuesto(null);
@@ -831,7 +973,11 @@ export function OrdenDetalle({ id }: { id: string }) {
   /** Abre el formulario: vacío para crear, o con los ítems de la vigente para editar (guardar crea una versión nueva). */
   function abrirFormularioPresupuesto(modo: "crear" | "editar") {
     const vigente = estado?.kind === "listo" ? estado.orden.presupuestoVigente : null;
-    setFilasPresupuesto(modo === "editar" && vigente ? filasDeVersion(vigente, nuevaClaveDeFila) : [filaVacia(nuevaClaveDeFila())]);
+    // Uno nuevo arranca con la mano de obra base del local (se cambia o se quita si no hay trabajo); los repuestos se
+    // suman con "Agregar ítem".
+    setFilasPresupuesto(
+      modo === "editar" && vigente ? filasDeVersion(vigente, nuevaClaveDeFila) : [filaManoDeObra(nuevaClaveDeFila(), ajustes)],
+    );
     setMostrarFaltantes(false);
     setErrorPresupuesto(null);
     setConfirmandoEliminar(false);
@@ -919,8 +1065,9 @@ export function OrdenDetalle({ id }: { id: string }) {
   const presupuestoVigente = orden?.presupuestoVigente ?? null;
   // Sin vigente no se muestran (la sección solo ofrece crear); con vigente, todas las demás, eliminadas incluidas.
   const versionesAnteriores = presupuestoVigente ? (versiones?.filter((v) => v.id !== presupuestoVigente.id) ?? []) : [];
-  const totalPresupuestoNuevo = filasPresupuesto.reduce((suma, f) => suma + montoDeFila(f), 0);
-  const hayFaltantes = mostrarFaltantes && filasPresupuesto.some((f) => faltanteDeFila(f) !== null);
+  const totalPresupuestoNuevo = filasPresupuesto.reduce((suma, f) => suma + montoDeFila(f, ajustes), 0);
+  const hayFaltantes = mostrarFaltantes && filasPresupuesto.some((f) => faltanteDeFila(f, ajustes) !== null);
+  const puedeGuardarPresupuesto = filasPresupuesto.some((f) => filaCompleta(f, ajustes));
   const montoEntrega = montoEntregaCargado ?? "";
   // `!= null`: una orden sin los campos de entrega (undefined) cuenta como no entregada.
   const yaEntregada = orden?.entregadoEn != null;
@@ -1479,6 +1626,7 @@ export function OrdenDetalle({ id }: { id: string }) {
                 <p>
                   Total: <strong>{formatearMonto(presupuestoVigente.total)}</strong>
                 </p>
+                <RepuestosReservados reservas={orden.repuestosReservados ?? []} />
                 <p className="client-meta">
                   Creado{presupuestoVigente.creadoPor ? ` por ${presupuestoVigente.creadoPor}` : ""} el{" "}
                   {formatoFechaHora.format(new Date(presupuestoVigente.creadoEn))}
@@ -1635,7 +1783,7 @@ export function OrdenDetalle({ id }: { id: string }) {
                   <p className="presupuesto-aviso">Al enviarlo, el cliente va a tener que aprobarlo de nuevo.</p>
                 )}
                 {filasPresupuesto.map((fila, i) => {
-                  const faltante = mostrarFaltantes ? faltanteDeFila(fila) : null;
+                  const faltante = mostrarFaltantes ? faltanteDeFila(fila, ajustes) : null;
                   const idFaltante = `presupuesto-fila-${fila.clave}-faltante`;
                   return (
                     <div key={fila.clave} className="presupuesto-fila" role="group" aria-label={`Ítem ${i + 1}`}>
@@ -1652,8 +1800,19 @@ export function OrdenDetalle({ id }: { id: string }) {
                             </option>
                           ))}
                         </select>
-                        {/* La mano de obra lleva solo el monto: descripción, marca, calidad y proveedor son de los repuestos. */}
-                        {!esManoDeObra(fila) && (
+                        {fila.tipo === TIPO_REPUESTO && (
+                          <select
+                            aria-label="Origen del repuesto"
+                            value={fila.origen}
+                            disabled={guardandoPresupuesto}
+                            onChange={(e) => cambiarOrigenDeFila(fila.clave, e.target.value as FilaPresupuesto["origen"])}
+                          >
+                            <option value="compra">A comprar</option>
+                            <option value="stock">Del stock</option>
+                          </select>
+                        )}
+                        {/* La mano de obra lleva solo el monto: descripción, marca, calidad y proveedor son de los repuestos a comprar. */}
+                        {fila.tipo === TIPO_REPUESTO && !esDelStock(fila) && (
                           <>
                             <input
                               aria-label="Descripción"
@@ -1690,23 +1849,90 @@ export function OrdenDetalle({ id }: { id: string }) {
                               invalido={faltante !== null && fila.proveedor.proveedor === null}
                               descripcionId={faltante ? idFaltante : undefined}
                             />
+                            <input
+                              aria-label="Costo"
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              inputMode="decimal"
+                              value={fila.costo}
+                              disabled={guardandoPresupuesto}
+                              placeholder={ajustes.bloqueado ? "Costo" : "Costo (opcional)"}
+                              aria-invalid={(faltante !== null && ajustes.bloqueado && fila.costo.trim() === "") || undefined}
+                              onChange={(e) => cambiarFilaPresupuesto(fila.clave, "costo", e.target.value)}
+                            />
+                          </>
+                        )}
+                        {esDelStock(fila) && fila.stock && (
+                          <>
+                            <span className="presupuesto-stock-elegido">
+                              {fila.stock.nombre}
+                              {fila.stock.disponible !== null && (
+                                <span className="client-meta">
+                                  {" "}
+                                  — {fila.stock.disponible === 0 ? "sin stock" : `disponible ${fila.stock.disponible}`}
+                                </span>
+                              )}
+                            </span>
+                            <input
+                              aria-label="Cantidad"
+                              className="presupuesto-cantidad"
+                              type="number"
+                              min="1"
+                              max={CANTIDAD_MAXIMA_REPUESTO}
+                              step="1"
+                              inputMode="numeric"
+                              value={fila.cantidad}
+                              disabled={guardandoPresupuesto}
+                              aria-invalid={cantidadDeFila(fila) === null || undefined}
+                              onChange={(e) => cambiarFilaPresupuesto(fila.clave, "cantidad", e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-quiet"
+                              disabled={guardandoPresupuesto}
+                              onClick={() => cambiarOrigenDeFila(fila.clave, "compra")}
+                            >
+                              Cambiar
+                            </button>
                           </>
                         )}
                         <span className="presupuesto-monto">
                           <span className="presupuesto-monto-signo" aria-hidden="true">
                             $
                           </span>
-                          <input
-                            aria-label="Monto"
-                            className="presupuesto-monto-input"
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            inputMode="decimal"
-                            value={fila.monto}
-                            disabled={guardandoPresupuesto}
-                            onChange={(e) => cambiarFilaPresupuesto(fila.clave, "monto", e.target.value)}
-                          />
+                          {ajustes.bloqueado && (esManoDeObra(fila) || fila.tipo === TIPO_REPUESTO) ? (
+                            <input
+                              aria-label="Monto"
+                              className="presupuesto-monto-input"
+                              value={montoDeFila(fila, ajustes) > 0 ? String(montoDeFila(fila, ajustes)) : ""}
+                              placeholder={esDelStock(fila) ? "Lo calcula el sistema" : ""}
+                              title="Monto regulado: lo fija el local"
+                              readOnly
+                              disabled
+                            />
+                          ) : (
+                            <input
+                              aria-label="Monto"
+                              className="presupuesto-monto-input"
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              inputMode="decimal"
+                              value={fila.monto}
+                              placeholder={
+                                fila.tipo === TIPO_REPUESTO
+                                  ? sugeridoDeFila(fila, ajustes) !== null
+                                    ? String(sugeridoDeFila(fila, ajustes))
+                                    : esDelStock(fila)
+                                      ? "Sugerido"
+                                      : ""
+                                  : ""
+                              }
+                              disabled={guardandoPresupuesto}
+                              onChange={(e) => cambiarFilaPresupuesto(fila.clave, "monto", e.target.value)}
+                            />
+                          )}
                         </span>
                         <button
                           type="button"
@@ -1717,6 +1943,17 @@ export function OrdenDetalle({ id }: { id: string }) {
                           Quitar fila
                         </button>
                       </div>
+                      {esDelStock(fila) && !fila.stock && (
+                        <BuscadorDeRepuestoDelStock
+                          idCampo={`presupuesto-fila-${fila.clave}-buscar`}
+                          obtenerToken={obtenerToken}
+                          disabled={guardandoPresupuesto}
+                          onElegir={(repuesto) => elegirRepuestoDeFila(fila.clave, repuesto)}
+                        />
+                      )}
+                      {fila.tipo === TIPO_REPUESTO && (
+                        <p className="client-meta presupuesto-precio">{textoDePrecio(fila, ajustes)}</p>
+                      )}
                       {faltante && (
                         <p id={idFaltante} className="form-error presupuesto-faltante">
                           {faltante}
@@ -1742,7 +1979,7 @@ export function OrdenDetalle({ id }: { id: string }) {
                   <button
                     type="button"
                     className="btn btn-quiet"
-                    disabled={guardandoPresupuesto || !filasPresupuesto.some(filaCompleta)}
+                    disabled={guardandoPresupuesto || !puedeGuardarPresupuesto}
                     onClick={() => void guardarPresupuesto(false)}
                   >
                     {guardandoComo === "borrador" ? "Guardando…" : "Guardar borrador"}
@@ -1750,7 +1987,7 @@ export function OrdenDetalle({ id }: { id: string }) {
                   <button
                     type="button"
                     className="btn btn-enviar"
-                    disabled={guardandoPresupuesto || !filasPresupuesto.some(filaCompleta)}
+                    disabled={guardandoPresupuesto || !puedeGuardarPresupuesto}
                     onClick={() => void guardarPresupuesto(true)}
                   >
                     {guardandoComo === "enviar" ? "Enviando…" : "Guardar y enviar"}
@@ -1766,7 +2003,7 @@ export function OrdenDetalle({ id }: { id: string }) {
                 </div>
                 {hayFaltantes && (
                   <p className="form-error" role="alert">
-                    Completá la marca y elegí el proveedor de cada repuesto.
+                    Completá lo que le falta a cada repuesto.
                   </p>
                 )}
                 {errorPresupuesto && (

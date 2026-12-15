@@ -42,6 +42,6 @@ public sealed class CrearProductoHandler(
         await productos.GuardarCambiosAsync(ct);
 
         return Resultado<ProductoDto>.Ok(
-            ProductoDto.Desde(producto, [], [], FichaDeProducto.PuedeVerCostos(usuarioActual, producto)));
+            FichaDeProducto.Desde(producto, [], [], usuarioActual));
     }
 }

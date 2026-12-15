@@ -78,6 +78,12 @@ public static class Permisos
     /// <summary>Ver y cargar el costo de los accesorios. Administrador, Admin2 y Gestión.</summary>
     public const string AccesoriosVerCostos = "accesorios.ver_costos";
 
+    /// <summary>
+    /// Ver y cambiar el stock mínimo de las variantes (accesorios y repuestos). Administrador, Admin2 y Gestión. Los demás
+    /// solo ven si una variante tiene stock bajo, no el número.
+    /// </summary>
+    public const string AccesoriosStockMinimo = "accesorios.stock_minimo";
+
     /// <summary>Pedidos de la tienda (S23.10): verlos en el panel. Los mismos roles que tienen accesorios.gestionar.</summary>
     public const string PedidosVer = "pedidos.ver";
 
@@ -143,6 +149,7 @@ public static class Permisos
         [AccesoriosGestionar] = "Cargar y editar accesorios, sus variantes y fotos",
         [AccesoriosStock] = "Registrar ingresos y ajustes de stock",
         [AccesoriosVerCostos] = "Ver y cargar el costo de los accesorios",
+        [AccesoriosStockMinimo] = "Ver y cambiar el stock mínimo de accesorios y repuestos (sin el permiso solo se ve si hay stock bajo)",
         [PedidosVer] = "Ver los pedidos de la tienda",
         [PedidosGestionar] = "Preparar, entregar y cancelar pedidos",
         [RepuestosVer] = "Ver los repuestos, su stock y sus movimientos (sin costos)",
@@ -216,6 +223,7 @@ public static class Permisos
         [AccesoriosGestionar] = GrupoAccesorios,
         [AccesoriosStock] = GrupoAccesorios,
         [AccesoriosVerCostos] = GrupoAccesorios,
+        [AccesoriosStockMinimo] = GrupoAccesorios,
         [PedidosVer] = GrupoPedidos,
         [PedidosGestionar] = GrupoPedidos,
         [RepuestosVer] = GrupoRepuestos,

@@ -114,7 +114,8 @@ export type Variante = {
   stockReservado?: number;
   /** `stockActual - stockReservado` (S23.10). Puede faltar en respuestas viejas. */
   disponible?: number;
-  stockMinimo: number;
+  /** Solo con `accesorios.stock_minimo`; si no, null (se ve solo `stockBajo`). */
+  stockMinimo: number | null;
   activa: boolean;
   stockBajo: boolean;
 };
@@ -157,6 +158,9 @@ export type DatosProducto = {
   modelosCompatibles: string[];
 };
 
+/** Ver y cambiar el stock mínimo de las variantes (Administrador, Admin2 y Gestión). */
+export const PERMISO_STOCK_MINIMO = "accesorios.stock_minimo";
+
 export type NuevaVariante = {
   nombre: string;
   /** Sin él el backend genera `ACC-######`. */
@@ -164,6 +168,7 @@ export type NuevaVariante = {
   precio: number;
   /** Solo con `accesorios.ver_costos`. */
   costo?: number;
+  /** Solo con `accesorios.stock_minimo`. */
   stockMinimo?: number;
   /** > 0 crea un movimiento `ingreso` con motivo "Stock inicial". */
   stockInicial?: number;
@@ -175,7 +180,8 @@ export type EdicionVariante = {
   precio: number;
   /** Solo con `accesorios.ver_costos` (null = sin costo); sin el permiso no se manda. */
   costo?: number | null;
-  stockMinimo: number;
+  /** Solo con `accesorios.stock_minimo`; sin el permiso no se manda (queda el actual). */
+  stockMinimo?: number;
   activa: boolean;
 };
 

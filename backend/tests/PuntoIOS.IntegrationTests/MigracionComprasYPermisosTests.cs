@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +16,9 @@ namespace PuntoIOS.IntegrationTests;
 public class MigracionComprasYPermisosTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private const string MigracionAnterior = "20261206230328_ReservasYVentasDeCelulares";
+
+    // Hasta esta migración: las posteriores (p. ej. PermisoStockMinimo) le suman otros permisos al mismo rol.
+    private const string MigracionProbada = "20261208044949_ComprasProveedoresYPermisosDeRepuestos";
     private static readonly Guid GestionPropiaId = Guid.Parse("0195a000-0000-7000-8000-0000000000bb");
     private static readonly Guid VentasPropiaId = Guid.Parse("0195a000-0000-7000-8000-0000000000cc");
 
@@ -50,7 +53,7 @@ public class MigracionComprasYPermisosTests(PostgresFixture postgres) : IClassFi
                 SELECT gen_random_uuid(), id, 'Repuestos del Litoral', 'repuestos del litoral', now() FROM locales LIMIT 1;
             """);
 
-        await migrador.MigrateAsync();
+        await migrador.MigrateAsync(MigracionProbada);
 
         Assert.Equal(["accesorios.ver", .. Nuevos], await PermisosAsync(conexion, GestionPropiaId));
         Assert.Equal(["accesorios.ver"], await PermisosAsync(conexion, VentasPropiaId));
@@ -82,7 +85,7 @@ public class MigracionComprasYPermisosTests(PostgresFixture postgres) : IClassFi
             conexion, "SELECT count(*) FROM information_schema.columns WHERE table_name = 'proveedores' AND column_name = 'activo'"))!);
 
         // Y vuelve a subir sin duplicar nada.
-        await migrador.MigrateAsync();
+        await migrador.MigrateAsync(MigracionProbada);
         Assert.Equal(["accesorios.ver", .. Nuevos], await PermisosAsync(conexion, GestionPropiaId));
     }
 

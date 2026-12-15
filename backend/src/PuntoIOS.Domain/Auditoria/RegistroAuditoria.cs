@@ -38,6 +38,12 @@ public static class EntidadesAuditadas
 
     /// <summary>Proveedor (S29b): creado, editado, dado de baja o de alta.</summary>
     public const string Proveedor = "proveedor";
+
+    /// <summary>
+    /// Venta de mostrador (S30b): creada (cambios "numero", "items", "unidades", "total", "metodo_pago", "cliente" y
+    /// "descuento") o anulada ("estado" y "motivo"). Cada variante además registra su <c>stock_movido</c> en el producto.
+    /// </summary>
+    public const string VentaMostrador = "venta_mostrador";
 }
 
 public static class AccionesAuditadas

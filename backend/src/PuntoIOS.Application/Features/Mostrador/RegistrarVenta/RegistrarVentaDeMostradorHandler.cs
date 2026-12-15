@@ -1,0 +1,217 @@
+using System.Globalization;
+using PuntoIOS.Application.Common.Multilocal;
+using PuntoIOS.Application.Common.Results;
+using PuntoIOS.Application.Common.Security;
+using PuntoIOS.Application.Features.Accesorios.Stock;
+using PuntoIOS.Application.Features.Auditoria.Puertos;
+using PuntoIOS.Application.Features.Clientes.Puertos;
+using PuntoIOS.Application.Features.Identidad.Puertos;
+using PuntoIOS.Application.Features.Mostrador.Puertos;
+using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Auditoria;
+using PuntoIOS.Domain.Identidad;
+using PuntoIOS.Domain.Mostrador;
+
+namespace PuntoIOS.Application.Features.Mostrador.RegistrarVenta;
+
+public sealed record RegistrarVentaDeMostradorCommand(
+    IReadOnlyList<ItemDeVentaPedido>? Items,
+    string? MetodoPago,
+    Guid? ClienteId,
+    string? Nota);
+
+/// <summary>
+/// Registra una venta de mostrador (S30b) en UNA transacción: con las variantes bloqueadas <c>FOR UPDATE</c> (ordenadas
+/// por id), por cada ítem registra un movimiento <c>venta</c> (motivo "Venta V-000045"). Vende solo lo disponible
+/// (<c>StockActual − StockReservado</c>): lo reservado por pedidos web o reparaciones no se toca (409
+/// <c>sin_stock_suficiente</c> con <c>items</c>). Precio por unidad: el de lista o uno menor con
+/// ventas_mostrador.descuento (403 <c>sin_permiso_descuento</c>; 400 <c>precio_invalido</c> si es mayor, cero o con más de
+/// 2 decimales). Validaciones: 1–50 ítems (400 <c>items_invalidos</c>) sin repetir variante (400
+/// <c>variantes_repetidas</c>), cantidad 1–999 (400 <c>cantidad_invalida</c>), método de pago del catálogo (400
+/// <c>metodo_pago_invalido</c>), nota hasta 300 (400 <c>nota_invalida</c>), cliente opcional existente y no anulado (400
+/// <c>cliente_inexistente</c>), variante del local (400 <c>variante_inexistente</c>), activa y de un producto no archivado
+/// (409 <c>variante_no_disponible</c>). Audita la venta y el movimiento de cada producto; avisa stock bajo si cruza el mínimo.
+/// </summary>
+public sealed class RegistrarVentaDeMostradorHandler(
+    IVentaDeMostradorRepositorio ventas,
+    IClienteRepositorio clientes,
+    IAuditoriaRepositorio auditoria,
+    NotificadorDeStockBajo notificador,
+    IDirectorioDeUsuarios directorio,
+    ILocalActual local,
+    ICurrentUserAccessor usuarioActual,
+    TimeProvider reloj)
+{
+    public async Task<Resultado<VentaDeMostradorDto>> HandleAsync(RegistrarVentaDeMostradorCommand comando, CancellationToken ct)
+    {
+        if (Validar(comando) is { } error)
+        {
+            return Resultado<VentaDeMostradorDto>.Falla(error);
+        }
+
+        if (comando.ClienteId is { } clienteId
+            && await clientes.ObtenerPorIdAsync(clienteId, ct) is not { EstaAnulada: false })
+        {
+            return Resultado<VentaDeMostradorDto>.Falla(ErroresDeMostrador.ClienteInexistente());
+        }
+
+        var items = comando.Items!
+            .Select(i => (VarianteId: i.VarianteId!.Value, Cantidad: i.Cantidad!.Value, i.PrecioUnitario))
+            .ToList();
+        return await ventas.EjecutarEnTransaccionAsync(token => RegistrarAsync(comando, items, token), ct);
+    }
+
+    private async Task<Resultado<VentaDeMostradorDto>> RegistrarAsync(
+        RegistrarVentaDeMostradorCommand comando,
+        List<(Guid VarianteId, int Cantidad, decimal? PrecioUnitario)> items,
+        CancellationToken ct)
+    {
+        var ids = items.Select(i => i.VarianteId).ToList();
+        await ventas.BloquearVariantesAsync(ids, ct);
+        var variantes = await ventas.ObtenerVariantesAsync(ids, ct);
+
+        var puedeDescontar = usuarioActual.GetCurrentUser()?.Permisos?.Contains(Permisos.VentasMostradorDescuento) == true;
+        var faltantes = new List<ItemSinStockDto>();
+        var lineas = new List<ItemDeVentaDeMostrador>();
+        foreach (var item in items)
+        {
+            if (!variantes.TryGetValue(item.VarianteId, out var enStock))
+            {
+                return Resultado<VentaDeMostradorDto>.Falla(ErroresDeMostrador.VarianteInexistente(item.VarianteId));
+            }
+
+            var (variante, producto) = enStock;
+            if (!variante.Activa || producto.Estado == EstadosDeProducto.Archivado)
+            {
+                return Resultado<VentaDeMostradorDto>.Falla(ErroresDeMostrador.VarianteNoDisponible(item.VarianteId));
+            }
+
+            var precio = item.PrecioUnitario ?? variante.Precio;
+            if (!VentaDeMostrador.PrecioUnitarioEsValido(precio, variante.Precio))
+            {
+                return Resultado<VentaDeMostradorDto>.Falla(ErroresDeMostrador.PrecioInvalido(item.VarianteId));
+            }
+
+            if (precio < variante.Precio && !puedeDescontar)
+            {
+                return Resultado<VentaDeMostradorDto>.Falla(ErroresDeMostrador.SinPermisoDescuento());
+            }
+
+            if (variante.Disponible < item.Cantidad)
+            {
+                faltantes.Add(new ItemSinStockDto(
+                    variante.Id, producto.Nombre, variante.Nombre, item.Cantidad, Math.Max(variante.Disponible, 0)));
+                continue;
+            }
+
+            lineas.Add(ItemDeVentaDeMostrador.Crear(
+                variante.Id, producto.Id, producto.Nombre, variante.Nombre, variante.Sku, producto.Tipo, item.Cantidad,
+                variante.Precio, precio));
+        }
+
+        if (faltantes.Count > 0)
+        {
+            return Resultado<VentaDeMostradorDto>.Falla(ErroresDeMostrador.SinStockSuficiente(faltantes));
+        }
+
+        var ahora = reloj.GetUtcNow();
+        var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
+        var numero = VentaDeMostrador.NumeroGenerado(await ventas.ReservarNumeroAsync(ct));
+        var venta = VentaDeMostrador.Registrar(
+            local.LocalId, numero, lineas, comando.MetodoPago!, comando.ClienteId, comando.Nota, usuarioId, ahora);
+        ventas.Agregar(venta);
+
+        var motivo = venta.MotivoDeMovimiento();
+        foreach (var linea in venta.Items)
+        {
+            var (variante, producto) = variantes[linea.VarianteId];
+            var stockAntes = variante.StockActual;
+            var registrado = variante.RegistrarMovimiento(
+                TiposDeMovimientoDeStock.Venta, linea.Cantidad, motivo, null, usuarioId, ahora);
+            ventas.AgregarMovimiento(registrado.Movimiento);
+            auditoria.Agregar(RegistroAuditoria.Registrar(
+                local.LocalId,
+                EntidadesAuditadas.Producto,
+                producto.Id,
+                AccionesAuditadas.StockMovido,
+                usuarioId,
+                ahora,
+                [
+                    new CambioDeCampo("variante", null, variante.Id.ToString()),
+                    new CambioDeCampo("movimiento", null, TiposDeMovimientoDeStock.Venta),
+                    new CambioDeCampo("cantidad", null, Entero(linea.Cantidad)),
+                    new CambioDeCampo("stock", Entero(stockAntes), Entero(variante.StockActual)),
+                    new CambioDeCampo("venta", null, venta.Numero),
+                ]));
+
+            if (registrado.AvisarStockBajo)
+            {
+                await notificador.StockBajoAsync(producto, variante, ahora, ct);
+            }
+        }
+
+        auditoria.Agregar(RegistroAuditoria.Registrar(
+            local.LocalId,
+            EntidadesAuditadas.VentaMostrador,
+            venta.Id,
+            AccionesAuditadas.Creado,
+            usuarioId,
+            ahora,
+            [
+                new CambioDeCampo("numero", null, venta.Numero),
+                new CambioDeCampo("items", null, Entero(venta.Items.Count)),
+                new CambioDeCampo("unidades", null, Entero(venta.CantidadDeUnidades)),
+                new CambioDeCampo("total", null, VarianteDeProducto.FormatearMonto(venta.Total)),
+                new CambioDeCampo("metodo_pago", null, venta.MetodoPago),
+                new CambioDeCampo("cliente", null, venta.ClienteId?.ToString()),
+                new CambioDeCampo("descuento", null, venta.TieneDescuento ? "si" : "no"),
+            ]));
+        await ventas.GuardarCambiosAsync(ct);
+
+        return Resultado<VentaDeMostradorDto>.Ok(await FichaDeVenta.ArmarAsync(venta, directorio, clientes, ct));
+    }
+
+    private static Error? Validar(RegistrarVentaDeMostradorCommand comando)
+    {
+        if (comando.Items is not { Count: >= VentaDeMostrador.MinimoItems and <= VentaDeMostrador.MaximoItems } items)
+        {
+            return ErroresDeMostrador.Invalido(
+                "items_invalidos",
+                $"Una venta lleva de {VentaDeMostrador.MinimoItems} a {VentaDeMostrador.MaximoItems} ítems.");
+        }
+
+        foreach (var item in items)
+        {
+            if (item is null || item.VarianteId is not { } varianteId || varianteId == Guid.Empty)
+            {
+                return ErroresDeMostrador.Invalido("variante_obligatoria", "Elegí el producto de cada ítem.");
+            }
+
+            if (item.Cantidad is not { } cantidad || !VentaDeMostrador.CantidadEsValida(cantidad))
+            {
+                return ErroresDeMostrador.Invalido(
+                    "cantidad_invalida",
+                    $"La cantidad de cada ítem va de {VentaDeMostrador.CantidadMinimaPorItem} a {VentaDeMostrador.CantidadMaximaPorItem}.");
+            }
+        }
+
+        if (items.Select(i => i.VarianteId).Distinct().Count() != items.Count)
+        {
+            return ErroresDeMostrador.Invalido("variantes_repetidas", "Cada producto va una sola vez: sumá las cantidades.");
+        }
+
+        if (!VentaDeMostrador.MetodoDePagoEsValido(comando.MetodoPago))
+        {
+            return ErroresDeMostrador.Invalido("metodo_pago_invalido", "Elegí el método de pago.");
+        }
+
+        if (!VentaDeMostrador.NotaEsValida(comando.Nota))
+        {
+            return ErroresDeMostrador.Invalido("nota_invalida", $"La nota admite hasta {VentaDeMostrador.LargoMaximoNota} caracteres.");
+        }
+
+        return null;
+    }
+
+    private static string Entero(int valor) => valor.ToString(CultureInfo.InvariantCulture);
+}

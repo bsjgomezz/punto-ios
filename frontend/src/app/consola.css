@@ -550,3 +550,66 @@ html[data-animaciones="off"] .btn:active:not(:disabled) {
   cursor: pointer;
   font-weight: 600;
 }
+
+/* S30b: venta de mostrador, pensada para el celular del local. Buscador y botones grandes, total bien visible. */
+.mostrador .mostrador-buscador input { font-size: 1.15rem; min-height: 3rem; }
+.mostrador-lineas { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.6rem; }
+.mostrador-linea {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel-fondo);
+}
+.mostrador-linea-nombre { display: grid; gap: 0.15rem; min-width: 0; }
+.mostrador-cantidad { display: inline-flex; align-items: center; gap: 0.4rem; }
+.mostrador-cantidad .btn { min-width: 2.75rem; min-height: 2.75rem; padding: 0; font-size: 1.3rem; }
+.mostrador-cantidad output { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+.mostrador-subtotal, .mostrador .num { font-variant-numeric: tabular-nums; }
+.mostrador-precio { grid-column: 1 / -1; }
+.mostrador-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  color: var(--muted);
+}
+.mostrador-total strong {
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 2.2rem;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.mostrador-metodos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 1rem 0;
+  padding: 0;
+  border: 0;
+}
+.mostrador-metodos legend { margin-bottom: 0.5rem; color: var(--muted); }
+.mostrador-metodos .btn { min-height: 3rem; }
+.mostrador-cobrar { width: 100%; min-height: 3.5rem; margin-top: 1rem; font-size: 1.15rem; }
+.mostrador-por-metodo { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.25rem; }
+.mostrador-por-metodo li,
+.mostrador-comprobante-items li { display: flex; justify-content: space-between; gap: 0.75rem; }
+.mostrador-comprobante-items { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
+.mostrador-anulada { color: #ff6b7d; font-weight: 600; }
+.mostrador-tachado { text-decoration: line-through; opacity: 0.7; }
+.mostrador-venta { flex-wrap: wrap; }
+.mostrador-anular { flex-basis: 100%; width: 100%; margin-top: 0.5rem; }
+@media (max-width: 520px) {
+  .mostrador-metodos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mostrador-linea { grid-template-columns: minmax(0, 1fr) auto; }
+  .mostrador-subtotal { justify-self: end; }
+}
+@media print {
+  .no-imprimir { display: none !important; }
+  .mostrador-comprobante { border: 0; background: none; color: #000; }
+  .mostrador-comprobante * { color: #000 !important; }
+}

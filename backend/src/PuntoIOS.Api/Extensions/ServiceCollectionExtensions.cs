@@ -32,6 +32,9 @@ using PuntoIOS.Application.Features.Clientes.SeguimientoCliente;
 using PuntoIOS.Application.Features.Compras.AnularCompra;
 using PuntoIOS.Application.Features.Compras.ConsultarCompras;
 using PuntoIOS.Application.Features.Compras.RegistrarCompra;
+using PuntoIOS.Application.Features.Mostrador.AnularVenta;
+using PuntoIOS.Application.Features.Mostrador.ConsultarVentas;
+using PuntoIOS.Application.Features.Mostrador.RegistrarVenta;
 using PuntoIOS.Application.Features.Dispositivos.ActualizarDispositivo;
 using PuntoIOS.Application.Features.Dispositivos.CrearDispositivo;
 using PuntoIOS.Application.Features.Dispositivos.HistorialDispositivo;
@@ -173,6 +176,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<AnularCompraHandler>();
         services.AddScoped<ListarComprasHandler>();
         services.AddScoped<ObtenerCompraHandler>();
+        services.AddScoped<RegistrarVentaDeMostradorHandler>();
+        services.AddScoped<AnularVentaDeMostradorHandler>();
+        services.AddScoped<ListarVentasDeMostradorHandler>();
+        services.AddScoped<ObtenerVentaDeMostradorHandler>();
+        services.AddScoped<BuscarParaVenderHandler>();
 
         // Catálogo de celulares (S21): fichas de celulares en venta, su estado, IMEI y fotos.
         services.AddScoped<ListarCelularesHandler>();

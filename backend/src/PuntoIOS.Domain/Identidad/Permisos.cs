@@ -114,6 +114,15 @@ public static class Permisos
     /// <summary>Control del taller (S30c): tablero de trabajo, uso de repuestos e historial de stock. Solo lectura.</summary>
     public const string ControlVer = "control.ver";
 
+    /// <summary>Venta de mostrador (S30b): registrar ventas rápidas de accesorios y repuestos y ver las del local.</summary>
+    public const string VentasMostradorRegistrar = "ventas_mostrador.registrar";
+
+    /// <summary>Venta de mostrador (S30b): cobrar un ítem por debajo de su precio de lista.</summary>
+    public const string VentasMostradorDescuento = "ventas_mostrador.descuento";
+
+    /// <summary>Venta de mostrador (S30b): anular una venta con motivo (devuelve el stock).</summary>
+    public const string VentasMostradorAnular = "ventas_mostrador.anular";
+
     /// <summary>Todos los permisos con su descripción (se siembran en la base de datos).</summary>
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
     {
@@ -158,6 +167,9 @@ public static class Permisos
         [ComprasVer] = "Ver las compras a proveedores (con sus costos) y los proveedores",
         [ComprasGestionar] = "Registrar y anular compras a proveedores y cargar, editar y dar de baja proveedores",
         [ControlVer] = "Ver el control del taller: tablero de trabajo, uso de repuestos e historial de stock",
+        [VentasMostradorRegistrar] = "Registrar ventas de mostrador de accesorios y repuestos y ver las ventas del local",
+        [VentasMostradorDescuento] = "Cobrar un ítem de una venta de mostrador por debajo de su precio de lista",
+        [VentasMostradorAnular] = "Anular una venta de mostrador con motivo (devuelve el stock; queda registrado)",
     };
 
     /// <summary>Secciones en las que se muestra el catálogo, en el orden acordado para la pantalla de roles.</summary>
@@ -172,6 +184,7 @@ public static class Permisos
     public const string GrupoRepuestos = "Repuestos";
     public const string GrupoCompras = "Compras y proveedores";
     public const string GrupoControl = "Control del taller";
+    public const string GrupoMostrador = "Venta de mostrador";
 
     public static readonly IReadOnlyList<string> OrdenDeGrupos =
     [
@@ -186,6 +199,7 @@ public static class Permisos
         GrupoRepuestos,
         GrupoCompras,
         GrupoControl,
+        GrupoMostrador,
     ];
 
     /// <summary>Grupo al que pertenece cada permiso. Toda clave del catálogo tiene que estar acá.</summary>
@@ -232,5 +246,8 @@ public static class Permisos
         [ComprasVer] = GrupoCompras,
         [ComprasGestionar] = GrupoCompras,
         [ControlVer] = GrupoControl,
+        [VentasMostradorRegistrar] = GrupoMostrador,
+        [VentasMostradorDescuento] = GrupoMostrador,
+        [VentasMostradorAnular] = GrupoMostrador,
     };
 }

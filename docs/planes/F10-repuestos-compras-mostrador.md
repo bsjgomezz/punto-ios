@@ -1,7 +1,7 @@
 # F10 — Repuestos en stock, compras a proveedores y venta de mostrador
 
-Estado (14 dic 2026): **S29a ✅, S29b ✅ y S30a + S30a-bis ✅ (backend y frontend).** Faltan S30b (mostrador) y
-S30c (control del taller).
+Estado (15 dic 2026): **S29a ✅, S29b ✅, S30a + S30a-bis ✅ y S30b ✅ (backend y frontend).** Falta S30c (control
+del taller).
 Roadmap: completa la Fase 10 (S29 proveedores y compras, S30 venta de accesorios y consumo de repuestos).
 S27 y S28 ya están hechos por S23.9 (productos, variantes, movimientos) y S23.10 (reserva de stock).
 
@@ -136,7 +136,24 @@ el envío) **más $20.000 de mano de obra**.
   taller para gestión): multiplicador, mano de obra y el interruptor "Regular yo los montos" (solo con permiso de
   bloquear), con el texto de qué cambia para los técnicos.
 
-## S30b — Venta de mostrador
+## S30b — Venta de mostrador ✅ backend y frontend (15 dic 2026)
+
+> Hecho (compilado y probado por Claude; pendiente: prueba del dueño en su PC). Migración `VentaDeMostrador` (tabla
+> `ventas_mostrador`, secuencia `ventas_mostrador_numero_seq`, ítems en jsonb, checks de estado, método y total > 0,
+> permisos sembrados). `MostradorController` en `/api/v1/mostrador`: `GET /productos?q=` (variantes activas de
+> accesorios y repuestos no archivados, SKU exacto primero, hasta 20, sin costos), `GET /ventas?desde&hasta&estado`
+> (por defecto hoy, hasta 92 días, con resumen por método), `GET /ventas/{id}`, `POST /ventas` (201),
+> `POST /ventas/{id}/anular`. Decisiones de implementación: los métodos de pago reutilizan el catálogo existente
+> `MetodosDePago` (`efectivo`, `transferencia_bancaria`, `tarjeta_debito`, `tarjeta_credito`); ítems 1–50, cantidad
+> 1–999; precio null = el de lista, menor exige `ventas_mostrador.descuento` (403 `sin_permiso_descuento`), mayor es
+> 400 `precio_invalido`; variante dada de baja o producto archivado: 409 `variante_no_disponible`. Permisos: Recepción/
+> Ventas recibe `ventas_mostrador.registrar`; descuento y anular son de Administrador, Admin2 y Gestión. Auditoría en la
+> entidad `venta_mostrador` y `stock_movido` en cada producto; aviso de stock bajo como cualquier movimiento.
+> Frontend `/mostrador` (acceso en el panel con el permiso): buscador grande (un SKU exacto se agrega solo), − / +
+> hasta lo disponible, precio editable solo con descuento, total grande, método en botones, "Cobrar", comprobante
+> (imprimir y WhatsApp) y ventas del día con total por método y anulación con motivo. Pendiente: elegir el cliente
+> (la API lo acepta, la pantalla todavía no lo ofrece) e `Idempotency-Key` (no existe en el proyecto todavía).
+
 
 - `VentaDeMostrador` (tabla `ventas_mostrador`): número `V-` + 6 dígitos, ítems (variante, cantidad, precio
   unitario congelado, editable hacia abajo con permiso `ventas_mostrador.descuento`), total, método de pago

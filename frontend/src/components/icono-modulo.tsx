@@ -9,6 +9,7 @@ export type NombreModulo =
   | "accesorios"
   | "repuestos"
   | "compras"
+  | "mostrador"
   | "proveedores"
   | "pedidos"
   | "notificaciones"
@@ -51,6 +52,13 @@ const trazos: Record<NombreModulo, React.ReactNode> = {
       <path d="M6 2.75h12v18.5l-2-1.25-2 1.25-2-1.25-2 1.25-2-1.25-2 1.25V2.75Z" />
       <path d="M9 7h6M9 10.5h4" />
       <path d="M9 15h6" strokeWidth="2.25" />
+    </>
+  ),
+  mostrador: (
+    <>
+      <path d="M4 10.5h16l-1.2 9.25a1.5 1.5 0 0 1-1.5 1.25H6.7a1.5 1.5 0 0 1-1.5-1.25L4 10.5Z" />
+      <rect x="8" y="3" width="8" height="5" rx="1" />
+      <path d="M12 8v2.5M8.5 14.5h7M8.5 17.5h4" />
     </>
   ),
   proveedores: (

@@ -99,7 +99,7 @@ Orden acordado: S23.6 → S23.7 → S23.4/S23.5 (Fase 8b, ya completados arriba)
 - S27 Productos y variantes (SKU, stock mínimo, costo, precio).
 - S28 Movimientos de stock trazables (compra, venta, devolución, consumo, ajuste con motivo).
 - S29 Proveedores y compras; alerta de stock bajo.
-- S30 Venta de accesorios; consumo de repuestos en reparaciones.
+- S30 Venta de accesorios; consumo de repuestos en reparaciones. 🟡 *S30a/S30a-bis (repuestos del stock en el presupuesto y la reparación) ✅ y S30b (venta de mostrador, `/mostrador`) ✅ el 15 dic 2026: backend 992 unitarias + 3 arquitectura + 294 integración, frontend 819/819, lint, tsc y build limpios. Falta S30c (control del taller). Detalle en `docs/planes/F10-repuestos-compras-mostrador.md`.*
 **Pruebas:** concurrencia de stock, stock = suma de movimientos.
 
 ### Fase 11 — Finanzas → Hito C

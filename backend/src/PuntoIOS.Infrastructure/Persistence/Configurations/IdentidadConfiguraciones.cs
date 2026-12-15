@@ -83,6 +83,7 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
             Permisos.CelularesVer, Permisos.CelularesVender,
             Permisos.AccesoriosVer, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock,
             Permisos.PedidosVer, Permisos.PedidosGestionar,
+            Permisos.VentasMostradorRegistrar,
         };
 
         // El técnico ve el IMEI completo para chequear bloqueos (iCloud, denuncias); cada consulta queda registrada.
@@ -109,6 +110,8 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         // administración (reciben todo el catálogo); el Técnico solo ve los repuestos (repuestos.ver, sin costos) y
         // Recepción/Ventas no recibe ninguno. Un rol "Gestión" creado a mano los recibe una sola vez por la migración
         // ComprasProveedoresYPermisosDeRepuestos.
+        // Venta de mostrador (S30b): Recepción/Ventas registra (ventas_mostrador.registrar); cobrar por debajo del precio de
+        // lista (descuento) y anular quedan para los tres de administración (reciben todo el catálogo).
 
         // Gestión opera todo el taller salvo la administración de usuarios y roles. Admin2 hace todo lo que hace el
         // Administrador excepto gestionar roles (S23.7): ese permiso es exclusivo del Administrador. Se calcula desde el

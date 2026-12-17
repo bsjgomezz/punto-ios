@@ -286,6 +286,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ObtenerPedidoHandler>();
         services.AddScoped<CambiarEstadoPedidoHandler>();
         services.AddScoped<VencerPedidosHandler>();
+
+        // Control del taller (S30c): tablero, consumos de repuestos e historial de stock.
+        services.AddScoped<PuntoIOS.Application.Features.Control.Tablero.ObtenerTableroControlHandler>();
+        services.AddScoped<PuntoIOS.Application.Features.Control.Consumos.ListarConsumosControlHandler>();
+        services.AddScoped<PuntoIOS.Application.Features.Control.Movimientos.ListarMovimientosControlHandler>();
         return services;
     }
 

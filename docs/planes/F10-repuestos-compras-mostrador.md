@@ -1,7 +1,6 @@
 # F10 — Repuestos en stock, compras a proveedores y venta de mostrador
 
-Estado (15 dic 2026): **S29a ✅, S29b ✅, S30a + S30a-bis ✅ y S30b ✅ (backend y frontend).** Falta S30c (control
-del taller).
+Estado (15 dic 2026): **S29a ✅, S29b ✅, S30a + S30a-bis ✅, S30b ✅ y S30c ✅ (backend y frontend).**
 Roadmap: completa la Fase 10 (S29 proveedores y compras, S30 venta de accesorios y consumo de repuestos).
 S27 y S28 ya están hechos por S23.9 (productos, variantes, movimientos) y S23.10 (reserva de stock).
 
@@ -167,7 +166,7 @@ el envío) **más $20.000 de mano de obra**.
   teclado), lista de ítems con +/−, total grande, método de pago en botones, "Cobrar". Comprobante simple
   imprimible/compartible por WhatsApp. Listado del día con total por método.
 
-## S30c — Control del taller (`/control`, permiso `control.ver`)
+## S30c — Control del taller (`/control`, permiso `control.ver`) ✅ backend y frontend (15 dic 2026)
 
 - **Tablero de trabajo**: por técnico, cantidad de órdenes en cada estado activo, atrasadas (fecha estimada
   vencida y no listas), y tiempo promedio de reparación (recibido → listo_para_retirar) en los últimos 30/90 días,
@@ -177,6 +176,15 @@ el envío) **más $20.000 de mano de obra**.
 - **Historial de stock**: todos los movimientos de repuestos (y accesorios si tiene el permiso) con usuario,
   tipo, motivo, cantidad y fecha; filtros por tipo, usuario, fechas; paginado.
 - Solo lectura. Endpoints `GET /api/v1/control/tablero`, `/control/consumos`, `/control/movimientos`.
+
+**Implementado (15 dic 2026):** `ControlController` (policy `control.ver`) expone tablero/consumos/movimientos.
+Tablero: conteos por estado, atrasadas (`FechaEstimadaEntrega < hoy` Argentina UTC-3, activas no
+`listo_para_retirar`/`devolucion_sin_reparar`) y promedios 30/90 días (recibido → listo_para_retirar) calculados
+desde auditoría (`estado_cambiado`, campo `estado`), con fallback a `CreadoEn` cuando no hay transición a
+`recibido`. Consumos: `consumo_reparacion` enlazados a la orden por motivo exacto `"Orden {n}"` (muestra costo).
+Movimientos: repuestos siempre; accesorios solo si el caller tiene claim `accesorios.ver`. Sin migración (solo
+lectura). Frontend `/control` (tabs Tablero/Consumos/Movimientos) + link en panel gated por `control.ver`.
+Verificado: build OK, 998 unit + 3 arq + 297 integración OK, vitest 820/820, lint/tsc/build OK.
 
 ## Orden de trabajo y verificación
 

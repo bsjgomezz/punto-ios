@@ -7,6 +7,7 @@ import { SessionBar } from "@/features/auth/session-bar";
 import { TuCuenta } from "@/features/auth/tu-cuenta";
 import { LinkCelulares } from "@/features/celulares/link-celulares";
 import { LinkCompras } from "@/features/compras/link-compras";
+import { LinkControl } from "@/features/control/link-control";
 import { LinkMostrador } from "@/features/mostrador/link-mostrador";
 import { LinkPedidos } from "@/features/pedidos/link-pedidos";
 import { LinkProveedores } from "@/features/proveedores/link-proveedores";
@@ -50,6 +51,7 @@ export default function PanelPage() {
               <LinkRepuestos />
               <LinkCompras />
               <LinkProveedores />
+              <LinkControl />
               <LinkPedidos />
               <Link href="/notificaciones" className="panel-link">
                 <IconoModulo nombre="notificaciones" />

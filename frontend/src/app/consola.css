@@ -613,3 +613,355 @@ html[data-animaciones="off"] .btn:active:not(:disabled) {
   .mostrador-comprobante { border: 0; background: none; color: #000; }
   .mostrador-comprobante * { color: #000 !important; }
 }
+
+/* R2 Control */
+.control-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+}
+.control-resumen-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.control-led {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+.control-led.is-violet {
+  background: var(--violet);
+  box-shadow: 0 0 0 3px rgb(160 123 255 / 0.16), 0 0 10px rgb(160 123 255 / 0.7);
+}
+.control-led.is-red {
+  background: #f0646e;
+  box-shadow: 0 0 0 3px rgb(240 100 110 / 0.16), 0 0 10px rgb(240 100 110 / 0.65);
+}
+.control-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.control-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 1.25rem 0 1rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+}
+.control-tab {
+  padding: 0.6rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: border-color 180ms ease, color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+.control-tab:hover {
+  color: var(--text);
+}
+.control-tab:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+.control-tab.activa {
+  color: var(--text);
+  border-color: var(--violet);
+  background: rgb(124 77 255 / 0.16);
+  box-shadow: var(--glow);
+}
+.control-panel[hidden] { display: none; }
+.control-panel { margin-top: 0.5rem; }
+
+.control-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+.control-card {
+  padding: 1rem 1rem 0.9rem;
+  border: 1px solid var(--panel-borde);
+  border-radius: var(--radius-sm);
+  background: var(--panel-fondo);
+  min-width: 0;
+}
+.control-card.es-sin-tecnico {
+  opacity: 0.8;
+  border: 1px dashed var(--line-hi);
+  background: rgb(23 19 36 / 0.6);
+}
+.control-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.control-card-nombre {
+  margin: 0;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.control-card-activas {
+  margin: 0;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.control-card-activas strong {
+  font-size: 1.5rem;
+  color: var(--text);
+}
+.control-atrasadas {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.55rem 0 0;
+  color: #ff8594;
+  font-size: 0.92rem;
+}
+.control-barra {
+  display: flex;
+  width: 100%;
+  height: 10px;
+  margin-top: 0.85rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.06);
+}
+.control-barra-seg {
+  min-width: 0;
+  transition: flex-grow 220ms ease;
+}
+.control-barra-seg + .control-barra-seg {
+  box-shadow: inset 1px 0 0 rgb(18 14 28 / 0.7);
+}
+.control-barra-seg.es-vacio {
+  background: rgb(255 255 255 / 0.04);
+}
+.control-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.55rem;
+  margin: 0.7rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.control-leyenda-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.control-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+.control-promedio {
+  margin: 0.85rem 0 0;
+  font-size: 0.84rem;
+}
+
+.control-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin: 0.25rem 0 1rem;
+}
+.control-filtros {
+  justify-content: flex-start;
+}
+
+.control-filtros .field {
+  min-width: 10rem;
+  margin: 0;
+}
+
+/* El número de orden de la fila de consumos es un enlace, no el número grande de la bandeja. */
+.control-fila .orden-numero {
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.05rem;
+  line-height: 1.2;
+  color: #d9ceff;
+}
+
+/* Historial: el tipo arriba y, debajo en una sola línea, la cantidad con signo y lo que queda. */
+.control-fila-mov .control-fila-dato {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-items: end;
+  align-items: baseline;
+  column-gap: 0.75rem;
+  row-gap: 0.35rem;
+}
+
+.control-fila-mov .control-chip-mov {
+  grid-column: 1 / -1;
+}
+
+.control-lista { margin-top: 0.5rem; }
+.control-fila {
+  display: grid;
+  grid-template-columns: minmax(8.5rem, 11rem) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem 1rem;
+}
+.control-fila-fecha {
+  display: grid;
+  gap: 0.2rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.control-fila-principal { margin: 0; color: var(--text); }
+.control-fila-dato {
+  display: grid;
+  justify-items: end;
+  gap: 0.25rem;
+  text-align: right;
+  white-space: nowrap;
+}
+.control-fila-mov .control-fila-dato {
+  min-width: 9rem;
+}
+
+.control-chip-tipo,
+.control-chip-mov {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.control-chip-tipo {
+  margin-left: 0.35rem;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  background: rgb(255 255 255 / 0.04);
+}
+.control-chip-mov.es-suma {
+  color: #3ccf7a;
+  background: rgb(60 207 122 / 0.12);
+  border: 1px solid rgb(60 207 122 / 0.28);
+}
+.control-chip-mov.es-resta {
+  color: #f0646e;
+  background: rgb(240 100 110 / 0.12);
+  border: 1px solid rgb(240 100 110 / 0.28);
+}
+.control-cantidad.es-suma { color: #3ccf7a; font-weight: 700; }
+.control-cantidad.es-resta { color: #f0646e; font-weight: 700; }
+
+.control-resumen-consumos { margin: 0.25rem 0 1rem; }
+.control-resumen-nota { margin: 0 0 0.5rem; font-size: 0.88rem; }
+.control-resumen-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.control-resumen-card {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.65rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgb(23 19 36 / 0.7);
+}
+.control-resumen-nombre {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.control-skeleton .control-skel-line,
+.control-skeleton .control-skel-bar {
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.04), rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.04));
+  background-size: 200% 100%;
+  animation: control-skel 1.4s ease infinite;
+}
+.control-skel-line { height: 0.85rem; width: 60%; margin-top: 0.6rem; }
+.control-skel-line-lg { width: 85%; height: 1.1rem; margin-top: 0; }
+.control-skel-line-sm { width: 45%; }
+.control-skel-bar { height: 10px; width: 100%; margin-top: 0.9rem; border-radius: 999px; }
+.control-skeleton.control-fila { min-height: 3.5rem; }
+@keyframes control-skel {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+@media (max-width: 700px) {
+  .control-fila {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.35rem;
+  }
+  .control-fila-dato {
+    justify-items: start;
+    text-align: left;
+    white-space: normal;
+  }
+  .control-tabs {
+    display: flex;
+    width: 100%;
+    overflow-x: auto;
+    border-radius: 14px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .control-tab { flex: 0 0 auto; }
+}
+
+html[data-animaciones="off"] .control-tab,
+html[data-animaciones="off"] .control-barra-seg,
+html[data-animaciones="off"] .control-skeleton .control-skel-line,
+html[data-animaciones="off"] .control-skeleton .control-skel-bar {
+  transition: none !important;
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .control-tab,
+  .control-barra-seg,
+  .control-skeleton .control-skel-line,
+  .control-skeleton .control-skel-bar {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* R2 Control — ajustes de revisión: pestañas en una sola tira deslizable y el dato del historial alineado a la izquierda en el celular. */
+.control-tabs {
+  position: relative;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.control-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.control-tabs [role="tab"] {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .control-fila-mov .control-fila-dato {
+    justify-content: start;
+    justify-items: start;
+  }
+}

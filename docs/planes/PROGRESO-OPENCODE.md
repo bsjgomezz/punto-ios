@@ -77,3 +77,29 @@ Etapa actual: backend S30c implementado y compila; faltan pruebas backend, luego
 
 ## Pr?ximo paso concreto
 Esperar revisi?n/prueba manual del due?o. No commitear. No avanzar a F11 sin confirmaci?n.
+
+---
+
+## R2 ? Redise?o visual Control del taller (17 dic 2026)
+
+- [x] Le?dos `docs/planes/R2-control-del-taller-diseno.md` y `docs/planes/F10-prompt-opencode.md`.
+- [x] `frontend/src/features/control/api.ts`: corregida codificaci?n (UTF-8 sin BOM, sin mojibake). Agregados helpers `COLOR_ESTADO`, `ORDEN_ESTADOS`, `nombreTipoMovimiento`, `esMovimientoSuma`, `nombreTipoProducto`.
+- [x] `frontend/src/features/control/control-page.tsx`: redise?o completo seg?n R2.
+  - Header tipo consola (`panel-head` + marca + `SessionBar`), `BackLink`, `h1.page-title`, `hero-lead`, resumen con LEDs (activas/atrasadas) y `tabular-nums`.
+  - Tabs accesibles (`role=tablist/tab/tabpanel`, `aria-selected/controls`, flechas izq/der, foco visible).
+  - Tablero: grilla de tarjetas por t?cnico (nombre, activas, atrasadas en rojo, barra por estado `role=img` + `aria-label` textual, leyenda con puntos de color, promedio 30/90 d?as o "sin datos"; "Sin t?cnico" al final, atenuada/borde punteado). Vac?o con texto del plan.
+  - Consumos: filtros Desde/Hasta (toolbar) que se aplican solos al cambiar; resumen por t?cnico (unidades/total) sobre la p?gina cargada con aclaraci?n "en esta p?gina" cuando hay m?s de una; filas tipo `orden-row` con enlace `Orden N` a `/reparaciones/{ordenId}`, detalle producto/variante/SKU, t?cnico/fecha, `cantidad ? costo` y total.
+  - Historial: filtros Tipo/Desde/Hasta que se aplican solos; filas con fecha tabular, producto/variante/SKU + chip tipo producto (Repuesto/Accesorio), chip tipo movimiento (suma verde/resta roja), cantidad con signo (+/?) coloreada, "queda N", motivo y usuario.
+  - Paginaci?n `pager` (20 por p?gina, "P?gina X de Y") en consumos e historial.
+  - Carga: esqueletos (3 tarjetas / 5 filas). Error: `.form-error` con bot?n "Reintentar". Las pesta?as no recargan si ya tienen datos para los mismos filtros (clave por tab+filtros+page).
+- [x] `frontend/src/features/control/control-page.test.tsx`: ampliado (4 tests): tablero con tarjetas/barra/aria-label/tabs; navegaci?n por flechas + consumos con enlace a orden + resumen + paginaci?n; filtros de consumos se aplican solos (sin bot?n Filtrar); historial con chips/signo/queda y filtro tipo autoaplicado.
+- [x] `frontend/src/app/consola.css`: agregado bloque `/* R2 Control */` al final (tabs segmentadas, tarjetas, barra, leyenda, chips, resumen, skeleton, responsive 390px, `prefers-reduced-motion` y `html[data-animaciones="off"]`).
+
+## Verificaci?n R2 (real)
+- `npx vitest run` (frontend): **821/823 OK, 2 fallos preexistentes/no relacionados** (timeouts 5000ms): `src/features/compras/nueva-compra-page.test.tsx` ("busca en repuestos y accesorios...") y `src/features/reparaciones/repuestos-del-presupuesto.test.tsx` ("busca un repuesto del stock..."). `src/features/control/control-page.test.tsx` => **4/4 OK**.
+- `npm run lint` (frontend): OK.
+- `npx tsc --noEmit` (frontend): OK (sin salida, exit 0).
+- `npm run build` (frontend): OK (exit 0; build completo, rutas est?ticas generadas).
+
+## Falta (R2)
+- [ ] Prueba manual del due?o en `/control` (desktop y 390px). No commitear.

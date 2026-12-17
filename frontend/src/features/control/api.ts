@@ -54,19 +54,70 @@ export type MovimientoStockControl = {
 };
 
 const ESTADOS: Record<string, string> = {
-  esperando_recepcion: "Esperando recepciÃ³n",
+  esperando_recepcion: "Esperando recepción",
   recibido: "Recibido",
   diagnosticando: "Diagnosticando",
-  esperando_aprobacion: "Esperando aprobaciÃ³n",
+  esperando_aprobacion: "Esperando aprobación",
   aprobado: "Aprobado",
   listo_para_retirar: "Listo para retirar",
-  devolucion_sin_reparar: "DevoluciÃ³n sin reparar",
+  devolucion_sin_reparar: "Devolución sin reparar",
   entregado: "Entregado",
   cancelado: "Cancelado",
 };
 
+// Colores alineados con .estado-chip[data-estado=...] de globals.css.
+export const COLOR_ESTADO: Record<string, string> = {
+  esperando_recepcion: "#9b95a8",
+  recibido: "#b4aec2",
+  diagnosticando: "#22c3d6",
+  esperando_aprobacion: "#e8b04a",
+  aprobado: "var(--violet)",
+  listo_para_retirar: "#3ccf7a",
+  devolucion_sin_reparar: "#f0646e",
+  entregado: "var(--violet)",
+  cancelado: "#7d7889",
+};
+
+// Orden estable para la barra/leyenda (estados activos primero).
+export const ORDEN_ESTADOS = [
+  "esperando_recepcion",
+  "recibido",
+  "diagnosticando",
+  "esperando_aprobacion",
+  "aprobado",
+  "listo_para_retirar",
+  "devolucion_sin_reparar",
+] as const;
+
+const TIPOS_MOVIMIENTO: Record<string, string> = {
+  ingreso: "Ingreso",
+  ajuste_positivo: "Ajuste positivo",
+  ajuste_negativo: "Ajuste negativo",
+  devolucion: "Devolución",
+  venta: "Venta",
+  compra: "Compra",
+  anulacion_compra: "Anulación de compra",
+  consumo_reparacion: "Consumo en reparación",
+};
+
+const MOVIMIENTOS_SUMA = new Set(["ingreso", "compra", "ajuste_positivo", "devolucion"]);
+
 export function nombreEstado(estado: string) {
   return ESTADOS[estado] ?? estado;
+}
+
+export function nombreTipoMovimiento(tipo: string) {
+  return TIPOS_MOVIMIENTO[tipo] ?? tipo;
+}
+
+export function esMovimientoSuma(tipo: string) {
+  return MOVIMIENTOS_SUMA.has(tipo);
+}
+
+export function nombreTipoProducto(tipo: string) {
+  if (tipo === "repuesto") return "Repuesto";
+  // Cualquier otro tipo (funda, cargador, cable…) es un accesorio de la tienda.
+  return "Accesorio";
 }
 
 export function formatearFecha(iso: string) {
@@ -74,7 +125,7 @@ export function formatearFecha(iso: string) {
 }
 
 export function formatearMonto(monto: number | null | undefined) {
-  if (monto == null) return "â€”";
+  if (monto == null) return "—";
   return monto.toLocaleString("es-AR", { style: "currency", currency: "ARS" });
 }
 
@@ -106,4 +157,3 @@ export async function listarMovimientos(
   q.set("pageSize", String(params.pageSize ?? 20));
   return apiGet(`/api/v1/control/movimientos?${q.toString()}`, token);
 }
-

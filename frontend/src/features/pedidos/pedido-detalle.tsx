@@ -24,6 +24,8 @@ import {
   type EstadoDestino,
   type PedidoPanel,
 } from "./api";
+import { Marca } from "@/components/marca";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Datos = { kind: "listo"; pedido: PedidoPanel } | { kind: "noEncontrado" } | { kind: "sinPermiso" } | { kind: "error" };
 
@@ -71,6 +73,7 @@ export function PedidoDetalle({ id }: { id: string }) {
   const { user } = useAuth();
   const me = useMe();
   const puedeGestionar = me.kind === "listo" && me.me.permisos.includes("pedidos.gestionar");
+  const puedeGuardar = usePuedeGuardar();
   const idMotivo = useId();
   const idMonto = useId();
 
@@ -184,10 +187,7 @@ export function PedidoDetalle({ id }: { id: string }) {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 
@@ -377,7 +377,8 @@ export function PedidoDetalle({ id }: { id: string }) {
                       key={destino}
                       type="button"
                       className={destino === "cancelado" ? "btn btn-quiet" : "btn"}
-                      disabled={enviando}
+                      disabled={enviando || !puedeGuardar}
+                      title={tituloSinConexion(puedeGuardar)}
                       onClick={() => abrir(destino)}
                     >
                       {ETIQUETAS[destino]}

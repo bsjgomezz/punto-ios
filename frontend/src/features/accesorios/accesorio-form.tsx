@@ -5,6 +5,7 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { MODELOS_SUGERIDOS } from "@/features/dispositivos/campos-equipo";
 import { ApiError } from "@/lib/api/client";
 import { LIMITES, TIPOS_SIN_REPUESTO, type DatosProducto, type Producto } from "./api";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Props = {
   titulo: string;
@@ -43,6 +44,7 @@ export function AccesorioForm({
   tipoFijo,
 }: Props) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const editando = inicial !== undefined;
   const [modelos, setModelos] = useState<string[]>(inicial?.modelosCompatibles ?? []);
   const [nuevoModelo, setNuevoModelo] = useState("");
@@ -205,7 +207,7 @@ export function AccesorioForm({
       )}
 
       <div className="form-actions">
-        <button type="submit" className="btn" disabled={enviando}>
+        <button type="submit" className="btn" disabled={enviando || !puedeGuardar} title={tituloSinConexion(puedeGuardar)}>
           {enviando ? "Guardando…" : etiquetaGuardar}
         </button>
         <button type="button" className="btn btn-quiet" onClick={onCancelar}>

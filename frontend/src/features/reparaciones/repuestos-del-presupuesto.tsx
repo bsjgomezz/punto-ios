@@ -13,6 +13,7 @@ import {
   type AjustesDePresupuesto,
   type ReservaDeRepuesto,
 } from "./api";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 const RUTA_REPUESTOS = "/api/v1/repuestos";
 const PRODUCTOS_POR_BUSQUEDA = 5;
@@ -222,6 +223,7 @@ export function AjustesDePrecio({
   obtenerToken: () => Promise<string>;
   puedeBloquear: boolean;
 }) {
+  const puedeGuardar = usePuedeGuardar();
   const [ajustes, setAjustes] = useState<AjustesDePresupuesto | null>(null);
   const [multiplicador, setMultiplicador] = useState("");
   const [manoDeObra, setManoDeObra] = useState("");
@@ -342,7 +344,12 @@ export function AjustesDePrecio({
           )}
           {!soloLectura && (
             <div className="form-actions">
-              <button type="submit" className="btn" disabled={guardando || !multiplicadorValido || !manoDeObraValida}>
+              <button
+                type="submit"
+                className="btn"
+                disabled={guardando || !multiplicadorValido || !manoDeObraValida || !puedeGuardar}
+                title={tituloSinConexion(puedeGuardar)}
+              >
                 {guardando ? "Guardando…" : "Guardar ajustes"}
               </button>
             </div>

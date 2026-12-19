@@ -7,6 +7,7 @@ import type { Coincidencia } from "@/features/clientes/api";
 import { actualizarDispositivo, crearDispositivo, type Dispositivo } from "./api";
 import { AvisoImeiDuplicado } from "./aviso-imei-duplicado";
 import { CamposEquipo } from "./campos-equipo";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Props = {
   clienteId: string;
@@ -21,6 +22,7 @@ type Aviso = { kind: "error"; mensaje: string } | { kind: "duplicado"; duenio: C
 /** Alta y edición de un equipo. Un IMEI ya registrado en otro equipo no se puede guardar. */
 export function DispositivoForm({ clienteId, inicial, onGuardado, onCancelar }: Props) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const editando = inicial !== undefined;
@@ -79,7 +81,7 @@ export function DispositivoForm({ clienteId, inicial, onGuardado, onCancelar }: 
       {aviso?.kind === "duplicado" && <AvisoImeiDuplicado duenio={aviso.duenio} />}
 
       <div className="form-actions">
-        <button type="submit" className="btn" disabled={enviando}>
+        <button type="submit" className="btn" disabled={enviando || !puedeGuardar} title={tituloSinConexion(puedeGuardar)}>
           {enviando ? "Guardando…" : editando ? "Guardar cambios" : "Guardar equipo"}
         </button>
         <button type="button" className="btn btn-quiet" onClick={onCancelar}>

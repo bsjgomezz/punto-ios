@@ -25,6 +25,8 @@ import {
   type SeccionDeProductos,
 } from "./seccion";
 import { VariantesAccesorio } from "./variantes";
+import { Marca } from "@/components/marca";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Datos =
   | { kind: "listo"; producto: Producto }
@@ -76,6 +78,7 @@ export function AccesorioDetalle({
 }) {
   const { user } = useAuth();
   const me = useMe();
+  const puedeGuardar = usePuedeGuardar();
   const permisos = me.kind === "listo" ? me.me.permisos : [];
   const puedeGestionar = permisos.includes(seccion.permisos.gestionar);
   const puedeMoverStock = permisos.includes(seccion.permisos.stock);
@@ -190,10 +193,7 @@ export function AccesorioDetalle({
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 
@@ -368,7 +368,8 @@ export function AccesorioDetalle({
                       className={
                         hacia === "publicado" ? "btn" : "btn btn-quiet"
                       }
-                      disabled={cambiandoEstado}
+                      disabled={cambiandoEstado || !puedeGuardar}
+                      title={tituloSinConexion(puedeGuardar)}
                       onClick={() => {
                         if (hacia === "archivado") {
                           setErrorEstado(null);

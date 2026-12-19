@@ -16,6 +16,8 @@ import {
 } from "./api";
 import { DialogoRoles } from "./dialogo-roles";
 import { EditorRol } from "./editor-rol";
+import { Marca } from "@/components/marca";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Editor = { clave: number; id: string | null };
 type Confirmacion =
@@ -25,6 +27,7 @@ type Confirmacion =
 /** Pantalla de roles y permisos: solo lectura con `roles.ver`, edición con `roles.gestionar`. */
 export function RolesPage() {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const estadoMe = useMe();
   const me = estadoMe.kind === "listo" ? estadoMe.me : null;
   const puedeVer = !!me?.permisos.includes("roles.ver");
@@ -184,10 +187,7 @@ export function RolesPage() {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 
@@ -346,7 +346,13 @@ export function RolesPage() {
                 ¿Eliminar el rol <strong>{confirmacion.rol.nombre}</strong>? Ya no va a estar disponible para asignar.
               </p>
               <div className="form-actions">
-                <button type="button" className="btn" onClick={() => void confirmarEliminar()}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!puedeGuardar}
+                  title={tituloSinConexion(puedeGuardar)}
+                  onClick={() => void confirmarEliminar()}
+                >
                   Eliminar rol
                 </button>
                 <button type="button" className="btn btn-quiet" onClick={() => setConfirmacion(null)}>

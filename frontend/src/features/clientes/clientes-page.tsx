@@ -19,6 +19,7 @@ import {
 } from "./api";
 import { DialogoVincularCuenta } from "./dialogo-vincular-cuenta";
 import { NuevoClienteForm } from "./nuevo-cliente-form";
+import { Marca } from "@/components/marca";
 
 type Resultado =
   | { clave: string; kind: "listo"; pagina: Pagina<Cliente> }
@@ -147,10 +148,7 @@ export function ClientesPage() {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 

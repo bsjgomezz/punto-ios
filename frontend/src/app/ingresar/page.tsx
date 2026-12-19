@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { LoginForm } from "@/features/auth/login-form";
+import { Marca } from "@/components/marca";
 
 type Parametros = Promise<{ volver?: string }>;
 
@@ -16,10 +17,7 @@ async function FormularioIngreso({ searchParams }: { searchParams: Parametros })
 export default function IngresarPage({ searchParams }: { searchParams: Parametros }) {
   return (
     <main className="shell shell-narrow">
-      <p className="brand">
-        <span className="brand-mark" aria-hidden="true" />
-        Punto iOS
-      </p>
+      <Marca />
       <h1 className="page-title">Ingresar</h1>
       <p className="hero-lead">Ingresá o creá tu cuenta para seguir tus reparaciones y ver tus compras.</p>
 

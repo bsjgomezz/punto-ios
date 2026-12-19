@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, type FormEvent, type ReactNode } from "react";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 /**
  * Diálogo con formulario, con el mismo patrón que `DialogoConfirmacion` (cuenta): al abrir, el foco entra (al primer
@@ -30,6 +31,7 @@ export function DialogoFormulario({
 }) {
   const dialogo = useRef<HTMLDivElement>(null);
   const idTitulo = useId();
+  const puedeGuardar = usePuedeGuardar();
   const onVolverRef = useRef(onVolver);
   const ocupadoRef = useRef(ocupado);
   // Layout: las refs quedan al día en el mismo commit, antes de que llegue un Escape.
@@ -80,7 +82,7 @@ export function DialogoFormulario({
 
   function alEnviar(event: FormEvent) {
     event.preventDefault();
-    if (!ocupado) onEnviar();
+    if (!ocupado && puedeGuardar) onEnviar();
   }
 
   return (
@@ -103,7 +105,7 @@ export function DialogoFormulario({
           </p>
         )}
         <div className="form-actions">
-          <button type="submit" className="btn" disabled={ocupado}>
+          <button type="submit" className="btn" disabled={ocupado || !puedeGuardar} title={tituloSinConexion(puedeGuardar)}>
             {textoConfirmar}
           </button>
           <button type="button" className="btn btn-quiet" disabled={ocupado} onClick={onVolver}>

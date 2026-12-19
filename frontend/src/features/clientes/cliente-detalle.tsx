@@ -20,6 +20,7 @@ import { EquiposCliente } from "@/features/dispositivos/equipos-cliente";
 import { OrdenesCliente } from "@/features/reparaciones/ordenes-cliente";
 import { ClienteForm } from "./cliente-form";
 import { SeguimientoCliente } from "./seguimiento-cliente";
+import { Marca } from "@/components/marca";
 
 type Datos =
   | { clave: string; kind: "listo"; cliente: Cliente; historial: RegistroHistorial[] }
@@ -135,10 +136,7 @@ export function ClienteDetalle({ id }: { id: string }) {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 

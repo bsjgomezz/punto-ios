@@ -1,7 +1,7 @@
 /*
  * R1 — "Consola del taller" (ver docs/planes/R1-rediseno-visual.md).
  * Capa estética que va DESPUÉS de globals.css: redefine tokens y retoca los componentes base del panel del personal.
- * Solo presentación. Las páginas públicas (.cat-pagina) tienen su propio mundo en catalogo.css y fondo-digital.css.
+ * Solo presentación. Las páginas públicas (.cat-pagina) tienen su propio mundo en catalogo.css y fondo-cintas.css.
  */
 
 :root {
@@ -1311,4 +1311,322 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
 
 @media (prefers-reduced-motion: reduce) {
   .fin-resumen-cuerpo { transition: none; }
+}
+
+/* F12 PWA ---------------------------------------------------------------------------------------------------------
+ * Marca con el botón "Instalar app" (S35e), diálogo con el paso a paso y aviso de versión nueva (S35b).
+ */
+.marca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.85rem;
+  min-width: 0;
+}
+
+/* Píldora fantasma: no compite con las acciones de la pantalla. */
+.boton-instalar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  padding: 0.3rem 0.8rem 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.boton-instalar svg {
+  flex: 0 0 auto;
+  color: var(--violet);
+}
+
+.boton-instalar:hover {
+  border-color: var(--violet);
+  background: rgb(124 77 255 / 0.1);
+}
+
+.boton-instalar[aria-expanded="true"] {
+  border-color: var(--violet);
+}
+
+/* En el celular, 44 px de alto para el dedo. */
+@media (max-width: 640px), (pointer: coarse) {
+  .boton-instalar {
+    min-height: 2.75rem;
+    padding-inline: 0.85rem 1rem;
+  }
+}
+
+.instalar-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  overflow-y: auto;
+  background: rgb(6 4 12 / 0.7);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.instalar-dialogo {
+  display: grid;
+  justify-items: center;
+  gap: 0.85rem;
+  width: min(100%, 26rem);
+  padding: 1.5rem 1.25rem 1.25rem;
+  border: 1px solid var(--line-hi);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: center;
+  box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.85), 0 0 0 1px rgb(160 123 255 / 0.12);
+  animation: instalar-entrar 0.18s ease-out;
+}
+
+.instalar-dialogo:focus {
+  outline: none;
+}
+
+.instalar-icono {
+  width: 64px;
+  height: 64px;
+  border-radius: 22%;
+  box-shadow: 0 0 0 1px rgb(160 123 255 / 0.25), 0 12px 30px -10px rgb(124 77 255 / 0.75);
+}
+
+.instalar-titulo {
+  margin: 0;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.instalar-bajada {
+  margin: -0.45rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.instalar-ahora {
+  width: 100%;
+}
+
+/* Control segmentado, como las pestañas del control del taller. */
+.instalar-pestanas {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.instalar-pestana {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.instalar-pestana:hover {
+  color: var(--text);
+}
+
+/* Celulares angostos: "Computadora" entra sin pegarse al borde. */
+@media (max-width: 400px) {
+  .instalar-dialogo {
+    padding-inline: 1rem;
+  }
+
+  .instalar-pestana {
+    padding-inline: 0.25rem;
+    font-size: 0.86rem;
+  }
+}
+
+.instalar-pestana[aria-selected="true"] {
+  border-color: var(--violet);
+  background: rgb(124 77 255 / 0.16);
+  color: var(--text);
+  box-shadow: var(--glow);
+}
+
+.instalar-panel {
+  width: 100%;
+  text-align: left;
+}
+
+.instalar-pasos {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: paso;
+}
+
+.instalar-pasos li {
+  position: relative;
+  min-height: 1.6rem;
+  padding-left: 2.25rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  counter-increment: paso;
+}
+
+.instalar-pasos li::before {
+  content: counter(paso);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid rgb(160 123 255 / 0.45);
+  border-radius: 50%;
+  background: rgb(124 77 255 / 0.18);
+  color: #d9ceff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.instalar-glifo {
+  display: inline-block;
+  margin-inline: 0.1rem;
+  vertical-align: -0.28em;
+  color: var(--violet);
+}
+
+.instalar-acciones {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+@keyframes instalar-entrar {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+/* Aviso fijo abajo cuando hay una versión nueva esperando. */
+.aviso-version {
+  position: fixed;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 90;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  width: min(100% - 2rem, 30rem);
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  border: 1px solid var(--line-hi);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  box-shadow: 0 20px 50px -18px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(160 123 255 / 0.12);
+  transform: translateX(-50%);
+}
+
+.aviso-version-texto {
+  flex: 1 1 12rem;
+  margin: 0;
+  font-weight: 600;
+}
+
+/*
+ * Franja de conexión (S35c): arriba de las pantallas del personal, sticky para empujar el contenido y seguir a la
+ * vista al bajar. En línea queda vacía y sin alto (la región viva sigue montada).
+ */
+.aviso-conexion {
+  position: sticky;
+  top: 0;
+  z-index: 80;
+}
+
+.aviso-conexion[data-estado="sin-internet"],
+.aviso-conexion[data-estado="sin-servidor"] {
+  padding: 0.6rem max(1rem, env(safe-area-inset-left)) 0.6rem max(1rem, env(safe-area-inset-right));
+  padding-top: max(0.6rem, env(safe-area-inset-top));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 10px 30px -16px rgb(0 0 0 / 0.9);
+}
+
+/* Sin internet: ámbar (se puede seguir viendo el stock). Sin servidor: rojo suave (el local no responde). */
+.aviso-conexion[data-estado="sin-internet"] {
+  border-bottom-color: rgb(255 182 72 / 0.45);
+  box-shadow: inset 3px 0 0 var(--warn), 0 10px 30px -16px rgb(0 0 0 / 0.9);
+}
+
+.aviso-conexion[data-estado="sin-servidor"] {
+  border-bottom-color: rgb(255 133 148 / 0.45);
+  box-shadow: inset 3px 0 0 var(--bad), 0 10px 30px -16px rgb(0 0 0 / 0.9);
+}
+
+.aviso-conexion-texto {
+  max-width: 72rem;
+  margin: 0 auto;
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+/* "Agregar fotos" es un <label> con el input escondido: sin conexión se ve como un botón desactivado. */
+.fotos-boton[aria-disabled="true"] {
+  border-color: var(--line);
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+/* Aviso arriba de la lista guardada de Accesorios y Repuestos cuando no hay conexión (S35d). */
+.aviso-copia-stock {
+  margin: 0 0 1rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid rgb(255 182 72 / 0.4);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .instalar-dialogo {
+    animation: none;
+  }
+
+  .boton-instalar,
+  .instalar-pestana {
+    transition: none;
+  }
 }

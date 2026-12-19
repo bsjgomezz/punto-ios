@@ -171,44 +171,47 @@ function IconoIphone() {
   );
 }
 
+/** Nombre (y título) del botón de animaciones: dice lo que va a hacer al tocarlo. */
+export function nombreBotonAnimaciones(activas: boolean): string {
+  return activas ? "Apagar animaciones" : "Prender animaciones";
+}
+
 /**
- * Prende o apaga las animaciones del sitio (el fondo animado, transiciones y efectos), para equipos con pocos
- * recursos. La elección queda guardada en el navegador.
+ * Prende o apaga las animaciones del sitio (el fondo en movimiento, transiciones y efectos), para equipos con pocos
+ * recursos. Se ve en compu y en celular (en pantallas angostas, solo el ícono). La elección queda guardada en el
+ * navegador.
  */
 function BotonAnimaciones() {
   const activas = useAnimaciones();
+  const nombre = nombreBotonAnimaciones(activas);
   return (
     <button
       type="button"
       className="cat-nav-animaciones"
       aria-pressed={activas}
-      title={activas ? "Apagar las animaciones" : "Prender las animaciones"}
+      aria-label={nombre}
+      title={nombre}
       onClick={() => cambiarAnimaciones(!activas)}
     >
+      {/* Destellos: prendidas; los mismos tachados: apagadas. */}
       <svg
+        className="cat-icono-animaciones"
         viewBox="0 0 20 20"
-        width="16"
-        height="16"
+        width="18"
+        height="18"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
         aria-hidden="true"
         focusable="false"
       >
-        <path
-          d="M2 10c2-4 4-4 6 0s4 4 6 0 3-3 4-1"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-        {!activas && (
-          <path
-            d="M3 17 17 3"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-        )}
+        <path d="M8.5 4.5c.6 3.4 2.6 5.4 6 6-3.4.6-5.4 2.6-6 6-.6-3.4-2.6-5.4-6-6 3.4-.6 5.4-2.6 6-6Z" />
+        <path d="M15.5 1.75c.25 1.4 1.1 2.25 2.5 2.5-1.4.25-2.25 1.1-2.5 2.5-.25-1.4-1.1-2.25-2.5-2.5 1.4-.25 2.25-1.1 2.5-2.5Z" />
+        {!activas && <path d="M2.5 2.5 17.5 17.5" />}
       </svg>
-      <span>Animaciones</span>
+      <span className="cat-nav-animaciones-texto">Animaciones</span>
     </button>
   );
 }

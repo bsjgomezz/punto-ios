@@ -22,6 +22,7 @@ import {
   type Auth,
   type User,
 } from "firebase/auth";
+import { borrarCopiasDelUsuario } from "@/features/pwa/copia-stock";
 import { getFirebaseAuth } from "@/lib/firebase/client";
 
 export type AuthStatus = "loading" | "signedIn" | "signedOut";
@@ -97,6 +98,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return credencial.user.getIdToken();
       },
       signOut: async () => {
+        // Privacidad (F12, S35d): el stock y la identidad guardados para verlos sin internet se van con la sesión.
+        const uid = auth?.currentUser?.uid ?? session.user?.uid;
+        if (uid) borrarCopiasDelUsuario(uid);
         if (auth) await firebaseSignOut(auth);
       },
     }),

@@ -6,6 +6,7 @@ import { casilleroMasCercano, moverElemento, superaUmbral } from "@/features/cel
 import { ApiError } from "@/lib/api/client";
 import { MAXIMO_FOTOS, ordenarFotosDeAccesorio, quitarFotoDeAccesorio, subirFotoDeAccesorio, type FotoProducto } from "./api";
 import { MiniaturaAccesorio } from "./miniatura-accesorio";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 /** Arrastre de una foto en curso: cuál, de qué posición salió y a cuál va (la que se ve mientras se arrastra). */
 type Arrastre = { fotoId: string; desde: number; hasta: number };
@@ -36,6 +37,8 @@ type Props = {
 /** Fotos de un accesorio: misma mecánica que las de celulares (hasta 6, la primera es la portada, se ordenan arrastrando). */
 export function FotosAccesorio({ productoId, fotos, token, editable, exigeFoto = true, onCambio, onOrdenadas }: Props) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
+  const sinConexion = tituloSinConexion(puedeGuardar);
   const [subiendo, setSubiendo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmandoQuitar, setConfirmandoQuitar] = useState<string | null>(null);
@@ -86,7 +89,8 @@ export function FotosAccesorio({ productoId, fotos, token, editable, exigeFoto =
 
   /** Muestra el orden nuevo enseguida, lo guarda y, si el backend lo rechaza, vuelve al anterior con el error. */
   async function guardarOrden(nuevas: FotoProducto[]) {
-    if (!user) return;
+    // Sin conexión no se guarda el orden (incluido el de arrastrar): la foto vuelve a su lugar.
+    if (!user || !puedeGuardar) return;
     setError(null);
     setConfirmandoQuitar(null);
     setOrdenOptimista(nuevas);
@@ -220,7 +224,8 @@ export function FotosAccesorio({ productoId, fotos, token, editable, exigeFoto =
                 <button
                   type="button"
                   className="btn btn-quiet btn-small"
-                  disabled={ordenando || arrastre !== null}
+                  disabled={ordenando || arrastre !== null || !puedeGuardar}
+                  title={sinConexion}
                   onClick={() => void guardarOrden(moverElemento(fotosVisibles, fotosVisibles.indexOf(foto), 0))}
                   aria-label={`Hacer principal la foto ${indice + 1}`}
                 >
@@ -230,7 +235,13 @@ export function FotosAccesorio({ productoId, fotos, token, editable, exigeFoto =
               {editable &&
                 (confirmandoQuitar === foto.id ? (
                   <>
-                    <button type="button" className="btn btn-quiet btn-small" disabled={quitando} onClick={() => void quitarFoto(foto.id)}>
+                    <button
+                      type="button"
+                      className="btn btn-quiet btn-small"
+                      disabled={quitando || !puedeGuardar}
+                      title={sinConexion}
+                      onClick={() => void quitarFoto(foto.id)}
+                    >
                       Sí, quitar
                     </button>
                     <button type="button" className="btn btn-quiet btn-small" onClick={() => setConfirmandoQuitar(null)}>
@@ -252,13 +263,13 @@ export function FotosAccesorio({ productoId, fotos, token, editable, exigeFoto =
         </div>
       )}
       {editable && cantidad < MAXIMO_FOTOS && (
-        <label className="btn btn-quiet fotos-boton">
+        <label className="btn btn-quiet fotos-boton" title={sinConexion} aria-disabled={puedeGuardar ? undefined : true}>
           {subiendo ? "Subiendo…" : "Agregar fotos"}
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
             multiple
-            disabled={subiendo}
+            disabled={subiendo || !puedeGuardar}
             onChange={(e) => {
               // Se copian antes de vaciar el input: la FileList se vacía junto con él.
               void subirFotos(Array.from(e.target.files ?? []));

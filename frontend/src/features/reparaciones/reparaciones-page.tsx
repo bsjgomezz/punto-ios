@@ -18,6 +18,7 @@ import {
 import { ListaOrdenes } from "./lista-ordenes";
 import { NuevaOrdenForm } from "./nueva-orden-form";
 import { AjustesDePrecio } from "./repuestos-del-presupuesto";
+import { Marca } from "@/components/marca";
 
 type Lista =
   | { pagina: number; kind: "listo"; items: OrdenResumen[]; totalPages: number; total: number }
@@ -107,10 +108,7 @@ export function ReparacionesPage() {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 

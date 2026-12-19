@@ -14,6 +14,7 @@ import {
   type CelularDuplicado,
   type DatosCelular,
 } from "./api";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Props = {
   titulo: string;
@@ -42,6 +43,7 @@ function mensajeDeError(error: unknown, editando: boolean): Aviso {
 /** Formulario de la ficha de un celular en venta, para el alta y la edición. */
 export function CelularForm({ titulo, etiquetaGuardar, inicial, guardar, onGuardado, onCancelar }: Props) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const editando = inicial !== undefined;
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
@@ -251,7 +253,7 @@ export function CelularForm({ titulo, etiquetaGuardar, inicial, guardar, onGuard
       )}
 
       <div className="form-actions">
-        <button type="submit" className="btn" disabled={enviando}>
+        <button type="submit" className="btn" disabled={enviando || !puedeGuardar} title={tituloSinConexion(puedeGuardar)}>
           {enviando ? "Guardando…" : etiquetaGuardar}
         </button>
         <button type="button" className="btn btn-quiet" onClick={onCancelar}>

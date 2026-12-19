@@ -18,6 +18,7 @@ vi.mock("./auth-provider", () => ({
   }),
 }));
 
+import { guardarCopiaIdentidad } from "@/features/pwa/copia-identidad";
 import { destinoTrasIngresar, rutaInternaSegura, useSesion, type Sesion } from "./use-sesion";
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
@@ -153,3 +154,67 @@ describe("useSesion", () => {
 function fireEventClickRecargar() {
   screen.getByRole("button", { name: "Recargar" }).click();
 }
+
+describe("useSesion sin conexión (F12, S35d)", () => {
+  const me = { uid: "u1", email: "tec@puntoios.com", emailVerificado: true, nombre: "Tomás", usuarioId: "us1", rol: "Técnico", permisos: ["repuestos.ver"] };
+
+  function SesionGuardada() {
+    const { estado, sesion } = useSesion();
+    return (
+      <div>
+        <p role="status">{estado}</p>
+        <p data-testid="sin-conexion">{sesion?.tipo === "personal" && sesion.sinConexion ? "copia" : "servidor"}</p>
+        <p data-testid="nombre">{sesion?.nombre ?? "sin nombre"}</p>
+      </div>
+    );
+  }
+
+  beforeEach(() => {
+    mocks.status = "signedIn";
+    mocks.user = { uid: "u1", getIdToken: mocks.getIdToken } as typeof mocks.user;
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    mocks.user = { getIdToken: mocks.getIdToken };
+  });
+
+  it("si /sesion falla por red y hay identidad guardada de ese uid, entra como personal con sinConexion", async () => {
+    guardarCopiaIdentidad("u1", me);
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
+    render(<SesionGuardada />);
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("personal"), { timeout: 5000 });
+    expect(screen.getByTestId("sin-conexion")).toHaveTextContent("copia");
+    expect(screen.getByTestId("nombre")).toHaveTextContent("Tomás");
+  });
+
+  it("sin identidad guardada, un fallo de red sigue terminando en error", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
+    render(<SesionGuardada />);
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("error"), { timeout: 5000 });
+  });
+
+  it("un 401 o 403 real nunca usa la copia", async () => {
+    guardarCopiaIdentidad("u1", me);
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({ title: "No autorizado" }, 401))));
+    render(<SesionGuardada />);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("error"));
+    cleanup();
+
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({ title: "Prohibido" }, 403))));
+    render(<SesionGuardada />);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("error"));
+  });
+
+  it("si Firebase no puede renovar el token sin red, también usa la copia", async () => {
+    guardarCopiaIdentidad("u1", me);
+    mocks.getIdToken.mockRejectedValue(Object.assign(new Error("network"), { code: "auth/network-request-failed" }));
+    vi.stubGlobal("fetch", vi.fn());
+    render(<SesionGuardada />);
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("personal"));
+    expect(screen.getByTestId("sin-conexion")).toHaveTextContent("copia");
+  });
+});

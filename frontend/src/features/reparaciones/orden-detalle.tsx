@@ -69,6 +69,8 @@ import {
 } from "./api";
 import { PatronDesbloqueo } from "./patron-desbloqueo";
 import { BuscadorDeRepuestoDelStock, RepuestosReservados, type RepuestoDelStock } from "./repuestos-del-presupuesto";
+import { Marca } from "@/components/marca";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Registro = { id: string; accion: string; usuario: string | null; fecha: string; cambios?: CambioDeCampo[] };
 
@@ -645,6 +647,8 @@ export function OrdenDetalle({ id }: { id: string }) {
   const { user } = useAuth();
   const me = useMe();
   const puedeVerDesbloqueo = me.kind === "listo" && me.me.permisos.includes("reparaciones.ver_desbloqueo");
+  const puedeGuardar = usePuedeGuardar();
+  const sinConexion = tituloSinConexion(puedeGuardar);
   const puedeEditarDatosTecnicos = me.kind === "listo" && me.me.permisos.includes("reparaciones.reparar");
   const puedePresupuestar = me.kind === "listo" && me.me.permisos.includes(PERMISO_PRESUPUESTOS);
   // Acciones de estado (SDD §6): Recepción recibe y entrega; el técnico diagnostica, no realiza y termina; cancelar es
@@ -1188,10 +1192,7 @@ export function OrdenDetalle({ id }: { id: string }) {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 
@@ -1273,7 +1274,8 @@ export function OrdenDetalle({ id }: { id: string }) {
                           type="button"
                           className={accion.secundaria ? "btn btn-quiet" : "btn"}
                           aria-describedby={`accion-${accion.clave}-descripcion`}
-                          disabled={accionEnCurso !== null || dialogo !== null}
+                          disabled={accionEnCurso !== null || dialogo !== null || !puedeGuardar}
+                          title={sinConexion}
                           onClick={accion.alElegir}
                         >
                           {accionEnCurso === accion.clave ? "Guardando…" : accion.etiqueta}
@@ -1312,7 +1314,8 @@ export function OrdenDetalle({ id }: { id: string }) {
                       <button
                         type="button"
                         className="btn"
-                        disabled={accionEnCurso !== null || informe.trim().length < LARGO_MINIMO_INFORME}
+                        disabled={accionEnCurso !== null || informe.trim().length < LARGO_MINIMO_INFORME || !puedeGuardar}
+                        title={sinConexion}
                         onClick={() => void ejecutarAccion("no_realizar", (t) => noRealizar(t, id, informe.trim()))}
                       >
                         {accionEnCurso === "no_realizar" ? "Guardando…" : "Confirmar"}
@@ -1339,7 +1342,8 @@ export function OrdenDetalle({ id }: { id: string }) {
                       <button
                         type="button"
                         className="btn"
-                        disabled={accionEnCurso !== null || !testeoConfirmado}
+                        disabled={accionEnCurso !== null || !testeoConfirmado || !puedeGuardar}
+                        title={sinConexion}
                         onClick={() => void ejecutarAccion("terminar", (t) => terminarReparacion(t, id))}
                       >
                         {accionEnCurso === "terminar" ? "Guardando…" : "Confirmar"}
@@ -1357,7 +1361,8 @@ export function OrdenDetalle({ id }: { id: string }) {
                       <button
                         type="button"
                         className="btn"
-                        disabled={accionEnCurso !== null}
+                        disabled={accionEnCurso !== null || !puedeGuardar}
+                        title={sinConexion}
                         onClick={() => void ejecutarAccion("cancelar", (t) => cancelarOrden(t, id))}
                       >
                         {accionEnCurso === "cancelar" ? "Cancelando…" : "Sí, cancelar la orden"}
@@ -1589,7 +1594,8 @@ export function OrdenDetalle({ id }: { id: string }) {
                 <button
                   type="button"
                   className="btn"
-                  disabled={guardandoDatosTecnicos}
+                  disabled={guardandoDatosTecnicos || !puedeGuardar}
+                  title={sinConexion}
                   onClick={() => void guardarDatosTecnicos()}
                 >
                   {guardandoDatosTecnicos ? "Guardando…" : "Guardar datos técnicos"}
@@ -1649,13 +1655,20 @@ export function OrdenDetalle({ id }: { id: string }) {
                   !vigenteEsBorrador &&
                   presupuestoVigente.respuestaAprobada === null && (
                   <div className="form-actions" role="group" aria-label="Respuesta del cliente">
-                    <button type="button" className="btn" disabled={respondiendo !== null} onClick={() => void responder(true)}>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={respondiendo !== null || !puedeGuardar}
+                      title={sinConexion}
+                      onClick={() => void responder(true)}
+                    >
                       {respondiendo === "aprobar" ? "Aprobando…" : "Aprobar"}
                     </button>
                     <button
                       type="button"
                       className="btn btn-quiet"
-                      disabled={respondiendo !== null}
+                      disabled={respondiendo !== null || !puedeGuardar}
+                      title={sinConexion}
                       onClick={() => void responder(false)}
                     >
                       {respondiendo === "rechazar" ? "Rechazando…" : "Rechazar"}
@@ -1673,7 +1686,8 @@ export function OrdenDetalle({ id }: { id: string }) {
                       <button
                         type="button"
                         className="btn btn-enviar"
-                        disabled={enviandoBorrador}
+                        disabled={enviandoBorrador || !puedeGuardar}
+                        title={sinConexion}
                         onClick={() => void enviarBorrador()}
                       >
                         {enviandoBorrador ? "Enviando…" : "Enviar presupuesto"}
@@ -1704,7 +1718,8 @@ export function OrdenDetalle({ id }: { id: string }) {
                       <button
                         type="button"
                         className="btn"
-                        disabled={eliminandoPresupuesto}
+                        disabled={eliminandoPresupuesto || !puedeGuardar}
+                        title={sinConexion}
                         onClick={() => void eliminarPresupuesto()}
                       >
                         {eliminandoPresupuesto ? "Eliminando…" : "Sí, eliminar"}
@@ -1979,7 +1994,8 @@ export function OrdenDetalle({ id }: { id: string }) {
                   <button
                     type="button"
                     className="btn btn-quiet"
-                    disabled={guardandoPresupuesto || !puedeGuardarPresupuesto}
+                    disabled={guardandoPresupuesto || !puedeGuardarPresupuesto || !puedeGuardar}
+                    title={sinConexion}
                     onClick={() => void guardarPresupuesto(false)}
                   >
                     {guardandoComo === "borrador" ? "Guardando…" : "Guardar borrador"}
@@ -1987,7 +2003,8 @@ export function OrdenDetalle({ id }: { id: string }) {
                   <button
                     type="button"
                     className="btn btn-enviar"
-                    disabled={guardandoPresupuesto || !puedeGuardarPresupuesto}
+                    disabled={guardandoPresupuesto || !puedeGuardarPresupuesto || !puedeGuardar}
+                    title={sinConexion}
                     onClick={() => void guardarPresupuesto(true)}
                   >
                     {guardandoComo === "enviar" ? "Enviando…" : "Guardar y enviar"}
@@ -2097,7 +2114,13 @@ export function OrdenDetalle({ id }: { id: string }) {
                     </select>
                   </div>
                   <div className="form-actions">
-                    <button type="button" className="btn" disabled={!puedeEnviarEntrega} onClick={() => void entregar()}>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={!puedeEnviarEntrega || !puedeGuardar}
+                      title={sinConexion}
+                      onClick={() => void entregar()}
+                    >
                       {entregando ? "Entregando…" : "Entregar equipo"}
                     </button>
                     <button
@@ -2136,7 +2159,8 @@ export function OrdenDetalle({ id }: { id: string }) {
                           <button
                             type="button"
                             className="btn btn-quiet btn-small"
-                            disabled={quitandoFoto}
+                            disabled={quitandoFoto || !puedeGuardar}
+                            title={sinConexion}
                             onClick={() => void quitarFotoDeLaOrden(foto.id)}
                           >
                             Sí, quitar
@@ -2159,13 +2183,13 @@ export function OrdenDetalle({ id }: { id: string }) {
                 ))}
               </div>
             )}
-            <label className="btn btn-quiet fotos-boton">
+            <label className="btn btn-quiet fotos-boton" title={sinConexion} aria-disabled={puedeGuardar ? undefined : true}>
               {subiendoFoto ? "Subiendo…" : "Agregar fotos"}
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 multiple
-                disabled={subiendoFoto}
+                disabled={subiendoFoto || !puedeGuardar}
                 onChange={(e) => {
                   // Se copian antes de vaciar el input: la FileList se vacía junto con él.
                   void subirFotos(Array.from(e.target.files ?? []));

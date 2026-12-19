@@ -12,6 +12,7 @@ import {
   urlWhatsapp,
   type CodigoSeguimiento,
 } from "./seguimiento";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Props = { cliente: Cliente; onCambio: () => void };
 
@@ -20,6 +21,8 @@ const formatoFecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", tim
 /** Código de seguimiento del cliente: generar, ver, enviar por WhatsApp y regenerar. Todo queda registrado. */
 export function SeguimientoCliente({ cliente, onCambio }: Props) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
+  const sinConexion = tituloSinConexion(puedeGuardar);
   const [codigo, setCodigo] = useState<CodigoSeguimiento | null>(null);
   const [trabajando, setTrabajando] = useState(false);
   const [confirmarRegenerar, setConfirmarRegenerar] = useState(false);
@@ -87,7 +90,7 @@ export function SeguimientoCliente({ cliente, onCambio }: Props) {
             Todavía no tiene código de seguimiento. Con el código, el cliente puede ver el estado de sus equipos desde un link,
             sin cuenta.
           </p>
-          <button type="button" className="btn" disabled={trabajando} onClick={() => void generar(false)}>
+          <button type="button" className="btn" disabled={trabajando || !puedeGuardar} title={sinConexion} onClick={() => void generar(false)}>
             Generar código
           </button>
         </>
@@ -117,7 +120,13 @@ export function SeguimientoCliente({ cliente, onCambio }: Props) {
               </button>
             )}
             {!confirmarRegenerar && (
-              <button type="button" className="btn btn-quiet" disabled={trabajando} onClick={() => setConfirmarRegenerar(true)}>
+              <button
+                type="button"
+                className="btn btn-quiet"
+                disabled={trabajando || !puedeGuardar}
+                title={sinConexion}
+                onClick={() => setConfirmarRegenerar(true)}
+              >
                 Regenerar
               </button>
             )}
@@ -134,7 +143,7 @@ export function SeguimientoCliente({ cliente, onCambio }: Props) {
             <div className="dup-warning" role="alert">
               <p>Si lo regenerás, el link que ya le enviaste al cliente deja de funcionar. ¿Querés regenerarlo?</p>
               <div className="form-actions">
-                <button type="button" className="btn" disabled={trabajando} onClick={() => void generar(true)}>
+                <button type="button" className="btn" disabled={trabajando || !puedeGuardar} title={sinConexion} onClick={() => void generar(true)}>
                   Sí, regenerar
                 </button>
                 <button type="button" className="btn btn-quiet" onClick={() => setConfirmarRegenerar(false)}>

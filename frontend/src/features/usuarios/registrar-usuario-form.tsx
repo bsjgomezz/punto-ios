@@ -13,6 +13,7 @@ import {
   type Rol,
   type Usuario,
 } from "./api";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Props = {
   roles: Rol[];
@@ -40,6 +41,7 @@ function DialogoPasarAPersonal({
   onCerrar: () => void;
 }) {
   const dialogo = useRef<HTMLDivElement>(null);
+  const puedeGuardar = usePuedeGuardar();
   const onCerrarRef = useRef(onCerrar);
   const [rolId, setRolId] = useState("");
   const [nombre, setNombre] = useState(cuenta.nombre ?? "");
@@ -134,7 +136,8 @@ function DialogoPasarAPersonal({
         <button
           type="button"
           className="btn"
-          disabled={enviando || !rolId}
+          disabled={enviando || !rolId || !puedeGuardar}
+          title={tituloSinConexion(puedeGuardar)}
           onClick={() => onConfirmar(rolId, nombre.trim())}
         >
           {enviando ? "Pasando…" : "Pasar a personal"}
@@ -153,6 +156,7 @@ function DialogoPasarAPersonal({
  */
 export function RegistrarUsuarioForm({ roles, errorRoles, onCreado }: Props) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const [nombre, setNombre] = useState("");
   const [email, setEmail] = useState("");
   const [rolId, setRolId] = useState("");
@@ -288,7 +292,7 @@ export function RegistrarUsuarioForm({ roles, errorRoles, onCreado }: Props) {
         )}
 
         <div className="form-actions">
-          <button type="submit" className="btn" disabled={enviando}>
+          <button type="submit" className="btn" disabled={enviando || !puedeGuardar} title={tituloSinConexion(puedeGuardar)}>
             {enviando ? "Registrando…" : "Registrar usuario"}
           </button>
         </div>

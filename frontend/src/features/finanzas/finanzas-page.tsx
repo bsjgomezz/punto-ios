@@ -26,6 +26,7 @@ import {
   type Periodo,
   type Rango,
 } from "./periodo";
+import { Marca } from "@/components/marca";
 
 type Resultado =
   | { clave: string; kind: "listo"; resumen: ResumenFinanciero }
@@ -126,10 +127,7 @@ export function FinanzasPage() {
   const encabezado = (
     <>
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
       <BackLink href="/panel">Volver al panel</BackLink>

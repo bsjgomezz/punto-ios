@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { esFalloDeRed, leerCopiaIdentidad } from "@/features/pwa/copia-identidad";
 import { apiGetConReintentos } from "@/lib/api/client";
 import { useAuth } from "./auth-provider";
 
@@ -9,6 +10,11 @@ export type SesionPersonal = {
   nombre: string;
   rol: string;
   permisos: string[];
+  /**
+   * true si el servidor no respondió por falta de red y la sesión sale de la última identidad guardada (F12, S35d).
+   * Con ella solo se ven las listas de Accesorios y Repuestos; el resto muestra la pantalla de sin conexión.
+   */
+  sinConexion?: boolean;
 };
 
 export type SesionCliente = {
@@ -81,10 +87,25 @@ export function destinoTrasIngresar(sesion: Sesion | null, volver?: string | nul
   return rutaInternaSegura(volver) ?? "/panel";
 }
 
+/** Sesión del personal armada con la última identidad guardada de ese uid (F12, S35d); null si no hay. */
+function sesionSinConexion(uid: string | null | undefined): SesionPersonal | null {
+  const copia = leerCopiaIdentidad(uid);
+  if (!copia?.rol) return null;
+  return {
+    tipo: "personal",
+    nombre: copia.nombre ?? copia.email ?? "",
+    rol: copia.rol,
+    permisos: copia.permisos,
+    sinConexion: true,
+  };
+}
+
 /**
  * Tipo de sesión del backend. Mientras Firebase o `/sesion` responden, `estado` es `cargando`.
  * Ante cualquier error (servidor caído, 401, respuesta rara) queda en `error`: nunca habilita el panel por accidente
  * y tampoco manda a ingresar, porque Firebase ya tiene la sesión y eso armaría un ida y vuelta sin fin.
+ * Única excepción (F12): si falla por red y hay una identidad del personal guardada para ese uid, queda `personal`
+ * con `sinConexion: true`, que solo deja ver el stock.
  */
 type ResultadoInterno = EstadoSesion & { clave: string };
 
@@ -122,8 +143,10 @@ export function useSesion(): ResultadoSesion {
       .then((sesion) => {
         if (activo) setResultado({ clave, estado: sesion.tipo, sesion });
       })
-      .catch(() => {
-        if (activo && !controller.signal.aborted) setResultado({ clave, estado: "error", sesion: null });
+      .catch((error: unknown) => {
+        if (!activo || controller.signal.aborted) return;
+        const copia = esFalloDeRed(error) ? sesionSinConexion(user.uid) : null;
+        setResultado(copia ? { clave, estado: "personal", sesion: copia } : { clave, estado: "error", sesion: null });
       });
 
     return () => {

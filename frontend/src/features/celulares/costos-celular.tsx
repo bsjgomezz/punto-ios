@@ -13,6 +13,7 @@ import {
   quitarGastoDeCelular,
   type CostosCelular,
 } from "./api";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Props = {
   celularId: string;
@@ -46,6 +47,8 @@ function montoDeTexto(texto: string): number | null {
  */
 export function CostosDelCelular({ celularId, estado, precioVenta, costos, puedeGestionar, onCambio }: Props) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
+  const sinConexion = tituloSinConexion(puedeGuardar);
   const puedeEditar = puedeGestionar && costos.editables;
 
   const [editandoCosto, setEditandoCosto] = useState(false);
@@ -172,7 +175,7 @@ export function CostosDelCelular({ celularId, estado, precioVenta, costos, puede
               onChange={(e) => setCostoTexto(e.target.value)}
             />
           </span>
-          <button type="submit" className="btn" disabled={guardando}>
+          <button type="submit" className="btn" disabled={guardando || !puedeGuardar} title={sinConexion}>
             {guardando ? "Guardando…" : "Guardar costo"}
           </button>
           <button type="button" className="btn btn-quiet" onClick={() => setEditandoCosto(false)}>
@@ -198,7 +201,8 @@ export function CostosDelCelular({ celularId, estado, precioVenta, costos, puede
                     <button
                       type="button"
                       className="btn btn-quiet btn-small"
-                      disabled={guardando}
+                      disabled={guardando || !puedeGuardar}
+                      title={sinConexion}
                       onClick={() => void quitarGasto(gasto.id)}
                     >
                       Sí, quitar
@@ -251,7 +255,7 @@ export function CostosDelCelular({ celularId, estado, precioVenta, costos, puede
               onChange={(e) => setMontoTexto(e.target.value)}
             />
           </span>
-          <button type="submit" className="btn btn-quiet" disabled={guardando}>
+          <button type="submit" className="btn btn-quiet" disabled={guardando || !puedeGuardar} title={sinConexion}>
             Agregar gasto
           </button>
         </form>

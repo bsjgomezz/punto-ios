@@ -28,6 +28,8 @@ import {
   type VarianteParaVender,
   type VentaDeMostrador,
 } from "./api";
+import { Marca } from "@/components/marca";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 /** Un ítem del carrito: la variante encontrada, la cantidad y el precio por unidad escrito (vacío = el de lista). */
 type Linea = VarianteParaVender & { cantidad: number; precioTexto: string };
@@ -75,6 +77,7 @@ export function MostradorPage() {
   const permisos = me.kind === "listo" ? me.me.permisos : [];
   const puedeDescontar = permisos.includes(PERMISOS_MOSTRADOR.descuento);
   const puedeAnular = permisos.includes(PERMISOS_MOSTRADOR.anular);
+  const puedeGuardar = usePuedeGuardar();
 
   const buscador = useRef<HTMLInputElement>(null);
   const [texto, setTexto] = useState("");
@@ -223,10 +226,7 @@ export function MostradorPage() {
   return (
     <main className="shell mostrador">
       <header className="panel-head no-imprimir">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 
@@ -457,7 +457,8 @@ export function MostradorPage() {
         <button
           type="button"
           className="btn mostrador-cobrar"
-          disabled={cobrando || lineas.length === 0}
+          disabled={cobrando || lineas.length === 0 || !puedeGuardar}
+          title={tituloSinConexion(puedeGuardar)}
           onClick={() => void cobrar()}
         >
           {cobrando ? "Cobrando…" : `Cobrar ${formatearMonto(total)}`}
@@ -554,7 +555,13 @@ export function MostradorPage() {
                           <button type="button" className="btn btn-quiet" disabled={anulando.enviando} onClick={() => setAnulando(null)}>
                             No anular
                           </button>
-                          <button type="button" className="btn" disabled={anulando.enviando} onClick={() => void confirmarAnulacion()}>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={anulando.enviando || !puedeGuardar}
+                            title={tituloSinConexion(puedeGuardar)}
+                            onClick={() => void confirmarAnulacion()}
+                          >
                             {anulando.enviando ? "Anulando…" : "Anular y devolver stock"}
                           </button>
                         </div>

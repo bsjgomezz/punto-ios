@@ -30,6 +30,8 @@ import { MiniaturaCelular } from "./miniatura-celular";
 import { casilleroMasCercano, moverElemento, superaUmbral } from "./orden-de-fotos";
 import { ReservaYVenta } from "./reserva-y-venta";
 import { errorDeReserva } from "./reservas-api";
+import { Marca } from "@/components/marca";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 /** Arrastre de una foto en curso: cuál, de qué posición salió y a cuál va (la que se ve mientras se arrastra). */
 type Arrastre = { fotoId: string; desde: number; hasta: number };
@@ -150,6 +152,8 @@ function mensajeDeError(error: unknown, sinPermiso: string, porDefecto: string):
 /** Ficha de un celular en venta: datos, IMEI (completo solo con permiso), fotos, estado, edición e historial. */
 export function CelularDetalle({ id }: { id: string }) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
+  const sinConexion = tituloSinConexion(puedeGuardar);
   const me = useMe();
   const permisos = me.kind === "listo" ? me.me.permisos : [];
   const puedeGestionar = permisos.includes("celulares.gestionar");
@@ -270,7 +274,8 @@ export function CelularDetalle({ id }: { id: string }) {
 
   /** Muestra el orden nuevo enseguida, lo guarda y, si el backend lo rechaza, vuelve al anterior con el error. */
   async function guardarOrden(nuevas: FotoCelular[]) {
-    if (!user) return;
+    // Sin conexión no se guarda el orden (incluido el de arrastrar).
+    if (!user || !puedeGuardar) return;
     setErrorFotos(null);
     setConfirmandoQuitar(null);
     setOrdenOptimista(nuevas);
@@ -378,10 +383,7 @@ export function CelularDetalle({ id }: { id: string }) {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 
@@ -529,7 +531,8 @@ export function CelularDetalle({ id }: { id: string }) {
                       key={hacia}
                       type="button"
                       className={hacia === "disponible" ? "btn" : "btn btn-quiet"}
-                      disabled={cambiandoEstado}
+                      disabled={cambiandoEstado || !puedeGuardar}
+                      title={sinConexion}
                       onClick={() => void cambiarEstado(hacia)}
                     >
                       {etiquetaDeTransicion(celular.estado, hacia)}
@@ -615,7 +618,8 @@ export function CelularDetalle({ id }: { id: string }) {
                       <button
                         type="button"
                         className="btn btn-quiet btn-small"
-                        disabled={ordenando || arrastre !== null}
+                        disabled={ordenando || arrastre !== null || !puedeGuardar}
+                        title={sinConexion}
                         onClick={() => void guardarOrden(moverElemento(fotosVisibles, fotosVisibles.indexOf(foto), 0))}
                         aria-label={`Hacer principal la foto ${indice + 1}`}
                       >
@@ -629,7 +633,8 @@ export function CelularDetalle({ id }: { id: string }) {
                           <button
                             type="button"
                             className="btn btn-quiet btn-small"
-                            disabled={quitando}
+                            disabled={quitando || !puedeGuardar}
+                            title={sinConexion}
                             onClick={() => void quitarFoto(foto.id)}
                           >
                             Sí, quitar
@@ -653,13 +658,13 @@ export function CelularDetalle({ id }: { id: string }) {
               </div>
             )}
             {puedeGestionar && celular.editable && cantidadFotos < MAXIMO_FOTOS && (
-              <label className="btn btn-quiet fotos-boton">
+              <label className="btn btn-quiet fotos-boton" title={sinConexion} aria-disabled={puedeGuardar ? undefined : true}>
                 {subiendo ? "Subiendo…" : "Agregar fotos"}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   multiple
-                  disabled={subiendo}
+                  disabled={subiendo || !puedeGuardar}
                   onChange={(e) => {
                     // Se copian antes de vaciar el input: la FileList se vacía junto con él.
                     void subirFotos(Array.from(e.target.files ?? []));

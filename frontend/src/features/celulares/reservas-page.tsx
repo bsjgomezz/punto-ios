@@ -22,6 +22,8 @@ import {
   type VentaResumen,
 } from "./reservas-api";
 import { AccionesDeSena } from "./sena-por-decidir";
+import { Marca } from "@/components/marca";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Pestana = "activas" | "por_decidir" | "ventas";
 
@@ -349,6 +351,7 @@ function erroresDelBackend(error: unknown): ErroresAjustes {
 /** Porcentaje de seña y horas de reserva por defecto del local (pide `celulares.vender` y `celulares.ver_costos`). */
 function AjustesDeReservas() {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const idPorcentaje = useId();
   const idHoras = useId();
   const idErrorPorcentaje = useId();
@@ -476,7 +479,7 @@ function AjustesDeReservas() {
             </p>
           )}
           <div className="form-actions">
-            <button type="submit" className="btn" disabled={guardando}>
+            <button type="submit" className="btn" disabled={guardando || !puedeGuardar} title={tituloSinConexion(puedeGuardar)}>
               {guardando ? "Guardando…" : "Guardar ajustes"}
             </button>
           </div>
@@ -519,10 +522,7 @@ export function ReservasPage() {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 

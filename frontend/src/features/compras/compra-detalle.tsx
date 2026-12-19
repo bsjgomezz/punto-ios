@@ -17,6 +17,7 @@ import {
   type Compra,
   type ItemSinStockParaAnular,
 } from "./api";
+import { Marca } from "@/components/marca";
 
 type Datos = { kind: "listo"; compra: Compra } | { kind: "noEncontrada" } | { kind: "sinPermiso" } | { kind: "error" };
 
@@ -115,10 +116,7 @@ export function CompraDetalle({ id }: { id: string }) {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 

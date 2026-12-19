@@ -5,6 +5,7 @@ using PuntoIOS.Application.Features.Celulares.ConsultarCelulares;
 using PuntoIOS.Application.Features.Celulares.Puertos;
 using PuntoIOS.Application.Features.Celulares.Reservas;
 using PuntoIOS.Application.Features.Celulares.Ventas;
+using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Identidad;
@@ -12,6 +13,7 @@ using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Notificaciones;
 using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.UnitTests.Clientes;
+using PuntoIOS.UnitTests.Finanzas;
 using PuntoIOS.UnitTests.Identidad;
 using PuntoIOS.UnitTests.Notificaciones;
 
@@ -34,6 +36,7 @@ public class ReservasYVentasHandlersTests
     private readonly AuditoriaRepoEnMemoria _auditoria = new();
     private readonly NotificacionRepoEnMemoria _notificaciones = new();
     private readonly RelojFijo _reloj = new(Ahora);
+    private readonly FinanzasRepoEnMemoria _finanzas = new(LocalId);
     private readonly DestinatariosEnMemoria _destinatarios = new DestinatariosEnMemoria()
         .Con(Vendedor, true, Permisos.CelularesVer, Permisos.CelularesVender)
         .Con(Tecnico, true, Permisos.CelularesVer)
@@ -62,14 +65,16 @@ public class ReservasYVentasHandlersTests
 
     private void ConCostos() => _usuario = new(Vendedor, Permisos.CelularesVer, Permisos.CelularesVender, Permisos.CelularesVerCostos);
 
-    private ReservarCelularHandler Reservar() =>
-        new(_celulares, _auditoria, new LocalFijo(LocalId), _usuario, _reloj);
+    private RegistradorDeMovimientosDeDinero Movimientos() => new(_finanzas, new LocalFijo(LocalId));
 
-    private VenderCelularHandler Vender() => new(_celulares, _auditoria, _usuario, _reloj);
+    private ReservarCelularHandler Reservar() =>
+        new(_celulares, _auditoria, new LocalFijo(LocalId), _usuario, _reloj, Movimientos());
+
+    private VenderCelularHandler Vender() => new(_celulares, _auditoria, _usuario, _reloj, Movimientos());
 
     private CancelarReservaHandler Cancelar() => new(_celulares, _auditoria, _usuario, _reloj);
 
-    private DecidirSenaHandler Decidir() => new(_celulares, _auditoria, _usuario, _reloj);
+    private DecidirSenaHandler Decidir() => new(_celulares, _auditoria, _usuario, _reloj, Movimientos());
 
     private VencerReservasHandler Vencer() =>
         new(_celulares, _auditoria, new NotificadorDeReservas(_notificaciones, _destinatarios), _reloj);

@@ -66,7 +66,8 @@ public class MigracionGestionDeRolesTests(PostgresFixture postgres) : IClassFixt
 
             Assert.Equal(Permisos.Catalogo.Count, resultado[RolesDeSistema.Administrador]);
             Assert.Equal(Permisos.Catalogo.Count - 1, resultado[RolesDeSistema.Admin2]);
-            Assert.Equal(Permisos.Catalogo.Count - 4, resultado[RolesDeSistema.Gestion]);
+            // Gestión: sin usuarios.*, roles.* ni finanzas.retiros (F11).
+            Assert.Equal(Permisos.Catalogo.Count - 5, resultado[RolesDeSistema.Gestion]);
             Assert.Equal(0, resultado[" Recepción Época "]);
         }
 

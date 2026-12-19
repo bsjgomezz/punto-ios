@@ -4,7 +4,9 @@ using PuntoIOS.Application.Features.Portal;
 using PuntoIOS.Application.Features.Portal.ResponderPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.CambiarEstado;
 using PuntoIOS.Application.Features.Reparaciones.CrearVersionPresupuesto;
+using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Application.Features.Reparaciones.EntregarOrden;
+using PuntoIOS.UnitTests.Finanzas;
 using PuntoIOS.Application.Features.Reparaciones.RecibirEquipo;
 using PuntoIOS.Application.Features.Reparaciones.ResponderPresupuesto;
 using PuntoIOS.Domain.Clientes;
@@ -85,7 +87,8 @@ public class NotificacionesEnHandlersTests
 
     private EntregarOrdenHandler Entregar() =>
         new(_ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
-            new UsuarioFijo(Recepcion), new RelojFijo(Ahora), Notificador());
+            new UsuarioFijo(Recepcion), new RelojFijo(Ahora), Notificador(),
+            new RegistradorDeMovimientosDeDinero(new FinanzasRepoEnMemoria(LocalId), new LocalFijo(LocalId)));
 
     private ResponderPresupuestoHandler Responder() =>
         new(_ordenes, _clientes, _dispositivos, new ProductoRepoEnMemoria(), _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),

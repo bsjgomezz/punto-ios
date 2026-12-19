@@ -1,6 +1,7 @@
-using PuntoIOS.Application.Common.Pagination;
+﻿using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Features.Compras.Puertos;
+using PuntoIOS.Application.Features.Finanzas.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Proveedores.Puertos;
 using PuntoIOS.Domain.Compras;
@@ -46,10 +47,10 @@ public sealed class ListarComprasHandler(ICompraRepositorio compras, IProveedorR
 
 /// <summary>Ficha de una compra con sus ítems y costos. 404 <c>compra_inexistente</c>.</summary>
 public sealed class ObtenerCompraHandler(
-    ICompraRepositorio compras, IProveedorRepositorio proveedores, IDirectorioDeUsuarios directorio)
+    ICompraRepositorio compras, IProveedorRepositorio proveedores, IDirectorioDeUsuarios directorio, IFinanzasRepositorio finanzas)
 {
     public async Task<Resultado<CompraDto>> HandleAsync(Guid id, CancellationToken ct) =>
         await compras.ObtenerPorIdAsync(id, ct) is { } compra
-            ? Resultado<CompraDto>.Ok(await FichaDeCompra.ArmarAsync(compra, proveedores, directorio, ct))
+            ? Resultado<CompraDto>.Ok(await FichaDeCompra.ArmarAsync(compra, proveedores, directorio, finanzas, ct))
             : Resultado<CompraDto>.Falla(ComprasErrores.Inexistente());
 }

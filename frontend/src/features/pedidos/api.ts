@@ -116,9 +116,24 @@ export function obtenerPedido(token: string, id: string, signal?: AbortSignal): 
   return apiGet<PedidoPanel>(ruta(id), token, signal);
 }
 
-/** 409 `transicion_invalida` o `stock_insuficiente`; 400 `motivo_requerido` si cancela sin motivo. */
-export function cambiarEstadoDePedido(token: string, id: string, estado: EstadoDestino, motivo?: string): Promise<PedidoPanel> {
-  return apiPost<PedidoPanel>(`${ruta(id)}/estado`, token, motivo === undefined ? { estado } : { estado, motivo });
+/** Cobro que se anota al entregar (S31): monto mayor a cero y código de método de pago. */
+export type CobroDePedido = { montoCobrado: number; metodoPago: string };
+
+/** Lo que acompaña al cambio de estado: el motivo al cancelar o el cobro al entregar. */
+export type DatosDeCambio = { motivo?: string; cobro?: CobroDePedido };
+
+/**
+ * 409 `transicion_invalida`, `stock_insuficiente` o `cobro_requerido` (entregar sin monto o método); 400
+ * `motivo_requerido` si cancela sin motivo, `monto_invalido` o `metodo_pago_invalido` si el cobro no sirve.
+ */
+export function cambiarEstadoDePedido(token: string, id: string, estado: EstadoDestino, datos: DatosDeCambio = {}): Promise<PedidoPanel> {
+  const cuerpo: Record<string, unknown> = { estado };
+  if (datos.motivo !== undefined) cuerpo.motivo = datos.motivo;
+  if (datos.cobro) {
+    cuerpo.montoCobrado = datos.cobro.montoCobrado;
+    cuerpo.metodoPago = datos.cobro.metodoPago;
+  }
+  return apiPost<PedidoPanel>(`${ruta(id)}/estado`, token, cuerpo);
 }
 
 /** "vence en 5 h", "vence en menos de 1 h" o "venció" para un pendiente; `ahora` en ms. */

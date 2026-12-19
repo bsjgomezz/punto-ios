@@ -26,8 +26,14 @@ internal sealed class UsuarioRepositorioEnMemoria : IUsuarioRepositorio
     public Task<Usuario?> ObtenerPorFirebaseUidAsync(string uid, CancellationToken ct) =>
         Task.FromResult(Usuarios.FirstOrDefault(u => u.FirebaseUid == uid));
 
-    public Task<Usuario?> ObtenerPorEmailAsync(string emailNormalizado, CancellationToken ct) =>
-        Task.FromResult(Usuarios.FirstOrDefault(u => u.Email == emailNormalizado));
+    /// <summary>Se ejecuta antes de buscar por email: simula otra solicitud que escribe entre las dos lecturas.</summary>
+    public Action? AntesDeBuscarPorEmail { get; set; }
+
+    public Task<Usuario?> ObtenerPorEmailAsync(string emailNormalizado, CancellationToken ct)
+    {
+        AntesDeBuscarPorEmail?.Invoke();
+        return Task.FromResult(Usuarios.FirstOrDefault(u => u.Email == emailNormalizado));
+    }
 
     public Task<Usuario?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
         Task.FromResult(Usuarios.FirstOrDefault(u => u.Id == id));

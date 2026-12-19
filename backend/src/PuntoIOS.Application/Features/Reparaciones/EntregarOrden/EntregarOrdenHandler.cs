@@ -1,14 +1,16 @@
-using System.Globalization;
+﻿using System.Globalization;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
+using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Domain.Auditoria;
+using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Reparaciones;
 
 namespace PuntoIOS.Application.Features.Reparaciones.EntregarOrden;
@@ -41,7 +43,8 @@ public sealed class EntregarOrdenHandler(
     ILocalActual local,
     ICurrentUserAccessor usuarioActual,
     TimeProvider reloj,
-    NotificadorDeReparaciones notificador)
+    NotificadorDeReparaciones notificador,
+    RegistradorDeMovimientosDeDinero movimientos)
 {
     public async Task<Resultado<OrdenReparacionDto>> HandleAsync(EntregarOrdenCommand comando, CancellationToken ct)
     {
@@ -114,6 +117,25 @@ public sealed class EntregarOrdenHandler(
             usuarioId,
             ahora,
             [new CambioDeCampo("estado", estadoAnterior, EstadosDeReparacion.Entregado)]));
+
+        // El cobro entra al libro de dinero en la misma transacción (S31). Sin cobro (devolución sin reparar), nada.
+        if (orden.MontoCobrado is > 0 && orden.MetodoPago is { } metodoPago)
+        {
+            var errorMovimiento = await movimientos.RegistrarIngresoPorMetodoPagoAsync(
+                metodoPago,
+                orden.MontoCobrado.Value,
+                CategoriasDeMovimientoDeDinero.Reparacion,
+                OrigenesDeMovimientoDeDinero.Reparacion,
+                orden.Id,
+                $"Reparación {orden.Numero}",
+                usuarioId,
+                ahora,
+                ct);
+            if (errorMovimiento is not null)
+            {
+                return Resultado<OrdenReparacion>.Falla(errorMovimiento);
+            }
+        }
 
         await notificador.EstadoCambiadoAsync(orden, estadoAnterior, usuarioId, ahora, ct);
 

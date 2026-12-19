@@ -2814,9 +2814,9 @@
     "semantic_hash": ""
   },
   "docs/planes/PROGRESO-OPENCODE.md": {
-    "mtime": 1797378562.0144172,
-    "seen": 1797378586.0411072,
-    "ast_hash": "9e32b5b1352f9b8017f7e1f6c6c5bcee",
+    "mtime": 1797482016.1577327,
+    "seen": 1797490457.8329961,
+    "ast_hash": "b61469d87f21e8e833fb66d861d7bfc9",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Common/Exceptions/ConflictosDePersistencia.cs": {
@@ -4710,27 +4710,33 @@
     "semantic_hash": ""
   },
   "frontend/src/features/control/api.ts": {
-    "mtime": 1797377828.1753001,
-    "seen": 1797378586.0411072,
-    "ast_hash": "23a863bc5378d04b48310244abfbe7a1",
+    "mtime": 1797483660.8136084,
+    "seen": 1797490457.8323786,
+    "ast_hash": "e2cc174a6f9bf640677066bf3eaa1d81",
     "semantic_hash": ""
   },
   "frontend/src/features/control/control-page.test.tsx": {
-    "mtime": 1797378022.6946857,
-    "seen": 1797378586.0411072,
-    "ast_hash": "58e2a7aad53052e2ab00df7c5ddc04f0",
+    "mtime": 1797481524.7955427,
+    "seen": 1797490457.8323786,
+    "ast_hash": "4b269cb5bddc0be97d0b30036136aa69",
     "semantic_hash": ""
   },
   "frontend/src/features/control/control-page.tsx": {
-    "mtime": 1797378299.9766884,
-    "seen": 1797378586.0411072,
-    "ast_hash": "1825ee29a28483fe254e049d7b3e89bc",
+    "mtime": 1797483660.81932,
+    "seen": 1797490457.8323786,
+    "ast_hash": "427614f4081d7460d1692ca0600687c7",
     "semantic_hash": ""
   },
   "frontend/src/features/control/link-control.tsx": {
     "mtime": 1797377689.207908,
     "seen": 1797378586.0411072,
     "ast_hash": "8cd84439818fca86edb85600f72dd5cd",
+    "semantic_hash": ""
+  },
+  "docs/planes/R2-control-del-taller-diseno.md": {
+    "mtime": 1797480756.198353,
+    "seen": 1797490457.8329961,
+    "ast_hash": "5ba64d931221fae837e0a0eaed794e32",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

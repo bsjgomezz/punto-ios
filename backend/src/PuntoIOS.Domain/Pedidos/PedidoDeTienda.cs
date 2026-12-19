@@ -7,6 +7,12 @@ namespace PuntoIOS.Domain.Pedidos;
 /// <summary>
 /// Un ítem del pedido: copia (snapshot) del producto, la variante y el precio al momento de pedir. No cambia después
 /// aunque el accesorio cambie de nombre o de precio. <c>Subtotal</c> = precio unitario × cantidad.
+/// <para>
+/// <c>CostoUnitario</c>: copia del costo de la variante (el costo promedio del inventario, S29b) en el momento de entregar,
+/// que es cuando se descuenta el stock y se reconoce la venta (ADR-0002). Null mientras no se entregó o si la variante no
+/// tenía costo. Es interno: nunca viaja en los DTOs del pedido. En pedidos entregados antes de la migración
+/// <c>CostoEnLineasDeVenta</c> se rellenó con el costo de la variante al migrar (aproximado) o quedó null si no tenía.
+/// </para>
 /// </summary>
 public sealed record ItemDePedido(
     Guid VarianteId,
@@ -15,7 +21,8 @@ public sealed record ItemDePedido(
     string VarianteNombre,
     decimal PrecioUnitario,
     int Cantidad,
-    decimal Subtotal)
+    decimal Subtotal,
+    decimal? CostoUnitario = null)
 {
     public static ItemDePedido Crear(
         Guid varianteId, Guid productoId, string productoNombre, string varianteNombre, decimal precioUnitario, int cantidad) =>
@@ -292,11 +299,26 @@ public sealed class PedidoDeTienda
 
     /// <summary>
     /// Se entregó (pendiente o preparado → entregado). El caso de uso libera la reserva y registra las ventas en la misma
-    /// transacción. Lanza <see cref="InvalidOperationException"/> desde otro estado.
+    /// transacción. <paramref name="costoUnitarioPorVariante"/>: el costo de cada variante en ese momento (con las filas
+    /// bloqueadas), que queda copiado en su ítem (null o ausente = sin costo registrado). Lanza
+    /// <see cref="InvalidOperationException"/> desde otro estado y <see cref="ArgumentException"/> si un costo no es válido.
     /// </summary>
-    public void Entregar(Guid? usuarioId, DateTimeOffset ahora)
+    public void Entregar(
+        Guid? usuarioId, DateTimeOffset ahora, IReadOnlyDictionary<Guid, decimal?>? costoUnitarioPorVariante = null)
     {
         ExigirTransicion(EstadosDePedido.Entregado);
+        if (costoUnitarioPorVariante is not null)
+        {
+            if (costoUnitarioPorVariante.Values.Any(c => c is { } costo && !VarianteDeProducto.CostoEsValido(costo)))
+            {
+                throw new ArgumentException("El costo de un ítem no es válido.", nameof(costoUnitarioPorVariante));
+            }
+
+            Items = Items
+                .Select(i => i with { CostoUnitario = costoUnitarioPorVariante.GetValueOrDefault(i.VarianteId) })
+                .ToList();
+        }
+
         Estado = EstadosDePedido.Entregado;
         EntregadoEn = ahora;
         EntregadoPorUsuarioId = usuarioId;

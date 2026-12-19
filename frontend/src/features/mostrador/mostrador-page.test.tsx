@@ -138,6 +138,33 @@ describe("MostradorPage", () => {
     expect(screen.queryByRole("list", { name: "Productos de la venta" })).not.toBeInTheDocument();
   });
 
+  it("ofrece Mercado Pago como método de pago y lo manda", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi();
+    render(<MostradorPage />);
+
+    const metodos = screen.getByRole("group", { name: "Método de pago" });
+    expect(within(metodos).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Efectivo",
+      "Transferencia",
+      "Débito",
+      "Crédito",
+      "Mercado Pago",
+    ]);
+
+    await buscar("funda");
+    const resultados = await screen.findByRole("list", { name: "Resultados de la búsqueda" });
+    fireEvent.click(within(resultados).getByRole("button", { name: "Agregar Funda MagSafe · Negra" }));
+    fireEvent.click(within(metodos).getByRole("button", { name: "Mercado Pago" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Cobrar/ }));
+
+    await screen.findByRole("region", { name: "Comprobante" });
+    expect(cuerpoDe(fetchMock, "/api/v1/mostrador/ventas")).toEqual({
+      items: [{ varianteId: "v1", cantidad: 1 }],
+      metodoPago: "mercado_pago",
+    });
+  });
+
   it("un SKU exacto con stock se agrega solo (escáner)", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     stubApi({ resultados: [funda] });

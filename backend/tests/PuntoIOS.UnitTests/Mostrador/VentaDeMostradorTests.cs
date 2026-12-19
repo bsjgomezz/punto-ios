@@ -6,9 +6,10 @@ public class VentaDeMostradorTests
 {
     private static readonly DateTimeOffset Ahora = new(2026, 12, 15, 13, 0, 0, TimeSpan.Zero);
 
-    private static ItemDeVentaDeMostrador Item(int cantidad = 1, decimal lista = 1_000m, decimal? precio = null) =>
+    private static ItemDeVentaDeMostrador Item(
+        int cantidad = 1, decimal lista = 1_000m, decimal? precio = null, decimal? costo = null) =>
         ItemDeVentaDeMostrador.Crear(
-            Guid.NewGuid(), Guid.NewGuid(), "Funda", "Única", "ACC-000001", "funda", cantidad, lista, precio ?? lista);
+            Guid.NewGuid(), Guid.NewGuid(), "Funda", "Única", "ACC-000001", "funda", cantidad, lista, precio ?? lista, costo);
 
     private static VentaDeMostrador Venta(params ItemDeVentaDeMostrador[] items) =>
         VentaDeMostrador.Registrar(Guid.NewGuid(), "V-000001", items, "efectivo", null, "  nota  ", Guid.NewGuid(), Ahora);
@@ -23,6 +24,20 @@ public class VentaDeMostradorTests
         Assert.Equal("Venta V-000001", venta.MotivoDeMovimiento());
         Assert.Equal("Anulación de venta V-000001", venta.MotivoDeAnulacion());
     }
+
+    [Fact]
+    public void Cada_linea_guarda_la_copia_del_costo_al_vender_o_null_sin_costo()
+    {
+        var venta = Venta(Item(2, 1_000m, costo: 400.50m), Item(1, 5_000m));
+
+        Assert.Equal([(decimal?)400.50m, null], venta.Items.Select(i => i.CostoUnitario).ToList());
+    }
+
+    [Theory]
+    [InlineData(-0.01)]
+    [InlineData(1.001)]
+    public void Rechaza_un_costo_invalido(double costo) =>
+        Assert.Throws<ArgumentException>(() => Venta(Item(costo: (decimal)costo)));
 
     [Fact]
     public void El_numero_tiene_prefijo_y_seis_digitos() =>

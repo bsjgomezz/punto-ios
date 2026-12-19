@@ -106,6 +106,7 @@ export const METODOS_DE_PAGO: { codigo: string; nombre: string }[] = [
   { codigo: "transferencia_bancaria", nombre: "Transferencia bancaria" },
   { codigo: "tarjeta_debito", nombre: "Tarjeta de débito" },
   { codigo: "tarjeta_credito", nombre: "Tarjeta de crédito" },
+  { codigo: "mercado_pago", nombre: "Mercado Pago" },
 ];
 
 export const nombreDeMetodoDePago = (codigo: string) => METODOS_DE_PAGO.find((m) => m.codigo === codigo)?.nombre ?? codigo;

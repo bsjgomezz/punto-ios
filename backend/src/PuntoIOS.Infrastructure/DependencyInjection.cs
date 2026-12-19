@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using PuntoIOS.Application.Common.Archivos;
@@ -16,6 +16,7 @@ using PuntoIOS.Application.Features.Pedidos.Puertos;
 using PuntoIOS.Application.Features.Portal;
 using PuntoIOS.Application.Features.Portal.Puertos;
 using PuntoIOS.Application.Features.Compras.Puertos;
+using PuntoIOS.Application.Features.Finanzas.Puertos;
 using PuntoIOS.Application.Features.Mostrador.Puertos;
 using PuntoIOS.Application.Features.Proveedores.Puertos;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
@@ -55,6 +56,9 @@ public static class DependencyInjection
         services.AddScoped<IProductoRepositorio, ProductoRepositorio>();
         services.AddScoped<ICompraRepositorio, CompraRepositorio>();
         services.AddScoped<IVentaDeMostradorRepositorio, VentaDeMostradorRepositorio>();
+        services.AddScoped<IFinanzasRepositorio, FinanzasRepositorio>();
+        services.AddScoped<IResumenFinancieroRepositorio, ResumenFinancieroRepositorio>();
+        services.AddScoped<ICajaRepositorio, CajaRepositorio>();
         services.AddScoped<PuntoIOS.Application.Features.Control.Puertos.IControlRepositorio, ControlRepositorio>();
         services.AddScoped<ITiendaPublicaRepositorio, TiendaPublicaRepositorio>();
         services.AddScoped<IPedidoRepositorio, PedidoRepositorio>();

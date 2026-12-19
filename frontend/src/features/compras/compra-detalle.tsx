@@ -175,6 +175,12 @@ export function CompraDetalle({ id }: { id: string }) {
                 <dt>Comprobante</dt>
                 <dd>{compra.comprobante ?? "—"}</dd>
               </div>
+              {compra.cuentaPagoNombre && (
+                <div>
+                  <dt>Pagada con</dt>
+                  <dd>{compra.cuentaPagoNombre}</dd>
+                </div>
+              )}
               <div>
                 <dt>Nota</dt>
                 <dd className="texto-largo">{compra.nota ?? "—"}</dd>

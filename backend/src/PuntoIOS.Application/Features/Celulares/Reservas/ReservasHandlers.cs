@@ -5,8 +5,10 @@ using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Celulares.Puertos;
 using PuntoIOS.Application.Features.Clientes;
+using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Celulares;
+using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Locales;
 
 namespace PuntoIOS.Application.Features.Celulares.Reservas;
@@ -90,7 +92,8 @@ public sealed class ReservarCelularHandler(
     IAuditoriaRepositorio auditoria,
     ILocalActual local,
     ICurrentUserAccessor usuarioActual,
-    TimeProvider reloj)
+    TimeProvider reloj,
+    RegistradorDeMovimientosDeDinero movimientos)
 {
     public async Task<Resultado<CelularDto>> HandleAsync(ReservarCelularCommand comando, CancellationToken ct)
     {
@@ -158,6 +161,23 @@ public sealed class ReservarCelularHandler(
             celular, clienteId, monto, comando.MetodoPagoSena!, venceEn, comando.Nota, usuarioId, ahora);
         celulares.AgregarReserva(reserva);
         auditoria.Agregar(AuditoriaDeReservas.Reservado(celular, reserva, estadoAnterior, usuarioId, ahora));
+
+        // La seña entra al libro de dinero en la misma transacción (S31): es un anticipo, no una venta.
+        var errorMovimiento = await movimientos.RegistrarIngresoPorMetodoPagoAsync(
+            reserva.MetodoPagoSena,
+            reserva.MontoSena,
+            CategoriasDeMovimientoDeDinero.SenaReserva,
+            OrigenesDeMovimientoDeDinero.Sena,
+            reserva.Id,
+            $"Seña reserva {celular.Marca} {celular.Modelo}".Trim(),
+            usuarioId,
+            ahora,
+            ct);
+        if (errorMovimiento is not null)
+        {
+            return Resultado<CelularDto>.Falla(errorMovimiento);
+        }
+
         await celulares.GuardarCambiosAsync(ct);
 
         return Resultado<CelularDto>.Ok(
@@ -312,7 +332,8 @@ public sealed class DecidirSenaHandler(
     ICelularRepositorio celulares,
     IAuditoriaRepositorio auditoria,
     ICurrentUserAccessor usuarioActual,
-    TimeProvider reloj)
+    TimeProvider reloj,
+    RegistradorDeMovimientosDeDinero movimientos)
 {
     public async Task<Resultado<ReservaDto>> HandleAsync(DecidirSenaCommand comando, CancellationToken ct)
     {
@@ -362,6 +383,26 @@ public sealed class DecidirSenaHandler(
                     new CambioDeCampo("monto_sena", null, CelularEnVenta.FormatearMonto(reserva.MontoSena)),
                     new CambioDeCampo("destino_sena", DestinosDeSena.PorDecidir, reserva.DestinoSena),
                 ]));
+
+            // Devuelta: sale la plata de la misma cuenta donde entró la seña (S31). Retenida: la plata ya estaba, no se mueve.
+            if (destino == DestinosDeSena.Devuelta)
+            {
+                var errorMovimiento = await movimientos.RevertirAsync(
+                    OrigenesDeMovimientoDeDinero.Sena,
+                    reserva.Id,
+                    TiposDeMovimientoDeDinero.Ingreso,
+                    "Devolución de seña",
+                    usuarioId,
+                    ahora,
+                    token,
+                    new ContrapartidaSinOriginal(
+                        reserva.MetodoPagoSena, reserva.MontoSena, CategoriasDeMovimientoDeDinero.SenaReserva));
+                if (errorMovimiento is not null)
+                {
+                    return Resultado<ReservaDto>.Falla(errorMovimiento);
+                }
+            }
+
             await celulares.GuardarCambiosAsync(token);
 
             var clientes = await celulares.ObtenerClientesAsync([reserva.ClienteId], token);

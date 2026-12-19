@@ -1,7 +1,8 @@
-using PuntoIOS.Application.Common.Pagination;
+﻿using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Features.Accesorios;
 using PuntoIOS.Application.Features.Accesorios.Stock;
+using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Application.Features.Pedidos;
 using PuntoIOS.Application.Features.Pedidos.Carrito;
 using PuntoIOS.Application.Features.Pedidos.CrearPedido;
@@ -11,12 +12,14 @@ using PuntoIOS.Application.Features.Pedidos.Vencimiento;
 using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Cuentas;
+using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Notificaciones;
 using PuntoIOS.Domain.Pedidos;
 using PuntoIOS.UnitTests.Accesorios;
 using PuntoIOS.UnitTests.Celulares;
 using PuntoIOS.UnitTests.Clientes;
+using PuntoIOS.UnitTests.Finanzas;
 using PuntoIOS.UnitTests.Identidad;
 using PuntoIOS.UnitTests.Notificaciones;
 
@@ -40,6 +43,7 @@ public class PedidosHandlersTests
     private readonly AuditoriaRepoEnMemoria _auditoria = new();
     private readonly NotificacionRepoEnMemoria _notificaciones = new();
     private readonly RelojFijo _reloj = new(Ahora);
+    private readonly FinanzasRepoEnMemoria _finanzas = new(LocalId);
     private readonly PedidosOptions _opciones = new();
     private readonly CuentaCliente _cuenta;
 
@@ -56,7 +60,7 @@ public class PedidosHandlersTests
     private CuentaCliente NuevaCuenta(string uid, string? telefono)
     {
         var cuenta = CuentaCliente.Crear(uid, $"{uid}@x.com", true, "Firebase", Ahora.AddDays(-1));
-        cuenta.ActualizarPerfil("Ana", "Pérez", telefono, "San Justo", "santa_fe", Ahora.AddDays(-1));
+        cuenta.ActualizarPerfil("Ana", "PÃ©rez", telefono, "San Justo", "santa_fe", Ahora.AddDays(-1));
         _cuentas.Cuentas.Add(cuenta);
         return cuenta;
     }
@@ -84,7 +88,7 @@ public class PedidosHandlersTests
         return variante;
     }
 
-    // Cada línea entra un segundo después de la anterior, como en un carrito real (el orden importa).
+    // Cada lÃ­nea entra un segundo despuÃ©s de la anterior, como en un carrito real (el orden importa).
     private void AlCarrito(VarianteDeProducto variante, int cantidad, CuentaCliente? cuenta = null) =>
         _pedidos.Carrito.Add(ItemDeCarrito.Crear((cuenta ?? _cuenta).Id, variante.Id, cantidad, Ahora.AddSeconds(_pedidos.Carrito.Count)));
 
@@ -98,7 +102,8 @@ public class PedidosHandlersTests
             _auditoria,
             new NotificadorDeStockBajo(_notificaciones, _destinatarios),
             new UsuarioConPermisos(Gestor, Permisos.PedidosVer, Permisos.PedidosGestionar),
-            _reloj);
+            _reloj,
+            new RegistradorDeMovimientosDeDinero(_finanzas, new LocalFijo(LocalId)));
 
     private Task<Resultado<PedidoDto>> CrearAsync(
         decimal? totalVisto, string? entrega = TiposDeEntrega.Retiro, string? direccion = null, string uid = Uid) =>
@@ -126,13 +131,13 @@ public class PedidosHandlersTests
         AlCarrito(negra, 2);
         AlCarrito(lila, 1);
 
-        var resultado = await CrearAsync(60_000m, TiposDeEntrega.Envio, "San Martín 1234, San Justo");
+        var resultado = await CrearAsync(60_000m, TiposDeEntrega.Envio, "San MartÃ­n 1234, San Justo");
 
         Assert.True(resultado.EsExitoso, resultado.Error?.Codigo);
         var pedido = resultado.Valor!;
         Assert.Equal(("PED-000001", EstadosDePedido.Pendiente, 60_000m, 3), (pedido.Numero, pedido.Estado, pedido.Total, pedido.CantidadDeUnidades));
         Assert.Equal(Ahora.AddHours(48), pedido.VenceEn);
-        Assert.Equal("San Martín 1234, San Justo", pedido.Direccion);
+        Assert.Equal("San MartÃ­n 1234, San Justo", pedido.Direccion);
         Assert.Equal([("Negra", 2, 50_000m), ("Lila", 1, 10_000m)], pedido.Items.Select(i => (i.VarianteNombre, i.Cantidad, i.Subtotal)));
         Assert.Equal((5, 2, 3), (negra.StockActual, negra.StockReservado, negra.Disponible));
         Assert.Equal((3, 1, 2), (lila.StockActual, lila.StockReservado, lila.Disponible));
@@ -142,7 +147,7 @@ public class PedidosHandlersTests
         Assert.Equal(new[] { negra.Id, lila.Id }.Order(), Assert.Single(_pedidos.BloqueosDeVariantes).Order());
 
         var guardado = Assert.Single(_pedidos.Pedidos);
-        Assert.Equal(("Ana Pérez", "3498 12-3456"), (guardado.NombreCliente, guardado.TelefonoCliente));
+        Assert.Equal(("Ana PÃ©rez", "3498 12-3456"), (guardado.NombreCliente, guardado.TelefonoCliente));
         var registro = Assert.Single(_auditoria.Registros);
         Assert.Equal((EntidadesAuditadas.Pedido, AccionesAuditadas.Creado, guardado.Id), (registro.Entidad, registro.Accion, registro.EntidadId));
         Assert.Equal([Gestor], _notificaciones.Para(TiposDeNotificacion.PedidoTienda));
@@ -252,11 +257,11 @@ public class PedidosHandlersTests
         _notificaciones.Notificaciones.Clear();
 
         var resultado = await CambiarEstado().HandleAsync(
-            new CambiarEstadoPedidoCommand(pedido.Id, EstadosDePedido.Entregado, null), default);
+            new CambiarEstadoPedidoCommand(pedido.Id, EstadosDePedido.Entregado, null, 100m, "efectivo"), default);
 
         Assert.True(resultado.EsExitoso, resultado.Error?.Codigo);
         Assert.Equal(EstadosDePedido.Entregado, resultado.Valor!.Estado);
-        Assert.Equal(("Ana Pérez", $"{Uid}@x.com"), (resultado.Valor.Cliente.Nombre, resultado.Valor.Cliente.Email));
+        Assert.Equal(("Ana PÃ©rez", $"{Uid}@x.com"), (resultado.Valor.Cliente.Nombre, resultado.Valor.Cliente.Email));
         Assert.Equal((3, 0, 3), (variante.StockActual, variante.StockReservado, variante.Disponible));
         var venta = Assert.Single(_pedidos.Movimientos);
         Assert.Equal(
@@ -268,6 +273,46 @@ public class PedidosHandlersTests
         Assert.Equal([pedido.Id], _pedidos.PedidosBloqueados);
     }
 
+    [Theory]
+    [InlineData(null, "efectivo", TipoError.Conflicto, PedidosErrores.CobroRequerido)]
+    [InlineData(100.0, null, TipoError.Conflicto, PedidosErrores.CobroRequerido)]
+    [InlineData(100.0, " ", TipoError.Conflicto, PedidosErrores.CobroRequerido)]
+    [InlineData(0.0, "efectivo", TipoError.Validacion, "monto_invalido")]
+    [InlineData(10.005, "efectivo", TipoError.Validacion, "monto_invalido")]
+    [InlineData(100.0, "cheque", TipoError.Validacion, "metodo_pago_invalido")]
+    public async Task Entregar_exige_el_cobro_y_sin_el_no_cambia_nada(double? monto, string? metodo, TipoError tipo, string codigo)
+    {
+        var variante = Variante(5);
+        var pedido = await PedidoAsync(variante, 2);
+        var guardados = _pedidos.Guardados;
+
+        var resultado = await CambiarEstado().HandleAsync(
+            new CambiarEstadoPedidoCommand(pedido.Id, EstadosDePedido.Entregado, null, (decimal?)monto, metodo), default);
+
+        AssertError(resultado, tipo, codigo);
+        Assert.Equal(EstadosDePedido.Pendiente, _pedidos.Pedidos.Single().Estado);
+        Assert.Empty(_pedidos.Movimientos);
+        Assert.Empty(_finanzas.Movimientos);
+        Assert.Equal(guardados, _pedidos.Guardados);
+    }
+
+    [Fact]
+    public async Task Entregar_registra_el_cobro_en_la_cuenta_del_metodo()
+    {
+        var variante = Variante(5);
+        var pedido = await PedidoAsync(variante, 2);
+
+        var resultado = await CambiarEstado().HandleAsync(
+            new CambiarEstadoPedidoCommand(pedido.Id, EstadosDePedido.Entregado, null, 15500.50m, " mercado_pago "), default);
+
+        Assert.True(resultado.EsExitoso, resultado.Error?.Codigo);
+        var cobro = Assert.Single(_finanzas.Movimientos);
+        Assert.Equal(
+            (TiposDeMovimientoDeDinero.Ingreso, 15500.50m, OrigenesDeMovimientoDeDinero.PedidoWeb, pedido.Id, _finanzas.Cuenta("mercado_pago").Id),
+            (cobro.Tipo, cobro.Monto, cobro.Origen, cobro.OrigenId, cobro.CuentaId));
+        Assert.Equal(CategoriasDeMovimientoDeDinero.PedidoWeb, cobro.Categoria);
+    }
+
     [Fact]
     public async Task Entregar_si_una_variante_ya_no_esta_responde_stock_insuficiente_y_no_cambia_nada()
     {
@@ -277,7 +322,7 @@ public class PedidosHandlersTests
         var guardados = _pedidos.Guardados;
 
         var resultado = await CambiarEstado().HandleAsync(
-            new CambiarEstadoPedidoCommand(pedido.Id, EstadosDePedido.Entregado, null), default);
+            new CambiarEstadoPedidoCommand(pedido.Id, EstadosDePedido.Entregado, null, 100m, "efectivo"), default);
 
         AssertError(resultado, TipoError.Conflicto, PedidosErrores.StockInsuficiente);
         Assert.Equal(EstadosDePedido.Pendiente, _pedidos.Pedidos.Single().Estado);
@@ -326,7 +371,7 @@ public class PedidosHandlersTests
         Assert.Equal(AccionesAuditadas.Cancelado, registro.Accion);
         Assert.Contains(new CambioDeCampo("cancelado_por", null, OrigenesDeCancelacion.Local), registro.Cambios);
         AssertError(
-            await handler.HandleAsync(new CambiarEstadoPedidoCommand(pedido.Id, EstadosDePedido.Entregado, null), default),
+            await handler.HandleAsync(new CambiarEstadoPedidoCommand(pedido.Id, EstadosDePedido.Entregado, null, 100m, "efectivo"), default),
             TipoError.Conflicto,
             PedidosErrores.TransicionInvalida);
     }
@@ -345,7 +390,7 @@ public class PedidosHandlersTests
             TipoError.Validacion,
             PedidosErrores.MotivoInvalido);
 
-        var cancelado = await cancelar.HandleAsync(Uid, pedido.Id, "Me equivoqué de modelo", default);
+        var cancelado = await cancelar.HandleAsync(Uid, pedido.Id, "Me equivoquÃ© de modelo", default);
 
         Assert.Equal((EstadosDePedido.Cancelado, OrigenesDeCancelacion.Cliente), (cancelado.Valor!.Estado, cancelado.Valor.CanceladoPor));
         Assert.Equal(0, variante.StockReservado);
@@ -377,7 +422,7 @@ public class PedidosHandlersTests
         Assert.Equal(350_000m, resultado.Valor.Total);
         Assert.Equal([_cuenta.Id], _pedidos.CuentasBloqueadas);
 
-        // Con 19 variantes guardadas solo entra una más.
+        // Con 19 variantes guardadas solo entra una mÃ¡s.
         _pedidos.Carrito.Clear();
         foreach (var variante in Enumerable.Range(0, 19).Select(i => Variante(5, nombre: $"V{i}")))
         {
@@ -480,12 +525,12 @@ public class PedidosHandlersTests
         var variante = Variante(10);
         var primero = await PedidoAsync(variante, 1);
         var segundo = await PedidoAsync(variante, 1);
-        await CambiarEstado().HandleAsync(new CambiarEstadoPedidoCommand(primero.Id, EstadosDePedido.Entregado, null), default);
+        await CambiarEstado().HandleAsync(new CambiarEstadoPedidoCommand(primero.Id, EstadosDePedido.Entregado, null, 100m, "efectivo"), default);
         var listar = new ListarPedidosHandler(_pedidos);
 
         var activos = await listar.HandleAsync(new ListarPedidosQuery("activos", null, new PageRequest()), default);
         Assert.Equal([segundo.Id], activos.Valor!.Items.Select(p => p.Id));
-        Assert.Equal("Ana Pérez", activos.Valor.Items[0].Cliente.Nombre);
+        Assert.Equal("Ana PÃ©rez", activos.Valor.Items[0].Cliente.Nombre);
 
         var todos = await listar.HandleAsync(new ListarPedidosQuery(null, "ped-000001", new PageRequest()), default);
         Assert.Equal([primero.Id], todos.Valor!.Items.Select(p => p.Id));
@@ -531,3 +576,5 @@ public class PedidosHandlersTests
         Assert.Equal((4, 4, 0), (dto.StockActual, dto.StockReservado, dto.Disponible));
     }
 }
+
+

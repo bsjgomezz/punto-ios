@@ -7,6 +7,7 @@ export const METODOS_DE_PAGO = [
   { codigo: "transferencia_bancaria", nombre: "Transferencia bancaria", corto: "Transferencia" },
   { codigo: "tarjeta_debito", nombre: "Tarjeta de débito", corto: "Débito" },
   { codigo: "tarjeta_credito", nombre: "Tarjeta de crédito", corto: "Crédito" },
+  { codigo: "mercado_pago", nombre: "Mercado Pago", corto: "Mercado Pago" },
 ] as const;
 
 export type MetodoDePago = (typeof METODOS_DE_PAGO)[number]["codigo"];

@@ -21,6 +21,12 @@ public static class EstadosDeVentaDeMostrador
 /// Un ítem de la venta: la variante, la cantidad, el precio de lista al vender, el precio cobrado por unidad (igual o
 /// menor: menor es un descuento) y una copia (snapshot) de los nombres, el SKU y el tipo del producto.
 /// <c>Subtotal</c> = precio unitario × cantidad.
+/// <para>
+/// <c>CostoUnitario</c>: copia del costo de la variante (el costo promedio del inventario, S29b) en el momento de vender;
+/// es lo que el resumen financiero toma como costo de lo vendido (ADR-0002). Null si la variante no tenía costo cargado.
+/// Es interno: nunca viaja en los DTOs de la venta. En ventas anteriores a la migración <c>CostoEnLineasDeVenta</c> se
+/// rellenó con el costo de la variante al migrar (aproximado) o quedó null si no tenía.
+/// </para>
 /// </summary>
 public sealed record ItemDeVentaDeMostrador(
     Guid VarianteId,
@@ -32,8 +38,10 @@ public sealed record ItemDeVentaDeMostrador(
     int Cantidad,
     decimal PrecioLista,
     decimal PrecioUnitario,
-    decimal Subtotal)
+    decimal Subtotal,
+    decimal? CostoUnitario = null)
 {
+    /// <param name="costoUnitario">El costo actual de la variante (<c>VarianteDeProducto.Costo</c>), o null si no tiene.</param>
     public static ItemDeVentaDeMostrador Crear(
         Guid varianteId,
         Guid productoId,
@@ -43,9 +51,10 @@ public sealed record ItemDeVentaDeMostrador(
         string tipoProducto,
         int cantidad,
         decimal precioLista,
-        decimal precioUnitario) =>
+        decimal precioUnitario,
+        decimal? costoUnitario) =>
         new(varianteId, productoId, productoNombre, varianteNombre, sku, tipoProducto, cantidad, precioLista, precioUnitario,
-            precioUnitario * cantidad);
+            precioUnitario * cantidad, costoUnitario);
 
     public bool TieneDescuento => PrecioUnitario < PrecioLista;
 }
@@ -130,7 +139,7 @@ public sealed class VentaDeMostrador
 
     /// <summary>
     /// Registra la venta. Lanza <see cref="ArgumentException"/> si los ítems no son de 1 a 50, repiten una variante, o
-    /// alguno tiene una cantidad o un precio inválidos, si el método de pago no existe o si la nota es demasiado larga.
+    /// alguno tiene una cantidad, un precio o un costo inválidos, si el método de pago no existe o si la nota es demasiado larga.
     /// </summary>
     public static VentaDeMostrador Registrar(
         Guid localId,
@@ -175,6 +184,11 @@ public sealed class VentaDeMostrador
             if (item.Subtotal != item.PrecioUnitario * item.Cantidad)
             {
                 throw new ArgumentException("El subtotal de un ítem es su precio unitario por la cantidad.", nameof(items));
+            }
+
+            if (item.CostoUnitario is { } costo && !VarianteDeProducto.CostoEsValido(costo))
+            {
+                throw new ArgumentException("El costo de un ítem no es válido.", nameof(items));
             }
         }
 

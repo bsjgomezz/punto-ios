@@ -4,10 +4,12 @@ using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
+using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Mostrador.Puertos;
 using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Auditoria;
+using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Mostrador;
 
 namespace PuntoIOS.Application.Features.Mostrador.AnularVenta;
@@ -28,7 +30,8 @@ public sealed class AnularVentaDeMostradorHandler(
     IDirectorioDeUsuarios directorio,
     ILocalActual local,
     ICurrentUserAccessor usuarioActual,
-    TimeProvider reloj)
+    TimeProvider reloj,
+    RegistradorDeMovimientosDeDinero movimientos)
 {
     public async Task<Resultado<VentaDeMostradorDto>> HandleAsync(AnularVentaDeMostradorCommand comando, CancellationToken ct)
     {
@@ -116,6 +119,22 @@ public sealed class AnularVentaDeMostradorHandler(
                 new CambioDeCampo("estado", EstadosDeVentaDeMostrador.Registrada, EstadosDeVentaDeMostrador.Anulada),
                 new CambioDeCampo("motivo", null, venta.MotivoAnulacion),
             ]));
+
+        // Contraasiento del cobro (S31): egreso en la misma cuenta donde entró, en la misma transacción.
+        var errorMovimiento = await movimientos.RevertirAsync(
+            OrigenesDeMovimientoDeDinero.Mostrador,
+            venta.Id,
+            TiposDeMovimientoDeDinero.Ingreso,
+            $"Anulación venta mostrador {venta.Numero}",
+            usuarioId,
+            ahora,
+            ct,
+            new ContrapartidaSinOriginal(venta.MetodoPago, venta.Total, CategoriasDeMovimientoDeDinero.VentaMostrador));
+        if (errorMovimiento is not null)
+        {
+            return Resultado<VentaDeMostradorDto>.Falla(errorMovimiento);
+        }
+
         await ventas.GuardarCambiosAsync(ct);
 
         return Resultado<VentaDeMostradorDto>.Ok(await FichaDeVenta.ArmarAsync(venta, directorio, clientes, ct));

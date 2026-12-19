@@ -25,6 +25,9 @@ public static class PedidosErrores
     public const string TotalInvalido = "total_invalido";
     public const string EstadoInvalido = "estado_invalido";
 
+    /// <summary>409 al entregar sin monto cobrado o sin método de pago (S31: entregar = cobrar).</summary>
+    public const string CobroRequerido = "cobro_requerido";
+
     internal static Error Inexistente() =>
         new(TipoError.NoEncontrado, PedidoInexistente, "El pedido no existe.");
 

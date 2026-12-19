@@ -109,8 +109,14 @@ public class PedidosEndpointTests(PostgresFixture postgres) : IClassFixture<Post
         return await consulta(scope.ServiceProvider.GetRequiredService<PuntoIosDbContext>());
     }
 
-    private static Task<HttpResponseMessage> CambiarEstadoAsync(HttpClient http, Guid pedidoId, string estado, string? motivo = null) =>
-        http.PostAsJsonAsync($"{RutaPanel}/{pedidoId}/estado", new CambiarEstadoPedidoRequest(estado, motivo));
+    /// <summary>Entregar exige el cobro (S31): si no se indica, se manda $1 en efectivo.</summary>
+    private static Task<HttpResponseMessage> CambiarEstadoAsync(
+        HttpClient http, Guid pedidoId, string estado, string? motivo = null, decimal? montoCobrado = null, string? metodoPago = null) =>
+        http.PostAsJsonAsync(
+            $"{RutaPanel}/{pedidoId}/estado",
+            estado == "entregado"
+                ? new CambiarEstadoPedidoRequest(estado, motivo, montoCobrado ?? 1m, metodoPago ?? "efectivo")
+                : new CambiarEstadoPedidoRequest(estado, motivo, montoCobrado, metodoPago));
 
     [Fact]
     public async Task Flujo_completo_carrito_pedido_mis_compras_panel_y_entrega()
@@ -167,6 +173,50 @@ public class PedidosEndpointTests(PostgresFixture postgres) : IClassFixture<Post
             .ToListAsync());
         Assert.Equal([AccionesAuditadas.Creado, AccionesAuditadas.Entregado], acciones);
         Assert.Equal(HttpStatusCode.Conflict, (await CambiarEstadoAsync(admin, pedido.Id, "cancelado", "Ya no lo quiere")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Entregar_sin_cobro_responde_409_y_con_cobro_lo_anota_en_la_cuenta_del_metodo()
+    {
+        using var api = await CrearApiAsync();
+        var admin = api.ClienteAdministrador();
+        var (productoId, varianteId) = await PublicarAsync(admin, stock: 5);
+        var pedido = await PedidoAsync(await ClienteAsync(api), varianteId, 2);
+
+        foreach (var request in new[]
+        {
+            new CambiarEstadoPedidoRequest("entregado"),
+            new CambiarEstadoPedidoRequest("entregado", null, 50_000m),
+            new CambiarEstadoPedidoRequest("entregado", null, null, "efectivo"),
+        })
+        {
+            var sinCobro = await admin.PostAsJsonAsync($"{RutaPanel}/{pedido.Id}/estado", request);
+            Assert.Equal(HttpStatusCode.Conflict, sinCobro.StatusCode);
+            Assert.Equal(PedidosErrores.CobroRequerido, await CodigoAsync(sinCobro));
+        }
+
+        var montoMalo = await CambiarEstadoAsync(admin, pedido.Id, "entregado", null, -1m, "efectivo");
+        Assert.Equal(HttpStatusCode.BadRequest, montoMalo.StatusCode);
+        Assert.Equal("monto_invalido", await CodigoAsync(montoMalo));
+        var metodoMalo = await CambiarEstadoAsync(admin, pedido.Id, "entregado", null, 50_000m, "cheque");
+        Assert.Equal("metodo_pago_invalido", await CodigoAsync(metodoMalo));
+
+        // Nada cambió: sigue pendiente, con la reserva y sin plata en el libro.
+        Assert.Equal("pendiente", (await admin.GetFromJsonAsync<PedidoPanelDto>($"{RutaPanel}/{pedido.Id}"))!.Estado);
+        Assert.Equal(2, (await VarianteEnElPanelAsync(admin, productoId)).StockReservado);
+        Assert.Empty(await AyudasFinanzas.MovimientosAsync(api));
+
+        var entregado = await CambiarEstadoAsync(admin, pedido.Id, "entregado", null, 48_500m, "mercado_pago");
+        Assert.Equal(HttpStatusCode.OK, entregado.StatusCode);
+        var (cobro, cuenta) = Assert.Single(await AyudasFinanzas.MovimientosAsync(api));
+        Assert.Equal(
+            ("mercado_pago", "ingreso", 48_500m, "pedido_web", pedido.Id, "Pedido web", $"Pedido web {pedido.Numero}"),
+            (cuenta, cobro.Tipo, cobro.Monto, cobro.Origen, cobro.OrigenId, cobro.Categoria, cobro.Descripcion));
+
+        // Reintento: el pedido ya está entregado (409) y el cobro no se duplica.
+        Assert.Equal(
+            HttpStatusCode.Conflict, (await CambiarEstadoAsync(admin, pedido.Id, "entregado", null, 48_500m, "mercado_pago")).StatusCode);
+        Assert.Single(await AyudasFinanzas.MovimientosAsync(api));
     }
 
     [Fact]

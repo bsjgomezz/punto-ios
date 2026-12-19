@@ -1,11 +1,13 @@
-using PuntoIOS.Application.Common.Pagination;
+﻿using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Celulares.Puertos;
 using PuntoIOS.Application.Features.Celulares.Reservas;
+using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Celulares;
+using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Reparaciones;
 
 namespace PuntoIOS.Application.Features.Celulares.Ventas;
@@ -30,7 +32,8 @@ public sealed class VenderCelularHandler(
     ICelularRepositorio celulares,
     IAuditoriaRepositorio auditoria,
     ICurrentUserAccessor usuarioActual,
-    TimeProvider reloj)
+    TimeProvider reloj,
+    RegistradorDeMovimientosDeDinero movimientos)
 {
     public async Task<Resultado<CelularDto>> HandleAsync(VenderCelularCommand comando, CancellationToken ct)
     {
@@ -125,6 +128,26 @@ public sealed class VenderCelularHandler(
             new CambioDeCampo("estado", estadoAnterior, celular.Estado),
         ]);
         auditoria.Agregar(AuditoriaDeReservas.Registrar(celular, AccionesAuditadas.Vendido, usuarioId, ahora, cambios));
+
+        // Entra al libro solo el saldo: la seña aplicada ya entró cuando se reservó (S31, sin doble conteo).
+        if (venta.Saldo > 0 && venta.MetodoPagoSaldo is { } metodo)
+        {
+            var errorMovimiento = await movimientos.RegistrarIngresoPorMetodoPagoAsync(
+                metodo,
+                venta.Saldo,
+                CategoriasDeMovimientoDeDinero.VentaCelular,
+                OrigenesDeMovimientoDeDinero.VentaCelular,
+                venta.Id,
+                $"Venta celular {celular.Marca} {celular.Modelo}".Trim(),
+                usuarioId,
+                ahora,
+                ct);
+            if (errorMovimiento is not null)
+            {
+                return Resultado<CelularDto>.Falla(errorMovimiento);
+            }
+        }
+
         await celulares.GuardarCambiosAsync(ct);
 
         return Resultado<CelularDto>.Ok(

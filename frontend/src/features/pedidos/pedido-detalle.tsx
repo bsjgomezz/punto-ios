@@ -2,12 +2,14 @@
 
 import { useEffect, useId, useState } from "react";
 import { BackLink } from "@/components/back-link";
+import { CampoMonto } from "@/components/campo-monto";
+import { montoParaCampo, parsearMonto } from "@/features/accesorios/monto";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import { numeroWhatsapp } from "@/features/clientes/seguimiento";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
-import { formatearMonto } from "@/features/reparaciones/api";
+import { METODOS_DE_PAGO, formatearMonto } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
 import { linkDeWhatsApp } from "@/lib/whatsapp";
 import {
@@ -18,6 +20,7 @@ import {
   nombreDeEstadoPedido,
   obtenerPedido,
   transicionesDePedido,
+  type DatosDeCambio,
   type EstadoDestino,
   type PedidoPanel,
 } from "./api";
@@ -53,9 +56,15 @@ function mensajeDeError(error: unknown): string {
     return "No hay stock suficiente para entregar el pedido. Revisá el stock de los accesorios: el pedido no cambió.";
   }
   if (codigo === "motivo_requerido") return `Escribí el motivo de la cancelación (entre ${MOTIVO.min} y ${MOTIVO.max} caracteres).`;
+  if (codigo === "cobro_requerido") return "Para entregar el pedido anotá el monto cobrado y el método de pago.";
+  if (codigo === "monto_invalido") return "El monto cobrado tiene que ser mayor a cero, con hasta 2 decimales.";
+  if (codigo === "metodo_pago_invalido") return "Elegí un método de pago de la lista.";
   if (error instanceof ApiError && error.problem?.title) return error.problem.title;
   return "No se pudo cambiar el estado. Intentá de nuevo.";
 }
+
+/** Errores que se corrigen dentro del diálogo abierto (motivo o cobro): el diálogo no se cierra. */
+const ERRORES_DEL_DIALOGO = new Set(["motivo_requerido", "motivo_invalido", "cobro_requerido", "monto_invalido", "metodo_pago_invalido"]);
 
 /** Ficha de un pedido de la tienda: cliente, entrega, ítems, total, fechas y las acciones según el estado. */
 export function PedidoDetalle({ id }: { id: string }) {
@@ -63,6 +72,7 @@ export function PedidoDetalle({ id }: { id: string }) {
   const me = useMe();
   const puedeGestionar = me.kind === "listo" && me.me.permisos.includes("pedidos.gestionar");
   const idMotivo = useId();
+  const idMonto = useId();
 
   const [recarga, setRecarga] = useState(0);
   const [datos, setDatos] = useState<Datos | null>(null);
@@ -72,6 +82,9 @@ export function PedidoDetalle({ id }: { id: string }) {
   const [confirmando, setConfirmando] = useState<Confirmando>(null);
   const [motivo, setMotivo] = useState("");
   const [errorMotivo, setErrorMotivo] = useState<string | null>(null);
+  const [montoTexto, setMontoTexto] = useState("");
+  const [metodo, setMetodo] = useState("");
+  const [errorCobro, setErrorCobro] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -102,23 +115,28 @@ export function PedidoDetalle({ id }: { id: string }) {
     }
     setMotivo("");
     setErrorMotivo(null);
+    // El cobro arranca con el total del pedido y sin método elegido.
+    setMontoTexto(datos?.kind === "listo" ? montoParaCampo(datos.pedido.total) : "");
+    setMetodo("");
+    setErrorCobro(null);
     setConfirmando(destino);
   }
 
-  async function cambiar(destino: EstadoDestino, motivoCancelacion?: string) {
+  async function cambiar(destino: EstadoDestino, extra?: DatosDeCambio) {
     if (!user) return;
     setEnviando(true);
     try {
-      const pedido = await cambiarEstadoDePedido(await user.getIdToken(), id, destino, motivoCancelacion);
+      const pedido = await cambiarEstadoDePedido(await user.getIdToken(), id, destino, extra);
       setConfirmando(null);
       setMensaje(MENSAJES_OK[destino]);
       if (pedido && Array.isArray(pedido.items) && pedido.cliente) setDatos({ kind: "listo", pedido });
       else recargar();
     } catch (e) {
       const codigo = e instanceof ApiError ? e.problem?.codigo : undefined;
-      if (codigo === "motivo_requerido") {
-        // El diálogo sigue abierto para corregir el motivo.
-        setErrorMotivo(mensajeDeError(e));
+      if (codigo && ERRORES_DEL_DIALOGO.has(codigo)) {
+        // El diálogo sigue abierto para corregir el motivo o el cobro.
+        if (destino === "entregado") setErrorCobro(mensajeDeError(e));
+        else setErrorMotivo(mensajeDeError(e));
       } else {
         setConfirmando(null);
         setError(mensajeDeError(e));
@@ -136,7 +154,21 @@ export function PedidoDetalle({ id }: { id: string }) {
       return;
     }
     setErrorMotivo(null);
-    void cambiar("cancelado", texto);
+    void cambiar("cancelado", { motivo: texto });
+  }
+
+  function confirmarEntrega() {
+    const monto = parsearMonto(montoTexto);
+    if (monto === undefined || Number.isNaN(monto) || monto <= 0) {
+      setErrorCobro('Escribí el monto cobrado, mayor a cero, como "40.000" o "1.500,50".');
+      return;
+    }
+    if (!metodo) {
+      setErrorCobro("Elegí el método de pago.");
+      return;
+    }
+    setErrorCobro(null);
+    void cambiar("entregado", { cobro: { montoCobrado: monto, metodoPago: metodo } });
   }
 
   const pedido = datos?.kind === "listo" ? datos.pedido : null;
@@ -355,14 +387,50 @@ export function PedidoDetalle({ id }: { id: string }) {
               )}
               {confirmando === "entregado" && (
                 <DialogoConfirmacion
-                  titulo={`¿Marcar entregado el pedido ${pedido.numero}?`}
-                  textoConfirmar="Sí, marcar entregado"
+                  titulo={`Cobrar y entregar el pedido ${pedido.numero}`}
+                  textoConfirmar="Cobrar y entregar"
                   ocupado={enviando}
-                  textoOcupado="Registrando la venta…"
-                  onConfirmar={() => void cambiar("entregado")}
+                  textoOcupado="Registrando el cobro y la venta…"
+                  onConfirmar={confirmarEntrega}
                   onVolver={() => setConfirmando(null)}
                 >
-                  <p>Registra la venta y descuenta el stock.</p>
+                  <p>Registra la venta, descuenta el stock y anota el cobro en la caja.</p>
+                  <CampoMonto
+                    id={idMonto}
+                    etiqueta="Monto cobrado"
+                    valor={montoTexto}
+                    requerido
+                    deshabilitado={enviando}
+                    onCambio={(v) => {
+                      setErrorCobro(null);
+                      setMontoTexto(v);
+                    }}
+                  />
+                  <fieldset className="field buscador-cliente" disabled={enviando}>
+                    <legend>Método de pago</legend>
+                    <div className="opciones-equipo">
+                      {METODOS_DE_PAGO.map((m) => (
+                        <label key={m.codigo} className="opcion">
+                          <input
+                            type="radio"
+                            name="pedido-metodo-pago"
+                            value={m.codigo}
+                            checked={metodo === m.codigo}
+                            onChange={() => {
+                              setErrorCobro(null);
+                              setMetodo(m.codigo);
+                            }}
+                          />
+                          <span>{m.nombre}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  {errorCobro && (
+                    <p className="form-error" role="alert">
+                      {errorCobro}
+                    </p>
+                  )}
                 </DialogoConfirmacion>
               )}
               {confirmando === "cancelado" && (

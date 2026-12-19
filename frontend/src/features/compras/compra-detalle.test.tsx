@@ -48,11 +48,11 @@ function me(permisos: string[]) {
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
 const pesos = (monto: number) => formatearMonto(monto).replace(/\s/g, " ");
 
-function stubApi(permisos: string[], anular?: () => Response) {
+function stubApi(permisos: string[], anular?: () => Response, ficha: Record<string, unknown> = compra) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (init?.method === "POST" && url.endsWith("/anular") && anular) return Promise.resolve(anular());
     if (url.includes("/api/v1/me")) return Promise.resolve(json(me(permisos)));
-    if (url.includes("/api/v1/compras/c1")) return Promise.resolve(json(compra));
+    if (url.includes("/api/v1/compras/c1")) return Promise.resolve(json(ficha));
     return Promise.resolve(json({}, 404));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -77,6 +77,7 @@ describe("CompraDetalle", () => {
     const datos = screen.getByRole("region", { name: "Datos de la compra" });
     expect(datos).toHaveTextContent("Repuestos Rosario");
     expect(datos).toHaveTextContent("FA 0001-123");
+    expect(datos).not.toHaveTextContent("Pagada con");
     const items = screen.getByRole("region", { name: "Ítems de la compra" });
     expect(within(items).getByRole("row", { name: /Pantalla iPhone 13/ })).toHaveTextContent(pesos(13000));
     expect(within(items).getAllByText(pesos(26000))).toHaveLength(2);
@@ -130,5 +131,16 @@ describe("CompraDetalle", () => {
     expect(await screen.findByText("Anulada", { selector: ".estado-chip" })).toHaveAttribute("data-estado", "anulada");
     expect(screen.getByRole("region", { name: "Estado de la compra" })).toHaveTextContent("Error de carga");
     expect(screen.queryByRole("button", { name: "Anular compra" })).not.toBeInTheDocument();
+  });
+
+  it("muestra Pagada con cuando la compra trae la cuenta", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(["compras.ver"], undefined, { ...compra, cuentaPagoNombre: "Banco" });
+
+    render(<CompraDetalle id="c1" />);
+
+    await screen.findByRole("heading", { name: "Compra C-000123" });
+    const datos = screen.getByRole("region", { name: "Datos de la compra" });
+    expect(datos).toHaveTextContent("Pagada conBanco");
   });
 });

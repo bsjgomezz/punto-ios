@@ -5,10 +5,12 @@ using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Accesorios.Stock;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
+using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Mostrador.Puertos;
 using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Auditoria;
+using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Mostrador;
 
@@ -30,7 +32,9 @@ public sealed record RegistrarVentaDeMostradorCommand(
 /// <c>variantes_repetidas</c>), cantidad 1–999 (400 <c>cantidad_invalida</c>), método de pago del catálogo (400
 /// <c>metodo_pago_invalido</c>), nota hasta 300 (400 <c>nota_invalida</c>), cliente opcional existente y no anulado (400
 /// <c>cliente_inexistente</c>), variante del local (400 <c>variante_inexistente</c>), activa y de un producto no archivado
-/// (409 <c>variante_no_disponible</c>). Audita la venta y el movimiento de cada producto; avisa stock bajo si cruza el mínimo.
+/// (409 <c>variante_no_disponible</c>). Cada línea guarda una copia del costo de la variante al vender (costo promedio
+/// del inventario; null si no tiene), que el resumen financiero usa como costo de lo vendido. Audita la venta y el
+/// movimiento de cada producto; avisa stock bajo si cruza el mínimo.
 /// </summary>
 public sealed class RegistrarVentaDeMostradorHandler(
     IVentaDeMostradorRepositorio ventas,
@@ -40,7 +44,8 @@ public sealed class RegistrarVentaDeMostradorHandler(
     IDirectorioDeUsuarios directorio,
     ILocalActual local,
     ICurrentUserAccessor usuarioActual,
-    TimeProvider reloj)
+    TimeProvider reloj,
+    RegistradorDeMovimientosDeDinero movimientos)
 {
     public async Task<Resultado<VentaDeMostradorDto>> HandleAsync(RegistrarVentaDeMostradorCommand comando, CancellationToken ct)
     {
@@ -104,9 +109,10 @@ public sealed class RegistrarVentaDeMostradorHandler(
                 continue;
             }
 
+            // El costo (promedio del inventario) se copia en la línea: es el costo de lo vendido del resumen (ADR-0002).
             lineas.Add(ItemDeVentaDeMostrador.Crear(
                 variante.Id, producto.Id, producto.Nombre, variante.Nombre, variante.Sku, producto.Tipo, item.Cantidad,
-                variante.Precio, precio));
+                variante.Precio, precio, variante.Costo));
         }
 
         if (faltantes.Count > 0)
@@ -166,6 +172,23 @@ public sealed class RegistrarVentaDeMostradorHandler(
                 new CambioDeCampo("cliente", null, venta.ClienteId?.ToString()),
                 new CambioDeCampo("descuento", null, venta.TieneDescuento ? "si" : "no"),
             ]));
+
+        // El cobro entra al libro de dinero en la misma transacción (S31); total cero no mueve plata.
+        var errorMovimiento = await movimientos.RegistrarIngresoPorMetodoPagoAsync(
+            venta.MetodoPago,
+            venta.Total,
+            CategoriasDeMovimientoDeDinero.VentaMostrador,
+            OrigenesDeMovimientoDeDinero.Mostrador,
+            venta.Id,
+            $"Venta mostrador {venta.Numero}",
+            usuarioId,
+            ahora,
+            ct);
+        if (errorMovimiento is not null)
+        {
+            return Resultado<VentaDeMostradorDto>.Falla(errorMovimiento);
+        }
+
         await ventas.GuardarCambiosAsync(ct);
 
         return Resultado<VentaDeMostradorDto>.Ok(await FichaDeVenta.ArmarAsync(venta, directorio, clientes, ct));

@@ -9,9 +9,9 @@ namespace PuntoIOS.Api.Controllers;
 
 /// <summary>
 /// Cambio de estado del pedido desde el panel. <c>Estado</c>: preparado, entregado o cancelado. <c>Motivo</c>: obligatorio
-/// al cancelar (3 a 200 caracteres).
+/// al cancelar (3 a 200 caracteres). Al entregar, <c>MontoCobrado</c> y <c>MetodoPago</c> son obligatorios.
 /// </summary>
-public sealed record CambiarEstadoPedidoRequest(string? Estado, string? Motivo = null);
+public sealed record CambiarEstadoPedidoRequest(string? Estado, string? Motivo = null, decimal? MontoCobrado = null, string? MetodoPago = null);
 
 /// <summary>
 /// Pedidos de la tienda en el panel (S23.10). Ver: <c>pedidos.ver</c>; preparar, entregar y cancelar:
@@ -62,7 +62,7 @@ public sealed class PedidosController(
         Guid id, CambiarEstadoPedidoRequest? request, CancellationToken ct)
     {
         var resultado = await cambiarEstado.HandleAsync(
-            new CambiarEstadoPedidoCommand(id, request?.Estado, request?.Motivo), ct);
+            new CambiarEstadoPedidoCommand(id, request?.Estado, request?.Motivo, request?.MontoCobrado, request?.MetodoPago), ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 }

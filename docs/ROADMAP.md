@@ -109,12 +109,10 @@ Orden acordado: S23.6 → S23.7 → S23.4/S23.5 (Fase 8b, ya completados arriba)
 - S34 Reportes diarios/semanales/mensuales y exportación CSV.
 **Pruebas:** cálculos financieros con casos reales, snapshots históricos.
 
-### Fase 12 — PWA y sincronización offline
-- S35 Manifest, Service Worker, instalación, actualizaciones, indicador de conexión.
-- S36 IndexedDB, borradores y cola de operaciones; estados Pendiente/Sincronizando/Sincronizado/Error.
-- S37 Sincronización idempotente, reintentos y resolución explícita de conflictos (nunca "última escritura gana" en dinero, stock, reservas o estados).
-- S38 Reservas/ventas offline como pendientes de confirmación.
-**Pruebas:** corte de conexión durante un registro, reenvío duplicado, conflictos.
+### Fase 12 — App instalable y stock sin internet (plan: `docs/planes/F12-pwa.md`)
+- S35a Manifest e íconos. S35b Service worker y aviso de versión nueva. S35c Indicador de conexión y botones de guardar desactivados sin conexión. S35d Ver stock sin internet (solo lectura).
+- Decisión del dueño (19/12/2026): no se carga nada sin internet. Se descartan la cola offline, la sincronización y los conflictos (ex S36, S37, S38).
+**Pruebas:** corte de red y servidor apagado; stock guardado visible sin conexión.
 
 ### Fase 13 — Seguridad, pruebas finales y servidor → Hito D
 Revisión de permisos y secretos, rate limiting, validación de archivos, auditoría completa, pruebas E2E de flujos críticos, HTTPS, backups y recuperación, logs y monitoreo, documentación de despliegue.

@@ -1,6 +1,8 @@
 using System.Globalization;
 using PuntoIOS.Application.Common.Results;
+using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Application.Features.Reparaciones.EntregarOrden;
+using PuntoIOS.UnitTests.Finanzas;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Reparaciones;
@@ -214,6 +216,7 @@ public class EntregarOrdenHandlerTests
     private readonly DispositivoRepoEnMemoria _dispositivos = new();
     private readonly AuditoriaRepoEnMemoria _auditoria = new();
     private readonly OrdenRepoEnMemoria _ordenes = new();
+    private readonly FinanzasRepoEnMemoria _finanzas = new(LocalId);
     private readonly OrdenReparacion _orden;
 
     public EntregarOrdenHandlerTests()
@@ -231,7 +234,8 @@ public class EntregarOrdenHandlerTests
     private EntregarOrdenHandler Crear() =>
         new(_ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo(new Dictionary<Guid, string> { [UsuarioId] = "Juan" }),
             new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
-            Notificadores.SinDestinatarios(_clientes, _dispositivos));
+            Notificadores.SinDestinatarios(_clientes, _dispositivos),
+            new RegistradorDeMovimientosDeDinero(_finanzas, new LocalFijo(LocalId)));
 
     /// <summary>Mueve la orden directo en el dominio (sin pasar por ningún handler ni dejar auditoría).</summary>
     private void Llevar(string estado) => OrdenesDePrueba.En(_orden, estado, Ahora.AddDays(-2));

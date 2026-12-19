@@ -69,6 +69,35 @@ public class IdentificarUsuarioHandlerTests
     }
 
     [Fact]
+    public async Task Primer_ingreso_simultaneo_si_otra_solicitud_ya_vinculo_este_uid_igual_autoriza_sin_reescribir()
+    {
+        // Carrera real del primer ingreso: la solicitud no encuentra el uid, otra solicitud del mismo usuario lo vincula
+        // y guarda, y recién entonces esta busca por email. Antes devolvía NoRegistrado (403).
+        var usuario = Registrado("dueno@puntoios.com");
+        _repo.AntesDeBuscarPorEmail = () => usuario.VincularFirebase("uid-1", Ahora);
+
+        var resultado = await Crear().HandleAsync(new CurrentUser("uid-1", "dueno@puntoios.com", true, null), default);
+
+        Assert.Equal(EstadoIdentificacion.Autorizado, resultado.Estado);
+        Assert.Equal(usuario.Id, resultado.Usuario!.Id);
+        Assert.Contains(Permisos.UsuariosGestionar, resultado.Usuario.Permisos);
+        Assert.Equal("uid-1", usuario.FirebaseUid);
+        Assert.Equal(0, _repo.Guardados);
+    }
+
+    [Fact]
+    public async Task Primer_ingreso_simultaneo_vinculado_a_este_uid_pero_desactivado_es_rechazado()
+    {
+        var usuario = Registrado("dueno@puntoios.com");
+        usuario.Desactivar();
+        _repo.AntesDeBuscarPorEmail = () => usuario.VincularFirebase("uid-1", Ahora);
+
+        var resultado = await Crear().HandleAsync(new CurrentUser("uid-1", "dueno@puntoios.com", true, null), default);
+
+        Assert.Equal(EstadoIdentificacion.Desactivado, resultado.Estado);
+    }
+
+    [Fact]
     public async Task Usuario_desactivado_no_obtiene_acceso_ni_al_vincularse()
     {
         var usuario = Registrado("dueno@puntoios.com");

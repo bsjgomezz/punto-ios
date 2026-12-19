@@ -1,15 +1,18 @@
-using System.Globalization;
+﻿using System.Globalization;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Accesorios.Stock;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Compras.Puertos;
+using PuntoIOS.Application.Features.Finanzas;
+using PuntoIOS.Application.Features.Finanzas.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Proveedores.Puertos;
 using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Compras;
+using PuntoIOS.Domain.Finanzas;
 
 namespace PuntoIOS.Application.Features.Compras.AnularCompra;
 
@@ -22,7 +25,8 @@ public sealed record AnularCompraCommand(Guid CompraId, string? Motivo);
 /// Si alguna variante no tiene sin reservar (<c>StockActual − StockReservado</c>) lo que hay que restar, no anula nada:
 /// 409 <c>stock_insuficiente</c> con la lista en <c>items</c>. NO recalcula el costo (el promedio no se "des-promedia").
 /// Ya anulada: 409 <c>compra_ya_anulada</c>. Si una variante cruza hacia abajo su mínimo, avisa como cualquier
-/// movimiento. Audita la compra (<c>anulada</c>) y el movimiento de cada producto.
+/// movimiento. Audita la compra (<c>anulada</c>) y el movimiento de cada producto. Si la compra se registró pagada (S31,
+/// egreso "Mercadería"), registra el contraasiento: ingreso en la misma cuenta, en la misma transacción.
 /// </summary>
 public sealed class AnularCompraHandler(
     ICompraRepositorio compras,
@@ -32,7 +36,9 @@ public sealed class AnularCompraHandler(
     IDirectorioDeUsuarios directorio,
     ILocalActual local,
     ICurrentUserAccessor usuarioActual,
-    TimeProvider reloj)
+    TimeProvider reloj,
+    RegistradorDeMovimientosDeDinero finanzas,
+    IFinanzasRepositorio libro)
 {
     public async Task<Resultado<CompraDto>> HandleAsync(AnularCompraCommand comando, CancellationToken ct)
     {
@@ -130,9 +136,24 @@ public sealed class AnularCompraHandler(
                 new CambioDeCampo("estado", EstadosDeCompra.Registrada, EstadosDeCompra.Anulada),
                 new CambioDeCampo("motivo", null, compra.MotivoAnulacion),
             ]));
+
+        // Compra pagada: vuelve la plata a la cuenta con la que se pagó. Sin pago registrado, no hay nada que revertir.
+        var errorPago = await finanzas.RevertirAsync(
+            OrigenesDeMovimientoDeDinero.Compra,
+            compra.Id,
+            TiposDeMovimientoDeDinero.Egreso,
+            $"Anulación compra {compra.Numero}",
+            usuarioId,
+            ahora,
+            ct);
+        if (errorPago is not null)
+        {
+            return Resultado<CompraDto>.Falla(errorPago);
+        }
+
         await compras.GuardarCambiosAsync(ct);
 
-        return Resultado<CompraDto>.Ok(await FichaDeCompra.ArmarAsync(compra, proveedores, directorio, ct));
+        return Resultado<CompraDto>.Ok(await FichaDeCompra.ArmarAsync(compra, proveedores, directorio, libro, ct));
     }
 
     private static string Entero(int valor) => valor.ToString(CultureInfo.InvariantCulture);

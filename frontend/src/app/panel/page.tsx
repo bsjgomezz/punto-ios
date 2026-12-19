@@ -8,6 +8,7 @@ import { TuCuenta } from "@/features/auth/tu-cuenta";
 import { LinkCelulares } from "@/features/celulares/link-celulares";
 import { LinkCompras } from "@/features/compras/link-compras";
 import { LinkControl } from "@/features/control/link-control";
+import { LinkCaja, LinkFinanzas, LinkGastos } from "@/features/finanzas/link-caja";
 import { LinkMostrador } from "@/features/mostrador/link-mostrador";
 import { LinkPedidos } from "@/features/pedidos/link-pedidos";
 import { LinkProveedores } from "@/features/proveedores/link-proveedores";
@@ -46,11 +47,14 @@ export default function PanelPage() {
                 <span className="panel-link-hint">Recibir equipos y ver las órdenes</span>
               </Link>
               <LinkMostrador />
+              <LinkCaja />
               <LinkCelulares />
               <LinkAccesorios />
               <LinkRepuestos />
               <LinkCompras />
               <LinkProveedores />
+              <LinkFinanzas />
+              <LinkGastos />
               <LinkControl />
               <LinkPedidos />
               <Link href="/notificaciones" className="panel-link">

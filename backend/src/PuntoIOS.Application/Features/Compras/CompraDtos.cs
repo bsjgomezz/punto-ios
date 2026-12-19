@@ -1,4 +1,4 @@
-using PuntoIOS.Application.Common.Results;
+﻿using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Domain.Compras;
 
 namespace PuntoIOS.Application.Features.Compras;
@@ -40,10 +40,12 @@ public sealed record CompraDto(
     DateTimeOffset RegistradaEn,
     DateTimeOffset? AnuladaEn,
     string? AnuladaPor,
-    string? MotivoAnulacion)
+    string? MotivoAnulacion,
+    string? CuentaPagoNombre = null)
 {
+    /// <param name="cuentaPagoNombre">Nombre de la cuenta "Pagada con" (S31), o null si la compra no tiene pago registrado.</param>
     public static CompraDto Desde(
-        CompraAProveedor c, string proveedorNombre, IReadOnlyDictionary<Guid, string> usuarios) =>
+        CompraAProveedor c, string proveedorNombre, IReadOnlyDictionary<Guid, string> usuarios, string? cuentaPagoNombre = null) =>
         new(
             c.Id,
             c.Numero,
@@ -60,7 +62,8 @@ public sealed record CompraDto(
             c.RegistradaEn,
             c.AnuladaEn,
             c.AnuladaPorUsuarioId is { } a ? usuarios.GetValueOrDefault(a) : null,
-            c.MotivoAnulacion);
+            c.MotivoAnulacion,
+            cuentaPagoNombre);
 }
 
 /// <summary>Fila del listado de compras (con el total: la ve quien tiene compras.ver).</summary>

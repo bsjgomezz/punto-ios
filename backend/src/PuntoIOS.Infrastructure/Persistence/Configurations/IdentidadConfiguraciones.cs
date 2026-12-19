@@ -84,6 +84,7 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
             Permisos.AccesoriosVer, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock,
             Permisos.PedidosVer, Permisos.PedidosGestionar,
             Permisos.VentasMostradorRegistrar,
+            Permisos.CajaOperar,
         };
 
         // El técnico ve el IMEI completo para chequear bloqueos (iCloud, denuncias); cada consulta queda registrada.
@@ -120,7 +121,8 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         [
             Permisos.UsuariosVer, Permisos.UsuariosGestionar, Permisos.RolesVer, Permisos.RolesGestionar,
         ];
-        var gestion = Permisos.Catalogo.Keys.Except(administracion);
+        // Retiros personales: solo Administrador/Admin2 (decisión F11).
+        var gestion = Permisos.Catalogo.Keys.Except(administracion).Except([Permisos.FinanzasRetiros]);
         var admin2 = Permisos.Catalogo.Keys.Except([Permisos.RolesGestionar]);
 
         builder.HasData(

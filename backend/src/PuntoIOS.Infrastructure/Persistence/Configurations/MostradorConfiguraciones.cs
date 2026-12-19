@@ -25,7 +25,7 @@ internal sealed class VentaDeMostradorConfiguration : IEntityTypeConfiguration<V
             t.HasCheckConstraint("CK_ventas_mostrador_estado", "estado IN ('registrada', 'anulada')");
             t.HasCheckConstraint(
                 "CK_ventas_mostrador_metodo_pago",
-                "metodo_pago IN ('efectivo', 'transferencia_bancaria', 'tarjeta_debito', 'tarjeta_credito')");
+                "metodo_pago IN ('efectivo', 'transferencia_bancaria', 'tarjeta_debito', 'tarjeta_credito', 'mercado_pago')");
         });
         builder.HasKey(v => v.Id);
         builder.Property(v => v.Id).HasColumnName("id").ValueGeneratedNever();

@@ -39,6 +39,7 @@ public static class MetodosDePago
     public const string TransferenciaBancaria = "transferencia_bancaria";
     public const string TarjetaDebito = "tarjeta_debito";
     public const string TarjetaCredito = "tarjeta_credito";
+    public const string MercadoPago = "mercado_pago";
 
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
     {
@@ -46,5 +47,6 @@ public static class MetodosDePago
         [TransferenciaBancaria] = "Transferencia bancaria",
         [TarjetaDebito] = "Tarjeta de débito",
         [TarjetaCredito] = "Tarjeta de crédito",
+        [MercadoPago] = "Mercado Pago",
     };
 }

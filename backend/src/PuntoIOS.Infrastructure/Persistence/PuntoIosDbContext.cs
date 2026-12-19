@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Auditoria;
@@ -6,6 +6,7 @@ using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Compras;
 using PuntoIOS.Domain.Cuentas;
+using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Mostrador;
@@ -74,6 +75,14 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<VentaDeMostrador> VentasMostrador => Set<VentaDeMostrador>();
 
+    public DbSet<CuentaDeDinero> CuentasDeDinero => Set<CuentaDeDinero>();
+
+    public DbSet<CuentaMetodoDePago> CuentasMetodosDePago => Set<CuentaMetodoDePago>();
+
+    public DbSet<MovimientoDeDinero> MovimientosDeDinero => Set<MovimientoDeDinero>();
+
+    public DbSet<CajaDiaria> CajasDiarias => Set<CajaDiaria>();
+
     public DbSet<RegistroAuditoria> Auditoria => Set<RegistroAuditoria>();
 
     public DbSet<Notificacion> Notificaciones => Set<Notificacion>();
@@ -111,6 +120,10 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<PedidoDeTienda>().HasQueryFilter(p => p.LocalId == LocalActualId);
         modelBuilder.Entity<CompraAProveedor>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<VentaDeMostrador>().HasQueryFilter(v => v.LocalId == LocalActualId);
+        modelBuilder.Entity<CuentaDeDinero>().HasQueryFilter(c => c.LocalId == LocalActualId);
+        modelBuilder.Entity<CuentaMetodoDePago>().HasQueryFilter(c => c.LocalId == LocalActualId);
+        modelBuilder.Entity<MovimientoDeDinero>().HasQueryFilter(m => m.LocalId == LocalActualId);
+        modelBuilder.Entity<CajaDiaria>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<RegistroAuditoria>().HasQueryFilter(r => r.LocalId == LocalActualId);
         modelBuilder.Entity<Notificacion>().HasQueryFilter(n => n.LocalId == LocalActualId);
     }

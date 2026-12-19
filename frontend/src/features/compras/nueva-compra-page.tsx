@@ -11,6 +11,7 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import { montoEnRango } from "@/features/celulares/api";
+import { listarCuentasDeDinero, type CuentaDeDinero } from "@/features/finanzas/api";
 import { PROVEEDORES_PARA_ELEGIR, listarProveedores, type ProveedorCompleto } from "@/features/proveedores/api";
 import { formatearMonto } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
@@ -117,6 +118,9 @@ export function NuevaCompraPage() {
   const [fecha, setFecha] = useState(hoy);
   const [comprobante, setComprobante] = useState("");
   const [nota, setNota] = useState("");
+  // null = cargando o sin acceso a finanzas (el campo "Pagada con" no se muestra ni se manda).
+  const [cuentas, setCuentas] = useState<CuentaDeDinero[] | null>(null);
+  const [cuentaPagoId, setCuentaPagoId] = useState("");
 
   const [texto, setTexto] = useState("");
   // `vez` hace que repetir la misma búsqueda la vuelva a pedir.
@@ -144,6 +148,20 @@ export function NuevaCompraPage() {
             ? "Tu rol no permite ver los proveedores."
             : "No se pudieron cargar los proveedores. Intentá de nuevo.",
         );
+      });
+    return () => controller.abort();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    const controller = new AbortController();
+    user
+      .getIdToken()
+      .then((t) => listarCuentasDeDinero(t, controller.signal))
+      .then((lista) => setCuentas(lista.filter((c) => c.activa)))
+      .catch(() => {
+        // Sin finanzas.ver (403) o si falla: el pago es opcional, la compra se registra sin él.
+        if (!controller.signal.aborted) setCuentas(null);
       });
     return () => controller.abort();
   }, [user]);
@@ -227,6 +245,7 @@ export function NuevaCompraPage() {
         fecha: fecha || undefined,
         comprobante: comprobante.trim() || undefined,
         nota: nota.trim() || undefined,
+        cuentaPagoId: cuentas && cuentaPagoId ? cuentaPagoId : undefined,
         items: filas.map((f) => ({
           varianteId: f.varianteId,
           cantidad: entero(f.cantidadTexto),
@@ -305,6 +324,24 @@ export function NuevaCompraPage() {
               onChange={(e) => setComprobante(e.target.value)}
             />
           </div>
+          {cuentas && cuentas.length > 0 && (
+            <div className="field">
+              <label htmlFor="compra-cuenta-pago">Pagada con (opcional)</label>
+              <select
+                id="compra-cuenta-pago"
+                value={cuentaPagoId}
+                disabled={enviando}
+                onChange={(e) => setCuentaPagoId(e.target.value)}
+              >
+                <option value="">Sin registrar el pago</option>
+                {cuentas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="field field-wide">
             <label htmlFor="compra-nota">Nota (opcional)</label>
             <textarea

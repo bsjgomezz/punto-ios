@@ -1,14 +1,17 @@
-using System.Globalization;
+﻿using System.Globalization;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Accesorios.Stock;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
+using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Pedidos.Puertos;
 using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Auditoria;
+using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Pedidos;
+using PuntoIOS.Domain.Reparaciones;
 
 namespace PuntoIOS.Application.Features.Pedidos.Panel;
 
@@ -78,8 +81,8 @@ public sealed class ObtenerPedidoHandler(IPedidoRepositorio pedidos, ICuentaClie
     }
 }
 
-/// <summary>Cambio de estado pedido desde el panel: <c>preparado</c>, <c>entregado</c> o <c>cancelado</c> (con motivo).</summary>
-public sealed record CambiarEstadoPedidoCommand(Guid PedidoId, string? Estado, string? Motivo);
+/// <summary>Cambio de estado pedido desde el panel: <c>preparado</c>, <c>entregado</c> o <c>cancelado</c> (con motivo). Entregar exige monto y método de pago.</summary>
+public sealed record CambiarEstadoPedidoCommand(Guid PedidoId, string? Estado, string? Motivo, decimal? MontoCobrado = null, string? MetodoPago = null);
 
 /// <summary>
 /// El local prepara, entrega o cancela un pedido (<c>POST /pedidos/{id}/estado</c>), con el pedido y sus variantes
@@ -87,7 +90,11 @@ public sealed record CambiarEstadoPedidoCommand(Guid PedidoId, string? Estado, s
 /// <c>motivo_requerido</c>, o <c>motivo_invalido</c> si no tiene de 3 a 200 caracteres); 404 <c>pedido_inexistente</c>;
 /// 409 <c>transicion_invalida</c>. Entregar libera la reserva y DESPUÉS registra una venta por ítem (motivo
 /// "Pedido PED-000012", con el aviso de stock bajo si corresponde); si alguna variante ya no tiene stock real, 409
-/// <c>stock_insuficiente</c> y no cambia nada. Cancelar libera la reserva. Todo queda auditado en <c>pedido</c> (y cada
+/// <c>stock_insuficiente</c> y no cambia nada. Cada ítem entregado guarda una copia del costo de su variante en ese
+/// momento (costo de lo vendido del resumen financiero). Entregar exige el cobro (S31): <c>MontoCobrado</c> y <c>MetodoPago</c>; si
+/// falta alguno, 409 <c>cobro_requerido</c>; monto no positivo o con más de 2 decimales, 400 <c>monto_invalido</c>; método
+/// que no existe, 400 <c>metodo_pago_invalido</c>. El cobro queda como ingreso "Pedido web" en el libro de dinero, en la
+/// cuenta que el mapa asigna al método. Cancelar libera la reserva. Todo queda auditado en <c>pedido</c> (y cada
 /// venta, en el <c>producto</c>).
 /// </summary>
 public sealed class CambiarEstadoPedidoHandler(
@@ -96,7 +103,8 @@ public sealed class CambiarEstadoPedidoHandler(
     IAuditoriaRepositorio auditoria,
     NotificadorDeStockBajo notificadorDeStock,
     ICurrentUserAccessor usuarioActual,
-    TimeProvider reloj)
+    TimeProvider reloj,
+    RegistradorDeMovimientosDeDinero movimientos)
 {
     public async Task<Resultado<PedidoPanelDto>> HandleAsync(CambiarEstadoPedidoCommand comando, CancellationToken ct)
     {
@@ -120,9 +128,33 @@ public sealed class CambiarEstadoPedidoHandler(
             }
         }
 
+        // Entregar = cobrar (F11: los pedidos se cobran al retirar o entregar). Sin monto o sin método: 409
+        // cobro_requerido (no se puede entregar sin anotar el cobro); con valores que no sirven: 400.
+        if (estado == EstadosDePedido.Entregado)
+        {
+            if (comando.MontoCobrado is null || string.IsNullOrWhiteSpace(comando.MetodoPago))
+            {
+                return Resultado<PedidoPanelDto>.Falla(
+                    TipoError.Conflicto,
+                    PedidosErrores.CobroRequerido,
+                    "Para entregar el pedido anotá el monto cobrado y el método de pago.");
+            }
+
+            if (comando.MontoCobrado is not > 0 || comando.MontoCobrado != decimal.Round(comando.MontoCobrado.Value, 2))
+            {
+                return Resultado<PedidoPanelDto>.Falla(
+                    TipoError.Validacion, "monto_invalido", "El monto cobrado tiene que ser mayor a cero, con hasta 2 decimales.");
+            }
+
+            if (!MetodosDePago.Catalogo.ContainsKey(comando.MetodoPago.Trim()))
+            {
+                return Resultado<PedidoPanelDto>.Falla(TipoError.Validacion, "metodo_pago_invalido", "El método de pago no existe.");
+            }
+        }
+
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         var resultado = await pedidos.EjecutarEnTransaccionAsync(
-            token => CambiarAsync(comando.PedidoId, estado, comando.Motivo, usuarioId, token), ct);
+            token => CambiarAsync(comando.PedidoId, estado, comando.Motivo, comando.MontoCobrado, comando.MetodoPago?.Trim(), usuarioId, token), ct);
         if (!resultado.EsExitoso)
         {
             return Resultado<PedidoPanelDto>.Falla(resultado.Error!);
@@ -134,7 +166,7 @@ public sealed class CambiarEstadoPedidoHandler(
     }
 
     private async Task<Resultado<PedidoDeTienda>> CambiarAsync(
-        Guid pedidoId, string estado, string? motivo, Guid? usuarioId, CancellationToken ct)
+        Guid pedidoId, string estado, string? motivo, decimal? montoCobrado, string? metodoPago, Guid? usuarioId, CancellationToken ct)
     {
         await pedidos.BloquearPedidoAsync(pedidoId, ct);
         var pedido = await pedidos.ObtenerPorIdAsync(pedidoId, ct);
@@ -158,7 +190,7 @@ public sealed class CambiarEstadoPedidoHandler(
                 break;
 
             case EstadosDePedido.Entregado:
-                if (await EntregarAsync(pedido, usuarioId, ahora, ct) is { } error)
+                if (await EntregarAsync(pedido, montoCobrado!.Value, metodoPago!, usuarioId, ahora, ct) is { } error)
                 {
                     return Resultado<PedidoDeTienda>.Falla(error);
                 }
@@ -188,7 +220,7 @@ public sealed class CambiarEstadoPedidoHandler(
     /// Libera la reserva y registra las ventas. Primero revisa todas las variantes: si alguna no alcanza devuelve el error
     /// sin registrar nada (el caso de uso no guarda, así no cambia nada).
     /// </summary>
-    private async Task<Error?> EntregarAsync(PedidoDeTienda pedido, Guid? usuarioId, DateTimeOffset ahora, CancellationToken ct)
+    private async Task<Error?> EntregarAsync(PedidoDeTienda pedido, decimal montoCobrado, string metodoPago, Guid? usuarioId, DateTimeOffset ahora, CancellationToken ct)
     {
         var variantes = await ReservasDePedido.BloquearVariantesAsync(pedidos, pedido, ct);
         ReservasDePedido.Liberar(pedido, variantes);
@@ -241,7 +273,27 @@ public sealed class CambiarEstadoPedidoHandler(
             }
         }
 
-        pedido.Entregar(usuarioId, ahora);
+        // El cobro entra al libro de dinero en la misma transacción que la entrega (S31).
+        var errorMovimiento = await movimientos.RegistrarIngresoPorMetodoPagoAsync(
+            metodoPago,
+            montoCobrado,
+            CategoriasDeMovimientoDeDinero.PedidoWeb,
+            OrigenesDeMovimientoDeDinero.PedidoWeb,
+            pedido.Id,
+            $"Pedido web {pedido.Numero}",
+            usuarioId,
+            ahora,
+            ct);
+        if (errorMovimiento is not null)
+        {
+            return errorMovimiento;
+        }
+
+        // Copia del costo de cada variante al descontar el stock (costo promedio del inventario): costo de lo vendido.
+        pedido.Entregar(
+            usuarioId,
+            ahora,
+            pedido.Items.ToDictionary(i => i.VarianteId, i => variantes[i.VarianteId].Variante.Costo));
         return null;
     }
 }

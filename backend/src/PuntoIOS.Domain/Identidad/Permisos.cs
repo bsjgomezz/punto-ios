@@ -114,6 +114,18 @@ public static class Permisos
     /// <summary>Control del taller (S30c): tablero de trabajo, uso de repuestos e historial de stock. Solo lectura.</summary>
     public const string ControlVer = "control.ver";
 
+    /// <summary>Finanzas (S31): ver cuentas, movimientos, caja y reportes.</summary>
+    public const string FinanzasVer = "finanzas.ver";
+
+    /// <summary>Finanzas (S32): cargar gastos operativos.</summary>
+    public const string FinanzasGastos = "finanzas.gastos";
+
+    /// <summary>Finanzas (S32): cargar retiros personales.</summary>
+    public const string FinanzasRetiros = "finanzas.retiros";
+
+    /// <summary>Caja diaria (S31): abrir y cerrar la caja del día.</summary>
+    public const string CajaOperar = "caja.operar";
+
     /// <summary>Venta de mostrador (S30b): registrar ventas rápidas de accesorios y repuestos y ver las del local.</summary>
     public const string VentasMostradorRegistrar = "ventas_mostrador.registrar";
 
@@ -167,6 +179,10 @@ public static class Permisos
         [ComprasVer] = "Ver las compras a proveedores (con sus costos) y los proveedores",
         [ComprasGestionar] = "Registrar y anular compras a proveedores y cargar, editar y dar de baja proveedores",
         [ControlVer] = "Ver el control del taller: tablero de trabajo, uso de repuestos e historial de stock",
+        [FinanzasVer] = "Ver finanzas: cuentas, movimientos, caja y reportes",
+        [FinanzasGastos] = "Cargar gastos operativos (queda registrado)",
+        [FinanzasRetiros] = "Cargar retiros personales (queda registrado)",
+        [CajaOperar] = "Abrir y cerrar la caja diaria del local",
         [VentasMostradorRegistrar] = "Registrar ventas de mostrador de accesorios y repuestos y ver las ventas del local",
         [VentasMostradorDescuento] = "Cobrar un ítem de una venta de mostrador por debajo de su precio de lista",
         [VentasMostradorAnular] = "Anular una venta de mostrador con motivo (devuelve el stock; queda registrado)",
@@ -184,6 +200,7 @@ public static class Permisos
     public const string GrupoRepuestos = "Repuestos";
     public const string GrupoCompras = "Compras y proveedores";
     public const string GrupoControl = "Control del taller";
+    public const string GrupoFinanzas = "Finanzas";
     public const string GrupoMostrador = "Venta de mostrador";
 
     public static readonly IReadOnlyList<string> OrdenDeGrupos =
@@ -199,6 +216,7 @@ public static class Permisos
         GrupoRepuestos,
         GrupoCompras,
         GrupoControl,
+        GrupoFinanzas,
         GrupoMostrador,
     ];
 
@@ -246,6 +264,10 @@ public static class Permisos
         [ComprasVer] = GrupoCompras,
         [ComprasGestionar] = GrupoCompras,
         [ControlVer] = GrupoControl,
+        [FinanzasVer] = GrupoFinanzas,
+        [FinanzasGastos] = GrupoFinanzas,
+        [FinanzasRetiros] = GrupoFinanzas,
+        [CajaOperar] = GrupoFinanzas,
         [VentasMostradorRegistrar] = GrupoMostrador,
         [VentasMostradorDescuento] = GrupoMostrador,
         [VentasMostradorAnular] = GrupoMostrador,

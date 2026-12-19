@@ -1,0 +1,156 @@
+using Microsoft.EntityFrameworkCore;
+using PuntoIOS.Application.Features.Finanzas.Puertos;
+using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Finanzas;
+using PuntoIOS.Domain.Pedidos;
+
+namespace PuntoIOS.Infrastructure.Persistence;
+
+/// <summary>
+/// Lecturas del resumen financiero (S33) y de la exportación del libro (S34). Todo pasa por el filtro global por local.
+/// Qué se lee de cada origen y con qué costo: <c>docs/ADR/0002-reglas-de-ganancia-y-flujo.md</c>.
+/// </summary>
+internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResumenFinancieroRepositorio
+{
+    public async Task<DatosDelResumen> ObtenerDatosAsync(DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct)
+    {
+        var ventas = new List<VentaDelPeriodo>();
+        ventas.AddRange(await ReparacionesEntregadasAsync(desde, hasta, ct));
+        ventas.AddRange(await CelularesVendidosAsync(desde, hasta, ct));
+        ventas.AddRange(await VentasDeMostradorAsync(desde, hasta, ct));
+        ventas.AddRange(await PedidosWebEntregadosAsync(desde, hasta, ct));
+
+        var movimientos = await db.MovimientosDeDinero.AsNoTracking()
+            .Where(m => m.Fecha >= desde && m.Fecha < hasta)
+            .OrderBy(m => m.Fecha).ThenBy(m => m.Id)
+            .ToListAsync(ct);
+
+        // Gastos y retiros del período anulados: su contraasiento (ingreso con el mismo origen e id) puede ser posterior.
+        var egresosManuales = movimientos
+            .Where(m => m.Tipo == TiposDeMovimientoDeDinero.Egreso
+                        && (m.Origen == OrigenesDeMovimientoDeDinero.Gasto || m.Origen == OrigenesDeMovimientoDeDinero.Retiro))
+            .Select(m => m.OrigenId)
+            .ToList();
+        var anulados = egresosManuales.Count == 0
+            ? []
+            : await db.MovimientosDeDinero.AsNoTracking()
+                .Where(m => m.Tipo == TiposDeMovimientoDeDinero.Ingreso
+                            && (m.Origen == OrigenesDeMovimientoDeDinero.Gasto || m.Origen == OrigenesDeMovimientoDeDinero.Retiro)
+                            && egresosManuales.Contains(m.OrigenId))
+                .Select(m => m.OrigenId)
+                .ToListAsync(ct);
+
+        return new DatosDelResumen(ventas, movimientos, anulados.ToHashSet());
+    }
+
+    public async Task<IReadOnlyList<MovimientoDeDinero>> ListarMovimientosAsync(
+        DateTimeOffset desde, DateTimeOffset hasta, Guid? cuentaId, CancellationToken ct)
+    {
+        var consulta = db.MovimientosDeDinero.AsNoTracking().Where(m => m.Fecha >= desde && m.Fecha < hasta);
+        if (cuentaId is { } id)
+        {
+            consulta = consulta.Where(m => m.CuentaId == id);
+        }
+
+        return await consulta.OrderBy(m => m.Fecha).ThenBy(m => m.Id).ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Reparaciones entregadas en el período: venta = monto cobrado (0 si no hubo cobro); costo = los repuestos del stock
+    /// consumidos por la orden (movimientos <c>consumo_reparacion</c> con motivo "Orden N"), al costo unitario registrado
+    /// en el movimiento (null si la variante no tenía costo).
+    /// </summary>
+    private async Task<IEnumerable<VentaDelPeriodo>> ReparacionesEntregadasAsync(
+        DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct)
+    {
+        var ordenes = await db.OrdenesReparacion.AsNoTracking()
+            .Where(o => o.EntregadoEn >= desde && o.EntregadoEn < hasta)
+            .Select(o => new { o.Numero, o.MontoCobrado, o.EntregadoEn })
+            .ToListAsync(ct);
+        if (ordenes.Count == 0)
+        {
+            return [];
+        }
+
+        var motivos = ordenes.Select(o => MotivoDeConsumo(o.Numero)).ToList();
+        var consumos = (await db.MovimientosStock.AsNoTracking()
+                .Where(m => m.Tipo == TiposDeMovimientoDeStock.ConsumoReparacion && m.Motivo != null && motivos.Contains(m.Motivo))
+                .Select(m => new { m.Motivo, m.Cantidad, m.CostoUnitario })
+                .ToListAsync(ct))
+            .ToLookup(m => m.Motivo!, m => new LineaDeCosto(m.Cantidad, m.CostoUnitario), StringComparer.Ordinal);
+
+        return ordenes.Select(o => new VentaDelPeriodo(
+            OrigenesDeMovimientoDeDinero.Reparacion,
+            o.EntregadoEn!.Value,
+            o.MontoCobrado ?? 0m,
+            false,
+            consumos[MotivoDeConsumo(o.Numero)].ToList()));
+    }
+
+    /// <summary>Mismo texto que escribe el consumo de repuestos al terminar la reparación (S30a).</summary>
+    private static string MotivoDeConsumo(long numero) => $"Orden {numero}";
+
+    /// <summary>Celulares vendidos: venta = precio final (incluye la seña aplicada); costo = costo total copiado al vender.</summary>
+    private async Task<IEnumerable<VentaDelPeriodo>> CelularesVendidosAsync(
+        DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct)
+    {
+        var vendidos = await db.VentasCelular.AsNoTracking()
+            .Where(v => v.VendidaEn >= desde && v.VendidaEn < hasta)
+            .Select(v => new { v.VendidaEn, v.PrecioFinal, v.CostoTotalSnapshot })
+            .ToListAsync(ct);
+        return vendidos.Select(v => new VentaDelPeriodo(
+            OrigenesDeMovimientoDeDinero.VentaCelular,
+            v.VendidaEn,
+            v.PrecioFinal,
+            false,
+            [new LineaDeCosto(1, v.CostoTotalSnapshot)]));
+    }
+
+    /// <summary>
+    /// Ventas de mostrador registradas en el período: venta = total; anulada si hoy está anulada. Costo = el costo unitario
+    /// copiado en cada línea al vender (ADR-0002); una línea sin costo (null) va sin costo y el resumen lo advierte.
+    /// </summary>
+    private async Task<IEnumerable<VentaDelPeriodo>> VentasDeMostradorAsync(
+        DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct)
+    {
+        var registradas = await db.VentasMostrador.AsNoTracking()
+            .Where(v => v.RegistradaEn >= desde && v.RegistradaEn < hasta)
+            .ToListAsync(ct);
+        return registradas.Select(v => new VentaDelPeriodo(
+            OrigenesDeMovimientoDeDinero.Mostrador,
+            v.RegistradaEn,
+            v.Total,
+            v.EstaAnulada,
+            v.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario)).ToList()));
+    }
+
+    /// <summary>
+    /// Pedidos web entregados en el período: venta = monto cobrado al entregar (el ingreso <c>pedido_web</c> del libro) o,
+    /// si se entregó antes de S31 y no tiene cobro registrado, el total del pedido. Costo = el costo unitario copiado en
+    /// cada línea al entregar (null = sin costo, se advierte).
+    /// </summary>
+    private async Task<IEnumerable<VentaDelPeriodo>> PedidosWebEntregadosAsync(
+        DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct)
+    {
+        var entregados = await db.PedidosTienda.AsNoTracking()
+            .Where(p => p.Estado == EstadosDePedido.Entregado && p.EntregadoEn >= desde && p.EntregadoEn < hasta)
+            .ToListAsync(ct);
+        if (entregados.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = entregados.Select(p => p.Id).ToList();
+        var cobros = await db.MovimientosDeDinero.AsNoTracking()
+            .Where(m => m.Origen == OrigenesDeMovimientoDeDinero.PedidoWeb
+                        && m.Tipo == TiposDeMovimientoDeDinero.Ingreso
+                        && ids.Contains(m.OrigenId))
+            .ToDictionaryAsync(m => m.OrigenId, m => m.Monto, ct);
+        return entregados.Select(p => new VentaDelPeriodo(
+            OrigenesDeMovimientoDeDinero.PedidoWeb,
+            p.EntregadoEn!.Value,
+            cobros.TryGetValue(p.Id, out var cobrado) ? cobrado : p.Total,
+            false,
+            p.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario)).ToList()));
+    }
+}

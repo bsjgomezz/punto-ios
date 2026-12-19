@@ -24,7 +24,8 @@ public sealed record ResultadoIdentificacion(EstadoIdentificacion Estado, Usuari
 /// <summary>
 /// Caso de uso: relaciona la identidad de Firebase con un usuario local registrado.
 /// Primero busca por uid; si no está vinculado todavía, busca por email (solo si Firebase lo verificó)
-/// y lo vincula. Quien no está registrado o está desactivado no obtiene permisos.
+/// y lo vincula. Si al buscar por email ya aparece vinculado a este mismo uid (otra solicitud simultánea del primer
+/// ingreso lo vinculó entre las dos lecturas) se lo autoriza igual: antes eso daba 403. Quien no está registrado o está desactivado no obtiene permisos.
 /// Las cuentas que no son personal se atienden en <c>ObtenerSesion</c>; acá no se crea ni se actualiza nada por ellas.
 /// </summary>
 public sealed class IdentificarUsuarioHandler(
@@ -46,8 +47,10 @@ public sealed class IdentificarUsuarioHandler(
 
             usuario = await usuarios.ObtenerPorEmailAsync(Usuario.NormalizarEmail(identidad.Email), ct);
 
-            // Si ese email ya está vinculado a otro uid de Firebase, no se reasigna.
-            if (usuario is null || usuario.FirebaseUid is not null)
+            // Si ese email ya está vinculado a OTRO uid de Firebase, no se reasigna. Si está vinculado a ESTE uid es que
+            // otra solicitud del mismo usuario lo vinculó entre las dos lecturas (el primer ingreso dispara varias
+            // solicitudes a la vez): es el mismo usuario y se lo autoriza, sin volver a escribir.
+            if (usuario is null || (usuario.FirebaseUid is not null && usuario.FirebaseUid != identidad.Uid))
             {
                 return ResultadoIdentificacion.NoRegistrado;
             }
@@ -57,8 +60,11 @@ public sealed class IdentificarUsuarioHandler(
                 return ResultadoIdentificacion.Desactivado;
             }
 
-            usuario.VincularFirebase(identidad.Uid, reloj.GetUtcNow());
-            await usuarios.GuardarCambiosAsync(ct);
+            if (usuario.FirebaseUid is null)
+            {
+                usuario.VincularFirebase(identidad.Uid, reloj.GetUtcNow());
+                await usuarios.GuardarCambiosAsync(ct);
+            }
         }
         else
         {

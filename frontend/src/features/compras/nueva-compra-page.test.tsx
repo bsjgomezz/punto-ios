@@ -63,10 +63,17 @@ function me(permisos: string[]) {
   return { uid: "u", email: "a@b.com", emailVerificado: true, nombre: null, usuarioId: "id", rol: "Gestión", permisos };
 }
 
-type Opciones = { sinAccesorios?: boolean; permisos?: string[]; repuesto?: typeof pantalla };
+const CUENTAS = [
+  { id: "cta-efectivo", nombre: "Efectivo", codigo: "efectivo", esEfectivo: true, activa: true, saldo: 100000 },
+  { id: "cta-banco", nombre: "Banco", codigo: "banco", esEfectivo: false, activa: true, saldo: 500000 },
+  { id: "cta-vieja", nombre: "Caja vieja", codigo: "otra", esEfectivo: false, activa: false, saldo: 0 },
+];
 
-function stubApi({ sinAccesorios = false, permisos = GESTION, repuesto = pantalla }: Opciones = {}) {
+type Opciones = { sinAccesorios?: boolean; permisos?: string[]; repuesto?: typeof pantalla; cuentas?: Response };
+
+function stubApi({ sinAccesorios = false, permisos = GESTION, repuesto = pantalla, cuentas }: Opciones = {}) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (url.includes("/api/v1/finanzas/cuentas")) return Promise.resolve(cuentas ?? json({}, 404));
     if (init?.method === "POST" && url.endsWith("/api/v1/compras")) return Promise.resolve(json({ id: "c9", items: [] }, 201));
     if (url.includes("/api/v1/me")) return Promise.resolve(json(me(permisos)));
     if (url.includes("/api/v1/proveedores/listado")) {
@@ -219,5 +226,60 @@ describe("NuevaCompraPage", () => {
 
     expect(await within(fila).findByText("Sin costo cargado: queda el de esta compra")).toBeInTheDocument();
     expect(fila).not.toHaveTextContent("Costo nuevo");
+  });
+
+  it("Pagada con: lista las cuentas activas y manda la elegida", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi({ cuentas: json(CUENTAS) });
+
+    render(<NuevaCompraPage />);
+
+    const pagadaCon = await screen.findByLabelText("Pagada con (opcional)");
+    expect(pagadaCon).toHaveValue("");
+    expect(within(pagadaCon).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Sin registrar el pago",
+      "Efectivo",
+      "Banco",
+    ]);
+
+    await buscar("pantalla");
+    const resultados = await screen.findByRole("list", { name: "Resultados de la búsqueda" });
+    fireEvent.click(within(resultados).getByRole("button", { name: "Agregar Pantalla iPhone 13 · Incell" }));
+    const fila = screen.getByRole("row", { name: "Pantalla iPhone 13 · Incell" });
+    fireEvent.change(within(fila).getByLabelText("Costo unitario"), { target: { value: "9.000" } });
+    await screen.findByRole("option", { name: "Repuestos Rosario" });
+    fireEvent.change(screen.getByLabelText("Proveedor"), { target: { value: "prov1" } });
+    fireEvent.change(pagadaCon, { target: { value: "cta-banco" } });
+    fireEvent.click(screen.getByRole("button", { name: "Registrar compra" }));
+
+    await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/compras/c9"));
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST")!;
+    expect(JSON.parse(String(post[1]!.body))).toMatchObject({ proveedorId: "prov1", cuentaPagoId: "cta-banco" });
+  });
+
+  it("sin finanzas.ver (403) oculta Pagada con y no manda la cuenta", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi({ cuentas: json({ codigo: "sin_permiso" }, 403) });
+
+    render(<NuevaCompraPage />);
+
+    await screen.findByRole("option", { name: "Repuestos Rosario" });
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/api/v1/finanzas/cuentas"))).toBe(true),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByLabelText("Pagada con (opcional)")).not.toBeInTheDocument();
+
+    await buscar("pantalla");
+    const resultados = await screen.findByRole("list", { name: "Resultados de la búsqueda" });
+    fireEvent.click(within(resultados).getByRole("button", { name: "Agregar Pantalla iPhone 13 · Incell" }));
+    const fila = screen.getByRole("row", { name: "Pantalla iPhone 13 · Incell" });
+    fireEvent.change(within(fila).getByLabelText("Costo unitario"), { target: { value: "9.000" } });
+    fireEvent.change(screen.getByLabelText("Proveedor"), { target: { value: "prov1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Registrar compra" }));
+
+    await vi.waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/compras/c9"));
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST")!;
+    expect(JSON.parse(String(post[1]!.body))).not.toHaveProperty("cuentaPagoId");
   });
 });

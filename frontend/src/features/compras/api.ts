@@ -66,6 +66,8 @@ export type Compra = {
   anuladaEn: string | null;
   anuladaPor: string | null;
   motivoAnulacion: string | null;
+  /** Nombre de la cuenta con la que se pagó ("Pagada con", S31); ausente o null si no se registró el pago. */
+  cuentaPagoNombre?: string | null;
 };
 
 /** Cada variante que no alcanza para anular (409 `stock_insuficiente`, en `items` del ProblemDetails). */
@@ -84,6 +86,8 @@ export type NuevaCompra = {
   comprobante?: string;
   nota?: string;
   items: { varianteId: string; cantidad: number; costoUnitario: number }[];
+  /** Cuenta de dinero con la que se pagó (opcional): registra un egreso "Mercadería" por el total. */
+  cuentaPagoId?: string;
 };
 
 export type FiltrosCompras = { proveedorId: string; desde: string; hasta: string; estado: string; page: number };

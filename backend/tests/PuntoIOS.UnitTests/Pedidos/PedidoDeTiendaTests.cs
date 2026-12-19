@@ -103,6 +103,35 @@ public class PedidoDeTiendaTests
     }
 
     [Fact]
+    public void Entregar_copia_el_costo_de_cada_variante_en_su_item_y_null_si_no_tiene()
+    {
+        var conCosto = Guid.NewGuid();
+        var sinCosto = Guid.NewGuid();
+        var pedido = Nuevo(items: [Item(25_000m, 2, conCosto), Item(1_500m, 1, sinCosto)]);
+        Assert.All(pedido.Items, i => Assert.Null(i.CostoUnitario));
+
+        pedido.Entregar(UsuarioId, Ahora, new Dictionary<Guid, decimal?> { [conCosto] = 9_000.25m, [sinCosto] = null });
+
+        Assert.Equal([(decimal?)9_000.25m, null], pedido.Items.Select(i => i.CostoUnitario).ToList());
+        Assert.Equal((50_000m, 2), (pedido.Items[0].Subtotal, pedido.Items[0].Cantidad));
+    }
+
+    [Fact]
+    public void Entregar_con_un_costo_invalido_no_cambia_nada_y_una_transicion_invalida_no_copia_costos()
+    {
+        var varianteId = Guid.NewGuid();
+        var pedido = Nuevo(items: [Item(varianteId: varianteId)]);
+        Assert.Throws<ArgumentException>(() =>
+            pedido.Entregar(UsuarioId, Ahora, new Dictionary<Guid, decimal?> { [varianteId] = -1m }));
+        Assert.Equal((EstadosDePedido.Pendiente, (decimal?)null), (pedido.Estado, pedido.Items[0].CostoUnitario));
+
+        pedido.Cancelar(OrigenesDeCancelacion.Local, "Sin stock", UsuarioId, Ahora);
+        Assert.Throws<InvalidOperationException>(() =>
+            pedido.Entregar(UsuarioId, Ahora, new Dictionary<Guid, decimal?> { [varianteId] = 10m }));
+        Assert.Null(pedido.Items[0].CostoUnitario);
+    }
+
+    [Fact]
     public void El_local_cancela_con_motivo_y_el_cliente_solo_un_pendiente()
     {
         var pedido = Nuevo();

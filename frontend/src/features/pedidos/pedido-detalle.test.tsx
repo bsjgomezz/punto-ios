@@ -185,7 +185,7 @@ describe("PedidoDetalle", () => {
     expect(screen.queryByRole("button", { name: "Marcar preparado" })).not.toBeInTheDocument();
   });
 
-  it("marcar entregado pide confirmación y registra la venta", async () => {
+  it("marcar entregado abre el cobro con el total precargado y manda monto y método", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     const fetchMock = stubApi(GESTION, base, (url, init) =>
       init?.method === "POST" ? json({ ...base, estado: "entregado", entregadoEn: "2026-12-06T10:00:00Z" }) : undefined,
@@ -194,20 +194,71 @@ describe("PedidoDetalle", () => {
     await cargar(fetchMock);
     fireEvent.click(screen.getByRole("button", { name: "Marcar entregado" }));
 
-    const dialogo = screen.getByRole("dialog", { name: "¿Marcar entregado el pedido PED-000012?" });
-    expect(dialogo).toHaveTextContent("Registra la venta y descuenta el stock.");
+    const dialogo = screen.getByRole("dialog", { name: "Cobrar y entregar el pedido PED-000012" });
+    expect(within(dialogo).getByLabelText("Monto cobrado")).toHaveValue("65.000");
+    const metodos = within(dialogo).getByRole("group", { name: "Método de pago" });
+    expect(within(metodos).getAllByRole("radio").map((r) => r.closest("label")!.textContent)).toEqual([
+      "Efectivo",
+      "Transferencia bancaria",
+      "Tarjeta de débito",
+      "Tarjeta de crédito",
+      "Mercado Pago",
+    ]);
     expect(posts(fetchMock)).toHaveLength(0);
 
     fireEvent.click(within(dialogo).getByRole("button", { name: "Volver" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(posts(fetchMock)).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Marcar entregado" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sí, marcar entregado" }));
+    const otra = screen.getByRole("dialog");
+    // Sin método no se manda nada.
+    fireEvent.click(within(otra).getByRole("button", { name: "Cobrar y entregar" }));
+    expect(within(otra).getByRole("alert")).toHaveTextContent("Elegí el método de pago.");
+    expect(within(otra).getByRole("alert")).toHaveClass("form-error");
+    expect(posts(fetchMock)).toHaveLength(0);
+
+    fireEvent.change(within(otra).getByLabelText("Monto cobrado"), { target: { value: "60.000,50" } });
+    fireEvent.click(within(otra).getByRole("radio", { name: "Mercado Pago" }));
+    fireEvent.click(within(otra).getByRole("button", { name: "Cobrar y entregar" }));
 
     expect(await screen.findByText(/Pedido entregado/)).toBeInTheDocument();
-    expect(cuerpo(posts(fetchMock)[0])).toEqual({ estado: "entregado" });
+    expect(cuerpo(posts(fetchMock)[0])).toEqual({ estado: "entregado", montoCobrado: 60000.5, metodoPago: "mercado_pago" });
     expect(screen.queryByRole("region", { name: "Acciones del pedido" })).not.toBeInTheDocument();
+  });
+
+  it("con 409 cobro_requerido deja el diálogo de cobro abierto con el aviso", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi(GESTION, base, (url, init) =>
+      init?.method === "POST" ? json({ title: "Falta el cobro.", codigo: "cobro_requerido" }, 409) : undefined,
+    );
+
+    await cargar(fetchMock);
+    fireEvent.click(screen.getByRole("button", { name: "Marcar entregado" }));
+    const dialogo = screen.getByRole("dialog");
+    fireEvent.click(within(dialogo).getByRole("radio", { name: "Efectivo" }));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cobrar y entregar" }));
+
+    const alerta = await within(dialogo).findByRole("alert");
+    expect(alerta).toHaveTextContent("anotá el monto cobrado y el método de pago");
+    expect(alerta).toHaveClass("form-error");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(cuerpo(posts(fetchMock)[0])).toEqual({ estado: "entregado", montoCobrado: 65000, metodoPago: "efectivo" });
+  });
+
+  it("con 400 monto_invalido avisa dentro del diálogo", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi(GESTION, base, (url, init) =>
+      init?.method === "POST" ? json({ title: "Monto inválido.", codigo: "monto_invalido" }, 400) : undefined,
+    );
+
+    await cargar(fetchMock);
+    fireEvent.click(screen.getByRole("button", { name: "Marcar entregado" }));
+    const dialogo = screen.getByRole("dialog");
+    fireEvent.click(within(dialogo).getByRole("radio", { name: "Tarjeta de débito" }));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cobrar y entregar" }));
+
+    expect(await within(dialogo).findByRole("alert")).toHaveTextContent("mayor a cero");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("cancelar exige un motivo de 3 a 200 caracteres y lo manda", async () => {
@@ -281,7 +332,8 @@ describe("PedidoDetalle", () => {
 
     await cargar(fetchMock);
     fireEvent.click(screen.getByRole("button", { name: "Marcar entregado" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sí, marcar entregado" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name: "Efectivo" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cobrar y entregar" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("No hay stock suficiente para entregar el pedido.");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

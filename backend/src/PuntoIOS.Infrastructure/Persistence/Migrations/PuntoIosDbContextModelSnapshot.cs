@@ -1097,6 +1097,248 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.ToTable("cuentas_cliente", (string)null);
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Finanzas.CajaDiaria", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AbiertaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("abierta_en");
+
+                    b.Property<Guid?>("AbiertaPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("abierta_por");
+
+                    b.Property<DateTimeOffset?>("CerradaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cerrada_en");
+
+                    b.Property<Guid?>("CerradaPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cerrada_por");
+
+                    b.Property<Guid>("CuentaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cuenta_id");
+
+                    b.Property<decimal?>("Diferencia")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("diferencia");
+
+                    b.Property<decimal?>("EfectivoContado")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("efectivo_contado");
+
+                    b.Property<decimal>("EfectivoInicial")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("efectivo_inicial");
+
+                    b.Property<decimal?>("Esperado")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("esperado");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("NotaCierre")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("nota_cierre");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CuentaId");
+
+                    b.HasIndex("LocalId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_cajas_diarias_una_abierta_por_local")
+                        .HasFilter("estado = 'abierta'");
+
+                    b.HasIndex("LocalId", "AbiertaEn");
+
+                    b.HasIndex("LocalId", "CerradaEn");
+
+                    b.ToTable("cajas_diarias", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_cajas_diarias_cierre", "(estado = 'abierta' AND cerrada_en IS NULL AND efectivo_contado IS NULL AND esperado IS NULL AND diferencia IS NULL) OR (estado = 'cerrada' AND cerrada_en IS NOT NULL AND efectivo_contado IS NOT NULL AND esperado IS NOT NULL AND diferencia IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_cajas_diarias_efectivo_contado", "efectivo_contado IS NULL OR efectivo_contado >= 0");
+
+                            t.HasCheckConstraint("CK_cajas_diarias_efectivo_inicial", "efectivo_inicial >= 0");
+
+                            t.HasCheckConstraint("CK_cajas_diarias_estado", "estado IN ('abierta','cerrada')");
+                        });
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Finanzas.CuentaDeDinero", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Activa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("activa");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("codigo");
+
+                    b.Property<bool>("EsEfectivo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_efectivo");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("nombre");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LocalId", "Codigo")
+                        .IsUnique()
+                        .HasDatabaseName("IX_cuentas_dinero_local_id_codigo");
+
+                    b.ToTable("cuentas_dinero", (string)null);
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Finanzas.CuentaMetodoDePago", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CuentaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cuenta_id");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("MetodoPago")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("metodo_pago");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CuentaId");
+
+                    b.HasIndex("LocalId", "MetodoPago")
+                        .IsUnique()
+                        .HasDatabaseName("IX_cuentas_metodos_pago_local_id_metodo");
+
+                    b.ToTable("cuentas_metodos_pago", (string)null);
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Finanzas.MovimientoDeDinero", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("CajaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("caja_id");
+
+                    b.Property<string>("Categoria")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("categoria");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid>("CuentaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cuenta_id");
+
+                    b.Property<string>("Descripcion")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("descripcion");
+
+                    b.Property<DateTimeOffset>("Fecha")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<decimal>("Monto")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("monto");
+
+                    b.Property<string>("Origen")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("origen");
+
+                    b.Property<Guid>("OrigenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("origen_id");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("tipo");
+
+                    b.Property<Guid?>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CajaId");
+
+                    b.HasIndex("CuentaId");
+
+                    b.HasIndex("LocalId", "Fecha");
+
+                    b.HasIndex("LocalId", "CuentaId", "Fecha");
+
+                    b.HasIndex("Origen", "OrigenId", "Tipo")
+                        .IsUnique()
+                        .HasDatabaseName("IX_movimientos_dinero_origen_unico");
+
+                    b.ToTable("movimientos_dinero", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_movimientos_dinero_monto", "monto > 0");
+
+                            t.HasCheckConstraint("CK_movimientos_dinero_origen", "origen IN ('reparacion','sena','venta_celular','mostrador','pedido_web','compra','gasto','retiro','transferencia','cierre')");
+
+                            t.HasCheckConstraint("CK_movimientos_dinero_tipo", "tipo IN ('ingreso','egreso','transferencia','ajuste_cierre')");
+                        });
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Identidad.Permiso", b =>
                 {
                     b.Property<string>("Codigo")
@@ -1319,6 +1561,26 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             Codigo = "control.ver",
                             Descripcion = "Ver el control del taller: tablero de trabajo, uso de repuestos e historial de stock"
+                        },
+                        new
+                        {
+                            Codigo = "finanzas.ver",
+                            Descripcion = "Ver finanzas: cuentas, movimientos, caja y reportes"
+                        },
+                        new
+                        {
+                            Codigo = "finanzas.gastos",
+                            Descripcion = "Cargar gastos operativos (queda registrado)"
+                        },
+                        new
+                        {
+                            Codigo = "finanzas.retiros",
+                            Descripcion = "Cargar retiros personales (queda registrado)"
+                        },
+                        new
+                        {
+                            Codigo = "caja.operar",
+                            Descripcion = "Abrir y cerrar la caja diaria del local"
                         },
                         new
                         {
@@ -1652,6 +1914,26 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "finanzas.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "finanzas.gastos"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "finanzas.retiros"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "caja.operar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
                             PermisoCodigo = "ventas_mostrador.registrar"
                         },
                         new
@@ -1768,6 +2050,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
                             PermisoCodigo = "ventas_mostrador.registrar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
+                            PermisoCodigo = "caja.operar"
                         },
                         new
                         {
@@ -2013,6 +2300,21 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
                             PermisoCodigo = "control.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "finanzas.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "finanzas.gastos"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "caja.operar"
                         },
                         new
                         {
@@ -2232,6 +2534,26 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "finanzas.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "finanzas.gastos"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "finanzas.retiros"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "caja.operar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "ventas_mostrador.registrar"
                         },
                         new
@@ -2418,7 +2740,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_ventas_mostrador_estado", "estado IN ('registrada', 'anulada')");
 
-                            t.HasCheckConstraint("CK_ventas_mostrador_metodo_pago", "metodo_pago IN ('efectivo', 'transferencia_bancaria', 'tarjeta_debito', 'tarjeta_credito')");
+                            t.HasCheckConstraint("CK_ventas_mostrador_metodo_pago", "metodo_pago IN ('efectivo', 'transferencia_bancaria', 'tarjeta_debito', 'tarjeta_credito', 'mercado_pago')");
 
                             t.HasCheckConstraint("CK_ventas_mostrador_total", "total > 0");
                         });
@@ -3379,6 +3701,65 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Finanzas.CajaDiaria", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Finanzas.CuentaDeDinero", null)
+                        .WithMany()
+                        .HasForeignKey("CuentaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Finanzas.CuentaDeDinero", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Finanzas.CuentaMetodoDePago", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Finanzas.CuentaDeDinero", null)
+                        .WithMany()
+                        .HasForeignKey("CuentaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Finanzas.MovimientoDeDinero", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Finanzas.CajaDiaria", null)
+                        .WithMany()
+                        .HasForeignKey("CajaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PuntoIOS.Domain.Finanzas.CuentaDeDinero", null)
+                        .WithMany()
+                        .HasForeignKey("CuentaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Identidad.RolPermiso", b =>
                 {
                     b.HasOne("PuntoIOS.Domain.Identidad.Permiso", null)
@@ -3426,6 +3807,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                                 .ValueGeneratedOnAdd();
 
                             b1.Property<int>("Cantidad");
+
+                            b1.Property<decimal?>("CostoUnitario");
 
                             b1.Property<decimal>("PrecioLista");
 
@@ -3506,6 +3889,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                                 .ValueGeneratedOnAdd();
 
                             b1.Property<int>("Cantidad");
+
+                            b1.Property<decimal?>("CostoUnitario");
 
                             b1.Property<decimal>("PrecioUnitario");
 

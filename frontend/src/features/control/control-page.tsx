@@ -6,6 +6,7 @@ import { BackLink } from "@/components/back-link";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useMe } from "@/features/auth/use-me";
 import { SessionBar } from "@/features/auth/session-bar";
+import { BotonInstalar } from "@/features/pwa/boton-instalar";
 import type { Pagina } from "@/features/clientes/api";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -180,17 +181,20 @@ export function ControlPage() {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <div className="punto-mark">
-          <span className="punto-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M12 3a7 7 0 0 0-4 12.74V21l4-2 4 2v-5.26A7 7 0 0 0 12 3Z" />
-              <circle cx="12" cy="10" r="2.8" />
-            </svg>
-          </span>
-          <div className="punto-copy">
-            <span className="brand">Punto iOS</span>
-            <span className="punto-sub">Control</span>
+        <div className="marca">
+          <div className="punto-mark">
+            <span className="punto-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M12 3a7 7 0 0 0-4 12.74V21l4-2 4 2v-5.26A7 7 0 0 0 12 3Z" />
+                <circle cx="12" cy="10" r="2.8" />
+              </svg>
+            </span>
+            <div className="punto-copy">
+              <span className="brand">Punto iOS</span>
+              <span className="punto-sub">Control</span>
+            </div>
           </div>
+          <BotonInstalar />
         </div>
         <SessionBar />
       </header>

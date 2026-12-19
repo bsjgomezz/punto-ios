@@ -16,6 +16,8 @@ import { PROVEEDORES_PARA_ELEGIR, listarProveedores, type ProveedorCompleto } fr
 import { formatearMonto } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
 import { LIMITES_COMPRA, costoPromedio, hoyEnArgentina, redondearACentavos, registrarCompra } from "./api";
+import { Marca } from "@/components/marca";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 /** Productos que se traen de cada sección por búsqueda (cada uno se pide entero para ver sus variantes). */
 const PRODUCTOS_POR_BUSQUEDA = 5;
@@ -107,6 +109,7 @@ function mensajeDeError(error: unknown): string {
  */
 export function NuevaCompraPage() {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const me = useMe();
   const permisos = me.kind === "listo" ? me.me.permisos : [];
   const router = useRouter();
@@ -264,10 +267,7 @@ export function NuevaCompraPage() {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 
@@ -527,7 +527,8 @@ export function NuevaCompraPage() {
         <button
           type="button"
           className="btn"
-          disabled={enviando || !proveedorId || filas.length === 0}
+          disabled={enviando || !proveedorId || filas.length === 0 || !puedeGuardar}
+          title={tituloSinConexion(puedeGuardar)}
           onClick={() => void registrar()}
         >
           {enviando ? "Registrando…" : "Registrar compra"}

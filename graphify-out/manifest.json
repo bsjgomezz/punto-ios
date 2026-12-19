@@ -24,9 +24,9 @@
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1797378510.0164404,
-    "seen": 1797378586.0411072,
-    "ast_hash": "433409c32e710327989594b8e71ebe20",
+    "mtime": 1797703961.769215,
+    "seen": 1797704048.4361112,
+    "ast_hash": "74d75997ed18063e85f64a9106c5d584",
     "semantic_hash": ""
   },
   "docs/SDD.md": {
@@ -5103,6 +5103,66 @@
     "mtime": 1797679334.59118,
     "seen": 1797689971.421482,
     "ast_hash": "34844ba408b595408dd62cdb1aee4a3f",
+    "semantic_hash": ""
+  },
+  "docs/planes/F12-pwa.md": {
+    "mtime": 1797703961.2879162,
+    "seen": 1797704048.4361112,
+    "ast_hash": "25e9a9d9019580dcd0ceb23c88323ffc",
+    "semantic_hash": ""
+  },
+  "docs/marca/favicon-b.svg": {
+    "mtime": 1797703886.2687764,
+    "seen": 1797704048.4361112,
+    "ast_hash": "7aa5908025d341ac06907f7a9b628f7f",
+    "semantic_hash": ""
+  },
+  "docs/marca/icono-a-cuadrado.svg": {
+    "mtime": 1797703886.2496548,
+    "seen": 1797704048.4361112,
+    "ast_hash": "7394bc79c8435f383b659d214e46dd1c",
+    "semantic_hash": ""
+  },
+  "docs/marca/icono-a-maskable.svg": {
+    "mtime": 1797703886.2605855,
+    "seen": 1797704048.4361112,
+    "ast_hash": "44717e5f98a2d5d84eb6b050589dba01",
+    "semantic_hash": ""
+  },
+  "docs/marca/logo-a.svg": {
+    "mtime": 1797703885.900341,
+    "seen": 1797704048.4361112,
+    "ast_hash": "cd70c6d83523f2a624cdfba93fb9ffec",
+    "semantic_hash": ""
+  },
+  "frontend/public/icons/apple-touch-icon.png": {
+    "mtime": 1797703886.6144655,
+    "seen": 1797704048.4361112,
+    "ast_hash": "cd9dbe310610817da85aede51f126ba2",
+    "semantic_hash": ""
+  },
+  "frontend/public/icons/favicon-32.png": {
+    "mtime": 1797703887.0540657,
+    "seen": 1797704048.4361112,
+    "ast_hash": "347822c1dd7f35b0434a214ed97f6d8e",
+    "semantic_hash": ""
+  },
+  "frontend/public/icons/icon-192.png": {
+    "mtime": 1797703886.6847858,
+    "seen": 1797704048.4361112,
+    "ast_hash": "e5755c432fe6784b8fc1a203cb612d92",
+    "semantic_hash": ""
+  },
+  "frontend/public/icons/icon-512.png": {
+    "mtime": 1797703886.9146502,
+    "seen": 1797704048.4361112,
+    "ast_hash": "93c0a55eb7b705c0b0b1376bd486be81",
+    "semantic_hash": ""
+  },
+  "frontend/public/icons/icon-maskable-512.png": {
+    "mtime": 1797703886.9826577,
+    "seen": 1797704048.4361112,
+    "ast_hash": "48c0aef6e87d1d5d4b22db62da185def",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

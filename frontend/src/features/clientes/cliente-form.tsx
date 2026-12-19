@@ -7,6 +7,7 @@ import { ApiError } from "@/lib/api/client";
 import { AvisoImeiDuplicado } from "@/features/dispositivos/aviso-imei-duplicado";
 import { CamposEquipo } from "@/features/dispositivos/campos-equipo";
 import type { Cliente, Coincidencia, DatosCliente, EquipoNuevo, ValoresCliente } from "./api";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 /** Opciones ante un teléfono duplicado en el alta: usar la ficha que ya existe o anularla y crear la nueva. */
 export type OpcionesDuplicado = {
@@ -75,6 +76,8 @@ export function ClienteForm({
   onCancelar,
 }: Props) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
+  const sinConexion = tituloSinConexion(puedeGuardar);
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [anulando, setAnulando] = useState<Coincidencia | null>(null);
@@ -200,7 +203,13 @@ export function ClienteForm({
               <li key={c.id}>
                 {c.apellido}, {c.nombre} <span className="client-meta">{c.telefono}</span>
                 <div className="form-actions">
-                  <button type="button" className="btn btn-quiet" disabled={enviando} onClick={() => void usarFicha(c)}>
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    disabled={enviando || !puedeGuardar}
+                    title={sinConexion}
+                    onClick={() => void usarFicha(c)}
+                  >
                     Usar esta ficha
                   </button>
                   {opcionesDeAlta.puedeAnular && (
@@ -250,12 +259,12 @@ export function ClienteForm({
 
       <div className="form-actions">
         {aviso?.kind === "duplicado" && (
-          <button type="button" className="btn" disabled={enviando} onClick={() => void enviar(true)}>
+          <button type="button" className="btn" disabled={enviando || !puedeGuardar} title={sinConexion} onClick={() => void enviar(true)}>
             {opcionesDeAlta ? "Es otra persona: guardar igual" : "Guardar igual"}
           </button>
         )}
         {aviso?.kind !== "duplicado" && (
-          <button type="submit" className="btn" disabled={enviando}>
+          <button type="submit" className="btn" disabled={enviando || !puedeGuardar} title={sinConexion}>
             {enviando ? "Guardando…" : etiquetaGuardar}
           </button>
         )}

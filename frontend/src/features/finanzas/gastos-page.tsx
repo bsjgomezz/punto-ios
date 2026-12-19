@@ -30,6 +30,8 @@ import {
   type TipoEgreso,
 } from "./api";
 import { DialogoFormulario } from "./dialogo-formulario";
+import { Marca } from "@/components/marca";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 const TABS: { id: TipoEgreso; label: string }[] = [
   { id: "gastos", label: "Gastos" },
@@ -53,6 +55,8 @@ export function GastosPage() {
   const puedeVer = permisos.includes(PERMISOS_FINANZAS.ver);
   const puedeGastos = permisos.includes(PERMISOS_FINANZAS.gastos);
   const puedeRetiros = permisos.includes(PERMISOS_FINANZAS.retiros);
+  const puedeGuardar = usePuedeGuardar();
+  const sinConexion = tituloSinConexion(puedeGuardar);
 
   const [tab, setTab] = useState<TipoEgreso>("gastos");
   const tabsRef = useRef<Array<HTMLButtonElement | null>>([]);
@@ -145,10 +149,7 @@ export function GastosPage() {
   const encabezado = (
     <>
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
       <BackLink href="/panel">Volver al panel</BackLink>
@@ -193,17 +194,29 @@ export function GastosPage() {
         {(puedeGastos || puedeRetiros) && (
           <div className="form-actions fin-acciones">
             {puedeGastos && (
-              <button type="button" className="btn" onClick={() => abrirDialogo("gasto")}>
+              <button type="button" className="btn" disabled={!puedeGuardar} title={sinConexion} onClick={() => abrirDialogo("gasto")}>
                 Cargar gasto
               </button>
             )}
             {puedeRetiros && (
-              <button type="button" className="btn btn-quiet" onClick={() => abrirDialogo("retiro")}>
+              <button
+                type="button"
+                className="btn btn-quiet"
+                disabled={!puedeGuardar}
+                title={sinConexion}
+                onClick={() => abrirDialogo("retiro")}
+              >
                 Registrar retiro
               </button>
             )}
             {puedeGastos && (
-              <button type="button" className="btn btn-quiet" onClick={() => abrirDialogo("transferencia")}>
+              <button
+                type="button"
+                className="btn btn-quiet"
+                disabled={!puedeGuardar}
+                title={sinConexion}
+                onClick={() => abrirDialogo("transferencia")}
+              >
                 Transferir entre cuentas
               </button>
             )}
@@ -379,6 +392,8 @@ export function GastosPage() {
                           type="button"
                           className="btn btn-quiet fin-btn-chico"
                           aria-label={`Anular ${singular} de ${formatearMonto(it.monto)} del ${formatearDiaAr(it.fecha)}`}
+                          disabled={!puedeGuardar}
+                          title={sinConexion}
                           onClick={() => {
                             setMensaje(null);
                             setDialogo(null);

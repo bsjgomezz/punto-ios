@@ -1,12 +1,22 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { BackLink } from "@/components/back-link";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import type { Pagina } from "@/features/clientes/api";
+import {
+  aProductoResumen,
+  copiaVencida,
+  descargarStockCompleto,
+  filtrarCopia,
+  guardarCopiaStock,
+  horaDeLaCopia,
+  leerCopiaStock,
+} from "@/features/pwa/copia-stock";
+import { useConexion } from "@/features/pwa/use-conexion";
 import { ApiError } from "@/lib/api/client";
 import {
   ESTADOS_DE_ACCESORIO,
@@ -19,21 +29,28 @@ import {
 import { AccesorioForm } from "./accesorio-form";
 import { ListaAccesorios } from "./lista-accesorios";
 import { SECCION_ACCESORIOS, nombreDeEstadoEnSeccion, type SeccionDeProductos } from "./seccion";
+import { Marca } from "@/components/marca";
 
 type Resultado =
   | { clave: string; kind: "listo"; pagina: Pagina<ProductoResumen> }
   | { clave: string; kind: "sinPermiso" }
-  | { clave: string; kind: "error" };
+  | { clave: string; kind: "error" }
+  /** Falló por red (no es una respuesta del servidor): se muestra la copia guardada, si hay (F12, S35d). */
+  | { clave: string; kind: "sinRed" };
 
 /**
  * Accesorios (o Repuestos, según `seccion`): búsqueda, filtros por tipo (solo accesorios), estado y stock bajo, listado
  * paginado y alta de un producto nuevo.
+ *
+ * Sin conexión (F12, S35d): con conexión, después de cada carga buena se baja en segundo plano el stock entero de la
+ * sección (como mucho cada 5 minutos) y se guarda en el equipo. Si la carga falla por red o no hay conexión, se muestra
+ * esa copia completa en solo lectura (sin alta, sin fotos, con una búsqueda local) y la hora en que se guardó.
  */
 export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: SeccionDeProductos }) {
   const { user } = useAuth();
   const me = useMe();
   const router = useRouter();
-  const puedeCargar = me.kind === "listo" && me.me.permisos.includes(seccion.permisos.gestionar);
+  const conexion = useConexion();
   const { singular, plural } = seccion;
 
   const [texto, setTexto] = useState("");
@@ -44,6 +61,40 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
 
   const clave = `${consulta.buscar}|${consulta.tipo}|${consulta.estado}|${consulta.stockBajo}|${consulta.page}`;
   const actualizando = resultado?.clave !== clave;
+  const uid = user?.uid ?? null;
+
+  /*
+   * Copia guardada de la sección, leída al quedar sin conexión. Nunca durante el prerender ni al hidratar: ahí la
+   * conexión vale "en-linea" y todavía no hay resultado, así que `localStorage` solo se lee en el navegador.
+   */
+  const sinConexion = conexion !== "en-linea" || resultado?.kind === "sinRed";
+  const copia = useMemo(
+    () => (sinConexion && uid ? leerCopiaStock(uid, seccion.clave) : null),
+    [sinConexion, uid, seccion.clave],
+  );
+
+  const puedeCargar = !sinConexion && me.kind === "listo" && me.me.permisos.includes(seccion.permisos.gestionar);
+  const [textoLocal, setTextoLocal] = useState("");
+  const filasLocales = useMemo(() => (copia ? filtrarCopia(copia.filas, textoLocal) : []), [copia, textoLocal]);
+
+  /*
+   * Copia completa en segundo plano: después de una carga buena (con cualquier filtro), si la copia falta o tiene 5
+   * minutos o más, se bajan todas las páginas de la lista sin filtros. Se corta al desmontar o al perder la conexión.
+   */
+  const cargaBuena = resultado?.kind === "listo";
+  useEffect(() => {
+    if (!cargaBuena || !token || !uid || conexion !== "en-linea") return;
+    if (!copiaVencida(uid, seccion.clave)) return;
+    const controller = new AbortController();
+    descargarStockCompleto(token, seccion.lecturas, controller.signal)
+      .then((productos) => {
+        if (!controller.signal.aborted) guardarCopiaStock(uid, seccion.clave, productos);
+      })
+      .catch(() => {
+        // Sin copia nueva: queda la anterior y se reintenta en la próxima carga buena.
+      });
+    return () => controller.abort();
+  }, [cargaBuena, token, uid, conexion, seccion.clave, seccion.lecturas]);
 
   useEffect(() => {
     if (!user) return;
@@ -58,11 +109,16 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
       .then((pagina) => setResultado({ clave, kind: "listo", pagina }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setResultado({ clave, kind: error instanceof ApiError && error.status === 403 ? "sinPermiso" : "error" });
+        if (!(error instanceof ApiError)) {
+          setResultado({ clave, kind: "sinRed" });
+          return;
+        }
+        setResultado({ clave, kind: error.status === 403 ? "sinPermiso" : "error" });
       });
 
     return () => controller.abort();
-  }, [user, consulta, clave, seccion.lecturas]);
+    // `conexion`: al volver la conexión se vuelve a pedir la lista, sin recargar.
+  }, [user, consulta, clave, seccion.lecturas, conexion]);
 
   function buscar(evento: FormEvent) {
     evento.preventDefault();
@@ -77,13 +133,65 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
   const pagina = resultado?.kind === "listo" ? resultado.pagina : null;
   const filtrando = consulta.buscar !== "" || consulta.tipo !== "" || consulta.estado !== "" || consulta.stockBajo;
 
+  // Con el formulario de alta abierto no se cambia de vista: se perdería lo escrito (su Guardar queda desactivado).
+  if (sinConexion && !cargando) {
+    return (
+      <main className="shell shell-wide">
+        <header className="panel-head">
+          <Marca />
+          <SessionBar />
+        </header>
+
+        <BackLink href="/panel">Volver al panel</BackLink>
+
+        <div className="section-head">
+          <h1 className="page-title">{seccion.titulo}</h1>
+        </div>
+
+        {copia ? (
+          <>
+            <p className="aviso-copia-stock" role="status">
+              Sin conexión: mostrando el stock guardado a las {horaDeLaCopia(copia.guardadoEn)}.
+            </p>
+            {copia.filas.length > 0 && (
+              <div className="toolbar">
+                <div className="search" role="search">
+                  <label htmlFor={`busqueda-local-${plural}`} className="sr-only">
+                    Buscar en los {plural} guardados
+                  </label>
+                  <input
+                    id={`busqueda-local-${plural}`}
+                    type="search"
+                    value={textoLocal}
+                    onChange={(e) => setTextoLocal(e.target.value)}
+                    placeholder="Nombre o marca"
+                  />
+                </div>
+              </div>
+            )}
+            <p className="list-count">
+              {filasLocales.length === 0
+                ? copia.filas.length === 0
+                  ? `Todavía no hay ${plural} cargados.`
+                  : `Ningún ${singular} coincide con la búsqueda.`
+                : `${filasLocales.length} ${filasLocales.length === 1 ? singular : plural}`}
+            </p>
+            {/* Sin token: las fotos se piden al servidor, así que sin conexión se ven como recuadros vacíos. */}
+            <ListaAccesorios productos={filasLocales.map(aProductoResumen)} token={null} seccion={seccion} />
+          </>
+        ) : (
+          <p className="aviso-copia-stock" role="status">
+            Todavía no hay stock guardado en este equipo. Abrí esta pantalla una vez con internet.
+          </p>
+        )}
+      </main>
+    );
+  }
+
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 

@@ -95,9 +95,28 @@ Ojo: el backend corre en la notebook del local. Puede haber internet y el servid
 
 **Listo cuando:** con la red cortada, Repuestos y Accesorios muestran la última lista con la hora; nada se puede editar; al cerrar sesión la copia desaparece.
 
+## S35e — Botón "Instalar app" con paso a paso
+
+Pedido del dueño: un botón arriba, cerca de la marca "Punto iOS", que explique cómo instalar la app.
+
+1. Componente `frontend/src/features/pwa/boton-instalar.tsx`, al lado de la marca (`.brand`) en todas las pantallas donde aparece. Si no existe, crear un componente `Marca` y usarlo en todas.
+   - Botón chico tipo píldora: ícono de descarga + "Instalar app". `aria-haspopup="dialog"`.
+   - No se muestra si la app ya está instalada (`matchMedia("(display-mode: standalone)")` o `navigator.standalone` en iPhone).
+2. Al tocarlo abre un diálogo "Instalar Punto iOS" con el ícono A arriba (`/icons/icon-192.png`, 64 px):
+   - Si el navegador ofreció `beforeinstallprompt` (Chrome/Edge en Android y PC), botón principal **Instalar ahora**, que llama `prompt()`. Guardar el evento en un provider que lo escuche desde que carga la página.
+   - Debajo, tres pestañas: **iPhone**, **Android**, **Computadora**. Se abre en la que corresponde al equipo (por `navigator.userAgent`).
+   - iPhone: 1) Abrí esta página en Safari (si estás en Instagram o WhatsApp, tocá ⋯ y "Abrir en Safari"). 2) Tocá el botón Compartir (el cuadrado con la flecha hacia arriba). 3) Bajá y tocá "Agregar a inicio". 4) Tocá "Agregar". El ícono aparece en tu pantalla de inicio.
+   - Android: 1) Abrí esta página en Chrome. 2) Tocá los tres puntos ⋮ arriba a la derecha. 3) Tocá "Instalar app" (o "Agregar a la pantalla principal"). 4) Confirmá con "Instalar".
+   - Computadora: 1) Abrí esta página en Chrome o Edge. 2) En la barra de direcciones, a la derecha, hacé clic en el ícono de instalar (una pantalla con una flecha). 3) Hacé clic en "Instalar". La app queda en el escritorio y en el menú de inicio.
+   - Los pasos son una lista numerada (`<ol>`), con los íconos de Compartir y ⋮ dibujados en SVG en línea.
+3. Accesible: foco atrapado en el diálogo, Escape cierra, pestañas con `role="tablist"`.
+4. Pruebas: vitest del botón (se oculta instalado; abre el diálogo; pestaña según userAgent; "Instalar ahora" llama `prompt`).
+
+**Listo cuando:** el botón aparece junto a la marca, abre el paso a paso correcto en cada equipo y no aparece cuando la app ya está instalada.
+
 ## Orden y estimación
 
-S35a → S35b → S35c → S35d. Las cuatro son solo frontend. Cerrar cada una con commit propio.
+S35a → S35b → S35e → S35c → S35d. Las cinco son solo frontend. Cerrar cada una con commit propio.
 
 ## Fuera de alcance
 

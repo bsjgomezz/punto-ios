@@ -13,6 +13,7 @@ vi.mock("./auth-provider", () => ({
 
 vi.mock("firebase/auth", () => ({ sendEmailVerification: mocks.sendEmailVerification }));
 
+import { leerCopiaIdentidad } from "@/features/pwa/copia-identidad";
 import { ServerIdentity } from "./server-identity";
 
 afterEach(() => {
@@ -106,5 +107,57 @@ describe("ServerIdentity", () => {
 
     expect(await screen.findByText(/Tu cuenta todavía no está habilitada/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Enviar email de verificación" })).not.toBeInTheDocument();
+  });
+});
+
+describe("ServerIdentity sin conexión (F12, S35d)", () => {
+  const me = { uid: "u1", email: "dueno@puntoios.com", emailVerificado: true, nombre: null, usuarioId: "id-1", rol: "Administrador", permisos: ["repuestos.ver"] };
+
+  afterEach(() => localStorage.clear());
+
+  async function confirmarUnaVez() {
+    mocks.getIdToken.mockResolvedValue("token");
+    mocks.user = { uid: "u1", getIdToken: mocks.getIdToken };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(me), { status: 200 })));
+    render(<ServerIdentity />);
+    expect(await screen.findByText(/El servidor reconoce tu sesión/)).toBeInTheDocument();
+    cleanup();
+  }
+
+  it("guarda la identidad confirmada y, si después falla por red, usa esa copia", async () => {
+    await confirmarUnaVez();
+    expect(leerCopiaIdentidad("u1")).toMatchObject({ rol: "Administrador", sinConexion: true });
+
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    render(<ServerIdentity />);
+
+    const aviso = await screen.findByText(/Sin conexión con el servidor: se usa tu sesión guardada \(dueno@puntoios.com\)/);
+    expect(aviso).toHaveAttribute("data-state", "sin-conexion");
+  });
+
+  it("un 401 real nunca usa la copia", async () => {
+    await confirmarUnaVez();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 401 })));
+    render(<ServerIdentity />);
+
+    expect(await screen.findByText(/El servidor no reconoce tu sesión/)).toBeInTheDocument();
+    expect(screen.queryByText(/sesión guardada/)).not.toBeInTheDocument();
+  });
+
+  it("un 403 real nunca usa la copia", async () => {
+    await confirmarUnaVez();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 403 })));
+    render(<ServerIdentity />);
+
+    expect(await screen.findByText(/Tu cuenta todavía no está habilitada/)).toBeInTheDocument();
+  });
+
+  it("la copia de otro usuario no sirve", async () => {
+    await confirmarUnaVez();
+    mocks.user = { uid: "u2", getIdToken: mocks.getIdToken };
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    render(<ServerIdentity />);
+
+    expect(await screen.findByText(/Verificá que el backend esté corriendo/)).toBeInTheDocument();
   });
 });

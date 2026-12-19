@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, useLayoutEffect } from "re
 import { useAuth } from "@/features/auth/auth-provider";
 import { ApiError } from "@/lib/api/client";
 import { buscarClientes, vincularCuentaWeb, type Cliente, type CuentaWeb } from "./api";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Props = {
   cuenta: CuentaWeb;
@@ -24,6 +25,7 @@ const FOCUSABLES =
  */
 export function DialogoVincularCuenta({ cuenta, onVinculada, onCerrar }: Props) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const dialogo = useRef<HTMLDivElement>(null);
   const onCerrarRef = useRef(onCerrar);
   const ocupadoRef = useRef(false);
@@ -143,7 +145,13 @@ export function DialogoVincularCuenta({ cuenta, onVinculada, onCerrar }: Props) 
             </p>
           )}
           <div className="form-actions">
-            <button type="button" className="btn" disabled={enviando} onClick={() => void confirmar()}>
+            <button
+              type="button"
+              className="btn"
+              disabled={enviando || !puedeGuardar}
+              title={tituloSinConexion(puedeGuardar)}
+              onClick={() => void confirmar()}
+            >
               {enviando ? "Uniendo…" : "Sí, unir"}
             </button>
             <button

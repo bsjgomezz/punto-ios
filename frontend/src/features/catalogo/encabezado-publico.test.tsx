@@ -41,18 +41,34 @@ describe("EncabezadoPublico", () => {
     document.documentElement.setAttribute("data-animaciones", "on");
     render(<EncabezadoPublico />);
 
-    const boton = screen.getByRole("button", { name: "Animaciones" });
+    const boton = screen.getByRole("button", { name: "Apagar animaciones" });
     expect(boton).toHaveAttribute("aria-pressed", "true");
+    expect(boton).toHaveAttribute("title", "Apagar animaciones");
+    expect(boton).toHaveTextContent("Animaciones");
 
     fireEvent.click(boton);
     expect(boton).toHaveAttribute("aria-pressed", "false");
+    expect(boton).toHaveAccessibleName("Prender animaciones");
+    expect(boton).toHaveAttribute("title", "Prender animaciones");
     expect(document.documentElement).toHaveAttribute("data-animaciones", "off");
     expect(localStorage.getItem("puntoios.animaciones")).toBe("off");
 
     fireEvent.click(boton);
     expect(boton).toHaveAttribute("aria-pressed", "true");
+    expect(boton).toHaveAccessibleName("Apagar animaciones");
     expect(document.documentElement).toHaveAttribute("data-animaciones", "on");
     expect(localStorage.getItem("puntoios.animaciones")).toBe("on");
+  });
+
+  it("el ícono de animaciones se tacha cuando están apagadas", () => {
+    document.documentElement.setAttribute("data-animaciones", "off");
+    render(<EncabezadoPublico />);
+
+    const boton = screen.getByRole("button", { name: "Prender animaciones" });
+    expect(boton.querySelectorAll("svg path")).toHaveLength(3);
+
+    fireEvent.click(boton);
+    expect(boton.querySelectorAll("svg path")).toHaveLength(2);
   });
 
   it("sin sesión (o mientras se averigua) ofrece Ingresar", () => {

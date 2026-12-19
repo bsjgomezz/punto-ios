@@ -13,6 +13,7 @@ import { ESTADOS_DE_CELULAR, crearCelular, listarCelulares, type CelularResumen 
 import { CelularForm } from "./celular-form";
 import { ListaCelulares } from "./lista-celulares";
 import { listarReservas } from "./reservas-api";
+import { Marca } from "@/components/marca";
 
 /** Reservas activas que se leen para mostrar el "vence en X h" de los reservados (el máximo que acepta el backend). */
 const RESERVAS_PARA_VENCIMIENTOS = 100;
@@ -95,10 +96,7 @@ export function CelularesPage() {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 

@@ -38,6 +38,7 @@ import {
   type Venta,
 } from "./reservas-api";
 import { AccionesDeSena } from "./sena-por-decidir";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 /** Valores por defecto del backend si no se pueden leer los ajustes del local. */
 const AJUSTES_POR_DEFECTO: AjustesReservas = { porcentajeSena: 20, horasDeReserva: 72 };
@@ -136,6 +137,7 @@ type PropsDeFormulario = {
 /** Reservar un celular disponible: cliente, seña (con el porcentaje de los ajustes precargado), método, vencimiento y nota. */
 function FormularioReserva({ celular, onListo, onCancelar, onDesactualizado }: PropsDeFormulario) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const ajustes = useAjustesReservas();
   const idSena = useId();
   const idMetodo = useId();
@@ -265,7 +267,7 @@ function FormularioReserva({ celular, onListo, onCancelar, onDesactualizado }: P
         </p>
       )}
       <div className="form-actions">
-        <button type="submit" className="btn" disabled={enviando}>
+        <button type="submit" className="btn" disabled={enviando || !puedeGuardar} title={tituloSinConexion(puedeGuardar)}>
           {enviando ? "Reservando…" : "Reservar"}
         </button>
         <button type="button" className="btn btn-quiet" disabled={enviando} onClick={onCancelar}>
@@ -477,6 +479,7 @@ function FormularioExtender({
   onDesactualizado,
 }: PropsDeFormulario & { reserva: Reserva; ahora: number }) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const ajustes = useAjustesReservas();
   const idVence = useId();
   const [venceTexto, setVenceTexto] = useState<string | null>(null);
@@ -548,7 +551,7 @@ function FormularioExtender({
         </p>
       )}
       <div className="form-actions">
-        <button type="submit" className="btn" disabled={enviando}>
+        <button type="submit" className="btn" disabled={enviando || !puedeGuardar} title={tituloSinConexion(puedeGuardar)}>
           {enviando ? "Guardando…" : "Guardar vencimiento"}
         </button>
         <button type="button" className="btn btn-quiet" disabled={enviando} onClick={onCancelar}>

@@ -18,6 +18,7 @@ import {
   type CompraResumen,
   type FiltrosCompras,
 } from "./api";
+import { Marca } from "@/components/marca";
 
 type Resultado =
   | { clave: string; kind: "listo"; pagina: Pagina<CompraResumen> }
@@ -79,10 +80,7 @@ export function ComprasPage() {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 

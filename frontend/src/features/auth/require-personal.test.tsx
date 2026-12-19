@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   pathname: "/clientes/abc",
   estado: "cargando",
+  sesion: null as Record<string, unknown> | null,
   recargar: vi.fn(),
 }));
 
@@ -14,15 +15,17 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("./auth-provider", () => ({ useAuth: () => ({ signOut: vi.fn() }) }));
 vi.mock("./use-sesion", () => ({
-  useSesion: () => ({ estado: mocks.estado, sesion: null, recargar: mocks.recargar }),
+  useSesion: () => ({ estado: mocks.estado, sesion: mocks.sesion, recargar: mocks.recargar }),
 }));
 
+import { ConexionContext, type EstadoConexion } from "@/features/pwa/use-conexion";
 import { RequirePersonal } from "./require-personal";
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mocks.pathname = "/clientes/abc";
+  mocks.sesion = null;
 });
 
 describe("RequirePersonal", () => {
@@ -93,5 +96,77 @@ describe("RequirePersonal", () => {
     expect(mocks.replace).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(mocks.recargar).toHaveBeenCalled();
+  });
+});
+
+describe("RequirePersonal y la conexión (F12)", () => {
+  const sesionGuardada = { tipo: "personal", nombre: "Tomás", rol: "Técnico", permisos: [], sinConexion: true };
+
+  function montar(conexion: EstadoConexion) {
+    return render(
+      <ConexionContext.Provider value={conexion}>
+        <RequirePersonal>
+          <h1>Pantalla interna</h1>
+        </RequirePersonal>
+      </ConexionContext.Provider>,
+    );
+  }
+
+  it("muestra la franja de conexión arriba de las pantallas del personal", () => {
+    mocks.estado = "personal";
+    mocks.sesion = { tipo: "personal", nombre: "Ana", rol: "Recepción", permisos: [] };
+    montar("sin-servidor");
+
+    expect(screen.getByText("Pantalla interna")).toBeInTheDocument();
+    const franja = screen.getByRole("status");
+    expect(franja).toHaveAttribute("aria-live", "polite");
+    expect(franja).toHaveTextContent("No se puede conectar con el servidor del local");
+  });
+
+  it("con la sesión guardada sin conexión, las pantallas que no son de stock muestran sin conexión", () => {
+    mocks.estado = "personal";
+    mocks.sesion = sesionGuardada;
+    mocks.pathname = "/panel";
+    montar("sin-internet");
+
+    expect(screen.queryByText("Pantalla interna")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sin conexión" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Repuestos" })).toHaveAttribute("href", "/repuestos");
+  });
+
+  it.each(["/repuestos", "/accesorios"])("con la sesión guardada, %s se puede ver", (ruta) => {
+    mocks.estado = "personal";
+    mocks.sesion = sesionGuardada;
+    mocks.pathname = ruta;
+    montar("sin-internet");
+
+    expect(screen.getByText("Pantalla interna")).toBeInTheDocument();
+  });
+
+  it("con la sesión guardada, la ficha de un repuesto no se ve (solo las listas)", () => {
+    mocks.estado = "personal";
+    mocks.sesion = sesionGuardada;
+    mocks.pathname = "/repuestos/abc";
+    montar("sin-internet");
+
+    expect(screen.queryByText("Pantalla interna")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sin conexión" })).toBeInTheDocument();
+  });
+
+  it("al volver la conexión, con la sesión guardada se vuelve a confirmar con el servidor una vez", () => {
+    mocks.estado = "personal";
+    mocks.sesion = sesionGuardada;
+    mocks.pathname = "/repuestos";
+    const { rerender } = montar("sin-internet");
+    expect(mocks.recargar).not.toHaveBeenCalled();
+
+    rerender(
+      <ConexionContext.Provider value="en-linea">
+        <RequirePersonal>
+          <h1>Pantalla interna</h1>
+        </RequirePersonal>
+      </ConexionContext.Provider>,
+    );
+    expect(mocks.recargar).toHaveBeenCalledTimes(1);
   });
 });

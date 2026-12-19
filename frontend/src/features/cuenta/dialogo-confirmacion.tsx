@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode, useLayoutEffect } from "react";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 /**
  * Confirmación en línea con el mismo patrón y estilo que la del portal (rechazo de presupuesto) y la de usuarios:
@@ -25,6 +26,8 @@ export function DialogoConfirmacion({
 }) {
   const dialogo = useRef<HTMLDivElement>(null);
   const idTitulo = useId();
+  // Todo lo que confirma este diálogo guarda en el servidor: sin conexión, el botón queda desactivado (F12, S35c).
+  const puedeGuardar = usePuedeGuardar();
   const onVolverRef = useRef(onVolver);
   const ocupadoRef = useRef(ocupado);
   // Layout: las refs quedan al día en el mismo commit, antes de que llegue un Escape.
@@ -84,7 +87,13 @@ export function DialogoConfirmacion({
       </p>
       {children}
       <div className="form-actions">
-        <button type="button" className="btn" disabled={ocupado} onClick={onConfirmar}>
+        <button
+          type="button"
+          className="btn"
+          disabled={ocupado || !puedeGuardar}
+          title={tituloSinConexion(puedeGuardar)}
+          onClick={onConfirmar}
+        >
           {textoConfirmar}
         </button>
         <button type="button" className="btn btn-quiet" disabled={ocupado} onClick={onVolver}>

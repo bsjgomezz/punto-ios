@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api/client";
 import { listarRoles, listarUsuarios, type Rol, type Usuario } from "./api";
 import { FilaUsuario } from "./fila-usuario";
 import { RegistrarUsuarioForm } from "./registrar-usuario-form";
+import { Marca } from "@/components/marca";
 
 type Resultado =
   | { clave: string; kind: "listo"; pagina: Pagina<Usuario> }
@@ -108,10 +109,7 @@ export function UsuariosPage() {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 

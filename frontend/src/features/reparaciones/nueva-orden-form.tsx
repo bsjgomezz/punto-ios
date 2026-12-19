@@ -23,6 +23,7 @@ import {
   type TipoDesbloqueo,
 } from "./api";
 import { PatronDesbloqueo } from "./patron-desbloqueo";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Props = {
   cliente: { id: string; nombre: string; apellido: string };
@@ -45,6 +46,7 @@ function hoy() {
 /** Recepción de un equipo: crea la orden de reparación. */
 export function NuevaOrdenForm({ cliente, onCreada, onCancelar }: Props) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const [equipos, setEquipos] = useState<Dispositivo[] | null>(null);
   const [tecnicos, setTecnicos] = useState<Persona[]>([]);
   const [equipoElegido, setEquipoElegido] = useState<string | null>(null);
@@ -408,7 +410,7 @@ export function NuevaOrdenForm({ cliente, onCreada, onCancelar }: Props) {
       )}
 
       <div className="form-actions">
-        <button type="submit" className="btn" disabled={enviando}>
+        <button type="submit" className="btn" disabled={enviando || !puedeGuardar} title={tituloSinConexion(puedeGuardar)}>
           {enviando ? "Guardando…" : "Recibir equipo"}
         </button>
         <button type="button" className="btn btn-quiet" onClick={onCancelar}>

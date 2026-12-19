@@ -189,7 +189,83 @@
 
 /* ---------- Titular ---------- */
 .cat-cabecera {
+  position: relative;
   margin: clamp(1.5rem, 5vw, 3.5rem) 0 0;
+}
+
+/*
+ * Legibilidad sobre el fondo de cintas (components/fondo-cintas.css): el fondo se deja brillar y el contraste se
+ * resuelve en el texto.
+ *   - Un velo oscuro suave detrás del bloque del titular (a la izquierda), que se disuelve hacia afuera. No pasa del
+ *     borde derecho de la cabecera, así que no agrega desplazamiento horizontal.
+ *   - Una sombra difusa en los textos que van directo sobre el fondo (no en tarjetas ni en barras opacas).
+ */
+.cat-cabecera::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -5rem;
+  bottom: -5rem;
+  /* Centrado detrás de la bajada (no del titular entero): ahí está el texto chico, el que más contraste necesita. */
+  left: -20rem;
+  width: min(75rem, 100% + 20rem);
+  background: radial-gradient(
+    closest-side,
+    rgb(7 6 13 / 0.66),
+    rgb(7 6 13 / 0.58) 45%,
+    rgb(7 6 13 / 0.3) 75%,
+    rgb(7 6 13 / 0) 100%
+  );
+  pointer-events: none;
+}
+
+@media (max-width: 700px) {
+  .cat-cabecera::before {
+    left: -12rem;
+    width: calc(100% + 12rem);
+  }
+}
+
+.cat-bajada,
+.cat-acceso-tienda,
+.cat-reparar-cta,
+.cat-cantidad,
+.cat-pie,
+.cat-encabezado .cat-nav a,
+.cat-nav-animaciones,
+.cat-logo {
+  text-shadow:
+    0 0 3px rgb(0 0 0 / 0.6),
+    0 1px 14px rgb(0 0 0 / 0.75);
+}
+
+/* El gris secundario, un poco más claro en las páginas públicas (mismo tono): el texto va sobre un fondo con brillos. */
+.cat-pagina {
+  --muted: #beb7d3;
+}
+
+/*
+ * Los textos chicos sobre las cintas (la bajada y "¿Buscás un cargador…?") llevan además un velo propio, pegado al
+ * párrafo, que se disuelve hacia afuera (la franja de reparación tiene su propio fondo).
+ */
+.cat-bajada,
+.cat-acceso-tienda {
+  position: relative;
+}
+
+.cat-bajada::before,
+.cat-acceso-tienda::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -1.25rem -1rem;
+  background: radial-gradient(
+    closest-side,
+    rgb(7 6 13 / 0.78),
+    rgb(7 6 13 / 0.68) 70%,
+    rgb(7 6 13 / 0) 100%
+  );
+  pointer-events: none;
 }
 
 .cat-titular {
@@ -1246,7 +1322,10 @@
   padding: 1.1rem 1.25rem;
   border: 1px solid rgb(160 123 255 / 0.45);
   border-radius: 16px;
-  background: rgb(160 123 255 / 0.08);
+  /* El tinte violeta de siempre, sobre un velo oscuro: la franja queda encima de las cintas del fondo. */
+  background:
+    linear-gradient(rgb(160 123 255 / 0.08), rgb(160 123 255 / 0.08)),
+    rgb(7 6 13 / 0.68);
 }
 
 .cat-reparar-cta p {
@@ -1338,13 +1417,20 @@
   border-color: var(--violet);
 }
 
-/* Interruptor de animaciones: discreto, con su estado en el ícono (tachado = apagadas). */
+/*
+ * Interruptor de animaciones: discreto, con su estado en el ícono (destellos = prendidas, tachados = apagadas). Se ve en
+ * todos los anchos: en compu con el texto "Animaciones"; en celular solo el ícono, del mismo tamaño que el del carrito.
+ * El área táctil mide al menos 44 × 44 px aunque el botón se vea más chico (::before la agranda sin moverlo).
+ */
 .cat-nav-animaciones {
+  position: relative;
   display: inline-flex;
+  flex: none;
   align-items: center;
+  justify-content: center;
   gap: 0.4rem;
   min-height: 2.25rem;
-  padding: 0.3rem 0.7rem;
+  padding: 0.3rem 0.75rem 0.3rem 0.6rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: transparent;
@@ -1352,14 +1438,31 @@
   font: inherit;
   font-size: 0.85rem;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cat-nav-animaciones::before {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((100% - 2.75rem) / 2));
+}
+
+.cat-icono-animaciones {
+  flex: none;
 }
 
 .cat-nav-animaciones[aria-pressed="true"] {
   color: var(--text);
 }
 
+.cat-nav-animaciones[aria-pressed="true"] .cat-icono-animaciones {
+  color: var(--violet);
+}
+
 .cat-nav-animaciones:hover {
   border-color: var(--violet);
+  color: var(--text);
 }
 
 .cat-nav-animaciones:focus-visible,
@@ -1369,7 +1472,7 @@
 }
 
 @media (max-width: 640px) {
-  .cat-nav-animaciones span {
+  .cat-nav-animaciones-texto {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1379,7 +1482,12 @@
   }
 
   .cat-nav-animaciones {
-    padding-inline: 0.55rem;
+    width: 2.5rem;
+    min-width: 2.5rem;
+    height: 2.5rem;
+    min-height: 2.5rem;
+    padding: 0;
+    gap: 0;
   }
 }
 
@@ -1482,6 +1590,8 @@
     border: 1px solid var(--line);
     border-radius: 999px;
     white-space: nowrap;
+    /* Sobre las cintas: un relleno oscuro translúcido para que el texto se lea. */
+    background: rgb(7 6 13 / 0.6);
   }
 
   .cat-utilidades {

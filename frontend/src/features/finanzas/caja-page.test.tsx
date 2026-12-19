@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => {
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: mocks.user, signOut: vi.fn() }) }));
 
+import { ConexionContext } from "@/features/pwa/use-conexion";
+import { MOTIVO_SIN_CONEXION } from "@/features/pwa/use-puede-guardar";
 import { CajaPage } from "./caja-page";
 
 const me = (permisos: string[]) => ({
@@ -317,5 +319,60 @@ describe("CajaPage", () => {
     stubApi(() => undefined, ["finanzas.ver"]);
     render(<CajaPage />);
     expect(await screen.findByText("Tu rol no permite operar la caja.")).toBeInTheDocument();
+  });
+});
+
+describe("CajaPage sin conexión (F12)", () => {
+  it("con la caja cerrada, Abrir caja queda desactivado con el motivo", async () => {
+    const fetchMock = stubApi((url) => (url.endsWith("/api/v1/finanzas/caja") ? json(actualCerrada) : undefined));
+    render(
+      <ConexionContext.Provider value="sin-internet">
+        <CajaPage />
+      </ConexionContext.Provider>,
+    );
+
+    const abrir = await screen.findByRole("button", { name: "Abrir caja" });
+    expect(abrir).toBeDisabled();
+    expect(abrir).toHaveAttribute("title", MOTIVO_SIN_CONEXION);
+    fireEvent.submit(abrir.closest("form")!);
+    expect(posts(fetchMock, "/caja/abrir")).toEqual([]);
+  });
+
+  it("con la caja abierta, Cerrar caja queda desactivado y se reactiva al volver la conexión", async () => {
+    stubApi((url) => (url.endsWith("/api/v1/finanzas/caja") ? json(actualAbierta) : undefined));
+    const { rerender } = render(
+      <ConexionContext.Provider value="sin-servidor">
+        <CajaPage />
+      </ConexionContext.Provider>,
+    );
+
+    const cerrar = await screen.findByRole("button", { name: "Cerrar caja" });
+    expect(cerrar).toBeDisabled();
+    expect(cerrar).toHaveAttribute("title", MOTIVO_SIN_CONEXION);
+
+    rerender(
+      <ConexionContext.Provider value="en-linea">
+        <CajaPage />
+      </ConexionContext.Provider>,
+    );
+    expect(screen.getByRole("button", { name: "Cerrar caja" })).toBeEnabled();
+  });
+
+  it("si se corta con el diálogo de cierre abierto, su botón de confirmar queda desactivado", async () => {
+    stubApi((url) => (url.endsWith("/api/v1/finanzas/caja") ? json(actualAbierta) : undefined));
+    const { rerender } = render(
+      <ConexionContext.Provider value="en-linea">
+        <CajaPage />
+      </ConexionContext.Provider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Cerrar caja" }));
+    const dialogo = screen.getByRole("dialog", { name: "Cerrar la caja" });
+
+    rerender(
+      <ConexionContext.Provider value="sin-internet">
+        <CajaPage />
+      </ConexionContext.Provider>,
+    );
+    expect(within(dialogo).getByRole("button", { name: "Cerrar caja" })).toBeDisabled();
   });
 });

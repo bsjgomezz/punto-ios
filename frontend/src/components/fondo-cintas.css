@@ -1,0 +1,265 @@
+/*
+ * Fondo "cintas de neón" (páginas públicas). Ver fondo-cintas.tsx.
+ *
+ * Capas (de atrás hacia adelante), todas dentro de .fc-raiz, fija y detrás del contenido:
+ *   .fc-base       contenedor de la imagen: lo mueve el parallax del mouse (solo puntero fino).
+ *     .fc-deriva   la imagen de las cintas, a pantalla completa (cover); deriva lenta: escala, desplazamiento y giro.
+ *   .fc-flujo      otra copia de la imagen, espejada y dada vuelta, en modo "screen" y tenue, que deriva en sentido
+ *                  contrario con otro período: las cintas parecen deslizarse unas sobre otras y la composición cambia.
+ *   .fc-barrido    un brillo lila suave que recorre la diagonal de la cinta principal.
+ *   .fc-vineta     oscurece apenas los bordes y una franja corta detrás del encabezado (el contraste del texto se
+ *                  resuelve en el texto: ver "Legibilidad sobre el fondo de cintas" en catalogo.css).
+ *
+ * Rendimiento: solo se animan transform y opacity (compositor). Nada de canvas, WebGL, video ni bucles en JavaScript.
+ * La imagen pesa poco (12/25/46 KB en WebP) y se elige por ancho de pantalla y densidad.
+ * Animaciones apagadas (botón del encabezado) o "reducir movimiento": queda solo la imagen base, quieta.
+ */
+
+.fc-raiz {
+  --fc-base: #030207;
+  --fc-mx: 0;
+  --fc-my: 0;
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--fc-base);
+  contain: strict;
+}
+
+/* Solo en las páginas públicas (las que usan .cat-pagina). El panel del personal queda como estaba. */
+body:has(.cat-pagina) .fc-raiz {
+  display: block;
+}
+
+/* El fondo fijo queda detrás del body: en estas páginas el body no pinta su color para no taparlo. */
+body:has(.cat-pagina) {
+  background: transparent;
+}
+
+/* La cuadrícula anterior (alfombra del banco de trabajo) queda reemplazada por este fondo; el grano fino se conserva. */
+body:has(.fc-raiz) .cat-pagina::before {
+  display: none;
+}
+
+.fc-raiz > div {
+  position: absolute;
+}
+
+/* ── La imagen (las dos copias) ────────────────────────────────────────────────── */
+
+/*
+ * Se elige el archivo por el ancho que va a ocupar: en vertical (celulares) la imagen se escala por el alto, así que
+ * ocupa ~1,8 veces el alto de la pantalla de ancho; por eso ahí arranca en 1920.
+ */
+.fc-imagen {
+  background-color: var(--fc-base);
+  background-image: url("/fondos/cintas-1080.webp");
+  background-image: image-set(url("/fondos/cintas-1080.webp") 1x, url("/fondos/cintas-1920.webp") 2x);
+  background-position: 50% 50%;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+@media (orientation: portrait) and (min-height: 600px), (min-width: 1100px) {
+  .fc-imagen {
+    background-image: url("/fondos/cintas-1920.webp");
+    background-image: image-set(url("/fondos/cintas-1920.webp") 1x);
+  }
+}
+
+@media (min-width: 1100px) and (min-resolution: 1.5dppx), (min-width: 2000px) {
+  .fc-imagen {
+    background-image: url("/fondos/cintas-3200.webp");
+    background-image: image-set(url("/fondos/cintas-3200.webp") 1x);
+  }
+}
+
+/* ── Capa base: deriva lenta + parallax ────────────────────────────────────────── */
+
+.fc-base {
+  inset: 0;
+  transform: translate3d(calc(var(--fc-mx) * -14px), calc(var(--fc-my) * -9px), 0);
+  transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+  will-change: transform;
+}
+
+.fc-deriva {
+  /* Un poco más grande que la pantalla: con el giro y el desplazamiento nunca se ven las esquinas. */
+  inset: -3%;
+  position: absolute;
+  /* Escala de reposo: la que queda con las animaciones apagadas. */
+  transform: scale(1.08);
+  will-change: transform;
+  animation: fc-deriva 72s ease-in-out infinite alternate;
+}
+
+@keyframes fc-deriva {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(-1.5deg) scale(1.08);
+  }
+  50% {
+    transform: translate3d(-2.5%, 1.5%, 0) rotate(0.2deg) scale(1.14);
+  }
+  100% {
+    transform: translate3d(1.5%, 3%, 0) rotate(1.5deg) scale(1.18);
+  }
+}
+
+/* ── Capa de flujo: la misma imagen espejada y dada vuelta, en sentido contrario ──── */
+
+.fc-flujo {
+  inset: -4%;
+  opacity: 0.35;
+  mix-blend-mode: screen;
+  /* Espejo horizontal + media vuelta. En "screen" el negro no suma nada: si se ve un borde, no se nota. */
+  transform: rotate(180deg) scale(-1.16, 1.16);
+  will-change: transform;
+  animation: fc-flujo 52s ease-in-out infinite alternate;
+}
+
+@keyframes fc-flujo {
+  0% {
+    transform: translate3d(3%, -2%, 0) rotate(181.5deg) scale(-1.14, 1.14);
+  }
+  50% {
+    transform: translate3d(0, 1%, 0) rotate(179.6deg) scale(-1.2, 1.2);
+  }
+  100% {
+    transform: translate3d(-3.5%, 2.5%, 0) rotate(178.5deg) scale(-1.25, 1.25);
+  }
+}
+
+/* ── Barrido de luz por la diagonal de la cinta principal ────────────────────── */
+
+.fc-barrido {
+  left: 0;
+  top: 0;
+  width: 70vmax;
+  height: 70vmax;
+  margin: -35vmax 0 0 -35vmax; /* centrado en (0, 0): el recorrido se escribe en coordenadas de la pantalla */
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(180 130 255 / 0.25), rgb(180 130 255 / 0.08) 55%, transparent);
+  mix-blend-mode: screen;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: fc-barrido 26s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@keyframes fc-barrido {
+  0% {
+    transform: translate3d(5vw, 38vh, 0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(92vw, 98vh, 0);
+    opacity: 0;
+  }
+}
+
+/* ── Legibilidad ───────────────────────────────────────────────────────────────── */
+
+/*
+ * Liviana a propósito: las cintas tienen que brillar también detrás del titular y del encabezado. El contraste del
+ * texto se resuelve donde está el texto (velo detrás del titular y sombra en los textos sobre el fondo, en
+ * catalogo.css), no apagando toda la imagen. Acá quedan:
+ *   - un degradé corto arriba, detrás del encabezado;
+ *   - una viñeta radial suave hacia los bordes (también ayuda al pie al llegar al final de la página);
+ *   - un velo parejo mínimo.
+ */
+.fc-vineta {
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgb(3 2 7 / 0.55) 0, rgb(3 2 7 / 0.25) 4.5rem, rgb(3 2 7 / 0) 8rem),
+    radial-gradient(130% 95% at 55% 55%, rgb(3 2 7 / 0) 50%, rgb(3 2 7 / 0.55) 100%),
+    rgb(3 2 7 / 0.1);
+}
+
+/* ── Celulares: la diagonal es casi vertical ──────────────────────────────────── */
+
+@keyframes fc-barrido-vertical {
+  0% {
+    transform: translate3d(10vw, 30vh, 0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(90vw, 95vh, 0);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .fc-barrido {
+    animation-name: fc-barrido-vertical;
+  }
+}
+
+/* ── Pausa con la pestaña oculta ───────────────────────────────────────────────── */
+
+.fc-raiz[data-oculto] *,
+.fc-raiz[data-oculto] *::before,
+.fc-raiz[data-oculto] *::after {
+  animation-play-state: paused !important;
+}
+
+/* ── Animaciones apagadas o "reducir movimiento": solo la imagen base, quieta ───── */
+
+/* El apagado general (globals.css) ya saca animaciones y transiciones; acá se sacan las capas que solo tienen sentido
+   en movimiento y se anula el parallax. */
+html[data-animaciones="off"] .fc-flujo,
+html[data-animaciones="off"] .fc-barrido {
+  display: none;
+}
+
+html[data-animaciones="off"] .fc-base,
+html[data-animaciones="off"] .fc-deriva {
+  will-change: auto;
+}
+
+html[data-animaciones="off"] .fc-base {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fc-raiz *,
+  .fc-raiz *::before,
+  .fc-raiz *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .fc-flujo,
+  .fc-barrido {
+    display: none;
+  }
+
+  .fc-base,
+  .fc-deriva {
+    will-change: auto;
+  }
+
+  .fc-base {
+    transform: none;
+  }
+}
+
+/* Más contraste o colores forzados: solo el fondo liso. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .fc-raiz > div {
+    display: none;
+  }
+}

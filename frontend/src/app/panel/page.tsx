@@ -15,16 +15,14 @@ import { LinkProveedores } from "@/features/proveedores/link-proveedores";
 import { LinkRepuestos } from "@/features/repuestos/link-repuestos";
 import { LinkRoles } from "@/features/roles/link-roles";
 import { LinkUsuarios } from "@/features/usuarios/link-usuarios";
+import { Marca } from "@/components/marca";
 
 export default function PanelPage() {
   return (
     <RequirePersonal>
       <main className="shell shell-wide">
         <header className="panel-head">
-          <p className="brand">
-            <span className="brand-mark" aria-hidden="true" />
-            Punto iOS
-          </p>
+          <Marca />
           <SessionBar />
         </header>
 

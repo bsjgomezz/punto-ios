@@ -12,6 +12,8 @@ import {
   refrescarContadorNotificaciones,
   useCantidadNoLeidas,
 } from "./use-contador-notificaciones";
+import { Marca } from "@/components/marca";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Filtro = "todas" | "sinLeer";
 
@@ -23,6 +25,7 @@ type Lista =
 /** Todas las notificaciones del usuario, con filtro de no leídas y paginado de a 20. */
 export function NotificacionesPage() {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const cantidad = useCantidadNoLeidas() ?? 0;
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [pagina, setPagina] = useState(1);
@@ -83,10 +86,7 @@ export function NotificacionesPage() {
   return (
     <main className="shell">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 
@@ -104,7 +104,13 @@ export function NotificacionesPage() {
           </button>
         </div>
         {(cantidad > 0 || hayNoLeidasEnLista) && (
-          <button type="button" className="btn btn-quiet" disabled={marcando} onClick={() => void marcarTodas()}>
+          <button
+            type="button"
+            className="btn btn-quiet"
+            disabled={marcando || !puedeGuardar}
+            title={tituloSinConexion(puedeGuardar)}
+            onClick={() => void marcarTodas()}
+          >
             Marcar todas como leídas
           </button>
         )}

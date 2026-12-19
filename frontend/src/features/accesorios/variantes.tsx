@@ -25,6 +25,7 @@ import {
   type Variante,
 } from "./api";
 import { montoParaCampo, parsearMonto } from "./monto";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 const MENSAJE_MONTO =
   'escrito como "40.000" o "1.500,50", y no puede superar 99.999.999,99';
@@ -325,6 +326,7 @@ function VarianteForm({
   onCancelar: () => void;
 }) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const editando = inicial !== undefined;
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -525,7 +527,7 @@ function VarianteForm({
       )}
 
       <div className="form-actions">
-        <button type="submit" className="btn" disabled={enviando}>
+        <button type="submit" className="btn" disabled={enviando || !puedeGuardar} title={tituloSinConexion(puedeGuardar)}>
           {enviando
             ? "Guardando…"
             : editando

@@ -31,6 +31,8 @@ import {
 } from "./api";
 import { DialogoFormulario } from "./dialogo-formulario";
 import { useNombresDeUsuarios } from "./use-nombres-de-usuarios";
+import { Marca } from "@/components/marca";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Tab = "dia" | "cierres";
 const TABS: { id: Tab; label: string }[] = [
@@ -53,6 +55,7 @@ const ERROR_CARGA = "No se pudo cargar la caja. Verificá que el backend esté c
 /** Caja diaria del efectivo (F11): abrir con el inicial, ver lo esperado en vivo, cerrar contando e historial. */
 export function CajaPage() {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const me = useMe();
   const nombre = useNombresDeUsuarios(me);
   const puedeOperar = me.kind === "listo" && me.me.permisos.includes(PERMISOS_FINANZAS.caja);
@@ -121,7 +124,7 @@ export function CajaPage() {
 
   async function abrir(event: FormEvent) {
     event.preventDefault();
-    if (!user || abriendo) return;
+    if (!user || abriendo || !puedeGuardar) return;
     const monto = parsearMonto(efectivoInicial);
     if (monto === undefined || Number.isNaN(monto) || monto < 0 || monto > LIMITES_FINANZAS.montoMax) {
       return setErrorAbrir('Escribí el efectivo con el que arrancás, como "40.000" o "0".');
@@ -208,10 +211,7 @@ export function CajaPage() {
   const encabezado = (
     <>
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
       <BackLink href="/panel">Volver al panel</BackLink>
@@ -332,7 +332,13 @@ export function CajaPage() {
                   </p>
                 </div>
                 {!cerrando && (
-                  <button type="button" className="btn" onClick={empezarCierre}>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!puedeGuardar}
+                    title={tituloSinConexion(puedeGuardar)}
+                    onClick={empezarCierre}
+                  >
                     Cerrar caja
                   </button>
                 )}
@@ -453,6 +459,7 @@ function CajaCerrada({
   onAbrir: (e: FormEvent) => void;
 }) {
   const idTitulo = useId();
+  const puedeGuardar = usePuedeGuardar();
   return (
     <section className="client-form fin-caja fin-caja-cerrada" aria-labelledby={idTitulo}>
       <h2 className="client-form-title" id={idTitulo}>
@@ -480,7 +487,7 @@ function CajaCerrada({
           </p>
         )}
         <div className="form-actions">
-          <button type="submit" className="btn" disabled={ocupado}>
+          <button type="submit" className="btn" disabled={ocupado || !puedeGuardar} title={tituloSinConexion(puedeGuardar)}>
             {ocupado ? "Abriendo…" : "Abrir caja"}
           </button>
         </div>

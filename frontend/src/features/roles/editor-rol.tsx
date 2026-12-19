@@ -12,6 +12,7 @@ import {
   type GrupoPermisos,
   type RolGestion,
 } from "./api";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Props = {
   /** null = rol nuevo. */
@@ -30,6 +31,7 @@ function mismosPermisos(a: string[], b: string[]): boolean {
 /** Editor del rol: datos basicos y casillas agrupadas por seccion del catalogo. */
 export function EditorRol({ rol, grupos, onCambios, onGuardado, onDescartar, onConflicto }: Props) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const codigosDelCatalogo = useMemo(
     () => grupos.flatMap((grupo) => grupo.permisos.map((permiso) => permiso.codigo)),
     [grupos],
@@ -206,7 +208,7 @@ export function EditorRol({ rol, grupos, onCambios, onGuardado, onDescartar, onC
       )}
 
       <div className="form-actions">
-        <button type="submit" className="btn" disabled={guardando || conflicto}>
+        <button type="submit" className="btn" disabled={guardando || conflicto || !puedeGuardar} title={tituloSinConexion(puedeGuardar)}>
           {guardando ? "Guardando…" : "Guardar cambios"}
         </button>
         <button type="button" className="btn btn-quiet" onClick={onDescartar} disabled={guardando}>

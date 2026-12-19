@@ -11,6 +11,7 @@ import {
   type Rol,
   type Usuario,
 } from "./api";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 const formatoFecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" });
 
@@ -29,6 +30,8 @@ type Props = {
  */
 export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualizado, onEliminado }: Props) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
+  const sinConexion = tituloSinConexion(puedeGuardar);
   const [guardando, setGuardando] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
@@ -94,7 +97,8 @@ export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualiza
           <select
             aria-label={`Rol de ${usuario.nombre}`}
             value={usuario.rolId}
-            disabled={guardando}
+            disabled={guardando || !puedeGuardar}
+            title={sinConexion}
             onChange={(e) => {
               if (e.target.value !== usuario.rolId) void guardar({ rolId: e.target.value });
             }}
@@ -118,7 +122,13 @@ export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualiza
               Desactivar
             </button>
           ) : (
-            <button type="button" className="btn btn-quiet" disabled={guardando} onClick={() => void guardar({ activo: true })}>
+            <button
+              type="button"
+              className="btn btn-quiet"
+              disabled={guardando || !puedeGuardar}
+              title={sinConexion}
+              onClick={() => void guardar({ activo: true })}
+            >
               Activar
             </button>
           )}
@@ -142,7 +152,13 @@ export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualiza
         <div className="usuarios-controles">
           <p>¿Desactivar a {usuario.nombre}? No va a poder ingresar hasta que lo actives de nuevo.</p>
           <div className="form-actions">
-            <button type="button" className="btn" disabled={guardando} onClick={() => void guardar({ activo: false })}>
+            <button
+              type="button"
+              className="btn"
+              disabled={guardando || !puedeGuardar}
+              title={sinConexion}
+              onClick={() => void guardar({ activo: false })}
+            >
               Sí, desactivar
             </button>
             <button type="button" className="btn btn-quiet" disabled={guardando} onClick={() => setConfirmando(false)}>
@@ -158,7 +174,7 @@ export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualiza
             ¿Eliminar a {usuario.email}? Se borra su acceso. Si vuelve a necesitarlo, hay que registrarlo de nuevo.
           </p>
           <div className="form-actions">
-            <button type="button" className="btn" disabled={guardando} onClick={() => void eliminar()}>
+            <button type="button" className="btn" disabled={guardando || !puedeGuardar} title={sinConexion} onClick={() => void eliminar()}>
               Sí, eliminar
             </button>
             <button

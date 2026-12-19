@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { MOTIVO_SIN_CONEXION, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 import { ApiError } from "@/lib/api/client";
 import { buscarProveedores, crearProveedor, limpiarNombreDeProveedor, normalizarNombreDeProveedor, type Proveedor } from "./api";
 
@@ -36,6 +37,7 @@ function mensajeDeErrorAlAgregar(error: unknown): string {
  */
 export function SelectorDeProveedor({ valor, onCambio, obtenerToken, disabled = false, invalido = false, descripcionId }: Props) {
   const idListado = useId();
+  const puedeGuardar = usePuedeGuardar();
   const [abierto, setAbierto] = useState(false);
   const [sugerencias, setSugerencias] = useState<Proveedor[]>([]);
   // Texto normalizado al que corresponden las sugerencias: mientras se escribe, las viejas no se muestran.
@@ -174,8 +176,8 @@ export function SelectorDeProveedor({ valor, onCambio, obtenerToken, disabled = 
           type="button"
           className="boton-agregar-proveedor"
           aria-label="Agregar proveedor"
-          title="Agregar proveedor"
-          disabled={!puedeAgregar}
+          title={puedeGuardar ? "Agregar proveedor" : MOTIVO_SIN_CONEXION}
+          disabled={!puedeAgregar || !puedeGuardar}
           onClick={() => void agregar()}
         >
           <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none">

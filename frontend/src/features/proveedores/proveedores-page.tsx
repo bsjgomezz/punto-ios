@@ -18,6 +18,8 @@ import {
   type DatosProveedor,
   type ProveedorCompleto,
 } from "./api";
+import { Marca } from "@/components/marca";
+import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Consulta = { buscar: string; incluirInactivos: boolean; page: number };
 
@@ -40,6 +42,7 @@ export function ProveedoresPage() {
   const { user } = useAuth();
   const me = useMe();
   const puedeGestionar = me.kind === "listo" && me.me.permisos.includes("compras.gestionar");
+  const puedeGuardar = usePuedeGuardar();
 
   const [texto, setTexto] = useState("");
   const [consulta, setConsulta] = useState<Consulta>({ buscar: "", incluirInactivos: false, page: 1 });
@@ -112,10 +115,7 @@ export function ProveedoresPage() {
   return (
     <main className="shell shell-wide">
       <header className="panel-head">
-        <p className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Punto iOS
-        </p>
+        <Marca />
         <SessionBar />
       </header>
 
@@ -266,7 +266,8 @@ export function ProveedoresPage() {
                         type="button"
                         className="btn btn-quiet btn-small"
                         aria-label={`${p.activo ? "Dar de baja" : "Volver a dar de alta"} a ${p.nombre}`}
-                        disabled={ocupadoId !== null}
+                        disabled={ocupadoId !== null || !puedeGuardar}
+                        title={tituloSinConexion(puedeGuardar)}
                         onClick={() => void cambiarActividad(p)}
                       >
                         {ocupadoId === p.id ? "Guardando…" : p.activo ? "Dar de baja" : "Volver a dar de alta"}
@@ -324,6 +325,7 @@ function ProveedorForm({
   onCancelar: () => void;
 }) {
   const { user } = useAuth();
+  const puedeGuardar = usePuedeGuardar();
   const editando = inicial !== undefined;
   const prefijo = editando ? `proveedor-${inicial.id}` : "proveedor-nuevo";
   const [enviando, setEnviando] = useState(false);
@@ -405,7 +407,7 @@ function ProveedorForm({
       )}
 
       <div className="form-actions">
-        <button type="submit" className="btn" disabled={enviando}>
+        <button type="submit" className="btn" disabled={enviando || !puedeGuardar} title={tituloSinConexion(puedeGuardar)}>
           {enviando ? "Guardando…" : etiquetaGuardar}
         </button>
         <button type="button" className="btn btn-quiet" onClick={onCancelar}>

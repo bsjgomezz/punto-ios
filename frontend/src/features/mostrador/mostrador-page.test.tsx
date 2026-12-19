@@ -11,6 +11,8 @@ vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: mocks.
 
 import { formatearMonto } from "@/features/reparaciones/api";
 import { enlaceWhatsApp, textoDelComprobante, type VentaDeMostrador } from "./api";
+import { ConexionContext } from "@/features/pwa/use-conexion";
+import { MOTIVO_SIN_CONEXION } from "@/features/pwa/use-puede-guardar";
 import { MostradorPage } from "./mostrador-page";
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
@@ -256,5 +258,50 @@ describe("textoDelComprobante", () => {
     expect(texto).toContain("Total: $20000");
     expect(texto).toContain("Pago: Efectivo");
     expect(enlaceWhatsApp("a b")).toBe("https://wa.me/?text=a%20b");
+  });
+});
+
+describe("MostradorPage sin conexión (F12)", () => {
+  it("Cobrar queda desactivado con el motivo y vuelve solo al volver la conexión", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi();
+    const { rerender } = render(
+      <ConexionContext.Provider value="sin-internet">
+        <MostradorPage />
+      </ConexionContext.Provider>,
+    );
+
+    await buscar("funda");
+    const resultados = await screen.findByRole("list", { name: "Resultados de la búsqueda" });
+    fireEvent.click(within(resultados).getByRole("button", { name: "Agregar Funda MagSafe · Negra" }));
+
+    const cobrar = screen.getByRole("button", { name: /^Cobrar/ });
+    expect(cobrar).toBeDisabled();
+    expect(cobrar).toHaveAttribute("title", MOTIVO_SIN_CONEXION);
+    fireEvent.click(cobrar);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+
+    rerender(
+      <ConexionContext.Provider value="en-linea">
+        <MostradorPage />
+      </ConexionContext.Provider>,
+    );
+    expect(screen.getByRole("button", { name: /^Cobrar/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^Cobrar/ })).not.toHaveAttribute("title");
+  });
+
+  it("sin servidor también desactiva Cobrar", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi();
+    render(
+      <ConexionContext.Provider value="sin-servidor">
+        <MostradorPage />
+      </ConexionContext.Provider>,
+    );
+
+    await buscar("funda");
+    const resultados = await screen.findByRole("list", { name: "Resultados de la búsqueda" });
+    fireEvent.click(within(resultados).getByRole("button", { name: "Agregar Funda MagSafe · Negra" }));
+    expect(screen.getByRole("button", { name: /^Cobrar/ })).toBeDisabled();
   });
 });

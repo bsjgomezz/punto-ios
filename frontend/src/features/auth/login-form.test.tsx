@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => {
     signIn: vi.fn(),
     signUp: vi.fn(),
     signInWithGoogle: vi.fn(),
+    completarIngresoConGoogle: vi.fn(),
     auth: { status: "signedOut" as string, configError: null as string | null },
     sesion: { tipo: "personal", nombre: "Gustavo", rol: "Administrador", permisos: [] } as Record<string, unknown>,
   };
@@ -23,10 +24,12 @@ vi.mock("./auth-provider", () => ({
     signIn: mocks.signIn,
     signUp: mocks.signUp,
     signInWithGoogle: mocks.signInWithGoogle,
+    completarIngresoConGoogle: mocks.completarIngresoConGoogle,
   }),
 }));
 
-import { LoginForm } from "./login-form";
+import { marcarIngresoGoogle } from "./ingreso-google";
+import { ESPERA_MAXIMA_GOOGLE_MS, LoginForm } from "./login-form";
 
 function completar(email: string, password: string) {
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
@@ -35,6 +38,8 @@ function completar(email: string, password: string) {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
+  mocks.completarIngresoConGoogle.mockResolvedValue(null);
   mocks.auth.status = "signedOut";
   mocks.auth.configError = null;
   mocks.sesion = { tipo: "personal", nombre: "Gustavo", rol: "Administrador", permisos: [] };
@@ -47,6 +52,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -191,7 +197,7 @@ describe("LoginForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar con Google" }));
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/panel"));
-    expect(mocks.signInWithGoogle).toHaveBeenCalledWith(true);
+    expect(mocks.signInWithGoogle).toHaveBeenCalledWith(true, null);
     expect(mocks.signIn).not.toHaveBeenCalled();
   });
 
@@ -220,6 +226,117 @@ describe("LoginForm", () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(mocks.replace).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Ingresar" })).toBeEnabled();
+  });
+
+  describe("Google en iPhone y app instalada (redirección)", () => {
+    it("mientras Google está pendiente, el botón de email nunca dice Ingresando…", async () => {
+      mocks.signInWithGoogle.mockReturnValue(new Promise(() => {}));
+      render(<LoginForm />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Continuar con Google" }));
+
+      expect(await screen.findByRole("button", { name: "Ingresando con Google…" })).toBeDisabled();
+      expect(screen.queryByText("Ingresando…")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Ingresar" })).toBeInTheDocument();
+    });
+
+    it("si Google redirige (devuelve null), queda esperando y no navega", async () => {
+      mocks.signInWithGoogle.mockResolvedValue(null);
+      render(<LoginForm volver="/tienda/carrito" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Continuar con Google" }));
+
+      expect(await screen.findByRole("button", { name: "Ingresando con Google…" })).toBeInTheDocument();
+      expect(mocks.signInWithGoogle).toHaveBeenCalledWith(true, "/tienda/carrito");
+      expect(fetch).not.toHaveBeenCalled();
+      expect(mocks.replace).not.toHaveBeenCalled();
+    });
+
+    it("si Google no termina en 60 s, libera el formulario y avisa", async () => {
+      vi.useFakeTimers();
+      mocks.signInWithGoogle.mockReturnValue(new Promise(() => {}));
+      render(<LoginForm />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Continuar con Google" }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ESPERA_MAXIMA_GOOGLE_MS - 1);
+      });
+      expect(screen.getByRole("button", { name: "Ingresando con Google…" })).toBeDisabled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent("No se pudo abrir el ingreso con Google. Probá de nuevo.");
+      expect(screen.getByRole("button", { name: "Continuar con Google" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Ingresar" })).toBeEnabled();
+    });
+
+    it("al volver con Atrás (bfcache) el formulario no queda trabado", async () => {
+      mocks.signInWithGoogle.mockReturnValue(new Promise(() => {}));
+      render(<LoginForm />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Continuar con Google" }));
+      expect(await screen.findByRole("button", { name: "Ingresando con Google…" })).toBeDisabled();
+
+      act(() => {
+        const evento = new Event("pageshow") as PageTransitionEvent;
+        Object.defineProperty(evento, "persisted", { value: true });
+        window.dispatchEvent(evento);
+      });
+
+      expect(screen.getByRole("button", { name: "Continuar con Google" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Ingresar" })).toBeEnabled();
+    });
+
+    it("al volver de Google con una cuenta, entra y va al volver guardado", async () => {
+      mocks.sesion = { tipo: "cliente", email: "ana@gmail.com", nombre: "Ana" };
+      marcarIngresoGoogle({ remember: true, volver: "/tienda/carrito" });
+      mocks.completarIngresoConGoogle.mockResolvedValue({ token: "token-google", volver: "/tienda/carrito", remember: true });
+      render(<LoginForm />);
+
+      await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/tienda/carrito"));
+      expect(fetch).toHaveBeenCalled();
+      expect(mocks.signInWithGoogle).not.toHaveBeenCalled();
+    });
+
+    it("sin Recordarme, al volver de Google borra el email recordado", async () => {
+      localStorage.setItem("puntoios.email", "viejo@puntoios.com");
+      marcarIngresoGoogle({ remember: false, volver: null });
+      mocks.completarIngresoConGoogle.mockResolvedValue({ token: "token-google", volver: null, remember: false });
+      render(<LoginForm />);
+
+      await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/panel"));
+      expect(localStorage.getItem("puntoios.email")).toBeNull();
+    });
+
+    it("mientras se termina una redirección nuestra, muestra Ingresando con Google…", async () => {
+      marcarIngresoGoogle({ remember: true, volver: null });
+      mocks.completarIngresoConGoogle.mockReturnValue(new Promise(() => {}));
+      render(<LoginForm />);
+
+      expect(await screen.findByRole("button", { name: "Ingresando con Google…" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Ingresar" })).toBeDisabled();
+      expect(screen.queryByText("Ingresando…")).not.toBeInTheDocument();
+    });
+
+    it("sin marca de redirección no hay espera, aunque la consulta a Firebase siga pendiente", () => {
+      mocks.completarIngresoConGoogle.mockReturnValue(new Promise(() => {}));
+      render(<LoginForm />);
+
+      expect(mocks.completarIngresoConGoogle).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", { name: "Ingresar" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Continuar con Google" })).toBeEnabled();
+    });
+
+    it("si la vuelta de Google falla, lo explica y libera el formulario", async () => {
+      marcarIngresoGoogle({ remember: true, volver: null });
+      mocks.completarIngresoConGoogle.mockRejectedValue({ code: "auth/account-exists-with-different-credential" });
+      render(<LoginForm />);
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Ya existe una cuenta con ese email.");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Continuar con Google" })).toBeEnabled());
+      expect(mocks.replace).not.toHaveBeenCalled();
+    });
   });
 
   describe("crear cuenta", () => {

@@ -2,9 +2,11 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -12,20 +14,39 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
   createUserWithEmailAndPassword,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   sendEmailVerification,
   setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut as firebaseSignOut,
   type Auth,
   type User,
 } from "firebase/auth";
 import { borrarCopiasDelUsuario } from "@/features/pwa/copia-stock";
 import { getFirebaseAuth } from "@/lib/firebase/client";
+import {
+  borrarMarcaIngresoGoogle,
+  interpretarMarca,
+  leerMarcaCruda,
+  marcarIngresoGoogle,
+  usarRedireccionParaGoogle,
+} from "./ingreso-google";
 
 export type AuthStatus = "loading" | "signedIn" | "signedOut";
+
+/** Resultado de volver de Google por redirección: el ID Token y lo que se eligió antes de irse. */
+export type IngresoGoogleCompletado = { token: string; volver: string | null; remember: boolean };
+
+/** Errores de la ventana emergente que se resuelven yendo a Google por redirección. */
+const ERRORES_PARA_REDIRIGIR = new Set(["auth/popup-blocked", "auth/operation-not-supported-in-this-environment"]);
+
+function codigoDeError(error: unknown): string {
+  return typeof error === "object" && error !== null && "code" in error ? String((error as { code: unknown }).code) : "";
+}
 
 type AuthContextValue = {
   status: AuthStatus;
@@ -37,8 +58,18 @@ type AuthContextValue = {
   signIn: (email: string, password: string, remember: boolean) => Promise<string>;
   /** Crea la cuenta con email y contraseña, deja la sesión abierta y manda el correo de verificación. */
   signUp: (email: string, password: string, remember: boolean) => Promise<string>;
-  /** Con Google no hay registro aparte: si la cuenta no existe, Firebase la crea al ingresar. */
-  signInWithGoogle: (remember: boolean) => Promise<string>;
+  /**
+   * Con Google no hay registro aparte: si la cuenta no existe, Firebase la crea al ingresar.
+   * En la compu abre una ventana y devuelve el ID Token. En celulares y en la app instalada (o si la ventana se
+   * bloquea) se va a Google por redirección: devuelve null y la página se va; el ingreso se termina al volver con
+   * `completarIngresoConGoogle`.
+   */
+  signInWithGoogle: (remember: boolean, volver?: string | null) => Promise<string | null>;
+  /**
+   * Termina un ingreso con Google por redirección (una sola consulta aunque se llame varias veces a la vez).
+   * Devuelve null si no se volvió de Google con una cuenta. Solo lanza errores de una redirección que empezamos.
+   */
+  completarIngresoConGoogle: () => Promise<IngresoGoogleCompletado | null>;
   signOut: () => Promise<void>;
 };
 
@@ -64,12 +95,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const auth = initial?.auth ?? null;
   const configError = initial?.error ?? null;
+  const completandoGoogle = useRef<Promise<IngresoGoogleCompletado | null> | null>(null);
 
   useEffect(() => {
     if (!auth) return;
     return onAuthStateChanged(auth, (user) => {
       setSession({ status: user ? "signedIn" : "signedOut", user });
     });
+  }, [auth]);
+
+  // Estable (no cambia con la sesión): la pantalla de ingreso lo usa una sola vez al abrirse.
+  const completarIngresoConGoogle = useCallback((): Promise<IngresoGoogleCompletado | null> => {
+    if (!auth) return Promise.resolve(null);
+    completandoGoogle.current ??= (async () => {
+      const cruda = leerMarcaCruda();
+      const marca = interpretarMarca(cruda);
+      try {
+        const credencial = await getRedirectResult(auth);
+        if (!credencial) return null;
+        const remember = marca?.remember ?? true;
+        // Sin "Recordarme": la sesión pasa a la del navegador (se cierra al cerrarlo).
+        if (!remember) await setPersistence(auth, browserSessionPersistence);
+        return { token: await credencial.user.getIdToken(), volver: marca?.volver ?? null, remember };
+      } catch (error) {
+        // Un error sin redirección nuestra (p. ej. abrir /ingresar sin internet) no se muestra.
+        if (marca) throw error;
+        return null;
+      } finally {
+        if (cruda !== null) borrarMarcaIngresoGoogle(cruda);
+        completandoGoogle.current = null;
+      }
+    })();
+    return completandoGoogle.current;
   }, [auth]);
 
   const value = useMemo<AuthContextValue>(
@@ -91,12 +148,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await sendEmailVerification(credencial.user).catch(() => undefined);
         return credencial.user.getIdToken();
       },
-      signInWithGoogle: async (remember) => {
+      signInWithGoogle: async (remember, volver = null) => {
         if (!auth) throw new Error(configError ?? "Firebase no está disponible.");
         await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
-        const credencial = await signInWithPopup(auth, new GoogleAuthProvider());
-        return credencial.user.getIdToken();
+        const proveedor = new GoogleAuthProvider();
+
+        const redirigir = async (): Promise<null> => {
+          // Al volver se recarga la página y Firebase olvida setPersistence: el "Recordarme" viaja en la marca.
+          marcarIngresoGoogle({ remember, volver: volver ?? null });
+          try {
+            await signInWithRedirect(auth, proveedor);
+          } catch (error) {
+            borrarMarcaIngresoGoogle();
+            throw error;
+          }
+          return null;
+        };
+
+        if (usarRedireccionParaGoogle()) return redirigir();
+        try {
+          const credencial = await signInWithPopup(auth, proveedor);
+          return credencial.user.getIdToken();
+        } catch (error) {
+          if (ERRORES_PARA_REDIRIGIR.has(codigoDeError(error))) return redirigir();
+          throw error;
+        }
       },
+      completarIngresoConGoogle,
       signOut: async () => {
         // Privacidad (F12, S35d): el stock y la identidad guardados para verlos sin internet se van con la sesión.
         const uid = auth?.currentUser?.uid ?? session.user?.uid;
@@ -104,7 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (auth) await firebaseSignOut(auth);
       },
     }),
-    [auth, configError, session],
+    [auth, configError, session, completarIngresoConGoogle],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

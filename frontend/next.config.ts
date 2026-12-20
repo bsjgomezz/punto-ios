@@ -24,6 +24,16 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  /*
+   * Ingreso con Google en el mismo dominio (opción 3 de https://firebase.google.com/docs/auth/web/redirect-best-practices):
+   * /__/auth/* se reenvía tal cual (GET y POST, sin 302) a <proyecto>.firebaseapp.com. src/lib/firebase/client.ts
+   * usa el dominio de la app como authDomain, así iPhone no bloquea la vuelta de Google.
+   */
+  async rewrites() {
+    const dominio = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN?.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+    if (!dominio) return [];
+    return [{ source: "/__/auth/:path*", destination: `https://${dominio}/__/auth/:path*` }];
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

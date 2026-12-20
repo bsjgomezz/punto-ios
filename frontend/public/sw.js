@@ -5,6 +5,8 @@
  * - Navegaciones (HTML) del mismo origen: primero la red; sin red, la copia guardada de esa ruta o /sin-conexion.
  * - Nunca se guarda: otro origen (el backend), /seguimiento/*, /ingresar, métodos que no sean GET, ni los pedidos
  *   internos de Next (RSC y prefetch), que siempre van a la red.
+ * - /__/* (el ingreso con Google, /__/auth/*, que next.config.ts reenvía a Firebase): el worker ni lo toca, ni
+ *   siquiera las navegaciones; lo atiende el navegador directo con la red.
  * - La versión nueva no se activa sola: espera el mensaje { tipo: "ACTUALIZAR" } de la página.
  *
  * Cada build registra /sw.js?v=<versión>: cambia la URL, el navegador instala el worker nuevo y el caché lleva esa
@@ -49,6 +51,11 @@ function esPrivada(ruta) {
   return ruta === "/seguimiento" || ruta.startsWith("/seguimiento/") || ruta === "/ingresar" || ruta.startsWith("/ingresar/");
 }
 
+/** Rutas reservadas de Firebase (/__/auth/handler, /__/auth/iframe…): nunca pasan por el worker. */
+function esDeFirebase(url) {
+  return url.pathname.startsWith("/__/");
+}
+
 /** Pedidos internos del router de Next (payload RSC y prefetch): siempre a la red, sin guardar. */
 function esPedidoDeNext(request, url) {
   return (
@@ -68,6 +75,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (esDeFirebase(url)) return;
   if (esPedidoDeNext(request, url)) return;
 
   if (esPrivada(url.pathname)) {

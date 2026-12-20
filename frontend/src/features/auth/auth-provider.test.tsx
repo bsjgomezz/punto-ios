@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const auth = { currentUser: { uid: "u1" } as { uid: string } | null };
@@ -8,6 +9,10 @@ const mocks = vi.hoisted(() => {
     signOut: vi.fn(async () => {
       auth.currentUser = null;
     }),
+    signInWithPopup: vi.fn(),
+    signInWithRedirect: vi.fn(),
+    getRedirectResult: vi.fn(),
+    setPersistence: vi.fn(),
   };
 });
 
@@ -18,19 +23,22 @@ vi.mock("firebase/auth", () => ({
     return () => {};
   },
   signOut: mocks.signOut,
-  browserLocalPersistence: {},
-  browserSessionPersistence: {},
+  browserLocalPersistence: { tipo: "local" },
+  browserSessionPersistence: { tipo: "session" },
   createUserWithEmailAndPassword: vi.fn(),
   GoogleAuthProvider: vi.fn(),
   sendEmailVerification: vi.fn(),
-  setPersistence: vi.fn(),
+  setPersistence: mocks.setPersistence,
   signInWithEmailAndPassword: vi.fn(),
-  signInWithPopup: vi.fn(),
+  signInWithPopup: mocks.signInWithPopup,
+  signInWithRedirect: mocks.signInWithRedirect,
+  getRedirectResult: mocks.getRedirectResult,
 }));
 
 import { guardarCopiaIdentidad } from "@/features/pwa/copia-identidad";
 import { guardarCopiaStock, leerCopiaStock } from "@/features/pwa/copia-stock";
-import { AuthProvider, useAuth } from "./auth-provider";
+import { AuthProvider, useAuth, type IngresoGoogleCompletado } from "./auth-provider";
+import { hayIngresoGooglePendiente, marcarIngresoGoogle } from "./ingreso-google";
 
 function BotonSalir() {
   const { signOut } = useAuth();
@@ -44,6 +52,9 @@ function BotonSalir() {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
   mocks.auth.currentUser = { uid: "u1" };
 });
 
@@ -76,5 +87,239 @@ describe("AuthProvider.signOut (F12, S35d)", () => {
     expect(leerCopiaStock("u1", "accesorios")).toBeNull();
     expect(localStorage.getItem("puntoios.me.u1")).toBeNull();
     expect(leerCopiaStock("u2", "repuestos")).not.toBeNull();
+  });
+});
+
+const UA_IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1";
+const UA_ANDROID =
+  "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36";
+const UA_MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15";
+const UA_WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
+
+function simularDispositivo({
+  userAgent,
+  platform = "Win32",
+  maxTouchPoints = 0,
+  standalone = false,
+  displayStandalone = false,
+}: {
+  userAgent: string;
+  platform?: string;
+  maxTouchPoints?: number;
+  standalone?: boolean;
+  displayStandalone?: boolean;
+}) {
+  vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(userAgent);
+  vi.spyOn(window.navigator, "platform", "get").mockReturnValue(platform);
+  // jsdom no tiene maxTouchPoints ni standalone: se definen a mano y se borran al terminar.
+  Object.defineProperty(window.navigator, "maxTouchPoints", { value: maxTouchPoints, configurable: true });
+  Object.defineProperty(window.navigator, "standalone", { value: standalone, configurable: true });
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((consulta: string) => ({
+      matches: displayStandalone && consulta === "(display-mode: standalone)",
+      media: consulta,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })),
+  );
+}
+
+let api: ReturnType<typeof useAuth>;
+function Capturar() {
+  const valor = useAuth();
+  useEffect(() => {
+    api = valor;
+  });
+  return null;
+}
+
+function montar() {
+  render(
+    <AuthProvider>
+      <Capturar />
+    </AuthProvider>,
+  );
+}
+
+describe("AuthProvider.signInWithGoogle: ventana o redirección", () => {
+  beforeEach(() => {
+    mocks.signInWithRedirect.mockResolvedValue(undefined);
+    mocks.signInWithPopup.mockResolvedValue({ user: { getIdToken: () => Promise.resolve("token-popup") } });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    const nav = window.navigator as unknown as Record<string, unknown>;
+    delete nav.standalone;
+    delete nav.maxTouchPoints;
+  });
+
+  it("en iPhone va por redirección (nunca ventana) y guarda Recordarme y volver", async () => {
+    simularDispositivo({ userAgent: UA_IPHONE, platform: "iPhone", maxTouchPoints: 5 });
+    montar();
+
+    const resultado = await api.signInWithGoogle(false, "/tienda/carrito");
+
+    expect(resultado).toBeNull();
+    expect(mocks.signInWithRedirect).toHaveBeenCalledTimes(1);
+    expect(mocks.signInWithPopup).not.toHaveBeenCalled();
+    expect(JSON.parse(sessionStorage.getItem("puntoios.ingreso-google") ?? "null")).toEqual({
+      remember: false,
+      volver: "/tienda/carrito",
+    });
+  });
+
+  it("en iPad que se presenta como Mac con pantalla táctil va por redirección", async () => {
+    simularDispositivo({ userAgent: UA_MAC, platform: "MacIntel", maxTouchPoints: 5 });
+    montar();
+
+    await api.signInWithGoogle(true);
+
+    expect(mocks.signInWithRedirect).toHaveBeenCalledTimes(1);
+    expect(mocks.signInWithPopup).not.toHaveBeenCalled();
+  });
+
+  it("en Android va por redirección", async () => {
+    simularDispositivo({ userAgent: UA_ANDROID, platform: "Linux armv8l", maxTouchPoints: 5 });
+    montar();
+
+    await api.signInWithGoogle(true);
+
+    expect(mocks.signInWithRedirect).toHaveBeenCalledTimes(1);
+    expect(mocks.signInWithPopup).not.toHaveBeenCalled();
+  });
+
+  it("con la app instalada (display-mode standalone o navigator.standalone) va por redirección", async () => {
+    simularDispositivo({ userAgent: UA_WINDOWS, displayStandalone: true });
+    montar();
+    await api.signInWithGoogle(true);
+    expect(mocks.signInWithRedirect).toHaveBeenCalledTimes(1);
+    cleanup();
+    vi.clearAllMocks();
+
+    simularDispositivo({ userAgent: UA_MAC, platform: "MacIntel", standalone: true });
+    montar();
+    await api.signInWithGoogle(true);
+    expect(mocks.signInWithRedirect).toHaveBeenCalledTimes(1);
+    expect(mocks.signInWithPopup).not.toHaveBeenCalled();
+  });
+
+  it("en la compu usa la ventana y devuelve el token, sin marca de redirección", async () => {
+    simularDispositivo({ userAgent: UA_WINDOWS });
+    montar();
+
+    const token = await api.signInWithGoogle(true);
+
+    expect(token).toBe("token-popup");
+    expect(mocks.signInWithPopup).toHaveBeenCalledTimes(1);
+    expect(mocks.signInWithRedirect).not.toHaveBeenCalled();
+    expect(mocks.setPersistence).toHaveBeenCalledWith(mocks.auth, { tipo: "local" });
+    expect(hayIngresoGooglePendiente()).toBe(false);
+  });
+
+  it("si la ventana se bloquea o no se puede usar, cae a la redirección", async () => {
+    for (const code of ["auth/popup-blocked", "auth/operation-not-supported-in-this-environment"]) {
+      simularDispositivo({ userAgent: UA_WINDOWS });
+      mocks.signInWithPopup.mockRejectedValueOnce({ code });
+      montar();
+
+      const resultado = await api.signInWithGoogle(true, "/panel");
+
+      expect(resultado).toBeNull();
+      expect(mocks.signInWithRedirect).toHaveBeenCalledTimes(1);
+      expect(hayIngresoGooglePendiente()).toBe(true);
+      cleanup();
+      sessionStorage.clear();
+      mocks.signInWithRedirect.mockClear();
+    }
+  });
+
+  it("si se cierra la ventana, el error sigue (no redirige)", async () => {
+    simularDispositivo({ userAgent: UA_WINDOWS });
+    mocks.signInWithPopup.mockRejectedValueOnce({ code: "auth/popup-closed-by-user" });
+    montar();
+
+    await expect(api.signInWithGoogle(true)).rejects.toEqual({ code: "auth/popup-closed-by-user" });
+    expect(mocks.signInWithRedirect).not.toHaveBeenCalled();
+  });
+
+  it("si la redirección falla al salir, borra la marca y avisa el error", async () => {
+    simularDispositivo({ userAgent: UA_IPHONE, platform: "iPhone", maxTouchPoints: 5 });
+    mocks.signInWithRedirect.mockRejectedValueOnce({ code: "auth/network-request-failed" });
+    montar();
+
+    await expect(api.signInWithGoogle(true)).rejects.toEqual({ code: "auth/network-request-failed" });
+    expect(hayIngresoGooglePendiente()).toBe(false);
+  });
+});
+
+describe("AuthProvider.completarIngresoConGoogle (vuelta de la redirección)", () => {
+  const credencial = { user: { getIdToken: () => Promise.resolve("token-google") } };
+
+  it("con marca y cuenta: devuelve token, volver y Recordarme, y borra la marca", async () => {
+    marcarIngresoGoogle({ remember: true, volver: "/tienda/carrito" });
+    mocks.getRedirectResult.mockResolvedValue(credencial);
+    montar();
+
+    const resultado = await api.completarIngresoConGoogle();
+
+    expect(resultado).toEqual<IngresoGoogleCompletado>({ token: "token-google", volver: "/tienda/carrito", remember: true });
+    expect(hayIngresoGooglePendiente()).toBe(false);
+    expect(mocks.setPersistence).not.toHaveBeenCalled();
+  });
+
+  it("sin Recordarme, pasa la sesión a la del navegador", async () => {
+    marcarIngresoGoogle({ remember: false, volver: null });
+    mocks.getRedirectResult.mockResolvedValue(credencial);
+    montar();
+
+    await api.completarIngresoConGoogle();
+
+    expect(mocks.setPersistence).toHaveBeenCalledWith(mocks.auth, { tipo: "session" });
+  });
+
+  it("consulta a Firebase una sola vez aunque se llame dos veces a la vez", async () => {
+    let resolver: (valor: unknown) => void = () => {};
+    mocks.getRedirectResult.mockReturnValue(new Promise((r) => (resolver = r)));
+    montar();
+
+    const a = api.completarIngresoConGoogle();
+    const b = api.completarIngresoConGoogle();
+    resolver(null);
+
+    expect(await a).toBeNull();
+    expect(await b).toBeNull();
+    expect(mocks.getRedirectResult).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin marca, un error de Firebase no se muestra (devuelve null)", async () => {
+    mocks.getRedirectResult.mockRejectedValue({ code: "auth/network-request-failed" });
+    montar();
+
+    await expect(api.completarIngresoConGoogle()).resolves.toBeNull();
+  });
+
+  it("con marca, el error llega y la marca se borra", async () => {
+    marcarIngresoGoogle({ remember: true, volver: null });
+    mocks.getRedirectResult.mockRejectedValue({ code: "auth/account-exists-with-different-credential" });
+    montar();
+
+    await expect(api.completarIngresoConGoogle()).rejects.toEqual({ code: "auth/account-exists-with-different-credential" });
+    expect(hayIngresoGooglePendiente()).toBe(false);
+  });
+
+  it("no borra una marca nueva puesta mientras se consultaba", async () => {
+    let resolver: (valor: unknown) => void = () => {};
+    mocks.getRedirectResult.mockReturnValue(new Promise((r) => (resolver = r)));
+    montar();
+
+    const consulta = api.completarIngresoConGoogle();
+    marcarIngresoGoogle({ remember: true, volver: null });
+    resolver(null);
+    await consulta;
+
+    expect(hayIngresoGooglePendiente()).toBe(true);
   });
 });

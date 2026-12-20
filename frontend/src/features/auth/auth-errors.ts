@@ -18,6 +18,7 @@ export function describeAuthError(error: unknown): string {
       return "Demasiados intentos. Esperá unos minutos y probá de nuevo.";
     case "auth/popup-closed-by-user":
     case "auth/cancelled-popup-request":
+    case "auth/redirect-cancelled-by-user":
       return "Se cerró la ventana de Google antes de terminar. Probá de nuevo.";
     case "auth/popup-blocked":
       return "El navegador bloqueó la ventana de Google. Permití las ventanas emergentes para este sitio.";

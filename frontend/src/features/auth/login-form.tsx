@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { PasswordInput } from "@/components/password-input";
 import { describeAuthError } from "./auth-errors";
 import { useAuth } from "./auth-provider";
+import { hayIngresoGooglePendiente } from "./ingreso-google";
 import { irConCargaCompleta } from "./navegacion";
 import { readRememberedEmail, writeRememberedEmail } from "./remembered-email";
 import { consultarSesion, destinoTrasIngresar, rutaInternaSegura, type Sesion } from "./use-sesion";
@@ -14,6 +15,16 @@ const noSubscribe = () => () => {};
 const LARGO_MINIMO_CONTRASENA = 6;
 
 type Modo = "ingresar" | "registrarse";
+
+/** Qué se está enviando: cada botón muestra "Ingresando…" solo por lo suyo. */
+type Enviando = "email" | "google" | null;
+
+/**
+ * Si Google no termina en este tiempo (ventana que no abre, redirección que no sale), se libera el formulario.
+ * No se cancela el ingreso de Firebase: si después termina bien, igual se entra.
+ */
+export const ESPERA_MAXIMA_GOOGLE_MS = 60_000;
+const ERROR_GOOGLE_DEMORADO = "No se pudo abrir el ingreso con Google. Probá de nuevo.";
 
 /** Si /sesion falla, el panel igual está protegido por RequirePersonal: no bloqueamos el ingreso por eso. */
 const ERROR_SESION = "No pudimos verificar tu cuenta con el servidor. Probá de nuevo en unos minutos.";
@@ -39,13 +50,75 @@ export function destinoAlIngresar(sesion: Sesion, volver?: string | null): strin
 }
 
 export function LoginForm({ volver }: { volver?: string } = {}) {
-  const { signIn, signUp, signInWithGoogle, configError } = useAuth();
+  const { signIn, signUp, signInWithGoogle, completarIngresoConGoogle, configError } = useAuth();
   const [modo, setModo] = useState<Modo>("ingresar");
   const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [enviando, setEnviando] = useState<Enviando>(null);
+  const [redireccionResuelta, setRedireccionResuelta] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  /** Cada intento con Google tiene un número; uno vencido o abandonado ya no toca el formulario. */
+  const intentoGoogle = useRef(0);
+  const temporizadorGoogle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rememberedEmail = useSyncExternalStore(noSubscribe, readRememberedEmail, () => "");
+  // Solo hay espera al abrir si esta pestaña se fue a Google por redirección; si no, el formulario queda libre.
+  const redireccionPendiente = useSyncExternalStore(noSubscribe, hayIngresoGooglePendiente, () => false);
   const registrando = modo === "registrarse";
+  const esperandoGoogle = enviando === "google" || (redireccionPendiente && !redireccionResuelta);
+  const ocupado = enviando !== null || esperandoGoogle;
+
+  function cancelarEsperaGoogle() {
+    if (temporizadorGoogle.current !== null) clearTimeout(temporizadorGoogle.current);
+    temporizadorGoogle.current = null;
+  }
+
+  // Nunca trabado en "Ingresando…": al volver con Atrás (bfcache) o al volver a mostrarse la pantalla (Next conserva
+  // el estado con cacheComponents), el formulario arranca libre.
+  useEffect(() => {
+    function alMostrarse(event: PageTransitionEvent) {
+      if (!event.persisted) return;
+      intentoGoogle.current += 1;
+      cancelarEsperaGoogle();
+      setEnviando(null);
+    }
+    window.addEventListener("pageshow", alMostrarse);
+    return () => {
+      window.removeEventListener("pageshow", alMostrarse);
+      intentoGoogle.current += 1;
+      cancelarEsperaGoogle();
+      setEnviando(null);
+    };
+  }, []);
+
+  // Vuelta de Google por redirección (celulares y app instalada).
+  useEffect(() => {
+    let vigente = true;
+    completarIngresoConGoogle()
+      .then(async (resultado) => {
+        if (!vigente || !resultado) return;
+        setError(null);
+        setEnviando("google");
+        if (!resultado.remember) writeRememberedEmail(null);
+        const sesion = await sesionTrasIngresar(resultado.token);
+        if (!vigente) return;
+        if (!sesion) {
+          setError(ERROR_SESION);
+          setEnviando(null);
+          return;
+        }
+        irConCargaCompleta(destinoAlIngresar(sesion, resultado.volver ?? volver));
+      })
+      .catch((caught: unknown) => {
+        if (!vigente) return;
+        setError(describeAuthError(caught));
+        setEnviando(null);
+      })
+      .finally(() => {
+        if (vigente) setRedireccionResuelta(true);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [completarIngresoConGoogle, volver]);
 
   function cambiarModo() {
     setModo(registrando ? "ingresar" : "registrarse");
@@ -75,7 +148,7 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
     }
 
     setError(null);
-    setSubmitting(true);
+    setEnviando("email");
     try {
       const token = registrando
         ? await signUp(email, password, remember)
@@ -84,13 +157,13 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
       const sesion = await sesionTrasIngresar(token);
       if (!sesion) {
         setError(ERROR_SESION);
-        setSubmitting(false);
+        setEnviando(null);
         return;
       }
       irConCargaCompleta(destinoAlIngresar(sesion, volver));
     } catch (caught) {
       setError(describeAuthError(caught));
-      setSubmitting(false);
+      setEnviando(null);
     }
   }
 
@@ -98,27 +171,46 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
     const remember = formRef.current?.elements.namedItem("remember") instanceof HTMLInputElement
       ? (formRef.current.elements.namedItem("remember") as HTMLInputElement).checked
       : true;
+    const intento = ++intentoGoogle.current;
+    const sigueVigente = () => intentoGoogle.current === intento;
     setError(null);
-    setSubmitting(true);
+    setEnviando("google");
+    cancelarEsperaGoogle();
+    temporizadorGoogle.current = setTimeout(() => {
+      temporizadorGoogle.current = null;
+      if (!sigueVigente()) return;
+      intentoGoogle.current += 1;
+      setEnviando(null);
+      setError(ERROR_GOOGLE_DEMORADO);
+    }, ESPERA_MAXIMA_GOOGLE_MS);
     try {
-      const token = await signInWithGoogle(remember);
+      const token = await signInWithGoogle(remember, volver ?? null);
+      // null: se fue a Google por redirección y la página se está yendo; el ingreso se termina al volver.
+      if (token === null) return;
+      if (sigueVigente()) cancelarEsperaGoogle();
       if (!remember) writeRememberedEmail(null);
       const sesion = await sesionTrasIngresar(token);
       if (!sesion) {
-        setError(ERROR_SESION);
-        setSubmitting(false);
+        if (sigueVigente()) {
+          setError(ERROR_SESION);
+          setEnviando(null);
+        }
         return;
       }
+      // Aunque la espera ya se haya vencido, si Google terminó bien se entra igual.
       irConCargaCompleta(destinoAlIngresar(sesion, volver));
     } catch (caught) {
+      if (!sigueVigente()) return;
+      cancelarEsperaGoogle();
       setError(describeAuthError(caught));
-      setSubmitting(false);
+      setEnviando(null);
     }
   }
 
+  const enviandoEmail = enviando === "email";
   const textoBoton = registrando
-    ? submitting ? "Creando cuenta…" : "Crear cuenta"
-    : submitting ? "Ingresando…" : "Ingresar";
+    ? enviandoEmail ? "Creando cuenta…" : "Crear cuenta"
+    : enviandoEmail ? "Ingresando…" : "Ingresar";
 
   return (
     <form
@@ -181,19 +273,19 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
         </p>
       ) : null}
 
-      <button type="submit" className="btn" disabled={submitting}>
+      <button type="submit" className="btn" disabled={ocupado}>
         {textoBoton}
       </button>
 
       <p className="form-divider">o</p>
 
-      <button type="button" className="btn btn-quiet" onClick={onGoogle} disabled={submitting}>
-        Continuar con Google
+      <button type="button" className="btn btn-quiet" onClick={onGoogle} disabled={ocupado}>
+        {esperandoGoogle ? "Ingresando con Google…" : "Continuar con Google"}
       </button>
 
       <p className="form-switch">
         {registrando ? "¿Ya tenés cuenta?" : "¿No tenés cuenta?"}{" "}
-        <button type="button" className="link-button" onClick={cambiarModo} disabled={submitting}>
+        <button type="button" className="link-button" onClick={cambiarModo} disabled={ocupado}>
           {registrando ? "Ingresá" : "Creá una"}
         </button>
       </p>

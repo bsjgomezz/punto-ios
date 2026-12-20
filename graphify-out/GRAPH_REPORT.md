@@ -1,17 +1,17 @@
 # Graph Report - Punto iOS  (2026-12-19)
 
 ## Corpus Check
-- 852 files · ~587,958 words
+- 877 files · ~601,165 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 16 file(s) not represented in the graph (top: .css 7, (none) 5, .ico 2)
 
 ## Summary
-- 9075 nodes · 35206 edges · 256 communities (176 shown, 80 thin omitted)
-- Extraction: 91% EXTRACTED · 9% INFERRED · 0% AMBIGUOUS · INFERRED: 3221 edges (avg confidence: 0.85)
+- 9241 nodes · 35856 edges · 277 communities (197 shown, 80 thin omitted)
+- Extraction: 91% EXTRACTED · 9% INFERRED · 0% AMBIGUOUS · INFERRED: 3241 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `99abbc6b`
+- Built from commit: `0770c515`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -20,7 +20,7 @@
 - PuntoIOS.ArchitectureTests.csproj
 - PedidosWebDeReparacion
 - 0001-decisiones-iniciales.md
-- Task
+- IFinanzasRepositorio
 - Guid
 - ResumenFinancieroTests
 - portal-seguimiento.tsx
@@ -39,12 +39,12 @@
 - react
 - carrito-provider.tsx
 - Task
-- usuarios-page.tsx
+- copia-stock.ts
 - ServiceCollectionExtensions.cs
 - Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)
 - microsoft_entityframeworkcore
-- CuentaCliente
-- clientes/api.ts
+- Resultado
+- useAuth
 - reserva-y-venta.tsx
 - cuenta/api.ts
 - OrdenReparacionDto
@@ -52,26 +52,26 @@
 - PuntoIOS.Domain.Accesorios
 - VarianteDeProducto
 - reparaciones/api.ts
-- Resultado
+- Proveedor.Registrar
 - ConsultarPortalHandlerTests
-- PedidosHandlersTests.cs
-- next
+- PuntoIOS.Domain.Pedidos
+- vitest
 - CajaYGastosHandlersTests
 - Theory
 - OrdenReparacion
 - Cliente.Registrar
-- ConsultarNotificacionesHandlers.cs
+- PuntoIOS.Domain.Notificaciones
 - FotoProducto
 - RegistrarCompraHandler.RegistrarAsync
 - PuntoIOS.Domain.Finanzas
 - mostrador-page.tsx
 - puntoios_application_common_results
 - Fact
-- 5. Modelo de dominio (resumen)
+- S23.11 — Pago online de pedidos con Mercado Pago (Checkout Pro)
 - PortalEndpointTests.cs
 - equipo.ts
 - IClassFixture
-- puntoios_application_common_results
+- MiCuentaController.cs
 - finanzas-page.tsx
 - Guid
 - usuarios-page.test.tsx
@@ -93,27 +93,27 @@
 - CelularesHandlersTests
 - FakeControlRepositorio
 - Error
-- ProductoTests
+- VariantePublicaDto
 - List
 - Proveedor
 - Dispositivo.Registrar
 - Session state (auto-saved — last known reality)
 - DotEnv
-- vitest
+- celulares-page-reservas.test.tsx
 - Fact
 - CompraAProveedor
 - DependencyInjection.AddInfrastructure
 - ProblemaConReintento
 - TestApi
-- notificaciones-page.tsx
+- CerrarCajaHandler.CerrarAsync
 - EncabezadosDelPortalAttribute
 - AyudasCompras.ProductoConVarianteAsync
 - FotoCelular
-- use-remote-checks.ts
+- dispositivo-form.tsx
 - RolRepositorioEnMemoria
 - roles-page.tsx
 - Producto
-- proveedores-page.tsx
+- usePuedeGuardar
 - mi-cuenta.test.tsx
 - MotivoDeDescarteWeb
 - PedidoDeTienda
@@ -130,11 +130,12 @@
 - BackLink
 - CostosCelularHandlersTests
 - AccesoriosHandlersTests
-- VersionDePresupuesto
+- Cliente
 - S23.4/S23.5 — Reporte de ejecución: Pedido web y plazo vencido (Fase 8b)
 - CuentaCliente
 - VentaDeCelular
 - PedidosHandlersTests
+- CelularEnVentaTests
 - ResponderPresupuestoHandlerTests
 - ReservaDeRepuesto
 - orden-detalle.test.tsx
@@ -144,35 +145,35 @@
 - PuntoIOS.Domain.Celulares
 - TimeProvider
 - ControlDeIntentosTests
-- ActualizarDatosTecnicosHandlerTests
-- VentaResumenDto
+- ClienteRepoEnMemoria
+- DateOnly
 - PuntoIOS.Domain.Clientes
 - Usuario.Registrar
-- ChecklistYFotosTests
-- MiCuentaController
+- CostosDeCelularTests
+- Resultado
 - OrdenReparacion.ActualizarDatosTecnicos
-- MaquinaDeEstadosTests
+- Fase 8 — Celulares y catálogo
 - VentaDeMostrador
 - Permiso
 - 3. Fases
 - Encargo para OpenCode — S23.3 Portal del cliente (Fase 8b)
 - S23.3 — Reporte de ejecución: Portal del cliente (Fase 8b)
-- TipoError
-- roles-page.test.tsx
-- LayerDependencyTests
+- boton-instalar.tsx
+- CurrentUser
+- RegistrarVentaDeMostradorHandler.RegistrarAsync
 - 9. Finanzas
 - RegistroAuditoria
-- ItemDePresupuesto
-- Cliente
+- VersionDePresupuesto
+- DecisionDelControl
 - RelojFijo
-- campana-notificaciones.test.tsx
+- instalacion.tsx
 - CrearClienteRequest
 - FotoOrden
 - finanzas/api.ts
 - Task
 - ClienteRepoEnMemoria
 - RolPermiso
-- reserva-y-venta.test.tsx
+- ReparacionesEndpointTests.OrdenesDeDosTecnicosAsync
 - Proveedor.Registrar
 - S23.9 — Accesorios: productos, variantes, stock y tienda pública
 - EntregarOrdenHandlerTests
@@ -181,11 +182,11 @@
 - VigilanteDePlazosDeRetiro
 - PageRequest
 - IServiceCollection
-- SessionBar
+- compras-page.test.tsx
 - VarianteDeProducto.RegistrarMovimiento
 - AnulacionDeFichaTests
 - IdentificarUsuarioHandlerTests
-- PuntoIosDbContextModelSnapshot.BuildModel
+- Rol
 - Error
 - HttpResponseMessage
 - EliminarPresupuestoHandlerTests
@@ -193,24 +194,24 @@
 - VentaDeMostradorTests
 - Local
 - OrdenReparacion
-- caja-page.test.tsx
+- app/layout.tsx
 - AutorizacionTests
 - IdentificarUsuarioHandler.cs
 - CatalogosDePedido.cs
 - SeguimientoClienteHandlersTests
 - ChecklistYFotosEndpointTests
-- MovimientoDeDinero.Crear
+- animaciones.ts
 - Fase 9 — Reservas y ventas → Hito B
 - ActualizarClienteHandlerTests
 - LimitesDelCatalogoPublico.PorIp
-- BitacoraEnMemoria
-- DatosTecnicosEndpointTests.OrdenAsync
-- PedidoWebTests
-- EliminarVersionDePresupuestoTests.Version
+- RegistrarSw
+- CrearClienteRequest
+- Usuario
+- NotificacionTests
 - Fase 9 (S24–S26) — Reservas con seña y venta de celulares
 - R1-prompt-opencode.md
 - Cliente.Registrar
-- Diseño (propuesta de Claude sobre las decisiones)
+- pedidos-page.test.tsx
 - AccionDeEstado
 - clientes-page.test.tsx
 - solicitar-reparacion-form.tsx
@@ -218,54 +219,74 @@
 - CuentaMetodoDePago
 - RegistradorDeMovimientosDeDineroTests
 - proveedores-page.test.tsx
-- IDirectorioDeUsuarios.ListarActivosConPermisoAsync
+- MovimientoDeStock
 - ReparacionPortalDto
-- ListarOrdenesHandlerTests
-- CambiarAjustesDeReservasHandler.HandleAsync
+- ItemDeCarrito
+- Fase 12 — App instalable, indicador de conexión y stock sin internet
 - Provincias
-- IFinanzasRepositorio
-- IAuditoriaRepositorio.cs
-- TiendaPublicaHandlers.cs
-- PermisoConfiguration
-- ListarPedidosHandler
-- AlmacenEnMemoria
+- RegistrarGastoHandler.HandleAsync
+- Etapa B — S23.7 Gestión de roles y permisos
+- TimeSpan
+- Progreso OpenCode — F10 S30c (Control del taller)
+- FirebaseClaims.Leer
+- EstadoDeIp
 - MiCuentaEndpointTests
 - CatalogosDeCelular.cs
-- Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)
-- CrearVersionPresupuestoHandler.CrearConOrdenBloqueadaAsync
+- stock-sin-conexion.spec.ts
+- ClienteResumenDto
+- IReadOnlyDictionary
+- UsuarioLocalClaims.cs
 - F10-prompt-opencode.md
-- EmailValidator.cs
-- CostoEnLineasDeVenta
+- PuntoIOS.Application.Common.Security
+- scripts
+- sw.js
+- LimitesDeMiCuenta.cs
+- EliminarUsuarioHandlerTests
+- Encargo para OpenCode — Fase 8c: cuentas de cliente, roles y tienda
+- @playwright/test
+- GrupoPermisosDto
 - seguimiento-cliente.tsx
+- R1 — Rediseño visual: "Consola del taller"
+- Usar Punto iOS desde internet con el backend en la PC
+- eslint.config.mjs
+- ItemChecklist
+- ProvinciaDto
+- R2 — Rediseño de Control del taller (/control)
+- vitest.config.mts
+- control-page.test.tsx
+- PuntoIOS.Infrastructure/AssemblyMarker.cs
+- CatalogoPublicoTests
+- @testing-library/jest-dom
+- PersonalConPermisos
 
 ## God Nodes (most connected - your core abstractions)
-1. `useAuth()` - 119 edges
+1. `useAuth()` - 121 edges
 2. `PuntoIosDbContext` - 117 edges
 3. `CambioDeCampo` - 115 edges
-4. `PuntoIOS.Domain.Identidad` - 107 edges
-5. `react` - 104 edges
+4. `react` - 110 edges
+5. `PuntoIOS.Domain.Identidad` - 107 edges
 6. `formatearMonto()` - 101 edges
 7. `OrdenReparacionDto` - 98 edges
-8. `PuntoIOS.Infrastructure.Persistence` - 91 edges
-9. `CelularEnVenta` - 85 edges
-10. `vitest` - 84 edges
+8. `vitest` - 92 edges
+9. `PuntoIOS.Infrastructure.Persistence` - 91 edges
+10. `OrdenDetalle()` - 86 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Decisiones y desvíos` --references--> `ApiError`  [INFERRED]
-  docs/planes/S23.4-S23.5-reporte.md → frontend/src/lib/api/client.ts
-- `S30a — Repuestos del stock en el presupuesto y la reparación` --references--> `ItemDePresupuesto`  [INFERRED]
-  docs/planes/F10-repuestos-compras-mostrador.md → backend/src/PuntoIOS.Domain/Reparaciones/TiposDeItemPresupuesto.cs
-- `S23.5 — Plazo de retiro vencido` --references--> `VigilanteDePlazosDeRetiro`  [INFERRED]
-  docs/planes/S23.4-S23.5-reporte.md → backend/src/PuntoIOS.Api/Plazos/VigilanteDePlazosDeRetiro.cs
-- `Ajustes por local (`Local` suma columnas)` --references--> `Local`  [INFERRED]
-  docs/planes/F9-reservas-y-venta-de-celulares.md → backend/src/PuntoIOS.Domain/Locales/Local.cs
-- `Consecuencias` --references--> `CostoEnLineasDeVenta`  [INFERRED]
-  docs/ADR/0002-reglas-de-ganancia-y-flujo.md → backend/src/PuntoIOS.Infrastructure/Persistence/Migrations/20261219110756_CostoEnLineasDeVenta.Designer.cs
+- `S35c — Indicador de conexión y botones que guardan` --references--> `ConexionProvider()`  [INFERRED]
+  docs/planes/F12-pwa.md → frontend/src/features/pwa/conexion-provider.tsx
+- `S35e — Botón "Instalar app" con paso a paso` --references--> `Marca()`  [INFERRED]
+  docs/planes/F12-pwa.md → frontend/src/components/marca.tsx
+- `Frontend` --references--> `RequirePersonal()`  [INFERRED]
+  docs/planes/F8c-cuentas-roles-tienda.md → frontend/src/features/auth/require-personal.tsx
+- `Panel` --references--> `RequirePersonal()`  [INFERRED]
+  docs/planes/S23.10-carrito-y-pedidos.md → frontend/src/features/auth/require-personal.tsx
+- `Frontend (panel)` --references--> `vender()`  [INFERRED]
+  docs/planes/F9-reservas-y-venta-de-celulares.md → frontend/src/features/celulares/reserva-y-venta.tsx
 
 ## Import Cycles
 - None detected.
 
-## Communities (256 total, 80 thin omitted)
+## Communities (277 total, 80 thin omitted)
 
 ### Community 0 - "Punto iOS — Software Design Document (SDD)"
 Cohesion: 0.11
@@ -279,21 +300,21 @@ Nodes (34): net10.0, Microsoft.EntityFrameworkCore.Design (10.0.14), net10.0, Mi
 Cohesion: 0.08
 Nodes (17): FlujoSimplificadoDeReparaciones, PedidosWebDeReparacion, AvisoPlazoVencido, 0. Reglas de trabajo (las mismas de `docs/planes/F8c-cuentas-roles-tienda.md` §0), Backend, Backend, Encargo para OpenCode — S23.4 "Solicitá tu reparación" y S23.5 "Plazo vencido" (Fase 8b), Frontend (+9 more)
 
-### Community 4 - "Task"
-Cohesion: 0.02
-Nodes (49): CajaController, ArchivoDeFotoProducto, ICompraRepositorio, CajaActualDto, CajaDiariaDto, ListarCajasHandler, ObtenerCajaActualHandler, ListarCuentasHandler (+41 more)
+### Community 4 - "IFinanzasRepositorio"
+Cohesion: 0.05
+Nodes (24): GastosYRetirosController, ListarCuentasHandler, ListarMovimientosDeDineroHandler, ListarMovimientosDeDineroQuery, MovimientoDeDineroDto, AnularEgresoManualCommand, EgresoManualDto, ListarEgresosManualesHandler (+16 more)
 
 ### Community 5 - "Guid"
 Cohesion: 0.02
-Nodes (61): ReordenarFotosProductoRequest, ReservarCelularRequest, VenderCelularRequest, ProductoResumenDto, ListarProductosHandler, PortadaDeProducto, ClienteDeCelular, PortadaDeCelular (+53 more)
+Nodes (55): FotoProductoDto, VarianteDto, ReservaPorVencer, IDirectorioDeUsuarios, UsuarioResumen, AnularVentaDeMostradorCommand, BuscarParaVenderHandler, IVentaDeMostradorRepositorio (+47 more)
 
 ### Community 6 - "ResumenFinancieroTests"
-Cohesion: 0.12
-Nodes (20): ListarMovimientosDeDineroHandler, DatosDelResumen, IResumenFinancieroRepositorio, LineaDeCosto, VentaDelPeriodo, RangoDelReporte, AdvertenciaDelResumenDto, CalculadoraDeResumenFinanciero (+12 more)
+Cohesion: 0.14
+Nodes (18): DatosDelResumen, IResumenFinancieroRepositorio, LineaDeCosto, VentaDelPeriodo, AdvertenciaDelResumenDto, CalculadoraDeResumenFinanciero, CuentaParaResumen, DiaDelResumenDto (+10 more)
 
 ### Community 7 - "portal-seguimiento.tsx"
 Cohesion: 0.05
-Nodes (74): AVISO_RECHAZO_30_DIAS, avisoDePlazoDevolucion(), avisoDePlazoListo(), avisoDePlazoVencido(), CODIGOS_PARA_ACTUALIZAR, consultarPortal(), consultasEnVuelo, convieneActualizarTrasResponder() (+66 more)
+Nodes (69): AVISO_RECHAZO_30_DIAS, avisoDePlazoDevolucion(), avisoDePlazoListo(), avisoDePlazoVencido(), CODIGOS_PARA_ACTUALIZAR, consultarPortal(), consultasEnVuelo, convieneActualizarTrasResponder() (+61 more)
 
 ### Community 8 - "Instrucciones para Codex / Claude Code — Punto iOS"
 Cohesion: 0.50
@@ -317,67 +338,63 @@ Nodes (9): ASPNETCORE_ENVIRONMENT, applicationUrl, commandName, dotnetRunMessage
 
 ### Community 15 - "celular-detalle.tsx"
 Cohesion: 0.04
-Nodes (90): ACCESORIOS, actualizarCelular(), agregarGastoDeCelular(), cambiarCostoDeCompra(), cambiarEstadoDeCelular(), Celular, CelularDuplicado, CelularResumen (+82 more)
+Nodes (95): ACCESORIOS, actualizarCelular(), agregarGastoDeCelular(), cambiarCostoDeCompra(), cambiarEstadoDeCelular(), Celular, CelularDuplicado, CelularResumen (+87 more)
 
 ### Community 16 - "EntityTypeBuilder"
 Cohesion: 0.07
-Nodes (22): FotoProductoConfiguration, MovimientoDeStockConfiguration, ProductoConfiguration, VarianteDeProductoConfiguration, FotoCelularConfiguration, VentaDeCelularConfiguration, ClienteConfiguration, DispositivoConfiguration (+14 more)
-
-### Community 19 - "CifradoConDataProtection"
-Cohesion: 0.20
-Nodes (3): CifradoConDataProtection, Politicas, PuntoIOS.Api.Seguridad
+Nodes (23): FotoProductoConfiguration, ProductoConfiguration, VarianteDeProductoConfiguration, RegistroAuditoriaConfiguration, CelularEnVentaConfiguration, FotoCelularConfiguration, ReservaDeCelularConfiguration, DispositivoConfiguration (+15 more)
 
 ### Community 20 - "react"
 Cohesion: 0.03
-Nodes (129): Detalle(), RepuestoRoute(), RepuestosRoute(), AccesorioDetalle(), cambiarEstado(), Datos, fecha(), formatoFecha (+121 more)
+Nodes (121): Detalle(), RepuestoRoute(), AccesorioDetalle(), cambiarEstado(), Datos, fecha(), formatoFecha, mensajeDeErrorDeEstado() (+113 more)
 
 ### Community 22 - "carrito-provider.tsx"
-Cohesion: 0.08
-Nodes (47): TiendaLayout(), agregarLinea(), alCambiarEnOtraPestana(), avisar(), descontarLineas(), escribir(), fijarCantidad(), leerDelNavegador() (+39 more)
+Cohesion: 0.07
+Nodes (50): TiendaLayout(), mocks, RUTA_TIENDA, agregarLinea(), alCambiarEnOtraPestana(), avisar(), CLAVE_CARRITO, descontarLineas() (+42 more)
 
 ### Community 23 - "Task"
 Cohesion: 0.03
-Nodes (38): CrearRolRequest, UsuariosController, ConflictoDeClienteVinculadoException, ConflictoDeConcurrenciaException, ConflictoDeNombreDeRolException, ConflictoDeSkuException, ActualizarRolCommand, ActualizarUsuarioHandler (+30 more)
+Nodes (37): SesionController, UsuariosController, ConflictoDeClienteVinculadoException, ConflictoDeConcurrenciaException, ConflictoDeNombreDeRolException, ConflictoDeSkuException, ActualizarRolCommand, ActualizarUsuarioHandler (+29 more)
 
-### Community 24 - "usuarios-page.tsx"
-Cohesion: 0.08
-Nodes (41): UsuariosRoute(), EstadoMe, useNombresDeUsuarios(), fallo(), actualizarUsuario(), CambioUsuario, crearUsuario(), CuentaCliente (+33 more)
+### Community 24 - "copia-stock.ts"
+Cohesion: 0.05
+Nodes (43): RepuestosRoute(), AccesoriosPage(), buscar(), bateria, json(), me, mocks, montar() (+35 more)
 
 ### Community 25 - "ServiceCollectionExtensions.cs"
 Cohesion: 0.03
-Nodes (10): PuntoIOS.Application.Features.Compras.ConsultarCompras, PuntoIOS.Application.Features.Accesorios.CambiarEstado, PuntoIOS.Application.Features.Compras.RegistrarCompra, PuntoIOS.Application.Features.Mostrador.ConsultarVentas, PuntoIOS.Application.Features.Compras.AnularCompra, PuntoIOS.Application.Features.Pedidos.Panel, PuntoIOS.Application.Features.Mostrador.RegistrarVenta, PuntoIOS.Application.Features.Mostrador.AnularVenta (+2 more)
+Nodes (11): ConsultaPortalRequest, RespuestaPresupuestoPortalRequest, PuntoIOS.Application.Features.Accesorios.CambiarEstado, PuntoIOS.Application.Features.Compras.RegistrarCompra, PuntoIOS.Application.Features.Reparaciones.EntregarOrden, PuntoIOS.Application.Features.Compras.AnularCompra, PuntoIOS.Application.Features.Pedidos.Panel, PuntoIOS.Application.Features.Mostrador.RegistrarVenta (+3 more)
 
 ### Community 26 - "Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)"
 Cohesion: 0.05
-Nodes (30): BitacoraDelPortalConLogger, ArmadorDelPortal, IBitacoraDelPortal, MotivoDeRechazoDeRespuesta, Bloqueado, CodigoConFormatoInvalido, CodigoInexistente, Cupo (+22 more)
+Nodes (26): BitacoraDelPortalConLogger, IBitacoraDelPortal, MotivoDeRechazoDeRespuesta, Bloqueado, CodigoConFormatoInvalido, CodigoInexistente, Cupo, FueraDeEsperandoAprobacion (+18 more)
 
-### Community 28 - "CuentaCliente"
-Cohesion: 0.03
-Nodes (56): SesionController, Error, Resultado, Error, EsExitoso, Valor, ActualizarClienteCommand, BuscarClientesHandler (+48 more)
+### Community 28 - "Resultado"
+Cohesion: 0.07
+Nodes (22): Error, Resultado, Error, EsExitoso, Valor, TipoError, Conflicto, DemasiadasSolicitudes (+14 more)
 
-### Community 29 - "clientes/api.ts"
-Cohesion: 0.04
-Nodes (74): AuthContext, AuthContextValue, AuthStatus, Boot, boot(), Busqueda, actualizarCliente(), buscarClientes() (+66 more)
+### Community 29 - "useAuth"
+Cohesion: 0.02
+Nodes (155): Diseño, dependencies, firebase@^13.2.0, next@16.4.5, react@19.3.0, ComprasRoute(), FormularioIngreso(), IngresarPage() (+147 more)
 
 ### Community 30 - "reserva-y-venta.tsx"
 Cohesion: 0.04
-Nodes (114): montoParaCampo(), BuscadorDeCliente(), alTeclear(), buscar(), elegir(), nombreDeFicha(), porcentaje(), AJUSTES_POR_DEFECTO (+106 more)
+Nodes (112): ReservasRoute(), BuscadorDeCliente(), alTeclear(), buscar(), elegir(), nombreDeFicha(), porcentaje(), AJUSTES_POR_DEFECTO (+104 more)
 
 ### Community 31 - "cuenta/api.ts"
-Cohesion: 0.06
-Nodes (67): API (todas con política `sesion-valida`, prefijo `/api/v1/mi-cuenta`), Decisiones, Diseño de `/mi-cuenta` (frontend), Modelo (Domain `CuentaCliente`, columnas nuevas, todas nullable), S23.8 — Perfil del cliente (contrato y diseño), CAMPO_POR_CODIGO, CampoPerfil, codigoDeError() (+59 more)
+Cohesion: 0.07
+Nodes (54): CAMPO_POR_CODIGO, CampoPerfil, codigoDeError(), DatosPerfil, desvincularReparaciones(), errorDeGuardado(), guardarPerfil(), inicialesDe() (+46 more)
 
 ### Community 32 - "OrdenReparacionDto"
-Cohesion: 0.11
-Nodes (10): ItemPresupuestoRequest, ItemPresupuestoDto, OrdenReparacionDto, OrdenResumenDto, VersionDePresupuestoDto, EntregarOrdenEndpointTests, PresupuestoEndpointTests, AyudasProveedores (+2 more)
+Cohesion: 0.14
+Nodes (9): ItemPresupuestoRequest, ResponderPresupuestoRequest, ItemPresupuestoDto, OrdenReparacionDto, VersionDePresupuestoDto, EntregarOrdenEndpointTests, PresupuestoEndpointTests, AyudasProveedores (+1 more)
 
 ### Community 33 - "tienda-publica.tsx"
-Cohesion: 0.05
-Nodes (73): AccesorioPage(), DatosParaMetadatos, datosParaMetadatos(), Detalle(), generateMetadata(), METADATOS_GENERICOS, VIDA_SIN_DATOS, metadata (+65 more)
+Cohesion: 0.06
+Nodes (64): datosParaMetadatos(), generateMetadata(), TiendaPage(), hayStock(), linkDeConsulta(), mensajeDeConsulta(), mismoModelo(), OpcionDeTipo (+56 more)
 
 ### Community 34 - "PuntoIOS.Domain.Accesorios"
-Cohesion: 0.06
-Nodes (18): OpcionesOrden, OrdenCuentasCliente, EstadosDeCompra, PuntoIOS.Infrastructure.Persistence.Configurations, PuntoIOS.Domain.Compras, PuntoIOS.Domain.Accesorios, PuntoIOS.Domain.Mostrador, PuntoIOS.Application.Features.Proveedores.BuscarProveedores (+10 more)
+Cohesion: 0.05
+Nodes (23): ITiendaPublicaRepositorio, ListarModelosPublicosHandler, ListarTiendaPublicaHandler, ObtenerProductoPublicoHandler, OrdenNatural, TiendaPublicaErrores, EstadosDeCompra, PuntoIOS.Infrastructure.Persistence.Configurations (+15 more)
 
 ### Community 35 - "VarianteDeProducto"
 Cohesion: 0.08
@@ -385,107 +402,115 @@ Nodes (17): VarianteDeProducto, Activa, AvisoStockBajoEn, Costo, CreadoEn, Dispo
 
 ### Community 36 - "reparaciones/api.ts"
 Cohesion: 0.02
-Nodes (188): Archivos de ícono (ya están en el repo), Decisiones del dueño, Fase 12 — App instalable, indicador de conexión y stock sin internet, Fuera de alcance, Orden y estimación, Reglas para quien implemente, S35a — Manifest e íconos, S35b — Service worker y aviso de versión nueva (+180 more)
+Nodes (177): S35d — Ver stock sin internet, listarAccesorios(), obtenerAccesorio(), actualizarAjustesDePresupuesto(), actualizarDatosTecnicos(), AJUSTES_POR_DEFECTO, AjustesDePresupuesto, AVISO_FECHA_ESTIMADA (+169 more)
 
-### Community 37 - "Resultado"
-Cohesion: 0.06
-Nodes (10): CostosCelularDto, FichaDeCelular, CelularValidacion, ListarFotosCelularHandler, AuditoriaDeReservas, CodigoSeguimientoDto, DispositivoValidacion, ReservasDeRepuestos (+2 more)
+### Community 39 - "PuntoIOS.Domain.Pedidos"
+Cohesion: 0.04
+Nodes (17): SolicitarReparacionRequest, Program, PuntoIOS.Application.Features.Pedidos.Puertos, PuntoIOS.Application.Features.Pedidos, PuntoIOS.Application.Features.Pedidos.Carrito, PuntoIOS.Application.Features.Pedidos.CrearPedido, PuntoIOS.Api.Plazos, PuntoIOS.Api.CatalogoPublico (+9 more)
 
-### Community 39 - "PedidosHandlersTests.cs"
-Cohesion: 0.03
-Nodes (35): ConsultaPortalRequest, RespuestaPresupuestoPortalRequest, PuntoIOS.Application.Features.MiCuenta.ConsultarMisReparaciones, PuntoIOS.Application.Features.Identidad.ObtenerSesion, PuntoIOS.Application.Features.MiCuenta.ListarProvincias, PuntoIOS.Application.Features.Identidad.ListarCuentasCliente, PuntoIOS.Application.Features.MiCuenta, PuntoIOS.Domain.Cuentas (+27 more)
-
-### Community 40 - "next"
-Cohesion: 0.13
-Nodes (34): nextConfig, PanelPage(), IconoModulo(), NombreModulo, trazos, LinkAccesorios(), AvisoEmailSinVerificar(), enviar() (+26 more)
+### Community 40 - "vitest"
+Cohesion: 0.04
+Nodes (68): nextConfig, PanelPage(), IconoModulo(), NombreModulo, trazos, LinkAccesorios(), mocks, BotonSalir() (+60 more)
 
 ### Community 41 - "CajaYGastosHandlersTests"
-Cohesion: 0.18
-Nodes (8): AbrirCajaCommand, CerrarCajaCommand, RegistrarGastoCommand, RegistrarTransferenciaCommand, UsuarioFijo, CajaYGastosHandlersTests, Banco, Efectivo
+Cohesion: 0.21
+Nodes (8): AbrirCajaCommand, CerrarCajaCommand, RegistrarTransferenciaCommand, LocalFijo, LocalId, CajaYGastosHandlersTests, Banco, Efectivo
 
 ### Community 42 - "Theory"
-Cohesion: 0.05
-Nodes (11): EstadosDeCelular, AjustesDePresupuesto, ActualizadoEn, ActualizadoPorUsuarioId, Bloqueado, LocalId, ManoDeObraBase, MultiplicadorRepuesto (+3 more)
+Cohesion: 0.04
+Nodes (17): PageRequest, Page, PageSize, Skip, EstadosDeCelular, AjustesDePresupuesto, ActualizadoEn, ActualizadoPorUsuarioId (+9 more)
 
 ### Community 43 - "OrdenReparacion"
-Cohesion: 0.04
-Nodes (46): OrdenReparacion, ChecklistItems, ClienteId, ComponentesAfectados, CreadoEn, CreadoPorUsuarioId, DesbloqueoCifrado, DesbloqueoTipo (+38 more)
+Cohesion: 0.03
+Nodes (48): OrdenReparacion, ChecklistItems, ClienteId, ComponentesAfectados, CreadoEn, CreadoPorUsuarioId, DesbloqueoCifrado, DesbloqueoTipo (+40 more)
 
 ### Community 44 - "Cliente.Registrar"
 Cohesion: 0.31
 Nodes (3): ActualizarDispositivoCommand, CrearDispositivoCommand, DispositivoHandlersTests
 
+### Community 45 - "PuntoIOS.Domain.Notificaciones"
+Cohesion: 0.17
+Nodes (5): HoraDeLectura, PuntoIOS.Application.Features.Notificaciones.Puertos, PuntoIOS.Application.Features.Notificaciones.ConsultarNotificaciones, PuntoIOS.Application.Features.Notificaciones.MarcarLeidas, PuntoIOS.Domain.Notificaciones
+
 ### Community 46 - "FotoProducto"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (13): FotoProducto, CreadoEn, CreadoPorUsuarioId, EliminadaEn, EliminadaPorUsuarioId, EstaEliminada, Id, LocalId (+5 more)
 
 ### Community 47 - "RegistrarCompraHandler.RegistrarAsync"
-Cohesion: 0.13
-Nodes (6): AnularCompraCommand, CompraDto, ComprasErrores, ItemDeCompraDto, ItemSinStockParaAnularDto, FichaDeCompra
+Cohesion: 0.09
+Nodes (11): AnularCompraCommand, CompraDto, CompraResumenDto, ComprasErrores, ItemDeCompraDto, ItemDeCompraPedido, ItemSinStockParaAnularDto, ListarComprasQuery (+3 more)
 
 ### Community 48 - "PuntoIOS.Domain.Finanzas"
 Cohesion: 0.08
-Nodes (9): ArchivoCsv, EstadosDeCajaDiaria, PuntoIOS.Application.Features.Finanzas.Puertos, PuntoIOS.Application.Features.Finanzas.Consultar, PuntoIOS.Application.Features.Celulares.Reservas, PuntoIOS.Domain.Finanzas, PuntoIOS.Application.Features.Celulares.Ventas, PuntoIOS.UnitTests.Finanzas (+1 more)
+Nodes (12): ReservasDeCelulares, FichaDeCompra, EstadosDeCajaDiaria, PuntoIOS.Application.Features.Compras.ConsultarCompras, PuntoIOS.Application.Features.Finanzas.Puertos, PuntoIOS.Application.Features.Finanzas.Consultar, PuntoIOS.Application.Features.Celulares.Reservas, PuntoIOS.Api.Celulares (+4 more)
 
 ### Community 49 - "mostrador-page.tsx"
 Cohesion: 0.08
-Nodes (45): anularVenta(), buscarParaVender(), enlaceWhatsApp(), fechaYHoraDe(), formatoFechaHora, formatoHora, horaDe(), ItemDeVenta (+37 more)
+Nodes (44): anularVenta(), buscarParaVender(), enlaceWhatsApp(), fechaYHoraDe(), formatoFechaHora, formatoHora, horaDe(), ItemDeVenta (+36 more)
 
 ### Community 50 - "puntoios_application_common_results"
 Cohesion: 0.05
-Nodes (36): AjustesDePresupuestoRequest, NoRealizarRequest, TerminarRequest, EstadosDePresupuestoPortal, MotivosDeDevolucionDelPortal, CamposDelPerfil, AssemblyMarker, PuntoIOS.Application.Features.Reparaciones.CrearVersionPresupuesto (+28 more)
+Nodes (36): TipoDeAccesorioDto, ListarTiposDeAccesorioHandler, FiltrosDeEstadoDePedido, EstadosDeVentaDeMostrador, PuntoIOS.Application.Features.Reparaciones.CrearVersionPresupuesto, PuntoIOS.Application.Features.Reparaciones.ListarVersionesPresupuesto, PuntoIOS.Application.Features.Reparaciones.Puertos, PuntoIOS.Application.Features.Portal.ResponderPresupuesto (+28 more)
 
-### Community 52 - "5. Modelo de dominio (resumen)"
-Cohesion: 0.12
-Nodes (15): API, Cuenta de cliente (`/api/v1/mi-cuenta`, política `sesion-valida`, 404 `cuenta_inexistente` sin cuenta), Decisiones, Dominio (backend), Frontend, Fuera de alcance, Mi cuenta → pestaña "Compras", Panel (+7 more)
+### Community 51 - "Fact"
+Cohesion: 0.18
+Nodes (6): BuscarClientesHandler, ListarCuentasWebHandler, ObtenerCuentaWebHandler, VincularCuentaWebCommand, ObtenerClienteHandler, CuentasWebEnClientesTests
+
+### Community 52 - "S23.11 — Pago online de pedidos con Mercado Pago (Checkout Pro)"
+Cohesion: 0.08
+Nodes (23): PedidosWebController, Decisiones, Dominio (backend), Frontend, Fuera de alcance, Mi cuenta → pestaña "Compras", Panel, Permisos (nuevos, grupo "Pedidos") (+15 more)
 
 ### Community 53 - "PortalEndpointTests.cs"
-Cohesion: 0.09
-Nodes (12): RolesDeSistema, PuntoIOS.Infrastructure.Persistence, PuntoIOS.Api.Controllers, PuntoIOS.IntegrationTests, PuntoIOS.Application.Features.Compras, PuntoIOS.Application.Features.Accesorios.Stock, PuntoIOS.Application.Features.Accesorios, PuntoIOS.Application.Features.Identidad (+4 more)
+Cohesion: 0.07
+Nodes (25): Politicas, HistorialDeAuditoria, RolesDeSistema, PuntoIOS.Application.Features.Identidad.ListarCuentasCliente, PuntoIOS.Application.Features.Dispositivos.HistorialDispositivo, PuntoIOS.Application.Features.Portal.ConsultarPortal, PuntoIOS.Api.Controllers, PuntoIOS.IntegrationTests (+17 more)
 
 ### Community 54 - "equipo.ts"
 Cohesion: 0.06
-Nodes (68): Cada vez que se quiera usar, Configuración que esto requiere, Dirección del backend, Problemas conocidos, Usar Punto iOS desde internet con el backend en la PC, DatosParaMetadatos, datosParaMetadatos(), EquipoPublico (+60 more)
+Nodes (68): DatosParaMetadatos, datosParaMetadatos(), generateMetadata(), EquipoPublico, obtenerCatalogo(), obtenerEquipo(), RUTA_CATALOGO, urlDeFoto() (+60 more)
 
 ### Community 55 - "IClassFixture"
 Cohesion: 0.09
 Nodes (8): HealthEndpointTests, MigracionComprasYPermisosTests, MigracionCostoEnLineasDeVentaTests, MigracionCuentasDeClienteTests, MigracionFlujoSimplificadoTests, MigracionGestionDeRolesTests, MigracionPedidosWebYPlazoVencidoTests, SeguridadCuentasClienteTests
 
-### Community 56 - "puntoios_application_common_results"
-Cohesion: 0.06
-Nodes (24): TipoDeAccesorioDto, ListarTiposDeAccesorioHandler, FiltrosDeEstadoDePedido, LocalesDeSistema, EstadosDeVentaDeMostrador, PuntoIOS.Application.Features.Pedidos.Puertos, PuntoIOS.Application.Features.Finanzas, PuntoIOS.Application.Features.Reparaciones.VerDesbloqueo (+16 more)
+### Community 56 - "MiCuentaController.cs"
+Cohesion: 0.10
+Nodes (13): CamposDelPerfil, PuntoIOS.Application.Features.MiCuenta.ConsultarMisReparaciones, PuntoIOS.Application.Features.Identidad.ObtenerSesion, PuntoIOS.Application.Features.MiCuenta.ListarProvincias, PuntoIOS.Application.Features.MiCuenta, PuntoIOS.Domain.Cuentas, PuntoIOS.Application.Features.MiCuenta.ObtenerPerfil, PuntoIOS.Application.Features.MiCuenta.VincularReparaciones (+5 more)
 
 ### Community 57 - "finanzas-page.tsx"
-Cohesion: 0.06
-Nodes (47): FinanzasRoute(), descargarMovimientosCsv(), DiaDelResumen, MontosPorFuente, nombreDeArchivoDe(), obtenerResumenFinanciero(), ResumenFinanciero, Cuentas() (+39 more)
+Cohesion: 0.04
+Nodes (69): CompraRoute(), Detalle(), anularCompra(), Compra, CompraResumen, ESTADOS_DE_COMPRA, FiltrosCompras, formatearDia() (+61 more)
 
 ### Community 58 - "Guid"
 Cohesion: 0.04
-Nodes (28): AccesoriosController, CelularesController, ClientesController, ComprasController, ControlController, DispositivosController, FinanzasController, GastosYRetirosController (+20 more)
+Nodes (23): AccesoriosController, ClientesController, DispositivosController, FinanzasController, MeController, MostradorController, PedidosController, PortalController (+15 more)
 
 ### Community 59 - "usuarios-page.test.tsx"
 Cohesion: 0.14
 Nodes (13): cuentaAna, cuentaBeto, dueno, exEmpleado, GESTION, Handler, json(), me() (+5 more)
 
 ### Community 60 - "CatalogoPublicoController.Obtener"
-Cohesion: 0.15
+Cohesion: 0.16
 Nodes (9): CatalogoPublicoController, CelularPublicoDto, EstadoFisicoPublicoDto, ListarCatalogoPublicoHandler, ObtenerCelularPublicoHandler, ObtenerFotoPublicaHandler, CelularPublicado, ICatalogoPublicoRepositorio (+1 more)
 
 ### Community 61 - "MovimientoDeStock"
-Cohesion: 0.05
-Nodes (31): TiposDeMovimientoDeStock, MovimientoDeStock, Cantidad, CostoUnitario, Fecha, Id, LocalId, Motivo (+23 more)
+Cohesion: 0.06
+Nodes (25): TiposDeMovimientoDeStock, MovimientoDeStock, Cantidad, CostoUnitario, Fecha, Id, LocalId, Motivo (+17 more)
 
 ### Community 62 - "PedidoRepoEnMemoria"
 Cohesion: 0.03
-Nodes (48): CancelarPedidoRequest, CrearPedidoRequest, MiCuentaPedidosController, ArmadorDeCarrito, ConsultarCarritoPublicoHandler, FusionarCarritoHandler, ItemDeCarritoPedido, LineaDeCarrito (+40 more)
+Nodes (39): MiCuentaPedidosController, ArmadorDeCarrito, ConsultarCarritoPublicoHandler, ItemDeCarritoPedido, LineaDeCarrito, ObtenerCarritoHandler, ListarMisPedidosHandler, ObtenerMiPedidoHandler (+31 more)
 
 ### Community 63 - "MovimientoDeDinero"
-Cohesion: 0.11
-Nodes (16): MovimientoDeDinero, CajaId, Categoria, CreadoEn, CuentaId, Descripcion, EfectoSobreSaldo, Fecha (+8 more)
+Cohesion: 0.07
+Nodes (18): CsvDeMovimientos, MovimientoDeDinero, CajaId, Categoria, CreadoEn, CuentaId, Descripcion, EfectoSobreSaldo (+10 more)
 
 ### Community 64 - "HttpClient"
-Cohesion: 0.10
-Nodes (6): CrearVersionPresupuestoRequest, AccionesDeEstadoEndpointTests, AyudasOrdenes, NotificacionesEndpointTests, Personal, RepuestosDeReparacionEndpointTests
+Cohesion: 0.11
+Nodes (8): AjustesDePresupuestoRequest, CrearVersionPresupuestoRequest, NoRealizarRequest, TerminarRequest, AyudasOrdenes, NotificacionesEndpointTests, Personal, RepuestosDeReparacionEndpointTests
+
+### Community 65 - "ServiceCollectionExtensions.AddCasosDeUso"
+Cohesion: 0.02
+Nodes (15): ReservasYVentasCelularesController, TiendaPublicaController, CambiarAjustesDeReservasCommand, CambiarAjustesDeReservasHandler, CancelarReservaHandler, DecidirSenaHandler, ExtenderReservaHandler, ListarReservasHandler (+7 more)
 
 ### Community 67 - "CajaDiaria"
 Cohesion: 0.11
@@ -493,122 +518,122 @@ Nodes (17): AjusteDeCierre, CajaDiaria, AbiertaEn, AbiertaPorUsuarioId, CerradaE
 
 ### Community 68 - "DateTimeOffset"
 Cohesion: 0.03
-Nodes (31): InicialIdentidad, ClientesYLocales, AuditoriaYEdicionClientes, DispositivosDeClientes, CodigoSeguimientoClientes, OrdenesDeReparacion, ChecklistYFotosDeOrdenes, PermisoCambiarEstado (+23 more)
+Nodes (24): InicialIdentidad, ClientesYLocales, AuditoriaYEdicionClientes, DispositivosDeClientes, CodigoSeguimientoClientes, ChecklistYFotosDeOrdenes, PermisoCambiarEstado, DatosTecnicosDeOrden (+16 more)
 
 ### Community 69 - "CrearVersionPresupuestoHandlerTests"
 Cohesion: 0.33
 Nodes (3): CrearVersionPresupuestoCommand, ItemPresupuestoInput, CrearVersionPresupuestoHandlerTests
 
 ### Community 70 - "CatalogoPublicoEndpointTests"
-Cohesion: 0.10
-Nodes (8): CambiarEstadoCelularRequest, AjustesDeReservasRequest, ExtenderReservaRequest, Program, CatalogoPublicoEndpointTests, ReservasYVentasCelularesEndpointTests, TestApi, Servicios
+Cohesion: 0.15
+Nodes (7): CambiarEstadoCelularRequest, AjustesDeReservasRequest, ExtenderReservaRequest, VenderCelularRequest, ReservasYVentasCelularesEndpointTests, TestApi, Servicios
 
 ### Community 71 - "pedido-detalle.tsx"
-Cohesion: 0.04
-Nodes (58): PedidosRoute(), cambiarEstadoDePedido(), CANCELADO_POR, ClienteDePedido, CobroDePedido, DatosDeCambio, ENTREGAS, EstadoDestino (+50 more)
+Cohesion: 0.06
+Nodes (48): Detalle(), PedidoRoute(), cambiarEstadoDePedido(), CANCELADO_POR, ClienteDePedido, CobroDePedido, DatosDeCambio, ENTREGAS (+40 more)
 
 ### Community 72 - "pagina-carrito.tsx"
-Cohesion: 0.12
-Nodes (26): codigoDelError(), crearPedido(), sonda, Sonda(), useCarrito(), bloquea(), ConfirmacionDePedido(), DIRECCION (+18 more)
+Cohesion: 0.08
+Nodes (40): DatosParaMetadatos, formatearPrecio(), CarritoDto, crearPedido(), ItemCarritoDto, proyectarCarrito(), mocks, sonda (+32 more)
 
 ### Community 73 - "MiCuentaHandlersTests"
-Cohesion: 0.13
-Nodes (4): ActualizarPerfilCommand, VincularReparacionesCommand, ConsultarPortalCommand, MiCuentaHandlersTests
+Cohesion: 0.10
+Nodes (8): ActualizarPerfilCommand, ArchivoDeFotoDePerfil, ReglasDeFotoDePerfil, ConsultarPortalCommand, AlmacenEnMemoria, Archivos, Eliminados, MiCuentaHandlersTests
 
 ### Community 74 - "ReservaDeCelular"
-Cohesion: 0.07
+Cohesion: 0.06
 Nodes (24): DestinosDeSena, ReservaDeCelular, CanceladaEn, CanceladaPorUsuarioId, CelularId, ClienteId, ConvertidaEn, CreadaEn (+16 more)
 
 ### Community 75 - "CelularesHandlersTests"
-Cohesion: 0.13
-Nodes (3): CambiarEstadoCelularCommand, CelularDuplicadoDto, CelularesHandlersTests
+Cohesion: 0.20
+Nodes (4): CambiarEstadoCelularCommand, CrearCelularCommand, CelularesHandlersTests, UsuarioFijo
 
 ### Community 76 - "FakeControlRepositorio"
-Cohesion: 0.07
-Nodes (38): ListarConsumosControlHandler, ConsumoRepuestoDto, EstadoCantidadDto, ListarConsumosControlQuery, ListarMovimientosControlQuery, MovimientoStockControlDto, PromedioReparacionDto, TableroControlDto (+30 more)
+Cohesion: 0.06
+Nodes (40): ControlController, ListarConsumosControlHandler, ConsumoRepuestoDto, EstadoCantidadDto, ListarConsumosControlQuery, ListarMovimientosControlQuery, MovimientoStockControlDto, PromedioReparacionDto (+32 more)
 
 ### Community 77 - "Error"
-Cohesion: 0.07
-Nodes (14): AccesoPorTipo, AccionSobreProducto, Gestionar, MoverStock, Ver, SeccionDeProductos, Accesorios, Repuestos (+6 more)
+Cohesion: 0.06
+Nodes (11): AccesoPorTipo, AccionSobreProducto, Gestionar, MoverStock, Ver, FichaDeProducto, AccesorioValidacion, ReservasDeRepuestos (+3 more)
 
-### Community 78 - "ProductoTests"
-Cohesion: 0.14
-Nodes (6): DisponibilidadDeAccesorio, EstadosDeProducto, MaquinaDeEstadosDeProducto, TiposDeAccesorio, ProductoTests, S29a — Repuestos como tipo de producto ✅
+### Community 78 - "VariantePublicaDto"
+Cohesion: 0.15
+Nodes (8): VariantePublicaDto, DisponibilidadDeAccesorio, EstadosDeProducto, MaquinaDeEstadosDeProducto, API, Cuenta de cliente (`/api/v1/mi-cuenta`, política `sesion-valida`, 404 `cuenta_inexistente` sin cuenta), Panel (`/api/v1/pedidos`), Tienda pública (sin sesión)
 
 ### Community 79 - "List"
 Cohesion: 0.16
-Nodes (5): ActualizarVarianteRequest, AgregarVarianteRequest, ProductoRequest, AccesoriosEndpointTests, TiendaPublicaEndpointTests
+Nodes (6): ActualizarVarianteRequest, AgregarVarianteRequest, ProductoRequest, ReordenarFotosProductoRequest, AccesoriosEndpointTests, TiendaPublicaEndpointTests
 
 ### Community 80 - "Proveedor"
-Cohesion: 0.12
-Nodes (11): Proveedor, Activo, CreadoEn, CreadoPorUsuarioId, Id, LocalId, Nombre, NombreNormalizado (+3 more)
+Cohesion: 0.07
+Nodes (23): BuscarProveedoresHandler, ActualizarProveedorCommand, ListarProveedoresHandler, ListarProveedoresQuery, ObtenerProveedorHandler, ProveedorDto, IProveedorRepositorio, Proveedor (+15 more)
 
 ### Community 81 - "Dispositivo.Registrar"
 Cohesion: 0.09
-Nodes (19): PedidosWebController, SolicitarReparacionRequest, PedidoWebDto, SolicitarReparacionWebCommand, SolicitarReparacionWebHandler, Dispositivo, Almacenamiento, ClienteId (+11 more)
+Nodes (17): DispositivoValidacion, ListarDispositivosHandler, IDispositivoRepositorio, Dispositivo, Almacenamiento, ClienteId, Color, CreadoEn (+9 more)
 
 ### Community 82 - "Session state (auto-saved — last known reality)"
 Cohesion: 0.40
 Nodes (4): Recent commits, Resume, Session state (auto-saved — last known reality), Uncommitted changes
 
-### Community 84 - "vitest"
-Cohesion: 0.04
-Nodes (45): mocks, mocks, mocks, validos, json(), me, mocks, pagina() (+37 more)
+### Community 84 - "celulares-page-reservas.test.tsx"
+Cohesion: 0.38
+Nodes (5): json(), me, mocks, pagina(), stubApi()
 
 ### Community 85 - "Fact"
 Cohesion: 0.05
-Nodes (18): ActualizarClienteRequest, ActualizarRolRequest, ActualizarUsuarioRequest, CrearUsuarioDesdeCuentaRequest, RegistrarUsuarioRequest, CuentaClienteDto, ClientesEndpointTests, ControlEndpointTests (+10 more)
+Nodes (17): ActualizarClienteRequest, ActualizarRolRequest, ActualizarUsuarioRequest, CrearUsuarioDesdeCuentaRequest, RegistrarUsuarioRequest, CuentaClienteDto, UsuarioActualDto, AccionesDeEstadoEndpointTests (+9 more)
 
 ### Community 86 - "CompraAProveedor"
 Cohesion: 0.08
 Nodes (20): CompraAProveedor, AnuladaEn, AnuladaPorUsuarioId, CantidadDeUnidades, Comprobante, EstaAnulada, Estado, Fecha (+12 more)
 
 ### Community 88 - "DependencyInjection.AddInfrastructure"
-Cohesion: 0.05
-Nodes (12): FormatoDeImagen, IAlmacenDeArchivos, ArchivoDeFotoCelular, ListarComprasHandler, ObtenerCompraHandler, ArchivoDeFotoDePerfil, ObtenerFotoDePerfilHandler, ArchivoDeFoto (+4 more)
+Cohesion: 0.07
+Nodes (5): ComprasController, ListarComprasHandler, ObtenerCompraHandler, RegistrarCompraHandler, DependencyInjection
 
 ### Community 91 - "TestApi"
-Cohesion: 0.24
-Nodes (4): CarritoRequest, ItemDeCarritoRequest, CambiarEstadoPedidoRequest, PedidosEndpointTests
+Cohesion: 0.21
+Nodes (5): CancelarPedidoRequest, CarritoRequest, ItemDeCarritoRequest, CambiarEstadoPedidoRequest, PedidosEndpointTests
 
-### Community 92 - "notificaciones-page.tsx"
-Cohesion: 0.10
-Nodes (40): useAuth(), RequireAuth(), mocks, contarNoLeidas(), enlaceSeguro(), formatearHoraRelativa(), listarNotificaciones(), marcarLeida() (+32 more)
+### Community 92 - "CerrarCajaHandler.CerrarAsync"
+Cohesion: 0.11
+Nodes (9): CajaController, CajaActualDto, CajaDiariaDto, ListarCajasHandler, ObtenerCajaActualHandler, ICajaRepositorio, TotalesDeCaja, CajaRepositorio (+1 more)
 
 ### Community 94 - "AyudasCompras.ProductoConVarianteAsync"
 Cohesion: 0.06
-Nodes (33): CambiarEstadoProductoRequest, RegistrarMovimientoRequest, AbrirCajaRequest, CerrarCajaRequest, AgregarGastoRequest, CambiarCostoCompraRequest, AnularCompraRequest, ItemDeCompraRequest (+25 more)
+Nodes (35): CambiarEstadoProductoRequest, RegistrarMovimientoRequest, AbrirCajaRequest, CerrarCajaRequest, AgregarGastoRequest, CambiarCostoCompraRequest, CrearCelularRequest, AnularCompraRequest (+27 more)
 
 ### Community 95 - "FotoCelular"
 Cohesion: 0.10
 Nodes (13): FotoCelular, CelularId, CreadoEn, CreadoPorUsuarioId, EliminadaEn, EliminadaPorUsuarioId, EstaEliminada, Id (+5 more)
 
-### Community 96 - "use-remote-checks.ts"
-Cohesion: 0.17
-Nodes (14): EstadoPage(), metadata, REMOTE_CHECKS, RemoteCheckId, Row, RowState, StatusBoard(), subscribeToConnection() (+6 more)
+### Community 96 - "dispositivo-form.tsx"
+Cohesion: 0.10
+Nodes (23): actualizarDispositivo(), crearDispositivo(), DatosDispositivo, Dispositivo, EdicionDispositivo, listarDispositivos(), NuevoDispositivo, revelarImei() (+15 more)
 
 ### Community 97 - "RolRepositorioEnMemoria"
-Cohesion: 0.07
-Nodes (19): Usuario, Activo, CreadoEn, Email, FirebaseUid, Id, Nombre, Rol (+11 more)
+Cohesion: 0.13
+Nodes (10): RolConfiguration, Roles, RolRepositorioEnMemoria, CantidadesDeUsuarios, FallaPorConcurrencia, FallaPorNombreDuplicado, Guardados, Roles (+2 more)
 
 ### Community 98 - "roles-page.tsx"
-Cohesion: 0.07
-Nodes (41): RolesRoute(), nombreDePermiso(), NOMBRES_DE_PERMISO, actualizarRol(), cantidadUsuariosDe(), crearRol(), DatosActualizacionRol, DatosRol (+33 more)
+Cohesion: 0.08
+Nodes (38): nombreDePermiso(), NOMBRES_DE_PERMISO, actualizarRol(), cantidadUsuariosDe(), crearRol(), DatosActualizacionRol, DatosRol, eliminarRol() (+30 more)
 
 ### Community 99 - "Producto"
-Cohesion: 0.11
-Nodes (16): DatosDeProducto, Producto, CreadoEn, CreadoPorUsuarioId, Descripcion, EsEditable, Estado, EsUniversal (+8 more)
-
-### Community 100 - "proveedores-page.tsx"
 Cohesion: 0.09
-Nodes (38): buscar(), buscar(), Pagina, buscar(), actualizarProveedor(), buscarProveedores(), crearProveedor(), darDeAltaProveedor() (+30 more)
+Nodes (20): VarianteConProducto, TiposDeAccesorio, DatosDeProducto, Producto, CreadoEn, CreadoPorUsuarioId, Descripcion, EsEditable (+12 more)
+
+### Community 100 - "usePuedeGuardar"
+Cohesion: 0.06
+Nodes (63): ProveedoresRoute(), CelularForm(), DialogoFormulario(), actualizarProveedor(), buscarProveedores(), crearProveedor(), darDeAltaProveedor(), darDeBajaProveedor() (+55 more)
 
 ### Community 101 - "mi-cuenta.test.tsx"
-Cohesion: 0.12
-Nodes (15): MENSAJE_FOTO_INVALIDA, MENSAJE_FOTO_MUY_GRANDE, crearObjectURL, json(), Manejador, mocks, perfilBase, portal (+7 more)
+Cohesion: 0.11
+Nodes (16): MENSAJE_FOTO_INVALIDA, MENSAJE_FOTO_MUY_GRANDE, crearObjectURL, json(), Manejador, mocks, perfilBase, portal (+8 more)
 
 ### Community 102 - "MotivoDeDescarteWeb"
-Cohesion: 0.31
+Cohesion: 0.36
 Nodes (5): BitacoraDePedidosWebConLogger, IBitacoraDePedidosWeb, MotivoDeDescarteWeb, MuyRapido, SitioWeb
 
 ### Community 103 - "PedidoDeTienda"
@@ -616,8 +641,8 @@ Cohesion: 0.06
 Nodes (31): ItemDePedido, PedidoDeTienda, CanceladoEn, CanceladoPor, CanceladoPorUsuarioId, CantidadDeUnidades, ClienteId, CreadoEn (+23 more)
 
 ### Community 104 - "react"
-Cohesion: 0.05
-Nodes (54): Detalle(), EquipoPage(), generateMetadata(), METADATOS_GENERICOS, VIDA_SIN_DATOS, body, display, metadata (+46 more)
+Cohesion: 0.07
+Nodes (44): Detalle(), EquipoPage(), METADATOS_GENERICOS, VIDA_SIN_DATOS, metadata, MiCuentaPage(), CatalogoPage(), metadata (+36 more)
 
 ### Community 105 - "CrearClienteHandlerTests"
 Cohesion: 0.35
@@ -628,56 +653,52 @@ Cohesion: 0.07
 Nodes (34): defaults, name, runs-on, steps, timeout-minutes, concurrency, cancel-in-progress, group (+26 more)
 
 ### Community 107 - "RequirePersonal"
-Cohesion: 0.07
-Nodes (30): Backend, Etapa A — S23.6 Separar clientes y personal, Frontend, Pruebas mínimas, AccesorioRoute(), Detalle(), AccesoriosRoute(), CajaRoute() (+22 more)
+Cohesion: 0.03
+Nodes (91): Desvíos y decisiones tomadas, Etapa A — S23.6 Separar clientes y personal, Backend, Etapa A — S23.6 Separar clientes y personal, Frontend, Pruebas mínimas, 3bis. Cuentas de cliente (Fase 8c, S23.6), AccesorioRoute() (+83 more)
 
 ### Community 108 - "AyudasPortal.CrearClienteAsync"
-Cohesion: 0.11
-Nodes (12): EntregarOrdenRequest, RecibirEquipoRequest, ResponderPresupuestoRequest, PortalDto, ConcurrenciaDeOrdenesEndpointTests, EliminarPresupuestoEndpointTests, AyudasPortal, PortalEndpointTests (+4 more)
+Cohesion: 0.12
+Nodes (11): EntregarOrdenRequest, RecibirEquipoRequest, PortalDto, ConcurrenciaDeOrdenesEndpointTests, EliminarPresupuestoEndpointTests, AyudasPortal, PortalEndpointTests, PortalLimitesEndpointTests (+3 more)
 
 ### Community 109 - "NotificacionRepoEnMemoria"
-Cohesion: 0.09
-Nodes (14): NotificacionesController, ContarNotificacionesNoLeidasHandler, ListarNotificacionesHandler, HoraDeLectura, MarcarTodasLeidasHandler, NotificacionDto, NotificacionesMarcadasDto, NotificacionesNoLeidasDto (+6 more)
+Cohesion: 0.07
+Nodes (25): NotificacionesController, ContarNotificacionesNoLeidasHandler, ListarNotificacionesHandler, MarcarNotificacionLeidaHandler, MarcarTodasLeidasHandler, NotificacionDto, NotificacionesMarcadasDto, NotificacionesNoLeidasDto (+17 more)
 
 ### Community 110 - "carrito/api.ts"
-Cohesion: 0.08
-Nodes (36): API, Configuración (sección `MercadoPago`, por variables de entorno en `.env`, nunca en el repositorio), Decisiones del dueño, Dominio, Frontend, Pasos del dueño (fuera del código), Pruebas mínimas, Puerto y adaptador (+28 more)
+Cohesion: 0.12
+Nodes (26): ChipDeEstado(), descripcionDeEstado(), DetalleDeCompra(), cancelar(), EstadoDetalle, EstadoLista, fecha(), formatoFecha (+18 more)
 
 ### Community 112 - "PuntoIosDbContext"
-Cohesion: 0.05
-Nodes (36): InicializadorBaseDeDatos, PuntoIosDbContext, AjustesPresupuesto, Auditoria, CajasDiarias, CelularesEnVenta, Clientes, Compras (+28 more)
-
-### Community 113 - "OrdenReparacion.Recibir"
-Cohesion: 0.19
-Nodes (5): CambiarEstadoOrdenCommand, ChecklistIngreso, ItemChecklist, ItemsDeChecklist, CambiarEstadoOrdenHandlerTests
+Cohesion: 0.04
+Nodes (38): DesignTimeDbContextFactory, LocalUnico, LocalId, PuntoIosDbContext, AjustesPresupuesto, Auditoria, CajasDiarias, CelularesEnVenta (+30 more)
 
 ### Community 114 - "BackLink"
-Cohesion: 0.07
-Nodes (44): R2 ? Redise?o visual Control del taller (17 dic 2026), Diseño, Fuera de alcance, Por qué, R2 — Rediseño de Control del taller (/control), BackLink(), COLOR_ESTADO, ConsumoRepuesto (+36 more)
+Cohesion: 0.09
+Nodes (38): R2 ? Redise?o visual Control del taller (17 dic 2026), ControlRoute(), COLOR_ESTADO, ConsumoRepuesto, esMovimientoSuma(), EstadoCantidad, ESTADOS, formatearFecha() (+30 more)
 
 ### Community 115 - "CostosCelularHandlersTests"
-Cohesion: 0.24
-Nodes (8): ActualizarCelularCommand, DatosCelularPedido, ListarCelularesHandler, AgregarGastoCommand, CambiarCostoCompraCommand, CrearCelularCommand, CostosCelularHandlersTests, UsuarioConPermisos
+Cohesion: 0.26
+Nodes (6): ActualizarCelularCommand, DatosCelularPedido, AgregarGastoCommand, CambiarCostoCompraCommand, CostosCelularHandlersTests, UsuarioConPermisos
 
 ### Community 116 - "AccesoriosHandlersTests"
-Cohesion: 0.20
-Nodes (8): DatosProductoPedido, ActualizarProductoCommand, CambiarEstadoProductoCommand, ActualizarVarianteCommand, AgregarVarianteCommand, AccesoriosHandlersTests, LocalFijo, LocalId
+Cohesion: 0.19
+Nodes (6): DatosProductoPedido, ActualizarProductoCommand, CambiarEstadoProductoCommand, ActualizarVarianteCommand, AgregarVarianteCommand, AccesoriosHandlersTests
 
-### Community 117 - "VersionDePresupuesto"
-Cohesion: 0.09
-Nodes (18): VersionDePresupuesto, CreadoEn, CreadoPorUsuarioId, EliminadaEn, EliminadaPorUsuarioId, EnviadaEn, EnviadaPorUsuarioId, EstaEliminada (+10 more)
+### Community 117 - "Cliente"
+Cohesion: 0.10
+Nodes (19): Cliente, AnuladaEn, AnuladaPorUsuarioId, Apellido, CodigoSeguimientoCifrado, CodigoSeguimientoGeneradoEn, CodigoSeguimientoHuella, CreadoEn (+11 more)
 
 ### Community 118 - "S23.4/S23.5 — Reporte de ejecución: Pedido web y plazo vencido (Fase 8b)"
 Cohesion: 0.20
 Nodes (9): Alcance implementado, Archivos principales, Decisiones y desvíos, Preguntas abiertas, Pruebas ejecutadas (resultados reales), Resultado, S23.4/S23.5 — Reporte de ejecución: Pedido web y plazo vencido (Fase 8b), S23.4 — Solicitud de reparación desde la web (+1 more)
 
 ### Community 119 - "CuentaCliente"
-Cohesion: 0.08
-Nodes (20): CuentaCliente, Apellido, ClienteId, CreadaEn, Email, EmailVerificado, EstaVinculada, FirebaseUid (+12 more)
+Cohesion: 0.07
+Nodes (22): CuentaCliente, Apellido, ClienteId, CreadaEn, Email, EmailVerificado, EstaVinculada, FirebaseUid (+14 more)
 
 ### Community 120 - "VentaDeCelular"
 Cohesion: 0.10
-Nodes (17): VentaDeCelular, CelularId, ClienteId, CostoTotalSnapshot, GananciaSnapshot, Garantia, GarantiaDias, GarantiaVenceEn (+9 more)
+Nodes (18): VentaDeCelular, CelularId, ClienteId, CostoTotalSnapshot, GananciaSnapshot, Garantia, GarantiaDias, GarantiaVenceEn (+10 more)
 
 ### Community 121 - "PedidosHandlersTests"
 Cohesion: 0.21
@@ -692,48 +713,56 @@ Cohesion: 0.19
 Nodes (13): json(), me(), mocks, montoEnPantalla(), orden, PERMISOS_ESTADO, stubApi(), stubCambioDeEstado() (+5 more)
 
 ### Community 126 - "login-form.tsx"
-Cohesion: 0.07
-Nodes (37): 3bis. Cuentas de cliente (Fase 8c, S23.6), FormularioIngreso(), IngresarPage(), Parametros, OjoAbierto(), OjoCerrado(), PasswordInput(), Props (+29 more)
+Cohesion: 0.12
+Nodes (22): OjoAbierto(), OjoCerrado(), PasswordInput(), Props, describeAuthError(), destinoAlIngresar(), LoginForm(), onGoogle() (+14 more)
 
 ### Community 127 - "ReservasYVentasHandlersTests"
-Cohesion: 0.19
-Nodes (5): CancelarReservaCommand, ExtenderReservaCommand, ReservarCelularCommand, VenderCelularCommand, ReservasYVentasHandlersTests
+Cohesion: 0.18
+Nodes (6): CancelarReservaCommand, DecidirSenaCommand, ExtenderReservaCommand, ReservarCelularCommand, VenderCelularCommand, ReservasYVentasHandlersTests
 
 ### Community 128 - "CelularEnVenta"
-Cohesion: 0.05
-Nodes (33): CelularEnVenta, Accesorios, AdmiteCambiosDeCostos, Almacenamiento, Color, CostoCompra, CreadoEn, CreadoPorUsuarioId (+25 more)
+Cohesion: 0.07
+Nodes (22): CelularDuplicadoDto, CelularEnVenta, Accesorios, AdmiteCambiosDeCostos, Almacenamiento, Color, CostoCompra, CreadoEn (+14 more)
 
 ### Community 129 - "PuntoIOS.Domain.Celulares"
 Cohesion: 0.06
-Nodes (22): FiltrosDeReservas, ResumenDeVentasDto, TotalPorMetodoDto, EstadosDeReserva, PuntoIOS.UnitTests.Control, PuntoIOS.Application.Features.CatalogoPublico.Puertos, PuntoIOS.Application.Features.Control.Consumos, PuntoIOS.Application.Features.Control (+14 more)
+Nodes (19): EstadosDeReserva, LocalesDeSistema, PuntoIOS.UnitTests.Control, PuntoIOS.Application.Features.CatalogoPublico.Puertos, PuntoIOS.Application.Features.Control.Consumos, PuntoIOS.Application.Features.Control, PuntoIOS.Application.Features.Control.Puertos, PuntoIOS.Application.Features.Celulares.CrearCelular (+11 more)
 
 ### Community 130 - "TimeProvider"
 Cohesion: 0.06
-Nodes (95): ActualizarProductoHandler, CambiarEstadoProductoHandler, ObtenerProductoHandler, CrearProductoHandler, AgregarFotoProductoHandler, EliminarFotoProductoHandler, ListarFotosProductoHandler, ObtenerFotoProductoHandler (+87 more)
+Nodes (100): CelularesController, ActualizarProductoHandler, CambiarEstadoProductoHandler, ObtenerProductoHandler, CrearProductoHandler, AgregarFotoProductoHandler, EliminarFotoProductoHandler, ListarFotosProductoHandler (+92 more)
 
 ### Community 131 - "ControlDeIntentosTests"
-Cohesion: 0.06
-Nodes (27): PostgresReadyCheck, PortalOptions, ConsultasPorMinutoPorCodigo, ConsultasPorMinutoPorIp, IntentosInvalidosParaBloquear, DecisionDelControl, Permitir, IControlDeIntentosDelPortal (+19 more)
+Cohesion: 0.15
+Nodes (9): PortalOptions, ConsultasPorMinutoPorCodigo, ConsultasPorMinutoPorIp, IntentosInvalidosParaBloquear, ControlDeIntentosEnMemoria, EntradasEnMemoria, Entrada, Descartada (+1 more)
 
-### Community 132 - "ActualizarDatosTecnicosHandlerTests"
-Cohesion: 0.28
-Nodes (4): ActualizarDatosTecnicosCommand, AuditoriaRepoEnMemoria, Registros, ActualizarDatosTecnicosHandlerTests
+### Community 132 - "ClienteRepoEnMemoria"
+Cohesion: 0.13
+Nodes (10): ActualizarDatosTecnicosCommand, ClienteRepoEnMemoria, Bloqueos, Clientes, Guardados, DispositivoRepoEnMemoria, Dispositivos, Guardados (+2 more)
 
-### Community 133 - "VentaResumenDto"
-Cohesion: 0.62
-Nodes (6): ClienteDeCelularDto, ReservaDto, ReservaResumenDto, VentaDto, VentaResumenDto, API (`/api/v1/celulares`)
+### Community 133 - "DateOnly"
+Cohesion: 0.07
+Nodes (16): ClienteDeCelularDto, ReservaDto, ReservaResumenDto, VentaDto, VentaResumenDto, ControlErrores, ArchivoCsv, ExportarMovimientosHandler (+8 more)
 
 ### Community 134 - "PuntoIOS.Domain.Clientes"
-Cohesion: 0.07
-Nodes (20): ValidadorDeRol, PuntoIOS.Application.Common.Results, PuntoIOS.Application.Features.Clientes.Puertos, PuntoIOS.Application.Features.Clientes.ActualizarCliente, PuntoIOS.Application.Features.Clientes.BuscarClientes, PuntoIOS.Application.Features.Dispositivos.HistorialDispositivo, PuntoIOS.UnitTests.Identidad, PuntoIOS.Application.Features.Dispositivos.CrearDispositivo (+12 more)
+Cohesion: 0.05
+Nodes (34): CrearRolRequest, ValidadorDeRol, OpcionesOrden, OrdenCuentasCliente, PuntoIOS.Application.Common.Results, PuntoIOS.Application.Features.Clientes.Puertos, PuntoIOS.Application.Features.Clientes.ActualizarCliente, PuntoIOS.Application.Features.Clientes.BuscarClientes (+26 more)
 
 ### Community 135 - "Usuario.Registrar"
-Cohesion: 0.20
-Nodes (7): ActualizarUsuarioCommand, EliminarUsuarioCommand, EliminarUsuarioHandler, RegistrarUsuarioCommand, EliminarUsuarioHandlerTests, GestionDeUsuariosTests, UsuarioActualFijo
+Cohesion: 0.30
+Nodes (4): ActualizarUsuarioCommand, RegistrarUsuarioCommand, GestionDeUsuariosTests, UsuarioActualFijo
 
-### Community 137 - "MiCuentaController"
-Cohesion: 0.26
-Nodes (4): MiCuentaController, ObtenerPerfilHandler, PerfilDto, ResponderPresupuestoDesdeCuentaCommand
+### Community 136 - "CostosDeCelularTests"
+Cohesion: 0.11
+Nodes (10): GastoReacondicionamiento, CelularId, Concepto, CreadoEn, CreadoPorUsuarioId, Id, LocalId, Monto (+2 more)
+
+### Community 137 - "Resultado"
+Cohesion: 0.05
+Nodes (20): MiCuentaController, FormatoDeImagen, IAlmacenDeArchivos, ArchivoDeFotoProducto, ArchivoDeFotoCelular, ICuentaClienteRepositorio, ActualizarPerfilHandler, CuentaDelCliente (+12 more)
+
+### Community 139 - "Fase 8 — Celulares y catálogo"
+Cohesion: 0.09
+Nodes (9): ILocalActual, LocalId, CelularesEnVenta, CostosDeCelular, EstadoFisicoSellado, FotosOrdenablesYQuitarFotosDeOrden, PuntoIOS.Application.Common.Multilocal, Dominio (+1 more)
 
 ### Community 140 - "VentaDeMostrador"
 Cohesion: 0.07
@@ -744,8 +773,8 @@ Cohesion: 0.50
 Nodes (3): Permiso, Codigo, Descripcion
 
 ### Community 142 - "3. Fases"
-Cohesion: 0.09
-Nodes (18): CobroYGarantiaDeEntrega, 1. Ciclo de cada slice, 2. Hitos de uso real, 3. Fases, 4. Flujos E2E mínimos (Playwright), 5. Definition of Done, 6. Estrategia Git, Fase 10 — Accesorios, repuestos e inventario (+10 more)
+Cohesion: 0.07
+Nodes (22): NotificacionesInternas, RolesGestionYAdmin2, 1. Ciclo de cada slice, 2. Hitos de uso real, 3. Fases, 4. Flujos E2E mínimos (Playwright), 5. Definition of Done, 6. Estrategia Git (+14 more)
 
 ### Community 143 - "Encargo para OpenCode — S23.3 Portal del cliente (Fase 8b)"
 Cohesion: 0.22
@@ -755,160 +784,176 @@ Nodes (8): Al terminar, Backend, Contexto que tenés que leer primero, Encargo p
 Cohesion: 0.13
 Nodes (14): Alcance implementado, Archivos cambiados, Backend, Backend, Campos nuevos del DTO público, Desvíos del plan, Documentación / herramientas, Frontend (+6 more)
 
-### Community 145 - "TipoError"
-Cohesion: 0.22
-Nodes (7): TipoError, Conflicto, DemasiadasSolicitudes, EntidadNoProcesable, NoEncontrado, Prohibido, Validacion
+### Community 145 - "boton-instalar.tsx"
+Cohesion: 0.14
+Nodes (12): react-dom@19.3.0, BotonInstalar(), DialogoInstalar(), Equipo, equipoDelNavegador(), IconoCompartir(), IconoMenu(), PasosInstalacion() (+4 more)
 
-### Community 146 - "roles-page.test.tsx"
-Cohesion: 0.06
-Nodes (22): FirebaseClaims, HttpContextCurrentUserAccessor, UsuarioLocalClaims, CurrentUser, ICurrentUserAccessor, ObtenerUsuarioActualHandler, FakeAccessor, ObtenerUsuarioActualHandlerTests (+14 more)
+### Community 146 - "CurrentUser"
+Cohesion: 0.53
+Nodes (4): CurrentUser, ObtenerUsuarioActualHandler, FakeAccessor, ObtenerUsuarioActualHandlerTests
+
+### Community 147 - "RegistrarVentaDeMostradorHandler.RegistrarAsync"
+Cohesion: 0.15
+Nodes (3): RegistrarVentaDeMostradorCommand, ErroresDeMostrador, ItemSinStockDto
 
 ### Community 148 - "9. Finanzas"
-Cohesion: 0.10
-Nodes (20): CategoriasDeGasto, CategoriasDeMovimientoDeDinero, CuentasDeDineroPorDefecto, ADR-0002 — Ventas, ganancias y flujo de caja sin doble conteo (F11, S33), Cada fuente y su costo (modelo real al 19 dic 2026, con el costo en las líneas de mostrador y pedidos web), Consecuencias, Contexto, Decisión (+12 more)
+Cohesion: 0.07
+Nodes (23): CategoriasDeGasto, CategoriasDeMovimientoDeDinero, CuentasDeDineroPorDefecto, S31FinanzasCuentasYMovimientos, CostoEnLineasDeVenta, ADR-0002 — Ventas, ganancias y flujo de caja sin doble conteo (F11, S33), Cada fuente y su costo (modelo real al 19 dic 2026, con el costo en las líneas de mostrador y pedidos web), Consecuencias (+15 more)
 
 ### Community 149 - "RegistroAuditoria"
 Cohesion: 0.13
-Nodes (13): AccionesAuditadas, EntidadesAuditadas, RegistroAuditoria, Accion, Cambios, Entidad, EntidadId, Fecha (+5 more)
+Nodes (13): AuditoriaDeReservas, AccionesAuditadas, EntidadesAuditadas, RegistroAuditoria, Accion, Cambios, Entidad, EntidadId (+5 more)
 
-### Community 150 - "ItemDePresupuesto"
+### Community 150 - "VersionDePresupuesto"
+Cohesion: 0.06
+Nodes (26): ItemDePresupuesto, TiposDeItemPresupuesto, VersionDePresupuesto, CreadoEn, CreadoPorUsuarioId, EliminadaEn, EliminadaPorUsuarioId, EnviadaEn (+18 more)
+
+### Community 152 - "DecisionDelControl"
 Cohesion: 0.14
-Nodes (7): ItemDePresupuesto, TiposDeItemPresupuesto, VersionDePresupuestoTests, ItemsInvalidos, ManoDeObraConDatosDeRepuesto, RepuestosInvalidos, RespuestaDePresupuestoTests
-
-### Community 152 - "Cliente"
-Cohesion: 0.17
-Nodes (7): DesbloqueoDto, ClienteRepoEnMemoria, Bloqueos, Clientes, Guardados, RecibirEquipoHandlerTests, Invalidos
+Nodes (11): DecisionDelControl, Permitir, IControlDeIntentosDelPortal, MotivoDeRechazo, Bloqueado, Cupo, Formato, Inexistente (+3 more)
 
 ### Community 154 - "RelojFijo"
-Cohesion: 0.18
-Nodes (4): DirectorioFijo, RelojFijo, Ahora, NotificacionesEnHandlersTests
+Cohesion: 0.10
+Nodes (5): DirectorioFijo, RelojFijo, Ahora, NotificacionesEnHandlersTests, ChecklistYFotosTests
 
-### Community 155 - "campana-notificaciones.test.tsx"
-Cohesion: 0.11
-Nodes (15): ahora, json(), leida, Llamada, mocks, noLeida, pagina(), stubApi() (+7 more)
+### Community 155 - "instalacion.tsx"
+Cohesion: 0.20
+Nodes (17): alInstalar(), alPoderInstalar(), avisar(), EstadoInstalacion, estaEnModoApp(), EventoInstalacion, InstalacionContext, InstalacionProvider() (+9 more)
 
 ### Community 156 - "CrearClienteRequest"
-Cohesion: 0.17
-Nodes (8): CrearClienteRequest, EquipoNuevoRequest, VincularCuentaWebRequest, ActualizarDispositivoRequest, CrearDispositivoRequest, ImeiDto, CuentasWebEnClientesEndpointTests, DispositivosEndpointTests
+Cohesion: 0.25
+Nodes (5): VincularCuentaWebRequest, ClienteDto, CuentasWebEnClientesEndpointTests, SeguimientoClienteEndpointTests, Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)
 
 ### Community 159 - "FotoOrden"
 Cohesion: 0.12
 Nodes (12): FotoOrden, CreadoEn, CreadoPorUsuarioId, EliminadaEn, EliminadaPorUsuarioId, EstaEliminada, Id, LocalId (+4 more)
 
 ### Community 160 - "finanzas/api.ts"
-Cohesion: 0.06
-Nodes (77): ADR-0002, CampoMonto(), formatoCampo, parsearMonto(), hoyEnArgentina(), abrirCaja(), AdvertenciaDelResumen, anularEgreso() (+69 more)
+Cohesion: 0.03
+Nodes (125): ADR-0002, CajaRoute(), CampoMonto(), formatoCampo, montoParaCampo(), parsearMonto(), costoPromedio(), hoyEnArgentina() (+117 more)
 
 ### Community 161 - "Task"
-Cohesion: 0.05
-Nodes (24): MovimientoDto, FiltroDeProductos, HistorialDeAuditoria, RegistroHistorialDto, FiltroDeCelulares, ReservaConCelular, VentaConCelular, ListarVentasHandler (+16 more)
+Cohesion: 0.04
+Nodes (25): MovimientoDto, FiltroDeProductos, RegistroHistorialDto, FiltroDeCelulares, ReservaConCelular, VentaConCelular, ListarVentasQuery, CuentaWebDto (+17 more)
 
 ### Community 166 - "ClienteRepoEnMemoria"
 Cohesion: 0.17
-Nodes (6): DispositivoRepoEnMemoria, Dispositivos, Guardados, OrdenesDePrueba, PlazosVencidosTests, EnviarPresupuestoHandlerTests
+Nodes (4): PlazoDeRetiro, OrdenesDePrueba, PlazosVencidosTests, EnviarPresupuestoHandlerTests
 
 ### Community 167 - "RolPermiso"
 Cohesion: 0.50
 Nodes (3): RolPermiso, PermisoCodigo, RolId
 
-### Community 168 - "reserva-y-venta.test.tsx"
-Cohesion: 0.13
-Nodes (15): base, cuerpo(), Extra, fichaAna, json(), llamada(), me(), mocks (+7 more)
-
-### Community 169 - "Proveedor.Registrar"
-Cohesion: 0.31
-Nodes (3): CrearProveedorCommand, CrearProveedorHandlerTests, ProveedorTests
-
 ### Community 170 - "S23.9 — Accesorios: productos, variantes, stock y tienda pública"
-Cohesion: 0.11
-Nodes (14): ILocalActual, LocalId, DesignTimeDbContextFactory, LocalUnico, LocalId, PuntoIOS.Application.Common.Multilocal, API del panel (`/api/v1/accesorios`), API pública (`/api/v1/publico/accesorios`, anónima, rate limit `CatalogoPublico`) (+6 more)
+Cohesion: 0.25
+Nodes (7): API del panel (`/api/v1/accesorios`), API pública (`/api/v1/publico/accesorios`, anónima, rate limit `CatalogoPublico`), Decisiones, Frontend del panel, Frontend público (tienda), Permisos (nuevos, grupo "Accesorios"), S23.9 — Accesorios: productos, variantes, stock y tienda pública
+
+### Community 172 - "CodigoSeguimiento.Generar"
+Cohesion: 0.12
+Nodes (4): CodigoSeguimiento, LayerDependencyTests, CodigoSeguimientoTests, PuntoIOS.ArchitectureTests
 
 ### Community 174 - "VigilanteDePlazosDeRetiro"
-Cohesion: 0.15
-Nodes (11): LimitesDePedidos, VigilanteDePedidosVencidos, PlazosDeRetiroOptions, Habilitado, IntervaloMinutos, VigilanteDePlazosDeRetiro, PedidosOptions, HorasDeReserva (+3 more)
+Cohesion: 0.26
+Nodes (7): LimitesDePedidos, VigilanteDePedidosVencidos, PedidosOptions, HorasDeReserva, IntervaloMinutos, PedidosPorMinutoPorIp, VigilanteHabilitado
 
 ### Community 175 - "PageRequest"
-Cohesion: 0.14
-Nodes (10): PagedResult, TotalPages, PageRequest, Page, PageSize, Skip, PagedResultTests, PageRequestTests (+2 more)
+Cohesion: 0.22
+Nodes (5): PagedResult, TotalPages, PagedResultTests, PuntoIOS.Application.Common.Pagination, PuntoIOS.UnitTests
 
 ### Community 176 - "IServiceCollection"
-Cohesion: 0.12
-Nodes (12): ServiceCollectionExtensions, LimitesDeMiCuenta, MiCuentaOptions, EscriturasPorMinutoPorIp, LimitesDePedidosWeb, PedidosWebOptions, PedidosPor10MinutosPorIp, PedidosPorDiaPorIp (+4 more)
+Cohesion: 0.16
+Nodes (8): ServiceCollectionExtensions, LimitesDePedidosWeb, PedidosWebOptions, PedidosPor10MinutosPorIp, PedidosPorDiaPorIp, LimitesDeSesion, SesionOptions, ConsultasPorMinutoPorIp
 
-### Community 177 - "SessionBar"
-Cohesion: 0.04
-Nodes (77): Etapas, Idea, R1 — Rediseño visual: "Consola del taller", Reglas para quien siga, Tokens (en `src/app/globals.css`, `:root`), NuevaCompraRoute(), ComprasRoute(), IconoCatalogo() (+69 more)
+### Community 177 - "compras-page.test.tsx"
+Cohesion: 0.31
+Nodes (7): fila, json(), me(), mocks, pagina(), pesos(), stubApi()
+
+### Community 181 - "Rol"
+Cohesion: 0.15
+Nodes (9): Rol, Descripcion, EsAdministrador, EsDeSistema, Id, Nombre, NombreNormalizado, Permisos (+1 more)
 
 ### Community 182 - "Error"
-Cohesion: 0.04
-Nodes (15): CatalogoPublicoErrores, ReservarCelularHandler, ReservasYVentasErrores, CajaErrores, ContrapartidaSinOriginal, CuentaDelCliente, ReglasDeFotoDePerfil, AnularVentaDeMostradorCommand (+7 more)
+Cohesion: 0.06
+Nodes (9): IAuditoriaRepositorio, CatalogoPublicoErrores, CostosCelularDto, FichaDeCelular, CelularValidacion, ReservasYVentasErrores, CajaErrores, FinanzasErrores (+1 more)
 
 ### Community 183 - "HttpResponseMessage"
-Cohesion: 0.13
-Nodes (9): ActualizarCelularRequest, CrearCelularRequest, ReordenarFotosRequest, CelularDto, CelularResumenDto, FotoCelularDto, ImeiCelularDto, CelularesEndpointTests (+1 more)
+Cohesion: 0.10
+Nodes (9): ActualizarCelularRequest, ReordenarFotosRequest, CelularDto, CelularResumenDto, FotoCelularDto, ImeiCelularDto, CatalogoPublicoEndpointTests, CelularesEndpointTests (+1 more)
 
 ### Community 184 - "EliminarPresupuestoHandlerTests"
-Cohesion: 0.34
-Nodes (3): DestinatariosEnMemoria, Usuarios, EliminarPresupuestoHandlerTests
+Cohesion: 0.24
+Nodes (5): AuditoriaRepoEnMemoria, Registros, DestinatariosEnMemoria, Usuarios, EliminarPresupuestoHandlerTests
 
 ### Community 185 - "package.json"
-Cohesion: 0.05
-Nodes (46): CORS, eslintConfig, dependencies, firebase@^13.2.0, next@16.4.5, react@19.3.0, react-dom@19.3.0, devDependencies (+38 more)
+Cohesion: 0.13
+Nodes (20): devDependencies, jsdom@^30.1.3, tailwindcss@^4, @tailwindcss/turbopack@^4, @testing-library/react@^16.3.3, @types/node@^24.19.2, @types/react@^19, @types/react-dom@^19 (+12 more)
 
 ### Community 187 - "Local"
-Cohesion: 0.18
-Nodes (8): Local, HorasDeReserva, Id, Nombre, PorcentajeSenaReserva, CelularEnVentaConfiguration, ReservaDeCelularConfiguration, LocalConfiguration
+Cohesion: 0.25
+Nodes (6): Local, HorasDeReserva, Id, Nombre, PorcentajeSenaReserva, LocalConfiguration
 
 ### Community 188 - "OrdenReparacion"
 Cohesion: 0.06
-Nodes (19): NotificadorDeStockBajo, NotificadorDeReservas, NotificadorDeReparaciones, NotificadorDePedidos, NotificarPlazosVencidosHandler, SolicitudWebDto, FiltroDeOrdenes, Notificacion (+11 more)
+Nodes (13): NotificadorDeStockBajo, GastoReacondicionamientoDto, NotificadorDeReservas, VencerReservasHandler, NotificadorDeReparaciones, NotificadorDePedidos, NotificarPlazosVencidosHandler, SolicitudWebDto (+5 more)
 
-### Community 189 - "caja-page.test.tsx"
-Cohesion: 0.21
-Nodes (9): actualAbierta, actualCerrada, cajaAbierta, json(), me(), mocks, problema(), Ruta (+1 more)
+### Community 189 - "app/layout.tsx"
+Cohesion: 0.18
+Nodes (10): body, display, metadata, viewport, manifest(), COLOR_FONDO_APP, DESCRIPCION_APP, NOMBRE_APP (+2 more)
 
 ### Community 190 - "AutorizacionTests"
-Cohesion: 0.16
-Nodes (4): AutorizacionTests, Endpoints, PostgresFixture, ConnectionString
+Cohesion: 0.11
+Nodes (8): RecibirEquipoCommand, DesbloqueoDto, AutorizacionTests, Endpoints, PostgresFixture, ConnectionString, RecibirEquipoHandlerTests, Invalidos
 
 ### Community 191 - "IdentificarUsuarioHandler.cs"
-Cohesion: 0.14
-Nodes (11): EstadoIdentificacion, Autorizado, Desactivado, NoRegistrado, IdentificarUsuarioHandler, ResultadoIdentificacion, Desactivado, NoRegistrado (+3 more)
+Cohesion: 0.23
+Nodes (10): EstadoIdentificacion, Autorizado, Desactivado, NoRegistrado, IdentificarUsuarioHandler, ResultadoIdentificacion, Desactivado, NoRegistrado (+2 more)
 
 ### Community 192 - "CatalogosDePedido.cs"
 Cohesion: 0.13
 Nodes (8): TiposDeNotificacion, EstadosDePedido, MaquinaDeEstadosDePedido, OrigenesDeCancelacion, TiposDeEntrega, EstadosDeReparacion, TiposDeDesbloqueo, TiposDeReparacion
 
-### Community 193 - "SeguimientoClienteHandlersTests"
-Cohesion: 0.20
-Nodes (3): ICifradoDeDatos, CifradoDePrueba, SeguimientoClienteHandlersTests
-
 ### Community 194 - "ChecklistYFotosEndpointTests"
-Cohesion: 0.38
-Nodes (3): ChecklistRequest, FotoDto, ChecklistYFotosEndpointTests
+Cohesion: 0.18
+Nodes (5): ChecklistRequest, FotoDto, ChecklistYFotosEndpointTests, PedidosWebEndpointTests, Solicitud
 
-### Community 195 - "MovimientoDeDinero.Crear"
-Cohesion: 0.15
-Nodes (3): CsvDeMovimientos, OrigenesDeMovimientoDeDinero, TiposDeMovimientoDeDinero
+### Community 195 - "animaciones.ts"
+Cohesion: 0.21
+Nodes (11): FondoCintas(), BotonAnimaciones(), nombreBotonAnimaciones(), animacionesActivas(), cambiarAnimaciones(), CLAVE_ANIMACIONES, NavegadorConMemoria, preferenciaInicial() (+3 more)
 
 ### Community 196 - "Fase 9 — Reservas y ventas → Hito B"
-Cohesion: 0.19
-Nodes (9): ReservasDeCelulares, VigilanteDeReservasVencidas, ReservasDeCelularesOptions, IntervaloMinutos, VigilanteHabilitado, PuntoIOS.Api.Celulares, Fase 9 — Reservas y ventas → Hito B, 8. Reservas, ventas y concurrencia (+1 more)
+Cohesion: 0.17
+Nodes (8): VigilanteDeReservasVencidas, PlazosDeRetiroOptions, Habilitado, IntervaloMinutos, VigilanteDePlazosDeRetiro, ReservasDeCelularesOptions, IntervaloMinutos, VigilanteHabilitado
 
 ### Community 198 - "LimitesDelCatalogoPublico.PorIp"
 Cohesion: 0.24
 Nodes (4): CatalogoPublicoOptions, ConsultasPorMinutoPorIp, FotosPorMinutoPorIp, LimitesDelCatalogoPublico
 
-### Community 203 - "Fase 9 (S24–S26) — Reservas con seña y venta de celulares"
-Cohesion: 0.13
-Nodes (17): MetodosDePago, OpcionesDeGarantia, S30b — Venta de mostrador ✅ backend y frontend (15 dic 2026), S31 — Cuentas y movimientos de dinero ✅ backend, Ajustes por local (`Local` suma columnas), Decisiones del dueño, Dominio, Estado actual relevante (+9 more)
+### Community 199 - "RegistrarSw"
+Cohesion: 0.22
+Nodes (9): MENSAJE_ACTUALIZAR, RegistrarSw(), alEncontrarVersion(), avisarSiEspera(), emisor(), Escuchas, simularServiceWorker(), workerSimulado() (+1 more)
 
-### Community 206 - "Diseño (propuesta de Claude sobre las decisiones)"
-Cohesion: 0.20
-Nodes (9): Caja diaria (efectivo) ✅ backend, Decisiones del dueño, Diseño (propuesta de Claude sobre las decisiones), F11 — Finanzas (S31–S34), Lo que ya existe (fuentes de plata), Orden de trabajo, Permisos nuevos, S33 — Ganancias y flujo de caja (reglas anti doble conteo, ADR) ✅ backend (+1 more)
+### Community 200 - "CrearClienteRequest"
+Cohesion: 0.17
+Nodes (9): CrearClienteRequest, EquipoNuevoRequest, ActualizarDispositivoRequest, CrearDispositivoRequest, ActualizarDatosTecnicosRequest, DispositivoDto, ImeiDto, DatosTecnicosEndpointTests (+1 more)
+
+### Community 201 - "Usuario"
+Cohesion: 0.15
+Nodes (10): Usuario, Activo, CreadoEn, Email, FirebaseUid, Id, Nombre, Rol (+2 more)
+
+### Community 203 - "Fase 9 (S24–S26) — Reservas con seña y venta de celulares"
+Cohesion: 0.14
+Nodes (17): MetodosDePago, OpcionesDeGarantia, Ajustes por local (`Local` suma columnas), Decisiones del dueño, Dominio, Estado actual relevante, Fase 9 (S24–S26) — Reservas con seña y venta de celulares, Frontend (panel) (+9 more)
+
+### Community 205 - "Cliente.Registrar"
+Cohesion: 0.18
+Nodes (6): ClienteTests, API (todas con política `sesion-valida`, prefijo `/api/v1/mi-cuenta`), Decisiones, Diseño de `/mi-cuenta` (frontend), Modelo (Domain `CuentaCliente`, columnas nuevas, todas nullable), S23.8 — Perfil del cliente (contrato y diseño)
+
+### Community 206 - "pedidos-page.test.tsx"
+Cohesion: 0.17
+Nodes (6): AHORA, mocks, pendiente, pesos(), preparado, vencido
 
 ### Community 207 - "AccionDeEstado"
-Cohesion: 0.15
+Cohesion: 0.17
 Nodes (10): AccionDeEstado, AprobarPresupuesto, Cancelar, EmpezarDiagnostico, Entregar, EnviarPresupuesto, NoRealizar, RechazarPresupuesto (+2 more)
 
 ### Community 208 - "clientes-page.test.tsx"
@@ -916,40 +961,48 @@ Cohesion: 0.29
 Nodes (8): ana, Handler, json(), me(), mocks, pagina(), stubApi(), stubConCuentas()
 
 ### Community 209 - "solicitar-reparacion-form.tsx"
-Cohesion: 0.24
-Nodes (11): Campo, CAMPOS_DEL_BACKEND, CODIGOS_DE_CAMPO, Datos, Errores, erroresDelBackend(), mensajeDeLimite(), enviar() (+3 more)
+Cohesion: 0.27
+Nodes (10): Campo, CAMPOS_DEL_BACKEND, CODIGOS_DE_CAMPO, Datos, Errores, erroresDelBackend(), mensajeDeLimite(), enviar() (+2 more)
 
 ### Community 211 - "CuentaMetodoDePago"
 Cohesion: 0.25
 Nodes (6): CuentaMetodoDePago, CuentaId, Id, LocalId, MetodoPago, CuentaMetodoDePagoConfiguration
 
+### Community 212 - "RegistradorDeMovimientosDeDineroTests"
+Cohesion: 0.22
+Nodes (3): RegistrarGastoCommand, ContrapartidaSinOriginal, RegistradorDeMovimientosDeDineroTests
+
 ### Community 213 - "proveedores-page.test.tsx"
 Cohesion: 0.27
 Nodes (8): Extra, json(), me(), mocks, pagina(), rosario, stubApi(), viejo
 
-### Community 214 - "IDirectorioDeUsuarios.ListarActivosConPermisoAsync"
-Cohesion: 0.36
-Nodes (4): IDirectorioDeUsuarios, UsuarioResumen, ListarTecnicosHandler, DirectorioDeUsuarios
-
 ### Community 215 - "ReparacionPortalDto"
-Cohesion: 0.32
-Nodes (4): EquipoPortalDto, ItemPresupuestoPortalDto, PresupuestoPortalDto, ReparacionPortalDto
+Cohesion: 0.27
+Nodes (6): EquipoPortalDto, EstadosDePresupuestoPortal, ItemPresupuestoPortalDto, MotivosDeDevolucionDelPortal, PresupuestoPortalDto, ReparacionPortalDto
+
+### Community 216 - "ItemDeCarrito"
+Cohesion: 0.22
+Nodes (7): ItemDeCarrito, AgregadoEn, Cantidad, CuentaClienteId, Id, VarianteId, ItemDeCarritoConfiguration
+
+### Community 217 - "Fase 12 — App instalable, indicador de conexión y stock sin internet"
+Cohesion: 0.18
+Nodes (10): Archivos de ícono (ya están en el repo), Decisiones del dueño, Fase 12 — App instalable, indicador de conexión y stock sin internet, Fuera de alcance, Orden y estimación, Reglas para quien implemente, S35a — Manifest e íconos, S35b — Service worker y aviso de versión nueva (+2 more)
 
 ### Community 218 - "Provincias"
-Cohesion: 0.40
+Cohesion: 0.38
 Nodes (3): ProvinciaDelCatalogo, Provincias, Catalogo
 
-### Community 219 - "IFinanzasRepositorio"
-Cohesion: 0.13
-Nodes (9): AnularEgresoManualCommand, AnularEgresoManualHandler, EgresosManuales, RegistrarGastoHandler, RegistrarRetiroHandler, RegistrarTransferenciaHandler, IFinanzasRepositorio, FinanzasErrores (+1 more)
+### Community 220 - "Etapa B — S23.7 Gestión de roles y permisos"
+Cohesion: 0.22
+Nodes (9): UsuarioLocalClaims, Etapa B — S23.7 Gestión de roles y permisos, Fase 8c — Reporte de ejecución A (S23.6) + B (S23.7), Preguntas abiertas para Claude, Pruebas ejecutadas (resultados reales), Qué se hizo, Backend, 3. Roles y permisos (+1 more)
 
-### Community 222 - "TiendaPublicaHandlers.cs"
-Cohesion: 0.19
-Nodes (9): ITiendaPublicaRepositorio, ListarModelosPublicosHandler, ListarTiendaPublicaHandler, ObtenerProductoPublicoHandler, OrdenNatural, TiendaPublicaErrores, PuntoIOS.Application.Features.TiendaPublica.Puertos, PuntoIOS.Application.Features.Accesorios.Fotos (+1 more)
+### Community 223 - "Progreso OpenCode — F10 S30c (Control del taller)"
+Cohesion: 0.20
+Nodes (9): Archivos tocados, Contexto, Falta (R2), Falta (siguiente agente), Hecho, Notas / decisiones, Pr?ximo paso concreto, Progreso OpenCode — F10 S30c (Control del taller) (+1 more)
 
-### Community 225 - "AlmacenEnMemoria"
-Cohesion: 0.67
-Nodes (3): AlmacenEnMemoria, Archivos, Eliminados
+### Community 225 - "EstadoDeIp"
+Cohesion: 0.25
+Nodes (7): EstadoDeCodigo, Cupo, EstadoDeIp, BloqueadaHasta, Cupo, Fallas, UltimaFalla
 
 ### Community 226 - "MiCuentaEndpointTests"
 Cohesion: 0.33
@@ -959,37 +1012,89 @@ Nodes (4): PerfilRequest, RespuestaPresupuestoCuentaRequest, VincularRequest, Mi
 Cohesion: 0.29
 Nodes (3): AccesoriosDeCelular, EstadosFisicos, MaquinaDeEstadosDeCelular
 
-### Community 229 - "Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)"
-Cohesion: 0.06
-Nodes (17): CuentasDeCliente, GestionDeRoles, PerfilDeCuentaCliente, CuentasWebEnClientes, CarritoYPedidos, Desvíos y decisiones tomadas, Fase 8c — Reporte de ejecución A (S23.6) + B (S23.7), Preguntas abiertas para Claude (+9 more)
+### Community 228 - "stock-sin-conexion.spec.ts"
+Cohesion: 0.31
+Nodes (8): base64url(), CORS, idToken(), me, repuestos, responder(), sesion, simularFirebaseYBackend()
 
-### Community 230 - "CrearVersionPresupuestoHandler.CrearConOrdenBloqueadaAsync"
-Cohesion: 0.12
-Nodes (6): ActualizarAjustesDePresupuestoCommand, AjustesDePresupuestoDto, ArmadorDeAjustes, CrearVersionPresupuestoHandler, ArmadorDeOrdenes, ChecklistDto
+### Community 229 - "ClienteResumenDto"
+Cohesion: 0.17
+Nodes (8): ClienteResumenDto, CuentaWebVinculadaDto, FichaAnuladaDto, API (backend), Conceptos, Frontend, Reglas de "anular la anterior y crear nueva" (una transacción, ambas fichas con `FOR UPDATE`), S23.8b — Cuentas web en Clientes, crear/vincular ficha y anular ficha duplicada
+
+### Community 230 - "IReadOnlyDictionary"
+Cohesion: 0.11
+Nodes (9): PortadaDeProducto, ClienteDeCelular, FiltrosDeReservas, PortadaDeCelular, FichaDeVenta, ItemDeVentaDeMostradorDto, VentaDeMostradorDto, ChecklistDto (+1 more)
+
+### Community 233 - "PuntoIOS.Application.Common.Security"
+Cohesion: 0.25
+Nodes (3): ICurrentUserAccessor, PuntoIOS.Application.Common.Security, PuntoIOS.Application.Features.Identidad.ObtenerUsuarioActual
+
+### Community 234 - "scripts"
+Cohesion: 0.25
+Nodes (8): scripts, build, dev, lint, start, test, test:e2e, typecheck
+
+### Community 237 - "LimitesDeMiCuenta.cs"
+Cohesion: 0.43
+Nodes (4): LimitesDeMiCuenta, MiCuentaOptions, EscriturasPorMinutoPorIp, PuntoIOS.Api.MiCuenta
+
+### Community 239 - "EliminarUsuarioHandlerTests"
+Cohesion: 0.52
+Nodes (3): EliminarUsuarioCommand, EliminarUsuarioHandler, EliminarUsuarioHandlerTests
+
+### Community 240 - "Encargo para OpenCode — Fase 8c: cuentas de cliente, roles y tienda"
+Cohesion: 0.29
+Nodes (6): 0. Reglas de trabajo (OBLIGATORIAS, leer antes de empezar), Encargo para OpenCode — Fase 8c: cuentas de cliente, roles y tienda, Etapa B — S23.7 Gestión de roles y permisos, Frontend, Orden general acordado con el dueño, Pruebas mínimas
+
+### Community 241 - "@playwright/test"
+Cohesion: 0.29
+Nodes (3): CORS, @playwright/test@^1.64.1, @playwright/test
+
+### Community 242 - "GrupoPermisosDto"
+Cohesion: 0.53
+Nodes (3): GrupoPermisosDto, ListarPermisosHandler, PermisoDto
 
 ### Community 254 - "seguimiento-cliente.tsx"
-Cohesion: 0.29
-Nodes (14): formatoFecha, Props, SeguimientoCliente(), conToken(), enviarPorWhatsapp(), generar(), ver(), CodigoSeguimiento (+6 more)
+Cohesion: 0.19
+Nodes (19): formatoFecha, Props, SeguimientoCliente(), conToken(), enviarPorWhatsapp(), generar(), ver(), ana (+11 more)
+
+### Community 264 - "R1 — Rediseño visual: "Consola del taller""
+Cohesion: 0.33
+Nodes (5): Etapas, Idea, R1 — Rediseño visual: "Consola del taller", Reglas para quien siga, Tokens (en `src/app/globals.css`, `:root`)
+
+### Community 265 - "Usar Punto iOS desde internet con el backend en la PC"
+Cohesion: 0.33
+Nodes (5): Cada vez que se quiera usar, Configuración que esto requiere, Dirección del backend, Problemas conocidos, Usar Punto iOS desde internet con el backend en la PC
+
+### Community 266 - "eslint.config.mjs"
+Cohesion: 0.33
+Nodes (5): eslintConfig, eslint@^9, eslint-config-next@16.4.5, eslint, eslint-config-next
+
+### Community 267 - "ItemChecklist"
+Cohesion: 0.50
+Nodes (3): ChecklistIngreso, ItemChecklist, ItemsDeChecklist
+
+### Community 270 - "R2 — Rediseño de Control del taller (/control)"
+Cohesion: 0.50
+Nodes (3): Fuera de alcance, Por qué, R2 — Rediseño de Control del taller (/control)
 
 ## Knowledge Gaps
 - **676 isolated node(s):** `Microsoft.EntityFrameworkCore.Design (10.0.14)`, `coverlet.collector (6.0.4)`, `Microsoft.NET.Test.Sdk (17.14.1)`, `xunit (2.9.3)`, `xunit.runner.visualstudio (3.1.4)` (+671 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1928 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1979 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **80 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `MiCuenta()` connect `Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)` to `mi-cuenta.test.tsx`, `react`, `RequirePersonal`, `5. Modelo de dominio (resumen)`, `notificaciones-page.tsx`, `login-form.tsx`, `cuenta/api.ts`?**
-  _High betweenness centrality (0.126) - this node is a cross-community bridge._
+- **Why does `MiCuenta()` connect `react` to `mi-cuenta.test.tsx`, `RequirePersonal`, `Cliente.Registrar`, `S23.11 — Pago online de pedidos con Mercado Pago (Checkout Pro)`, `CrearClienteRequest`, `useAuth`?**
+  _High betweenness centrality (0.132) - this node is a cross-community bridge._
 - **What connects `Microsoft.EntityFrameworkCore.Design (10.0.14)`, `coverlet.collector (6.0.4)`, `Microsoft.NET.Test.Sdk (17.14.1)` to the rest of the system?**
   _676 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Punto iOS — Software Design Document (SDD)` be split into smaller, more focused modules?**
   _Cohesion score 0.1111111111111111 - nodes in this community are weakly interconnected._
-- **Why does `Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)` connect `Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)` to `MiCuentaController`, `3. Fases`, `Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)`, `CrearClienteRequest`, `CuentaCliente`, `VarianteDeProducto`, `AnulacionDeFichaTests`, `Fact`, `DateTimeOffset`, `MiCuentaHandlersTests`, `ReservaDeCelular`, `Error`, `ProductoTests`, `List`, `TestApi`, `MiCuentaEndpointTests`, `PedidoDeTienda`, `AyudasPortal.CrearClienteAsync`, `AccesoriosHandlersTests`, `CuentaCliente`, `PedidosHandlersTests`, `seguimiento-cliente.tsx`?**
-  _High betweenness centrality (0.105) - this node is a cross-community bridge._
+- **Why does `Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)` connect `CrearClienteRequest` to `TimeProvider`, `Guid`, `Resultado`, `3. Fases`, `VarianteDeProducto`, `AnulacionDeFichaTests`, `Fact`, `DateTimeOffset`, `MiCuentaHandlersTests`, `ReservaDeCelular`, `List`, `TestApi`, `MiCuentaEndpointTests`, `Producto`, `ClienteResumenDto`, `PedidoDeTienda`, `react`, `AyudasPortal.CrearClienteAsync`, `AccesoriosHandlersTests`, `CuentaCliente`, `PedidosHandlersTests`, `seguimiento-cliente.tsx`?**
+  _High betweenness centrality (0.115) - this node is a cross-community bridge._
 - **Should `PuntoIOS.ArchitectureTests.csproj` be split into smaller, more focused modules?**
   _Cohesion score 0.06504065040650407 - nodes in this community are weakly interconnected._
-- **Why does `useAuth()` connect `notificaciones-page.tsx` to `celular-detalle.tsx`, `react`, `carrito-provider.tsx`, `usuarios-page.tsx`, `clientes/api.ts`, `reserva-y-venta.tsx`, `cuenta/api.ts`, `finanzas/api.ts`, `reparaciones/api.ts`, `next`, `SessionBar`, `mostrador-page.tsx`, `finanzas-page.tsx`, `pedido-detalle.tsx`, `roles-page.tsx`, `proveedores-page.tsx`, `Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)`, `RequirePersonal`, `BackLink`, `login-form.tsx`, `seguimiento-cliente.tsx`?**
-  _High betweenness centrality (0.095) - this node is a cross-community bridge._
+- **Why does `useAuth()` connect `useAuth` to `celular-detalle.tsx`, `react`, `carrito-provider.tsx`, `copia-stock.ts`, `reserva-y-venta.tsx`, `finanzas/api.ts`, `reparaciones/api.ts`, `vitest`, `mostrador-page.tsx`, `finanzas-page.tsx`, `pedido-detalle.tsx`, `dispositivo-form.tsx`, `roles-page.tsx`, `usePuedeGuardar`, `react`, `RequirePersonal`, `BackLink`, `login-form.tsx`, `seguimiento-cliente.tsx`?**
+  _High betweenness centrality (0.085) - this node is a cross-community bridge._
 - **Should `PedidosWebDeReparacion` be split into smaller, more focused modules?**
   _Cohesion score 0.08262108262108261 - nodes in this community are weakly interconnected._

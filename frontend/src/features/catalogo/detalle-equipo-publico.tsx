@@ -5,9 +5,11 @@ import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/client";
 import { obtenerEquipo, type EquipoPublico } from "./api";
 import { BotonWhatsApp } from "./boton-whatsapp";
-import { detalleCorto, formatearPrecio, linkDeWhatsApp, nombreCompleto, nombreDelEquipo } from "./equipo";
+import { detalleCorto, esDeApple, formatearPrecio, linkDeWhatsApp, nombreCompleto, nombreDelEquipo } from "./equipo";
 import { Galeria } from "./galeria";
 import { CondicionDeBateria, EscalaDeEstadoCompleta } from "./indicadores";
+// El acceso al Plan canje de la ficha (y que se vea también en el celular) tiene su estilo ahí.
+import "@/features/canjes/canje.css";
 
 type Estado =
   | { tipo: "cargando" }
@@ -79,6 +81,8 @@ function FichaPublica({ equipo }: { equipo: EquipoPublico }) {
   const reservado = equipo.estado === "reservado";
   const completo = nombreCompleto(equipo);
   const whatsapp = reservado ? null : linkDeWhatsApp(equipo);
+  // Plan canje: un iPhone a la venta se puede pagar en parte con el iPhone usado del cliente.
+  const ofreceCanje = !reservado && esDeApple(equipo.marca);
   const precio = equipo.precioVenta === null ? "Consultá el precio" : formatearPrecio(equipo.precioVenta);
 
   return (
@@ -96,14 +100,21 @@ function FichaPublica({ equipo }: { equipo: EquipoPublico }) {
         {reservado ? (
           <p className="cat-nota-reservado">Este equipo está reservado. Consultá por otros equipos del catálogo.</p>
         ) : (
-          whatsapp && (
+          (whatsapp || ofreceCanje) && (
             <div className="cat-detalle-cta">
-              <BotonWhatsApp
-                href={whatsapp}
-                texto="Consultar por WhatsApp"
-                etiqueta={`Consultar por WhatsApp por ${completo}`}
-                grande
-              />
+              {whatsapp && (
+                <BotonWhatsApp
+                  href={whatsapp}
+                  texto="Consultar por WhatsApp"
+                  etiqueta={`Consultar por WhatsApp por ${completo}`}
+                  grande
+                />
+              )}
+              {ofreceCanje && (
+                <Link href={`/plan-canje?equipo=${encodeURIComponent(equipo.id)}`} className="btn btn-quiet cj-ficha-canje">
+                  Entregá tu iPhone como parte de pago
+                </Link>
+              )}
             </div>
           )
         )}

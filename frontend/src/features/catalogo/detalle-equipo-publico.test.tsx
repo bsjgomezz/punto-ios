@@ -57,6 +57,39 @@ describe("DetalleEquipoPublico", () => {
     expect(screen.queryByRole("link", { name: /WhatsApp/ })).not.toBeInTheDocument();
   });
 
+  it('un iPhone disponible ofrece "Entregá tu iPhone como parte de pago" con el equipo elegido', async () => {
+    const equipo = equipoDeEjemplo();
+    stubFetch(json(equipo));
+    render(<DetalleEquipoPublico id={equipo.id} />);
+
+    const canje = await screen.findByRole("link", { name: "Entregá tu iPhone como parte de pago" });
+    expect(canje).toHaveAttribute("href", `/plan-canje?equipo=${equipo.id}`);
+    expect(canje).toHaveClass("btn", "btn-quiet");
+    expect(canje.closest(".cat-detalle-cta")).not.toBeNull();
+  });
+
+  it("el plan canje aparece aunque no haya número de WhatsApp", async () => {
+    vi.stubEnv("NEXT_PUBLIC_WHATSAPP_NUMERO", "");
+    stubFetch(json(equipoDeEjemplo()));
+    render(<DetalleEquipoPublico id="e1" />);
+
+    expect(await screen.findByRole("link", { name: "Entregá tu iPhone como parte de pago" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /WhatsApp/ })).not.toBeInTheDocument();
+  });
+
+  it("un iPhone reservado o un equipo de otra marca no ofrecen el plan canje", async () => {
+    stubFetch(json(equipoDeEjemplo({ estado: "reservado" })));
+    const { unmount } = render(<DetalleEquipoPublico id="e1" />);
+    await screen.findByRole("heading", { level: 1, name: "iPhone 13" });
+    expect(screen.queryByRole("link", { name: "Entregá tu iPhone como parte de pago" })).not.toBeInTheDocument();
+    unmount();
+
+    stubFetch(json(equipoDeEjemplo({ marca: "Samsung", modelo: "Galaxy S23" })));
+    render(<DetalleEquipoPublico id="e2" />);
+    await screen.findByRole("heading", { level: 1, name: "Samsung Galaxy S23" });
+    expect(screen.queryByRole("link", { name: "Entregá tu iPhone como parte de pago" })).not.toBeInTheDocument();
+  });
+
   it("si el equipo ya no está a la venta lo dice y lleva al catálogo", async () => {
     stubFetch(json({ codigo: "equipo_no_disponible" }, 404));
     render(<DetalleEquipoPublico id="e1" />);

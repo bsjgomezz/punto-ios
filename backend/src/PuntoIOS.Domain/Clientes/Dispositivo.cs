@@ -177,7 +177,7 @@ public sealed class Dispositivo
         }
     }
 
-    private static bool CumpleLuhn(string digitos)
+    internal static bool CumpleLuhn(string digitos)
     {
         var suma = 0;
         for (var i = 0; i < digitos.Length; i++)

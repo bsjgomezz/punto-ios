@@ -10,21 +10,23 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { SesionNoVerificada } from "@/features/auth/sesion-no-verificada";
 import { useSesion } from "@/features/auth/use-sesion";
 import { CabeceraIdentidad } from "./cabecera-identidad";
+import { PestanaCanjes } from "./pestana-canjes";
 import { PestanaCompras } from "./pestana-compras";
 import { PestanaDatos } from "./pestana-datos";
 import { PestanaReparaciones } from "./pestana-reparaciones";
 import { codigoDeError, obtenerPerfil, type PerfilDto } from "./api";
 
-type Pestana = "reparaciones" | "compras" | "datos";
+type Pestana = "reparaciones" | "compras" | "canjes" | "datos";
 
 const PESTANAS: { id: Pestana; texto: string }[] = [
   { id: "reparaciones", texto: "Reparaciones" },
   { id: "compras", texto: "Compras" },
+  { id: "canjes", texto: "Canjes" },
   { id: "datos", texto: "Mis datos" },
 ];
 
 function pestanaDe(valor: string | null): Pestana {
-  return valor === "datos" || valor === "compras" ? valor : "reparaciones";
+  return valor === "datos" || valor === "compras" || valor === "canjes" ? valor : "reparaciones";
 }
 
 type EstadoPerfil =
@@ -208,11 +210,13 @@ function CuentaConPerfil({
 }) {
   const botones = useRef<Partial<Record<Pestana, HTMLButtonElement | null>>>({});
   const faltanDatos = !perfil.apellido?.trim();
-  // Las compras se piden recién la primera vez que se abre la pestaña; después queda montada como las otras.
+  // Las compras y los canjes se piden recién la primera vez que se abre su pestaña; después quedan montadas como las otras.
   const [comprasVisitada, setComprasVisitada] = useState(pestana === "compras");
+  const [canjesVisitada, setCanjesVisitada] = useState(pestana === "canjes");
 
   function elegir(id: Pestana, enfocar: boolean) {
     if (id === "compras") setComprasVisitada(true);
+    if (id === "canjes") setCanjesVisitada(true);
     onPestana(id);
     if (enfocar) botones.current[id]?.focus();
   }
@@ -266,7 +270,7 @@ function CuentaConPerfil({
         })}
       </div>
 
-      {/* Los tres paneles quedan montados (ocultos) para no perder lo escrito ni volver a consultar al cambiar. */}
+      {/* Los paneles quedan montados (ocultos) para no perder lo escrito ni volver a consultar al cambiar. */}
       <div
         role="tabpanel"
         id="cuenta-panel-reparaciones"
@@ -291,6 +295,16 @@ function CuentaConPerfil({
         className="cuenta-panel"
       >
         {comprasVisitada ? <PestanaCompras obtenerToken={obtenerToken} /> : null}
+      </div>
+      <div
+        role="tabpanel"
+        id="cuenta-panel-canjes"
+        aria-labelledby="cuenta-pestana-canjes"
+        hidden={pestana !== "canjes"}
+        tabIndex={0}
+        className="cuenta-panel"
+      >
+        {canjesVisitada ? <PestanaCanjes obtenerToken={obtenerToken} /> : null}
       </div>
       <div
         role="tabpanel"

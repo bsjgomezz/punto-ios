@@ -35,10 +35,16 @@ public static class TiposDeNotificacion
     /// <summary>Venció la reserva de un celular (Fase 9): hay que decidir qué hacer con la seña.</summary>
     public const string ReservaVencida = "reserva_vencida";
 
+    /// <summary>Un cliente pidió una cotización de canje (plan canje).</summary>
+    public const string CanjeNuevo = "canje_nuevo";
+
+    /// <summary>El cliente aceptó o rechazó la oferta de canje.</summary>
+    public const string CanjeRespondido = "canje_respondido";
+
     public static readonly IReadOnlySet<string> Todos = new HashSet<string>(StringComparer.Ordinal)
     {
         PresupuestoRespondidoPortal, PresupuestoCreado, EstadoCambiado, EquipoRecibido, PedidoWeb, PlazoVencido, StockBajo,
-        PedidoTienda, ReservaVencida, RepuestoFaltante,
+        PedidoTienda, ReservaVencida, RepuestoFaltante, CanjeNuevo, CanjeRespondido,
     };
 }
 

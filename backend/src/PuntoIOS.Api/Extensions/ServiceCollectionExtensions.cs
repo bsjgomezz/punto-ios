@@ -17,6 +17,11 @@ using PuntoIOS.Application.Features.Accesorios.CrearProducto;
 using PuntoIOS.Application.Features.Accesorios.Fotos;
 using PuntoIOS.Application.Features.Accesorios.Stock;
 using PuntoIOS.Application.Features.Accesorios.Variantes;
+using PuntoIOS.Application.Features.Canjes;
+using PuntoIOS.Application.Features.Canjes.CrearSolicitud;
+using PuntoIOS.Application.Features.Canjes.MisCanjes;
+using PuntoIOS.Application.Features.Canjes.Modelos;
+using PuntoIOS.Application.Features.Canjes.Panel;
 using PuntoIOS.Application.Features.CatalogoPublico;
 using PuntoIOS.Application.Features.Celulares.ActualizarCelular;
 using PuntoIOS.Application.Features.Celulares.CambiarEstado;
@@ -305,6 +310,22 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ObtenerPedidoHandler>();
         services.AddScoped<CambiarEstadoPedidoHandler>();
         services.AddScoped<VencerPedidosHandler>();
+
+        // Plan canje: pedir la cotización, "Mis canjes", el panel y la lista pública de modelos. Las opciones (sección "Canjes") y el límite por IP
+        // los registra AddPlanCanje.
+        services.AddScoped<NotificadorDeCanjes>();
+        services.AddScoped<CrearSolicitudDeCanjeHandler>();
+        services.AddScoped<ListarMisCanjesHandler>();
+        services.AddScoped<ObtenerMiCanjeHandler>();
+        services.AddScoped<ObtenerImagenDeMiCanjeHandler>();
+        services.AddScoped<ResponderOfertaDeCanjeHandler>();
+        services.AddScoped<CancelarMiCanjeHandler>();
+        services.AddScoped<ListarCanjesHandler>();
+        services.AddScoped<ObtenerCanjeHandler>();
+        services.AddScoped<ObtenerImagenDeCanjeHandler>();
+        services.AddScoped<OfertarCanjeHandler>();
+        services.AddScoped<CerrarCanjeHandler>();
+        services.AddSingleton<ListarModelosDeIphoneHandler>();
 
         // Control del taller (S30c): tablero, consumos de repuestos e historial de stock.
         services.AddScoped<PuntoIOS.Application.Features.Control.Tablero.ObtenerTableroControlHandler>();

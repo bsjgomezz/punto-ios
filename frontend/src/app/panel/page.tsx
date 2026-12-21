@@ -5,6 +5,7 @@ import { RequirePersonal } from "@/features/auth/require-personal";
 import { ServerIdentity } from "@/features/auth/server-identity";
 import { SessionBar } from "@/features/auth/session-bar";
 import { TuCuenta } from "@/features/auth/tu-cuenta";
+import { LinkCanjes } from "@/features/canjes/panel/link-canjes";
 import { LinkCelulares } from "@/features/celulares/link-celulares";
 import { LinkCompras } from "@/features/compras/link-compras";
 import { LinkControl } from "@/features/control/link-control";
@@ -55,6 +56,7 @@ export default function PanelPage() {
               <LinkGastos />
               <LinkControl />
               <LinkPedidos />
+              <LinkCanjes />
               <Link href="/notificaciones" className="panel-link">
                 <IconoModulo nombre="notificaciones" />
                 <span className="panel-link-name">Notificaciones</span>

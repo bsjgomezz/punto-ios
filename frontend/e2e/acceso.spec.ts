@@ -3,7 +3,8 @@ import { expect, test } from "@playwright/test";
 test("sin sesión, /panel redirige a /ingresar", async ({ page }) => {
   await page.goto("/panel");
 
-  await expect(page).toHaveURL(/\/ingresar$/);
+  // Lleva `volver` para regresar al panel después de ingresar (RequirePersonal).
+  await expect(page).toHaveURL(/\/ingresar\?volver=%2Fpanel$/);
   await expect(page.getByRole("heading", { level: 1, name: "Ingresar" })).toBeVisible();
 });
 
@@ -38,7 +39,8 @@ test("credenciales incorrectas muestran un error claro", async ({ page }) => {
   await page.goto("/ingresar");
 
   await page.getByLabel("Email").fill("alguien@ejemplo.com");
-  await page.getByLabel("Contraseña").fill("incorrecta");
+  // getByLabel("Contraseña") también encuentra el botón "Mostrar contraseña".
+  await page.getByRole("textbox", { name: "Contraseña" }).fill("incorrecta");
   await page.getByRole("button", { name: "Ingresar", exact: true }).click();
 
   await expect(page.getByRole("alert").filter({ hasText: "Email o contraseña incorrectos." })).toBeVisible();

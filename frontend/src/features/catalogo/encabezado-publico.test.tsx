@@ -160,4 +160,14 @@ describe("EncabezadoPublico", () => {
     expect(screen.getByRole("link", { name: "Solicitá tu reparación" })).toHaveAttribute("href", "/reparar");
     expect(screen.getByRole("link", { name: "Punto iOS" })).toHaveAttribute("href", "/");
   });
+
+  it("ofrece el Plan canje después de Solicitá tu reparación", () => {
+    render(<EncabezadoPublico />);
+
+    const planCanje = screen.getByRole("link", { name: "Plan canje" });
+    expect(planCanje).toHaveAttribute("href", "/plan-canje");
+    const enlaces: HTMLElement[] = Array.from(screen.getByRole("navigation", { name: "Principal" }).querySelectorAll("a"));
+    const reparar = screen.getByRole("link", { name: "Solicitá tu reparación" });
+    expect(enlaces.indexOf(planCanje)).toBe(enlaces.indexOf(reparar) + 1);
+  });
 });

@@ -83,6 +83,7 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
             Permisos.CelularesVer, Permisos.CelularesVender,
             Permisos.AccesoriosVer, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock,
             Permisos.PedidosVer, Permisos.PedidosGestionar,
+            Permisos.CanjesVer, Permisos.CanjesGestionar,
             Permisos.VentasMostradorRegistrar,
             Permisos.CajaOperar,
         };
@@ -106,6 +107,8 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         // (accesorios.ver_costos) queda para Administrador, Admin2 y Gestión.
         // Pedidos de la tienda (S23.10): pedidos.ver y pedidos.gestionar, los mismos roles que tienen accesorios.gestionar
         // (Recepción/Ventas, arriba, y los tres de administración, que reciben todo el catálogo).
+        // Plan canje: canjes.ver y canjes.gestionar, Recepción/Ventas (arriba) y los tres de administración (reciben todo el
+        // catálogo). Un rol "Gestión" creado a mano los recibe una sola vez por la migración PlanCanje.
         // Reservas y ventas de celulares (Fase 9, celulares.vender): también los mismos roles que tienen accesorios.gestionar.
         // Repuestos, compras y control del taller (S29b): repuestos.*, compras.* y control.ver son de los tres de
         // administración (reciben todo el catálogo); el Técnico solo ve los repuestos (repuestos.ver, sin costos) y

@@ -1,0 +1,291 @@
+/*
+ * Plan canje (público): formulario de cotización y acceso desde la ficha del iPhone. Usa los tokens de globals.css y las
+ * clases cat- del catálogo (cat-formulario, cat-campo, cat-aviso, cat-boton); acá solo va lo que no existe: los select,
+ * los caminos de Ajustes numerados, la elección de imágenes con vista previa y el aviso de las fotos.
+ * Prefijo cj- para no chocar con el resto. Áreas táctiles de al menos 44 px (2.75rem).
+ */
+
+/* ---------- Selects: mismas declaraciones que .cat-campo input ---------- */
+.cat-campo select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.cat-campo select:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+/* ---------- Estados de la página (ingresar, cargando, avisos, confirmación) ---------- */
+.cj-estado {
+  max-width: 44rem;
+}
+
+.cj-boton {
+  min-height: 2.75rem;
+}
+
+.cj-exito .cat-aviso-titulo:focus-visible {
+  outline-offset: 6px;
+}
+
+.cj-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+/* El mismo aviso de arriba (perfil incompleto, 3 abiertas) cuando lo responde el servidor al enviar. */
+.cj-bloqueo {
+  display: grid;
+  justify-items: start;
+  gap: 0.65rem;
+  color: var(--text);
+}
+
+.cj-bloqueo p {
+  margin: 0;
+}
+
+/* ---------- Instrucciones: el camino de Ajustes, numerado, debajo de cada campo ---------- */
+.cj-instruccion {
+  display: grid;
+  gap: 0.45rem;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.cj-instruccion p {
+  margin: 0;
+}
+
+.cj-codigo {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+
+.cj-camino {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: cj-paso;
+  color: var(--text);
+  font-size: 0.86rem;
+  line-height: 1.3;
+}
+
+.cj-camino li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  counter-increment: cj-paso;
+}
+
+.cj-camino li::before {
+  content: counter(cj-paso);
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--violet) 18%, transparent);
+  color: var(--violet);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Separador entre pasos: solo visual (el texto alternativo vacío lo saca de los lectores de pantalla). */
+.cj-camino li:not(:last-child)::after {
+  content: "›";
+  content: "›" / "";
+  margin-left: 0.05rem;
+  color: var(--muted);
+}
+
+/* Instrucciones largas (la captura del historial): plegadas, con el mismo estilo que las versiones del presupuesto. */
+.cj-como-llegar summary {
+  display: list-item;
+  min-height: 2.75rem;
+  padding-block: 0.6rem;
+  color: var(--violet);
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cj-como-llegar summary:hover {
+  color: var(--focus);
+}
+
+.cj-como-llegar .cj-instruccion {
+  padding: 0 0 0.35rem 1.1rem;
+}
+
+/* Casilla "No me aparece esa sección": .cat-campo input la estiraría como un campo de texto. */
+.cat-campo .cj-casilla {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.75rem;
+  color: var(--text);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.cat-campo .cj-casilla input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--violet-strong);
+  cursor: pointer;
+}
+
+/* ---------- Elegir imágenes ---------- */
+/* El input real va encima del botón, transparente: se enfoca, se nombra con la etiqueta y se toca en todo el botón. */
+.cj-archivo {
+  position: relative;
+  display: inline-flex;
+  justify-self: start;
+}
+
+.cj-archivo .btn {
+  min-height: 2.75rem;
+  padding-inline: 1.1rem;
+  transition: border-color 0.15s ease;
+}
+
+.cj-archivo .btn svg {
+  flex: none;
+  color: var(--violet);
+}
+
+.cat-campo .cj-archivo-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cat-campo .cj-archivo-input::file-selector-button {
+  cursor: pointer;
+}
+
+.cj-archivo:hover .btn {
+  border-color: var(--violet);
+}
+
+.cj-archivo:has(.cj-archivo-input:focus-visible) .btn {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.cj-archivo:has(.cj-archivo-input[aria-invalid="true"]) .btn {
+  border-color: var(--bad);
+}
+
+.cj-archivo:has(.cj-archivo-input:disabled) .btn {
+  opacity: 0.55;
+}
+
+.cat-campo .cj-archivo-input:disabled {
+  cursor: not-allowed;
+}
+
+.cj-miniaturas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 0.75rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cj-miniatura {
+  display: grid;
+  align-content: start;
+  gap: 0.4rem;
+}
+
+.cj-miniatura img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--foto-fondo, #241f30);
+}
+
+.cj-miniatura .btn {
+  width: 100%;
+  min-height: 2.75rem;
+}
+
+/* Aviso de las fotos: siempre visible, en el ámbar de "Reservado" y de los pendientes. */
+.cj-aviso {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid rgb(232 176 74 / 0.45);
+  border-left: 4px solid var(--reservado, #e8b04a);
+  border-radius: 0.6rem;
+  background: rgb(232 176 74 / 0.1);
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+/* ---------- Ficha del iPhone: "Entregá tu iPhone como parte de pago" ---------- */
+.cat-detalle-cta:has(.cj-ficha-canje) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.cj-ficha-canje {
+  min-height: 2.75rem;
+}
+
+/* En el celular el WhatsApp de la ficha pasa a la barra de abajo; el acceso al canje se queda en su lugar. */
+@media (max-width: 55.98rem) {
+  .cat-detalle-cta:has(.cj-ficha-canje) .cat-whatsapp {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cj-archivo .btn {
+    transition: none;
+  }
+}
+
+/* ---------- Estados de la solicitud (panel y Mi cuenta): los colores de los chips de pedidos y reparaciones ---------- */
+.estado-chip.canje-estado[data-estado="nueva"] { --chip: #e8b04a; }
+.estado-chip.canje-estado[data-estado="cotizada"] { --chip: var(--violet); }
+.estado-chip.canje-estado[data-estado="aceptada"] { --chip: #3ccf7a; }
+.estado-chip.canje-estado[data-estado="rechazada"] { --chip: #f0646e; }
+.estado-chip.canje-estado[data-estado="cerrada"] { --chip: #7d7889; opacity: 0.85; }
+.estado-chip.canje-estado[data-estado="cancelada"] { --chip: #7d7889; opacity: 0.85; text-decoration: line-through; }
+.estado-chip.canje-estado[data-estado="cerrada"]::before,
+.estado-chip.canje-estado[data-estado="cancelada"]::before { box-shadow: none; }

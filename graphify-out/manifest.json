@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "frontend/next.config.ts": {
-    "mtime": 1797710500.1229117,
-    "seen": 1797712690.0908136,
-    "ast_hash": "9a587968311c34fa8ef36204c061bc2b",
+    "mtime": 1797728158.361282,
+    "seen": 1797731164.9518414,
+    "ast_hash": "9cb585352ff3d40f188c4cff00643708",
     "semantic_hash": ""
   },
   "frontend/package.json": {
@@ -324,27 +324,27 @@
     "semantic_hash": ""
   },
   "frontend/src/features/auth/auth-errors.ts": {
-    "mtime": 1795816557.8515496,
-    "seen": 1795822123.801306,
-    "ast_hash": "16a060f548448a9f80de54ae1254fc54",
+    "mtime": 1797728158.4703963,
+    "seen": 1797731164.9518414,
+    "ast_hash": "f08a78146d2038c98b9bd2108fd9a140",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/auth-provider.tsx": {
-    "mtime": 1797710500.6561732,
-    "seen": 1797712690.0908136,
-    "ast_hash": "00b5f41082f89e44f54db088b4cf84fd",
+    "mtime": 1797728158.5551627,
+    "seen": 1797731164.9518414,
+    "ast_hash": "fd4b746a73562801db8d278d2212db7d",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/login-form.test.tsx": {
-    "mtime": 1796700758.65623,
-    "seen": 1796700938.3606873,
-    "ast_hash": "e53ccbc268c4553876a3ec5561e5d51f",
+    "mtime": 1797728158.6035943,
+    "seen": 1797731164.9518414,
+    "ast_hash": "b101b0ca6df48a4ce61727ddcf6a65c4",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/login-form.tsx": {
-    "mtime": 1796576633.042653,
-    "seen": 1796586531.4759064,
-    "ast_hash": "78c540eb0d0ec540906b6674a2690737",
+    "mtime": 1797728158.6224718,
+    "seen": 1797731164.9518414,
+    "ast_hash": "609e2278cc21b9f063566ba63f698f56",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/require-auth.test.tsx": {
@@ -366,9 +366,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/firebase/client.ts": {
-    "mtime": 1793850461.8343709,
-    "seen": 1793850491.7949946,
-    "ast_hash": "686aee195b71fc6665380723eaade9c6",
+    "mtime": 1797728158.7062998,
+    "seen": 1797731164.9518414,
+    "ast_hash": "95ffcc9817bb0ded24d25b87b03f7ac6",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/remembered-email.ts": {
@@ -1368,9 +1368,9 @@
     "semantic_hash": ""
   },
   ".anchor/session-state.md": {
-    "mtime": 1796964510.8321612,
-    "seen": 1797216711.1115131,
-    "ast_hash": "10ac19703599758e2313f8a402ea5e76",
+    "mtime": 1797730868.100607,
+    "seen": 1797731164.9518414,
+    "ast_hash": "34a8cda4a6f40249b2a64fbae833c25a",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Reparaciones/CambiarEstado/CambiarEstadoOrdenHandler.cs": {
@@ -5166,9 +5166,9 @@
     "semantic_hash": ""
   },
   "frontend/public/sw.js": {
-    "mtime": 1797710500.2468772,
-    "seen": 1797712690.0908136,
-    "ast_hash": "5da53b9bd7596b37fadd4b9c8abbcb1e",
+    "mtime": 1797728158.4194565,
+    "seen": 1797731164.9518414,
+    "ast_hash": "ff1b92671c9ef112fe8c46219fa761fc",
     "semantic_hash": ""
   },
   "frontend/src/app/manifest.test.ts": {
@@ -5214,9 +5214,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/auth/auth-provider.test.tsx": {
-    "mtime": 1797710500.6478455,
-    "seen": 1797712690.0908136,
-    "ast_hash": "d84f845f13c9f364c1e769f9a3beb787",
+    "mtime": 1797728158.5125346,
+    "seen": 1797731164.9518414,
+    "ast_hash": "abcd0fd614716048599469aed5c3a4af",
     "semantic_hash": ""
   },
   "frontend/src/features/pwa/app.ts": {
@@ -5337,6 +5337,24 @@
     "mtime": 1797710500.3531432,
     "seen": 1797712690.0918767,
     "ast_hash": "7aa5908025d341ac06907f7a9b628f7f",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/auth/ingreso-google.ts": {
+    "mtime": 1797728158.5794735,
+    "seen": 1797731164.9518414,
+    "ast_hash": "69f8248a0f88114855bae69c0860a742",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/pwa/sw.test.ts": {
+    "mtime": 1797728158.657867,
+    "seen": 1797731164.9518414,
+    "ast_hash": "fee625a1b44d921d77d5d4f2468dbbc0",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/firebase/client.test.ts": {
+    "mtime": 1797728158.6820643,
+    "seen": 1797731164.9518414,
+    "ast_hash": "bc842dde1897ec6637c6ad213060c6ed",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

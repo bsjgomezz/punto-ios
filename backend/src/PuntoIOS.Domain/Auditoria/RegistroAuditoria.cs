@@ -44,6 +44,12 @@ public static class EntidadesAuditadas
     /// "descuento") o anulada ("estado" y "motivo"). Cada variante además registra su <c>stock_movido</c> en el producto.
     /// </summary>
     public const string VentaMostrador = "venta_mostrador";
+
+    /// <summary>
+    /// Solicitud de canje (plan canje): creada, oferta enviada, aceptada o rechazada, cerrada o cancelada. Alta y
+    /// cancelación usan <see cref="AccionesAuditadas.Creado"/> y <see cref="AccionesAuditadas.Cancelado"/>.
+    /// </summary>
+    public const string Canje = "canje";
 }
 
 public static class AccionesAuditadas
@@ -212,6 +218,18 @@ public static class AccionesAuditadas
 
     /// <summary>Se volvió a dar de alta un proveedor dado de baja (S29b). Cambio: "activo" (no → si).</summary>
     public const string DadoDeAlta = "dado_de_alta";
+
+    /// <summary>El local mandó una oferta de canje. Cambios: "oferta" (número), "monto", "plazo_hasta" y "estado".</summary>
+    public const string OfertaEnviada = "oferta_enviada";
+
+    /// <summary>El cliente aceptó la oferta de canje. Cambios: "oferta" (número) y "estado" (cotizada → aceptada).</summary>
+    public const string OfertaAceptada = "oferta_aceptada";
+
+    /// <summary>El cliente rechazó la oferta de canje. Cambios: "oferta" (número) y "estado" (cotizada → rechazada).</summary>
+    public const string OfertaRechazada = "oferta_rechazada";
+
+    /// <summary>El local cerró la solicitud de canje. Cambios: "estado" (anterior → cerrada), "motivo" y "nota".</summary>
+    public const string Cerrado = "cerrado";
 }
 
 /// <summary>

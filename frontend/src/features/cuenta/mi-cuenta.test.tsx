@@ -363,6 +363,10 @@ describe("MiCuenta: pestañas", () => {
     expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Compras");
 
     fireEvent.keyDown(pestana("Compras"), { key: "ArrowRight" });
+    expect(pestana("Canjes")).toHaveAttribute("aria-selected", "true");
+    expect(pestana("Canjes")).toHaveFocus();
+
+    fireEvent.keyDown(pestana("Canjes"), { key: "ArrowRight" });
     expect(pestana("Mis datos")).toHaveAttribute("aria-selected", "true");
     expect(pestana("Mis datos")).toHaveFocus();
 
@@ -420,6 +424,52 @@ describe("MiCuenta: pestañas", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Compras" }));
     expect(await screen.findByText("Todavía no hiciste compras.")).toBeInTheDocument();
     expect(llamadasA(fetchMock, "GET", "/api/v1/mi-cuenta/pedidos?page=1")).toHaveLength(1);
+  });
+
+  it("las pestañas van en orden: Reparaciones, Compras, Canjes y Mis datos", async () => {
+    stubServidor(rutasCliente(perfilBase));
+    comoCliente();
+    await renderCargado();
+
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Reparaciones",
+      "Compras",
+      "Canjes",
+      "Mis datos",
+    ]);
+  });
+
+  it("?pestana=canjes abre la pestaña Canjes", async () => {
+    mocks.query = "pestana=canjes";
+    stubServidor(
+      rutasCliente(perfilBase, {
+        "GET /api/v1/mi-cuenta/canjes?page=1": () =>
+          json({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 }),
+      }),
+    );
+    comoCliente();
+    await renderCargado();
+
+    expect(pestana("Canjes")).toHaveAttribute("aria-selected", "true");
+    const panel = screen.getByRole("tabpanel", { name: "Canjes" });
+    expect(await within(panel).findByText("Todavía no pediste canjes.")).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: "Ver el Plan canje" })).toHaveAttribute("href", "/plan-canje");
+  });
+
+  it("los canjes se piden recién al abrir la pestaña", async () => {
+    const fetchMock = stubServidor(
+      rutasCliente(perfilBase, {
+        "GET /api/v1/mi-cuenta/canjes?page=1": () =>
+          json({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 }),
+      }),
+    );
+    comoCliente();
+    await renderCargado();
+
+    expect(llamadasA(fetchMock, "GET", "/api/v1/mi-cuenta/canjes?page=1")).toHaveLength(0);
+    fireEvent.click(pestana("Canjes"));
+    expect(await screen.findByText("Todavía no pediste canjes.")).toBeInTheDocument();
+    expect(llamadasA(fetchMock, "GET", "/api/v1/mi-cuenta/canjes?page=1")).toHaveLength(1);
   });
 
   it("sin apellido avisa que complete los datos y el botón abre Mis datos", async () => {

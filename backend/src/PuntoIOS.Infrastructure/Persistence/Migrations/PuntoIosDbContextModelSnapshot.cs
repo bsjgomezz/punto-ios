@@ -23,6 +23,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("canjes_numero_seq");
+
             modelBuilder.HasSequence("compras_numero_seq");
 
             modelBuilder.HasSequence("ordenes_reparacion_numero_seq");
@@ -339,6 +341,148 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.HasIndex("LocalId", "Entidad", "EntidadId", "Fecha");
 
                     b.ToTable("auditoria", (string)null);
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Canjes.SolicitudDeCanje", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActualizadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("actualizada_en");
+
+                    b.Property<string>("Almacenamiento")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("almacenamiento");
+
+                    b.Property<DateTimeOffset?>("CanceladaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelada_en");
+
+                    b.Property<Guid?>("CelularInteresId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("celular_interes_id");
+
+                    b.Property<string>("CelularInteresNombre")
+                        .HasMaxLength(182)
+                        .HasColumnType("character varying(182)")
+                        .HasColumnName("celular_interes_nombre");
+
+                    b.Property<DateTimeOffset?>("CerradaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cerrada_en");
+
+                    b.Property<Guid?>("CerradaPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cerrada_por_usuario_id");
+
+                    b.Property<Guid?>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
+                    b.Property<string>("Comentario")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("comentario");
+
+                    b.Property<DateTimeOffset>("CreadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creada_en");
+
+                    b.Property<Guid>("CuentaClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cuenta_cliente_id");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("Imei")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("imei");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("Modelo")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("modelo");
+
+                    b.Property<string>("MotivoCierre")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("motivo_cierre");
+
+                    b.Property<string>("NombreCliente")
+                        .IsRequired()
+                        .HasMaxLength(170)
+                        .HasColumnType("character varying(170)")
+                        .HasColumnName("nombre_cliente");
+
+                    b.Property<string>("NotaCierre")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("nota_cierre");
+
+                    b.Property<string>("Numero")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("numero");
+
+                    b.Property<DateOnly?>("PlazoVigenteHasta")
+                        .HasColumnType("date")
+                        .HasColumnName("plazo_vigente_hasta");
+
+                    b.Property<int>("PorcentajeBateria")
+                        .HasColumnType("integer")
+                        .HasColumnName("porcentaje_bateria");
+
+                    b.Property<bool>("SinHistorialDePiezas")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sin_historial_de_piezas");
+
+                    b.Property<string>("TelefonoCliente")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("telefono_cliente");
+
+                    b.Property<string>("TextoBusqueda")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("texto_busqueda");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClienteId");
+
+                    b.HasIndex("CuentaClienteId", "CreadaEn");
+
+                    b.HasIndex("LocalId", "Numero")
+                        .IsUnique()
+                        .HasDatabaseName("IX_solicitudes_canje_local_id_numero");
+
+                    b.HasIndex("LocalId", "Estado", "ActualizadaEn");
+
+                    b.ToTable("solicitudes_canje", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_solicitudes_canje_estado", "estado IN ('nueva', 'cotizada', 'aceptada', 'rechazada', 'cerrada', 'cancelada')");
+
+                            t.HasCheckConstraint("CK_solicitudes_canje_porcentaje_bateria", "porcentaje_bateria >= 0 AND porcentaje_bateria <= 100");
+                        });
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Celulares.CelularEnVenta", b =>
@@ -1534,6 +1678,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Codigo = "canjes.ver",
+                            Descripcion = "Ver las solicitudes de canje"
+                        },
+                        new
+                        {
+                            Codigo = "canjes.gestionar",
+                            Descripcion = "Cargar ofertas y cerrar solicitudes de canje"
+                        },
+                        new
+                        {
                             Codigo = "repuestos.ver",
                             Descripcion = "Ver los repuestos, su stock y sus movimientos (sin costos)"
                         },
@@ -1884,6 +2038,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "canjes.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "canjes.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
                             PermisoCodigo = "repuestos.ver"
                         },
                         new
@@ -2045,6 +2209,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
                             PermisoCodigo = "pedidos.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
+                            PermisoCodigo = "canjes.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
+                            PermisoCodigo = "canjes.gestionar"
                         },
                         new
                         {
@@ -2270,6 +2444,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
                             PermisoCodigo = "pedidos.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "canjes.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "canjes.gestionar"
                         },
                         new
                         {
@@ -2500,6 +2684,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "pedidos.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "canjes.ver"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "canjes.gestionar"
                         },
                         new
                         {
@@ -3525,6 +3719,100 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Cambios");
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Canjes.SolicitudDeCanje", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Clientes.Cliente", null)
+                        .WithMany()
+                        .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PuntoIOS.Domain.Cuentas.CuentaCliente", null)
+                        .WithMany()
+                        .HasForeignKey("CuentaClienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsMany("PuntoIOS.Domain.Canjes.ImagenDeCanje", "Imagenes", b1 =>
+                        {
+                            b1.Property<Guid>("SolicitudDeCanjeId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<Guid>("Id");
+
+                            b1.Property<int>("Orden");
+
+                            b1.Property<string>("Ruta")
+                                .IsRequired();
+
+                            b1.Property<long>("Tamano");
+
+                            b1.Property<string>("Tipo")
+                                .IsRequired();
+
+                            b1.Property<string>("TipoContenido")
+                                .IsRequired();
+
+                            b1.HasKey("SolicitudDeCanjeId", "__synthesizedOrdinal");
+
+                            b1.ToTable("solicitudes_canje");
+
+                            b1
+                                .ToJson("imagenes")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("SolicitudDeCanjeId");
+                        });
+
+                    b.OwnsMany("PuntoIOS.Domain.Canjes.OfertaDeCanje", "Ofertas", b1 =>
+                        {
+                            b1.Property<Guid>("SolicitudDeCanjeId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<DateTimeOffset>("CreadaEn");
+
+                            b1.Property<Guid?>("CreadaPorUsuarioId");
+
+                            b1.Property<decimal>("Monto")
+                                .HasPrecision(12, 2);
+
+                            b1.Property<string>("Nota");
+
+                            b1.Property<int>("Numero");
+
+                            b1.Property<DateOnly>("PlazoHasta");
+
+                            b1.Property<DateTimeOffset?>("RespondidaEn");
+
+                            b1.Property<string>("Respuesta");
+
+                            b1.HasKey("SolicitudDeCanjeId", "__synthesizedOrdinal");
+
+                            b1.ToTable("solicitudes_canje");
+
+                            b1
+                                .ToJson("ofertas")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("SolicitudDeCanjeId");
+                        });
+
+                    b.Navigation("Imagenes");
+
+                    b.Navigation("Ofertas");
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Celulares.CelularEnVenta", b =>

@@ -38,6 +38,8 @@ export const NOMBRES_DE_PERMISO: Record<string, string> = {
   "accesorios.stock_minimo": "Ver y cambiar el stock mínimo de accesorios y repuestos (sin el permiso solo se ve si hay stock bajo)",
   "pedidos.ver": "Ver los pedidos de la tienda",
   "pedidos.gestionar": "Preparar, entregar y cancelar pedidos",
+  "canjes.ver": "Ver las solicitudes de canje",
+  "canjes.gestionar": "Cargar ofertas y cerrar solicitudes de canje",
   "finanzas.ver": "Ver las finanzas: cuentas, movimientos, gastos y ganancias",
   "finanzas.gastos": "Cargar y anular gastos, y transferir entre cuentas",
   "finanzas.retiros": "Registrar y anular retiros personales",

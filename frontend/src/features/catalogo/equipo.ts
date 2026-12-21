@@ -8,7 +8,10 @@ export { numeroDeWhatsAppDelLocal } from "@/lib/whatsapp";
 
 type DatosDeNombre = Pick<EquipoPublico, "marca" | "modelo" | "almacenamiento" | "color">;
 
-const esApple = (marca: string) => marca.trim().toLowerCase() === "apple";
+/** La marca es Apple (sin importar mayúsculas ni espacios): el equipo es un iPhone de la tienda. */
+export function esDeApple(marca: string): boolean {
+  return marca.trim().toLowerCase() === "apple";
+}
 
 /**
  * Nombre comercial del equipo: "iPhone 13". La marca se omite si es Apple (nadie dice "Apple iPhone") o si el modelo ya
@@ -16,7 +19,7 @@ const esApple = (marca: string) => marca.trim().toLowerCase() === "apple";
  */
 export function nombreDelEquipo({ marca, modelo }: Pick<DatosDeNombre, "marca" | "modelo">): string {
   const m = modelo.trim();
-  if (esApple(marca) || m.toLowerCase().startsWith(marca.trim().toLowerCase())) return m;
+  if (esDeApple(marca) || m.toLowerCase().startsWith(marca.trim().toLowerCase())) return m;
   return `${marca.trim()} ${m}`;
 }
 
@@ -113,7 +116,7 @@ export type Titular = {
 };
 
 const esIphone = (e: Pick<EquipoPublico, "marca" | "modelo">) =>
-  esApple(e.marca) || e.modelo.trim().toLowerCase().startsWith("iphone");
+  esDeApple(e.marca) || e.modelo.trim().toLowerCase().startsWith("iphone");
 
 /**
  * Titular del catálogo con la cantidad de equipos disponibles (los reservados no están "listos para llevar"):

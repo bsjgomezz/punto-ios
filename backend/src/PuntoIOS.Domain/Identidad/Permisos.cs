@@ -90,6 +90,12 @@ public static class Permisos
     /// <summary>Preparar, entregar y cancelar pedidos de la tienda. Los mismos roles que tienen accesorios.gestionar.</summary>
     public const string PedidosGestionar = "pedidos.gestionar";
 
+    /// <summary>Plan canje: ver las solicitudes de canje (con el IMEI completo y las imágenes) en el panel.</summary>
+    public const string CanjesVer = "canjes.ver";
+
+    /// <summary>Plan canje: cargar ofertas y cerrar solicitudes de canje.</summary>
+    public const string CanjesGestionar = "canjes.gestionar";
+
     /// <summary>
     /// Sección Repuestos del panel (S29b): ver los productos de tipo repuesto, su stock y sus movimientos, sin costos.
     /// Lo tienen los roles de administración (y el rol Gestión, por la migración) y el Técnico.
@@ -173,6 +179,8 @@ public static class Permisos
         [AccesoriosStockMinimo] = "Ver y cambiar el stock mínimo de accesorios y repuestos (sin el permiso solo se ve si hay stock bajo)",
         [PedidosVer] = "Ver los pedidos de la tienda",
         [PedidosGestionar] = "Preparar, entregar y cancelar pedidos",
+        [CanjesVer] = "Ver las solicitudes de canje",
+        [CanjesGestionar] = "Cargar ofertas y cerrar solicitudes de canje",
         [RepuestosVer] = "Ver los repuestos, su stock y sus movimientos (sin costos)",
         [RepuestosVerCostos] = "Ver y cargar el costo de los repuestos",
         [RepuestosGestionar] = "Cargar y editar repuestos, sus variantes y fotos, y registrar sus movimientos de stock",
@@ -197,6 +205,7 @@ public static class Permisos
     public const string GrupoCelulares = "Celulares en venta";
     public const string GrupoAccesorios = "Accesorios";
     public const string GrupoPedidos = "Pedidos";
+    public const string GrupoCanjes = "Canjes";
     public const string GrupoRepuestos = "Repuestos";
     public const string GrupoCompras = "Compras y proveedores";
     public const string GrupoControl = "Control del taller";
@@ -213,6 +222,7 @@ public static class Permisos
         GrupoCelulares,
         GrupoAccesorios,
         GrupoPedidos,
+        GrupoCanjes,
         GrupoRepuestos,
         GrupoCompras,
         GrupoControl,
@@ -258,6 +268,8 @@ public static class Permisos
         [AccesoriosStockMinimo] = GrupoAccesorios,
         [PedidosVer] = GrupoPedidos,
         [PedidosGestionar] = GrupoPedidos,
+        [CanjesVer] = GrupoCanjes,
+        [CanjesGestionar] = GrupoCanjes,
         [RepuestosVer] = GrupoRepuestos,
         [RepuestosVerCostos] = GrupoRepuestos,
         [RepuestosGestionar] = GrupoRepuestos,

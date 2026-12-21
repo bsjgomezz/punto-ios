@@ -2,6 +2,7 @@
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Auditoria;
+using PuntoIOS.Domain.Canjes;
 using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Compras;
@@ -69,6 +70,8 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<PedidoDeTienda> PedidosTienda => Set<PedidoDeTienda>();
 
+    public DbSet<SolicitudDeCanje> SolicitudesCanje => Set<SolicitudDeCanje>();
+
     public DbSet<ItemDeCarrito> ItemsCarrito => Set<ItemDeCarrito>();
 
     public DbSet<CompraAProveedor> Compras => Set<CompraAProveedor>();
@@ -95,6 +98,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.HasSequence<long>(OrdenReparacionConfiguration.SecuenciaNumero).StartsAt(1);
         modelBuilder.HasSequence<long>(VarianteDeProductoConfiguration.SecuenciaSku).StartsAt(1);
         modelBuilder.HasSequence<long>(PedidoDeTiendaConfiguration.SecuenciaNumero).StartsAt(1);
+        modelBuilder.HasSequence<long>(SolicitudDeCanjeConfiguration.SecuenciaNumero).StartsAt(1);
         modelBuilder.HasSequence<long>(CompraAProveedorConfiguration.SecuenciaNumero).StartsAt(1);
         modelBuilder.HasSequence<long>(VentaDeMostradorConfiguration.SecuenciaNumero).StartsAt(1);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PuntoIosDbContext).Assembly);
@@ -118,6 +122,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<MovimientoDeStock>().HasQueryFilter(m => m.LocalId == LocalActualId);
         modelBuilder.Entity<FotoProducto>().HasQueryFilter(f => f.LocalId == LocalActualId);
         modelBuilder.Entity<PedidoDeTienda>().HasQueryFilter(p => p.LocalId == LocalActualId);
+        modelBuilder.Entity<SolicitudDeCanje>().HasQueryFilter(s => s.LocalId == LocalActualId);
         modelBuilder.Entity<CompraAProveedor>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<VentaDeMostrador>().HasQueryFilter(v => v.LocalId == LocalActualId);
         modelBuilder.Entity<CuentaDeDinero>().HasQueryFilter(c => c.LocalId == LocalActualId);

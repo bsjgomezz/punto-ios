@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using PuntoIOS.Api.Authentication;
+using PuntoIOS.Api.Canjes;
 using PuntoIOS.Api.CatalogoPublico;
 using PuntoIOS.Api.Configuration;
 using PuntoIOS.Api.Extensions;
@@ -93,6 +94,7 @@ builder.Services.AddLimitesDeSesion();
 builder.Services.AddLimitesDePedidosWeb();
 builder.Services.AddLimitesDeMiCuenta();
 builder.Services.AddPedidosDeLaTienda();
+builder.Services.AddPlanCanje();
 builder.Services.AddReservasDeCelulares();
 
 builder.Services.AddHealthChecks()

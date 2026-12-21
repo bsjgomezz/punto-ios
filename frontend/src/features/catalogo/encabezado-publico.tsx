@@ -90,6 +90,9 @@ function Encabezado({
           <li>
             <Link href="/reparar">Solicitá tu reparación</Link>
           </li>
+          <li>
+            <Link href="/plan-canje">Plan canje</Link>
+          </li>
         </ul>
       </nav>
       <div className="cat-utilidades">

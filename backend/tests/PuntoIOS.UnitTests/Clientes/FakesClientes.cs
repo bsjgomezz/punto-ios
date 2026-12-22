@@ -143,6 +143,10 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
     public Task<PuntoIOS.Domain.Reparaciones.OrdenReparacion?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
         Task.FromResult(Ordenes.FirstOrDefault(o => o.Id == id));
 
+    public async Task<int> ContarAsync(
+        PuntoIOS.Application.Features.Reparaciones.Puertos.FiltroDeOrdenes filtro, CancellationToken ct) =>
+        (await ListarAsync(filtro, new PageRequest(), ct)).TotalCount;
+
     public Task<PagedResult<PuntoIOS.Domain.Reparaciones.OrdenReparacion>> ListarAsync(
         PuntoIOS.Application.Features.Reparaciones.Puertos.FiltroDeOrdenes filtro, PageRequest pagina, CancellationToken ct)
     {
@@ -154,6 +158,7 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
                     && o.Estado != PuntoIOS.Domain.Reparaciones.EstadosDeReparacion.Cancelado))
             .Where(o => !filtro.PlazoVencido
                 || PuntoIOS.Domain.Reparaciones.PlazoDeRetiro.Vencido(o.PlazoRetiroDesde, filtro.Corte ?? DateTimeOffset.UtcNow))
+            .Where(o => !filtro.ParaEntregar || PuntoIOS.Domain.Reparaciones.EstadosDeReparacion.ConPlazoDeRetiro.Contains(o.Estado))
             .ToList();
         return Task.FromResult(new PagedResult<PuntoIOS.Domain.Reparaciones.OrdenReparacion>(items, pagina.Page, pagina.PageSize, items.Count));
     }

@@ -36,6 +36,7 @@ import {
   marcarIngresoGoogle,
   usarRedireccionParaGoogle,
 } from "./ingreso-google";
+import { crearMemoriaDeSesion, MemoriaDeSesionContext } from "./memoria-de-sesion";
 
 export type AuthStatus = "loading" | "signedIn" | "signedOut";
 
@@ -94,6 +95,7 @@ function boot(): Boot | null {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [initial] = useState(boot);
+  const [memoria] = useState(crearMemoriaDeSesion);
   const [session, setSession] = useState<{ status: AuthStatus; user: User | null }>({
     status: "loading",
     user: null,
@@ -106,9 +108,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!auth) return;
     return onAuthStateChanged(auth, (user) => {
+      if (!user) memoria.olvidar();
       setSession({ status: user ? "signedIn" : "signedOut", user });
     });
-  }, [auth]);
+  }, [auth, memoria]);
 
   // Estable (no cambia con la sesión): la pantalla de ingreso lo usa una sola vez al abrirse.
   const completarIngresoConGoogle = useCallback((): Promise<IngresoGoogleCompletado | null> => {
@@ -206,7 +209,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [auth, configError, session, completarIngresoConGoogle],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      <MemoriaDeSesionContext.Provider value={memoria}>{children}</MemoriaDeSesionContext.Provider>
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthContextValue {

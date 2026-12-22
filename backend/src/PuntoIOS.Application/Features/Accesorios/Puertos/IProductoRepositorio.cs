@@ -7,7 +7,7 @@ namespace PuntoIOS.Application.Features.Accesorios.Puertos;
 /// Filtros del listado de accesorios del panel. <c>Texto</c>: cada palabra tiene que aparecer (sin distinguir mayúsculas
 /// ni tildes) en el nombre, la marca o los modelos compatibles, o en el SKU de alguna variante. <c>Tipo</c> y
 /// <c>Estado</c>: solo ese código (null = todos). <c>StockBajo</c> en verdadero: solo los que tienen alguna variante
-/// activa con stock igual o menor a su mínimo. <c>ExcluirRepuestos</c> en verdadero: nunca los de tipo repuesto (el listado
+/// activa con stock igual o menor a su mínimo, sin los archivados salvo que <c>Estado</c> los pida. <c>ExcluirRepuestos</c> en verdadero: nunca los de tipo repuesto (el listado
 /// de la sección Accesorios, S29b).
 /// </summary>
 public sealed record FiltroDeProductos(string? Texto, string? Tipo, string? Estado, bool StockBajo, bool ExcluirRepuestos = false);
@@ -25,6 +25,9 @@ public interface IProductoRepositorio
 
     /// <summary>Productos del más nuevo al más viejo, según <paramref name="filtro"/>.</summary>
     Task<PagedResult<Producto>> ListarAsync(FiltroDeProductos filtro, PageRequest pagina, CancellationToken ct);
+
+    /// <summary>El total de <see cref="ListarAsync"/> con ese filtro (productos, no variantes), sin traerlos.</summary>
+    Task<int> ContarAsync(FiltroDeProductos filtro, CancellationToken ct);
 
     /// <summary>Variantes del producto (activas e inactivas), en el orden en que se crearon.</summary>
     Task<IReadOnlyList<VarianteDeProducto>> ListarVariantesAsync(Guid productoId, CancellationToken ct);

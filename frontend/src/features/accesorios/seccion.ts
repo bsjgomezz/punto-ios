@@ -8,8 +8,8 @@ import { nombreDeEstadoAccesorio } from "./api";
 
 export type SeccionDeProductos = {
   clave: "accesorios" | "repuestos";
-  /** Ruta del panel: `/accesorios` o `/repuestos`. */
-  ruta: string;
+  /** Ruta del panel. */
+  ruta: "/accesorios" | "/repuestos";
   /** Base de las lecturas (listado, ficha y movimientos). */
   lecturas: string;
   titulo: string;

@@ -11,6 +11,7 @@ import { listarRoles, listarUsuarios, type Rol, type Usuario } from "./api";
 import { FilaUsuario } from "./fila-usuario";
 import { RegistrarUsuarioForm } from "./registrar-usuario-form";
 import { Marca } from "@/components/marca";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 
 type Resultado =
   | { clave: string; kind: "listo"; pagina: Pagina<Usuario> }
@@ -114,6 +115,7 @@ export function UsuariosPage() {
       </header>
 
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/usuarios" />
 
       {estadoMe.kind === "cargando" && (
         <p className="gate-message" role="status">

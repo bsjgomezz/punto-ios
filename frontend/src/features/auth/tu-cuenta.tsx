@@ -6,7 +6,7 @@ import { useMe } from "./use-me";
 
 /**
  * Tarjeta "Tu cuenta" del panel: con qué cuenta se ingresó (nombre que le dio el administrador, email y rol) y qué
- * puede hacer. Si la cuenta no está habilitada (403) muestra solo el email de la sesión.
+ * puede hacer, plegado: es para consultar cada tanto. Si la cuenta no está habilitada (403) muestra solo el email de la sesión.
  */
 export function TuCuenta() {
   const { user } = useAuth();
@@ -42,11 +42,14 @@ export function TuCuenta() {
               {me.me.permisos.length === 0 ? (
                 "Sin permisos"
               ) : (
-                <ul aria-label="Permisos">
-                  {me.me.permisos.map((codigo) => (
-                    <li key={codigo}>{nombreDePermiso(codigo)}</li>
-                  ))}
-                </ul>
+                <details>
+                  <summary>{me.me.permisos.length === 1 ? "Ver 1 permiso" : `Ver ${me.me.permisos.length} permisos`}</summary>
+                  <ul aria-label="Permisos">
+                    {me.me.permisos.map((codigo) => (
+                      <li key={codigo}>{nombreDePermiso(codigo)}</li>
+                    ))}
+                  </ul>
+                </details>
               )}
             </dd>
           </div>

@@ -51,6 +51,8 @@ describe("TuCuenta", () => {
       // Un permiso que la UI todavía no conoce se muestra con su código.
       "permiso.nuevo",
     ]);
+    // Plegados: están para consultar, sin ocupar el panel.
+    expect(tarjeta.getByText("Ver 3 permisos").closest("details")).not.toHaveAttribute("open");
     expect(tarjeta.queryByText("Cuenta no habilitada")).not.toBeInTheDocument();
   });
 

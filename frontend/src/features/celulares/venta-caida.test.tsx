@@ -16,6 +16,7 @@ vi.mock("next/navigation", async () => {
   };
   return {
     useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+    usePathname: () => "/celulares",
     useSearchParams: () => new URLSearchParams(useSyncExternalStore(suscribir, () => window.location.search)),
   };
 });

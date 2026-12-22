@@ -27,6 +27,7 @@ import {
   type Rango,
 } from "./periodo";
 import { Marca } from "@/components/marca";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 
 type Resultado =
   | { clave: string; kind: "listo"; resumen: ResumenFinanciero }
@@ -131,6 +132,7 @@ export function FinanzasPage() {
         <SessionBar />
       </header>
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/finanzas" />
     </>
   );
 

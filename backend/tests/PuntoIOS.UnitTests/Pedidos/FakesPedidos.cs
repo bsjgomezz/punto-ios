@@ -127,14 +127,20 @@ internal sealed class PedidoRepoEnMemoria(CelularRepoEnMemoria? celulares = null
             items.Skip(pagina.Skip).Take(pagina.PageSize).ToList(), pagina.Page, pagina.PageSize, items.Count));
     }
 
+    public Task<int> ContarAsync(FiltroDePedidos filtro, CancellationToken ct) => Task.FromResult(Filtrar(filtro).Count());
+
+    private IEnumerable<PedidoDeTienda> Filtrar(FiltroDePedidos filtro) =>
+        Pedidos
+            .Where(p => filtro.Estados is null || filtro.Estados.Contains(p.Estado))
+            .Where(p => filtro.EstadosDePago is null || filtro.EstadosDePago.Contains(p.EstadoDePago))
+            .Where(p => !filtro.PorEntregar || (p.EstaActivo && p.EstadoDePago == EstadosDePago.Pagado))
+            .Where(p => filtro.Texto is null
+                || p.TextoBusqueda.Contains(Producto.NormalizarParaBusqueda(filtro.Texto), StringComparison.Ordinal));
+
     public Task<PagedResult<PedidoDeTienda>> ListarAsync(FiltroDePedidos filtro, PageRequest pagina, CancellationToken ct)
     {
         UltimoFiltro = filtro;
-        var items = Pedidos
-            .Where(p => filtro.Estados is null || filtro.Estados.Contains(p.Estado))
-            .Where(p => filtro.EstadosDePago is null || filtro.EstadosDePago.Contains(p.EstadoDePago))
-            .Where(p => filtro.Texto is null
-                || p.TextoBusqueda.Contains(Producto.NormalizarParaBusqueda(filtro.Texto), StringComparison.Ordinal))
+        var items = Filtrar(filtro)
             .OrderBy(p => p.Estado == EstadosDePedido.Pendiente ? 0 : p.Estado == EstadosDePedido.Preparado ? 1 : 2)
             .ThenBy(p => p.Estado == EstadosDePedido.Pendiente ? p.VenceEn : DateTimeOffset.MinValue)
             .ThenBy(p => p.Estado == EstadosDePedido.Preparado ? p.CreadoEn : DateTimeOffset.MinValue)

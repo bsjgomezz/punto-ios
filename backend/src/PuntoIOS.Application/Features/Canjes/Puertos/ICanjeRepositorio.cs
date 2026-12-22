@@ -38,6 +38,9 @@ public interface ICanjeRepositorio
     /// </summary>
     Task<PagedResult<SolicitudDeCanje>> ListarAsync(FiltroDeCanjes filtro, PageRequest pagina, CancellationToken ct);
 
+    /// <summary>El total de <see cref="ListarAsync"/> con ese filtro, sin traer las solicitudes.</summary>
+    Task<int> ContarAsync(FiltroDeCanjes filtro, CancellationToken ct);
+
     /// <summary>
     /// Ejecuta <paramref name="operacion"/> en una transacción, con el seguimiento de cambios limpio al empezar: lo leído
     /// antes deja de estar seguido. Lo que se guarde adentro se confirma junto al final.

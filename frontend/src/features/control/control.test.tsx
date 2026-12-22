@@ -1,18 +1,18 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const getIdToken = vi.fn();
-  return { getIdToken, user: { email: "a@b.com", getIdToken } };
+  return { getIdToken, user: { email: "a@b.com", getIdToken }, me: {} as unknown };
 });
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: mocks.user, getIdToken: mocks.getIdToken, signOut: vi.fn() }) }));
-vi.mock("@/features/auth/use-me", () => ({
-  useMe: () => ({ kind: "listo", me: { email: "a@b.com", permisos: ["control.ver"] } }),
-}));
+vi.mock("@/features/auth/use-me", () => ({ useMe: () => mocks.me }));
 
-import { ControlPage } from "./control-page";
+import { MovimientosPage } from "./movimientos-page";
+import { TableroPage } from "./tablero-page";
+import { UsoPage } from "./uso-page";
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
 
@@ -42,7 +42,10 @@ const tablero = {
   totalAtrasadas: 1,
 };
 
-describe("ControlPage", () => {
+const conPermiso = { kind: "listo", me: { email: "a@b.com", permisos: ["control.ver"] } };
+
+describe("Control del taller, repartido en tres pantallas", () => {
+  beforeEach(() => { mocks.me = conPermiso; });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); mocks.getIdToken.mockReset(); });
 
   it("muestra el tablero con tarjetas por técnico y barra por estado", async () => {
@@ -52,12 +55,12 @@ describe("ControlPage", () => {
       return Promise.resolve(json({ items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 }));
     }));
 
-    render(<ControlPage />);
+    render(<TableroPage />);
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Ana" })).toBeInTheDocument();
     });
 
-    expect(screen.getByText("Control del taller")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Tablero" })).toBeInTheDocument();
     expect(screen.getByLabelText(/Resumen: 4 activas, 1 atrasadas/)).toBeInTheDocument();
     expect(screen.getByText("Sin técnico")).toBeInTheDocument();
 
@@ -69,16 +72,9 @@ describe("ControlPage", () => {
     expect(screen.getAllByText(/Recibido/).length).toBeGreaterThan(0);
     expect(screen.getByText(/2,5 días \(30 días, 2 órdenes\)/)).toBeInTheDocument();
     expect(screen.getByText(/sin datos/i)).toBeInTheDocument(); // Sin técnico
-
-    // Tabs accesibles
-    const tablist = screen.getByRole("tablist", { name: /Secciones de control del taller/ });
-    const tabs = within(tablist).getAllByRole("tab");
-    expect(tabs).toHaveLength(3);
-    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tabpanel", { name: "Tablero" })).toBeVisible();
   });
 
-  it("navega pestañas con flechas y muestra consumos con enlace a la orden y paginación", async () => {
+  it("muestra consumos con enlace a la orden y paginación, sin pedir el tablero", async () => {
     mocks.getIdToken.mockResolvedValue("tok");
     const consumosP1 = {
       items: [{
@@ -114,14 +110,11 @@ describe("ControlPage", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<ControlPage />);
-    await screen.findByRole("heading", { name: "Ana" });
-
-    const tabConsumos = screen.getByRole("tab", { name: "Uso de repuestos" });
-    fireEvent.keyDown(screen.getByRole("tab", { name: "Tablero" }), { key: "ArrowRight" });
-    expect(tabConsumos).toHaveAttribute("aria-selected", "true");
+    render(<UsoPage />);
+    expect(screen.getByRole("heading", { level: 1, name: "Uso de repuestos" })).toBeInTheDocument();
 
     await screen.findByText(/Pantalla iPhone 13/);
+    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining("/control/tablero"), expect.anything());
     const linkOrden = screen.getByRole("link", { name: "Orden 1040" });
     expect(linkOrden).toHaveAttribute("href", "/reparaciones/o-1040");
     expect(screen.getByText(/Resumen por técnico \(en esta página\)/)).toBeInTheDocument();
@@ -144,9 +137,7 @@ describe("ControlPage", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<ControlPage />);
-    await screen.findByRole("heading", { name: "Ana" });
-    fireEvent.click(screen.getByRole("tab", { name: "Uso de repuestos" }));
+    render(<UsoPage />);
     await screen.findByText("No hay consumos de repuestos para el filtro.");
 
     fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-12-01" } });
@@ -187,9 +178,8 @@ describe("ControlPage", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<ControlPage />);
-    await screen.findByRole("heading", { name: "Ana" });
-    fireEvent.click(screen.getByRole("tab", { name: "Historial de stock" }));
+    render(<MovimientosPage />);
+    expect(screen.getByRole("heading", { level: 1, name: "Movimientos de stock" })).toBeInTheDocument();
     await screen.findByText(/Pantalla iPhone 13/);
 
     expect(screen.getAllByText(/Consumo en reparación/).length).toBeGreaterThan(0);
@@ -200,6 +190,46 @@ describe("ControlPage", () => {
     fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "compra" } });
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("movimientos?tipo=compra"), expect.anything());
+    });
+  });
+
+  describe.each([
+    ["Tablero", TableroPage, "/control/tablero"],
+    ["Uso de repuestos", UsoPage, "/control/consumos"],
+    ["Movimientos de stock", MovimientosPage, "/control/movimientos"],
+  ])("%s", (titulo, Pantalla, consulta) => {
+    it("sin control.ver lo dice y no pide nada", () => {
+      mocks.me = { kind: "listo", me: { email: "a@b.com", permisos: ["repuestos.ver"] } };
+      const fetchMock = vi.fn(() => Promise.resolve(json({ cantidad: 0 })));
+      vi.stubGlobal("fetch", fetchMock);
+      render(<Pantalla />);
+      expect(screen.getByRole("heading", { level: 1, name: titulo })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("No tenés permiso para ver el control del taller.");
+      expect(fetchMock).not.toHaveBeenCalledWith(expect.stringContaining("/control/"), expect.anything());
+    });
+
+    it("mientras carga el perfil la barra y el botón de volver ya están", () => {
+      mocks.me = { kind: "cargando" };
+      vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({ cantidad: 0 }))));
+      render(<Pantalla />);
+      expect(screen.getByRole("link", { name: "Volver al panel" })).toHaveAttribute("href", "/panel");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("si falla ofrece reintentar", async () => {
+      mocks.getIdToken.mockResolvedValue("tok");
+      let intentos = 0;
+      vi.stubGlobal("fetch", vi.fn((url: string) => {
+        if (!url.includes(consulta)) return Promise.resolve(json({ cantidad: 0 }));
+        intentos++;
+        if (intentos === 1) return Promise.resolve(json({ title: "Se cortó" }, 500));
+        return Promise.resolve(json(consulta.endsWith("tablero") ? tablero : { items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 }));
+      }));
+      render(<Pantalla />);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Se cortó");
+      fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+      await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+      expect(intentos).toBe(2);
     });
   });
 });

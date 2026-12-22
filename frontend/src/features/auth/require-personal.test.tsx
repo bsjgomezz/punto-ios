@@ -19,6 +19,7 @@ vi.mock("./use-sesion", () => ({
 }));
 
 import { ConexionContext, type EstadoConexion } from "@/features/pwa/use-conexion";
+import { usePermisosDeSesion } from "./permisos-de-sesion";
 import { RequirePersonal } from "./require-personal";
 
 afterEach(() => {
@@ -96,6 +97,33 @@ describe("RequirePersonal", () => {
     expect(mocks.replace).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(mocks.recargar).toHaveBeenCalled();
+  });
+});
+
+describe("RequirePersonal y los permisos", () => {
+  const vistos: (readonly string[] | null)[] = [];
+  function Pantalla() {
+    vistos.push(usePermisosDeSesion());
+    return <h1>Pantalla interna</h1>;
+  }
+
+  it("la pantalla conoce los permisos de la sesión desde el primer dibujo", () => {
+    vistos.length = 0;
+    mocks.estado = "cargando";
+    const { rerender } = render(<RequirePersonal><Pantalla /></RequirePersonal>);
+    expect(vistos).toEqual([]);
+
+    mocks.estado = "personal";
+    mocks.sesion = { tipo: "personal", nombre: "Ana", rol: "Ventas", permisos: ["pedidos.ver"] };
+    rerender(<RequirePersonal><Pantalla /></RequirePersonal>);
+    expect(vistos.length).toBeGreaterThan(0);
+    expect(vistos.every((permisos) => permisos?.join() === "pedidos.ver")).toBe(true);
+  });
+
+  it("fuera de una pantalla del personal no hay permisos", () => {
+    vistos.length = 0;
+    render(<Pantalla />);
+    expect(vistos).toEqual([null]);
   });
 });
 

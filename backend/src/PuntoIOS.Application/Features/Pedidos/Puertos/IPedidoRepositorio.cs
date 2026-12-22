@@ -33,10 +33,13 @@ public sealed record CelularEnTienda(CelularEnVenta Celular, Guid? PortadaFotoId
 /// <summary>
 /// Filtros del listado del panel. <c>Estados</c>: solo esos códigos (null = todos). <c>Texto</c>: cada palabra tiene que
 /// aparecer (sin distinguir mayúsculas ni tildes) en el número, el nombre o el teléfono del cliente. <c>EstadosDePago</c>:
-/// solo esos códigos (null = todos).
+/// solo esos códigos (null = todos). <c>PorEntregar</c>: solo los pagados que siguen pendientes o preparados.
 /// </summary>
 public sealed record FiltroDePedidos(
-    IReadOnlyCollection<string>? Estados, string? Texto, IReadOnlyCollection<string>? EstadosDePago = null);
+    IReadOnlyCollection<string>? Estados,
+    string? Texto,
+    IReadOnlyCollection<string>? EstadosDePago = null,
+    bool PorEntregar = false);
 
 /// <summary>
 /// Puerto de persistencia de los pedidos de la tienda y del carrito de las cuentas de cliente (S23.10). Los pedidos, las
@@ -111,6 +114,9 @@ public interface IPedidoRepositorio
     /// primero) y después el resto, del más nuevo al más viejo.
     /// </summary>
     Task<PagedResult<PedidoDeTienda>> ListarAsync(FiltroDePedidos filtro, PageRequest pagina, CancellationToken ct);
+
+    /// <summary>El total de <see cref="ListarAsync"/> con ese filtro, sin traer los pedidos.</summary>
+    Task<int> ContarAsync(FiltroDePedidos filtro, CancellationToken ct);
 
     /// <summary>
     /// Ids de hasta <paramref name="maximo"/> pedidos pendientes con la reserva vencida y el pago sin pagar o rechazado, el

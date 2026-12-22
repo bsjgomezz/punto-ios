@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { AvisoConexion } from "@/features/pwa/aviso-conexion";
 import { ContenidoSinConexion } from "@/features/pwa/contenido-sin-conexion";
 import { useConexion } from "@/features/pwa/use-conexion";
+import { PermisosDeSesionContext } from "./permisos-de-sesion";
 import { SesionNoVerificada } from "./sesion-no-verificada";
 import { useSesion } from "./use-sesion";
 
@@ -14,7 +15,7 @@ const RUTAS_SIN_CONEXION = ["/accesorios", "/repuestos"];
 /**
  * Protege TODAS las pantallas internas. Mientras se averigua el tipo de sesión no se muestra nada del panel:
  * ni el menú, ni los datos, ni un marco. La seguridad real la aplica el backend con el token.
- * Arriba de cada pantalla del personal va la franja de conexión (S35c).
+ * Arriba de cada pantalla del personal va la franja de conexión (S35c) y adentro ya se saben los permisos.
  */
 export function RequirePersonal({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -68,7 +69,9 @@ export function RequirePersonal({ children }: { children: ReactNode }) {
   return (
     <>
       <AvisoConexion />
-      {children}
+      <PermisosDeSesionContext.Provider value={sesion?.tipo === "personal" ? sesion.permisos : null}>
+        {children}
+      </PermisosDeSesionContext.Provider>
     </>
   );
 }

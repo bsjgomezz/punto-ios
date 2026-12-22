@@ -84,7 +84,9 @@ public sealed class CelularesController(
 {
     /// <summary>
     /// Celulares del más nuevo al más viejo. <c>q</c> busca por marca, modelo o color (4 dígitos también buscan el final
-    /// del IMEI); <c>estado</c> filtra por un estado. El IMEI va enmascarado.
+    /// del IMEI); <c>estado</c> filtra por un estado; <c>pendiente</c>: <c>publicar</c> (ocultos porque se cayó la venta) o
+    /// <c>costo</c> (vendidos sin costo; 403 <c>sin_permiso_costos</c> sin celulares.ver_costos), otro valor 400
+    /// <c>pendiente_invalido</c>. El IMEI va enmascarado.
     /// </summary>
     [HttpGet]
     [Authorize(Policy = Permisos.CelularesVer)]
@@ -93,9 +95,10 @@ public sealed class CelularesController(
         [FromQuery] string? estado,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = PageRequest.DefaultPageSize,
+        [FromQuery] string? pendiente = null,
         CancellationToken ct = default)
     {
-        var resultado = await listar.HandleAsync(q, estado, new PageRequest(page, pageSize), ct);
+        var resultado = await listar.HandleAsync(q, estado, pendiente, new PageRequest(page, pageSize), ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 

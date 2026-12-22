@@ -26,14 +26,22 @@ public static class FiltrosDeEstadoDePedido
     public const string Activos = "activos";
 }
 
-public sealed record ListarPedidosQuery(string? Estado, string? Buscar, PageRequest Pagina, string? Pago = null);
+/// <summary>Filtro <c>pendiente</c> del listado: <c>entregar</c> (pagados que siguen pendientes o preparados).</summary>
+public static class FiltrosDePendienteDePedido
+{
+    public const string Entregar = "entregar";
+}
+
+public sealed record ListarPedidosQuery(
+    string? Estado, string? Buscar, PageRequest Pagina, string? Pago = null, string? Pendiente = null);
 
 /// <summary>
 /// Pedidos del panel (<c>GET /pedidos</c>): pendientes primero (el que vence antes primero), después preparados y después
 /// el resto, del más nuevo al más viejo. <c>estado</c>: vacío = todos; <c>activos</c> = pendiente y preparado; o
 /// <c>pendiente</c>, <c>preparado</c>, <c>entregado</c>, <c>cancelado</c>; otro valor → 400 <c>estado_invalido</c>.
 /// <c>pago</c>: vacío = todos o un estado de pago (otro valor → 400 <c>pago_invalido</c>); <c>sin_pagar</c> lista solo lo que
-/// falta cobrar, sin los entregados ni los cancelados. <c>q</c>: número, nombre o teléfono, sin distinguir tildes.
+/// falta cobrar, sin los entregados ni los cancelados. <c>pendiente</c>: vacío = todos o <c>entregar</c>, los pagados que
+/// faltan entregar (otro valor → 400 <c>pendiente_invalido</c>). <c>q</c>: número, nombre o teléfono, sin distinguir tildes.
 /// </summary>
 public sealed class ListarPedidosHandler(IPedidoRepositorio pedidos)
 {
@@ -83,8 +91,16 @@ public sealed class ListarPedidosHandler(IPedidoRepositorio pedidos)
             }
         }
 
+        var porEntregar = !string.IsNullOrWhiteSpace(consulta.Pendiente);
+        if (porEntregar && consulta.Pendiente!.Trim() != FiltrosDePendienteDePedido.Entregar)
+        {
+            return Resultado<PagedResult<PedidoPanelResumenDto>>.Falla(
+                TipoError.Validacion, PedidosErrores.PendienteInvalido, "El filtro de pendientes no existe: entregar.");
+        }
+
         var texto = string.IsNullOrWhiteSpace(consulta.Buscar) ? null : consulta.Buscar.Trim();
-        var resultado = await pedidos.ListarAsync(new FiltroDePedidos(estados, texto, estadosDePago), consulta.Pagina, ct);
+        var resultado = await pedidos.ListarAsync(
+            new FiltroDePedidos(estados, texto, estadosDePago, porEntregar), consulta.Pagina, ct);
         return Resultado<PagedResult<PedidoPanelResumenDto>>.Ok(new PagedResult<PedidoPanelResumenDto>(
             resultado.Items.Select(PedidoPanelResumenDto.Desde).ToList(),
             resultado.Page,

@@ -7,9 +7,22 @@ namespace PuntoIOS.Application.Features.Celulares.Puertos;
 /// <summary>
 /// Filtros del listado de celulares. <c>Texto</c>: cada palabra tiene que aparecer en la marca, el modelo o el color; una
 /// palabra de exactamente 4 dígitos también encuentra el celular cuyo IMEI termina así (los mismos 4 que ya muestra el IMEI
-/// enmascarado, así la búsqueda no revela nada más). <c>Estado</c>: solo ese estado (null = todos).
+/// enmascarado, así la búsqueda no revela nada más). <c>Estado</c>: solo ese estado (null = todos). <c>Pendiente</c>: un
+/// código de <see cref="FiltrosDePendienteDeCelular"/> (null = todos).
 /// </summary>
-public sealed record FiltroDeCelulares(string? Texto, string? Estado);
+public sealed record FiltroDeCelulares(string? Texto, string? Estado, string? Pendiente = null);
+
+/// <summary>
+/// Filtro <c>pendiente</c> del listado: <c>publicar</c> (ocultos porque se cayó la venta, los que llevan <c>ventaCaida</c>)
+/// o <c>costo</c> (vendidos cuya venta quedó sin costo; exige celulares.ver_costos).
+/// </summary>
+public static class FiltrosDePendienteDeCelular
+{
+    public const string Publicar = "publicar";
+    public const string Costo = "costo";
+
+    public static bool EsValido(string pendiente) => pendiente is Publicar or Costo;
+}
 
 /// <summary>Portada de un celular (su primera foto sin quitar, según el orden de las fotos) y cuántas fotos tiene.</summary>
 public sealed record PortadaDeCelular(Guid CelularId, Guid FotoId, int CantidadFotos);
@@ -50,6 +63,9 @@ public interface ICelularRepositorio
 
     /// <summary>Celulares del más nuevo al más viejo, según <paramref name="filtro"/>.</summary>
     Task<PagedResult<CelularEnVenta>> ListarAsync(FiltroDeCelulares filtro, PageRequest pagina, CancellationToken ct);
+
+    /// <summary>El total de <see cref="ListarAsync"/> con ese filtro, sin traer los celulares.</summary>
+    Task<int> ContarAsync(FiltroDeCelulares filtro, CancellationToken ct);
 
     /// <summary>
     /// Celular no archivado con ese IMEI normalizado (sin contar <paramref name="excluirId"/>), si existe. Un archivado no

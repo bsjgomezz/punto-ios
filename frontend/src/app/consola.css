@@ -31,7 +31,7 @@ body:not(:has(.cat-pagina)) {
 /* ---------- superficies con borde iluminado ---------- */
 .board,
 .client-form,
-.tu-cuenta,
+.hoy,
 .panel-link,
 .form-panel {
   border: 1px solid transparent;
@@ -1876,6 +1876,276 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
 
   .boton-instalar,
   .instalar-pestana {
+    transition: none;
+  }
+}
+
+/* Panel simple ----------------------------------------------------------------------------------------------------
+ * Seis secciones, "Para hacer hoy" y las pestañas de cada sección (docs/superpowers/specs/2026-12-22-panel-simple-design.md).
+ */
+
+/* Pestañas de la sección: van arriba del título (dónde estoy); las solapas de adentro de una pantalla, abajo. */
+.seccion-pestanas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 1rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius-sm) + 0.25rem);
+  background: rgb(23 19 36 / 0.7);
+}
+
+.seccion-pestana {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  padding: 0.35rem 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.seccion-pestana:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.seccion-pestana[aria-current="page"] {
+  border-color: rgb(160 123 255 / 0.55);
+  background: linear-gradient(180deg, rgb(124 77 255 / 0.42), rgb(124 77 255 / 0.24));
+  color: #fff;
+}
+
+.seccion-pestanas ~ .page-title,
+.seccion-pestanas ~ .section-head .page-title {
+  margin-top: 1.5rem;
+}
+
+/* En el celular ocupan todo el ancho y pasan a otro renglón: ninguna queda escondida. */
+@media (max-width: 640px) {
+  .seccion-pestanas {
+    width: 100%;
+  }
+
+  /* Cada una con su fondo: al pasar de renglón se siguen viendo como botones. */
+  .seccion-pestana {
+    flex: 1 1 auto;
+    max-width: 50%;
+    padding-inline: 0.7rem;
+    background: rgb(47 39 66 / 0.45);
+  }
+}
+
+/* El Mostrador es más angosto que el resto: la barra y las pestañas igual quedan en el mismo lugar al cambiar. */
+.mostrador > :not(.panel-head) {
+  max-width: 46rem;
+}
+
+.mostrador > .no-imprimir > .back-link {
+  margin-top: 0;
+}
+
+/* Para hacer hoy: la cantidad es lo primero que se lee. */
+.hoy {
+  margin-top: 1.25rem;
+  overflow: hidden;
+}
+
+.hoy-titulo {
+  margin: 0;
+  padding: 0.9rem 1.1rem 0.6rem;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.hoy-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hoy-renglon {
+  display: grid;
+  grid-template-columns: 2.1rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0.45rem 1rem 0.45rem 1.1rem;
+  border-top: 1px solid rgb(47 39 66 / 0.8);
+  color: var(--text);
+  line-height: 1.3;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.hoy-renglon:hover {
+  background: rgb(124 77 255 / 0.12);
+}
+
+.hoy-renglon:focus-visible {
+  outline-offset: -3px;
+}
+
+.hoy-renglon svg {
+  color: var(--violet);
+}
+
+.hoy-cantidad {
+  color: #d9ceff;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.3rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.hoy-luz,
+.hoy-aviso[data-al-dia]::before {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+}
+
+.hoy-luz {
+  margin-left: 0.15rem;
+  background: var(--warn);
+  box-shadow: 0 0 0 3px rgb(255 182 72 / 0.18), 0 0 10px rgb(255 182 72 / 0.6);
+}
+
+.hoy-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0 1.1rem 0.6rem;
+  color: var(--muted);
+}
+
+.hoy-aviso p {
+  margin: 0;
+  color: var(--text);
+}
+
+.hoy-aviso[data-al-dia] {
+  color: var(--text);
+}
+
+.hoy-aviso[data-al-dia]::before {
+  content: "";
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgb(98 219 168 / 0.16), 0 0 10px rgb(98 219 168 / 0.55);
+}
+
+.hoy + .panel-nav {
+  margin-top: 1rem;
+}
+
+/* Tu cuenta y el estado del servidor: están para consultar, no compiten con el trabajo. */
+.panel-layout .tu-cuenta {
+  padding: 0.9rem 1rem;
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background: none;
+  font-size: 0.92rem;
+}
+
+.panel-layout .tu-cuenta h2 {
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.tu-cuenta summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--violet);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.panel-layout .identity[data-state="ok"],
+.panel-layout .identity[data-state="checking"] {
+  margin-top: 1.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* Barra de arriba en el celular: el correo con la campanita y la ruedita en un renglón, y los dos botones en el otro. */
+@media (max-width: 640px) {
+  .session-bar {
+    flex: 1 1 100%;
+    column-gap: 0.5rem;
+  }
+
+  .session-bar .notif-boton {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  /* Deja el lugar justo para los dos íconos; un correo largo se corta (entero está en Tu cuenta). */
+  .session-email {
+    flex: 1 1 calc(100% - 6.5rem);
+    min-width: 0;
+    overflow: hidden;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 360px) {
+  .session-bar .btn {
+    padding-inline: 0.75rem;
+  }
+}
+
+/* Aviso arriba de una lista que se abrió filtrada desde "Para hacer hoy". */
+.aviso-filtro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-top: 1rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid rgb(160 123 255 / 0.4);
+  border-left: 3px solid var(--violet);
+  border-radius: var(--radius-sm);
+  background: rgb(124 77 255 / 0.1);
+}
+
+.aviso-filtro p {
+  flex: 1 1 14rem;
+  margin: 0;
+  font-weight: 600;
+}
+
+.aviso-filtro .btn {
+  min-height: 2.75rem;
+}
+
+.aviso-filtro + .chips {
+  margin-top: 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seccion-pestana,
+  .hoy-renglon {
     transition: none;
   }
 }

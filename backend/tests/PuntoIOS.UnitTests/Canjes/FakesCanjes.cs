@@ -46,6 +46,9 @@ internal sealed class CanjeRepoEnMemoria : ICanjeRepositorio
             items.Skip(pagina.Skip).Take(pagina.PageSize).ToList(), pagina.Page, pagina.PageSize, items.Count));
     }
 
+    public async Task<int> ContarAsync(FiltroDeCanjes filtro, CancellationToken ct) =>
+        (await ListarAsync(filtro, new PageRequest(), ct)).TotalCount;
+
     public Task<PagedResult<SolicitudDeCanje>> ListarAsync(FiltroDeCanjes filtro, PageRequest pagina, CancellationToken ct)
     {
         UltimoFiltro = filtro;

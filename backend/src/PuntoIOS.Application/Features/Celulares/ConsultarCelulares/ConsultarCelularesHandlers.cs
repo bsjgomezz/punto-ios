@@ -10,11 +10,15 @@ using PuntoIOS.Domain.Celulares;
 
 namespace PuntoIOS.Application.Features.Celulares.ConsultarCelulares;
 
-/// <summary>Listado paginado con búsqueda y filtro por estado. El IMEI va enmascarado; lleva el precio pero nunca costos.</summary>
-public sealed class ListarCelularesHandler(ICelularRepositorio celulares)
+/// <summary>
+/// Listado paginado con búsqueda y filtros por estado y por lo pendiente (<see cref="FiltrosDePendienteDeCelular"/>; otro
+/// valor → 400 <c>pendiente_invalido</c>). El IMEI va enmascarado; lleva el precio pero nunca costos: por eso
+/// <c>pendiente=costo</c>, que revela cuáles no lo tienen, exige celulares.ver_costos (403 <c>sin_permiso_costos</c>).
+/// </summary>
+public sealed class ListarCelularesHandler(ICelularRepositorio celulares, ICurrentUserAccessor usuarioActual)
 {
     public async Task<Resultado<PagedResult<CelularResumenDto>>> HandleAsync(
-        string? texto, string? estado, PageRequest pagina, CancellationToken ct)
+        string? texto, string? estado, string? pendiente, PageRequest pagina, CancellationToken ct)
     {
         var estadoFiltro = string.IsNullOrWhiteSpace(estado) ? null : estado.Trim();
         if (estadoFiltro is not null && !EstadosDeCelular.Catalogo.ContainsKey(estadoFiltro))
@@ -22,8 +26,21 @@ public sealed class ListarCelularesHandler(ICelularRepositorio celulares)
             return Resultado<PagedResult<CelularResumenDto>>.Falla(TipoError.Validacion, "estado_invalido", "El estado no existe.");
         }
 
+        var pendienteFiltro = string.IsNullOrWhiteSpace(pendiente) ? null : pendiente.Trim();
+        if (pendienteFiltro is not null && !FiltrosDePendienteDeCelular.EsValido(pendienteFiltro))
+        {
+            return Resultado<PagedResult<CelularResumenDto>>.Falla(
+                TipoError.Validacion, "pendiente_invalido", "El filtro de pendientes no existe: publicar o costo.");
+        }
+
+        if (pendienteFiltro == FiltrosDePendienteDeCelular.Costo && !FichaDeCelular.PuedeVerCostos(usuarioActual))
+        {
+            return Resultado<PagedResult<CelularResumenDto>>.Falla(
+                TipoError.Prohibido, "sin_permiso_costos", "No tenés permiso para ver los costos de los celulares.");
+        }
+
         var resultado = await celulares.ListarAsync(
-            new FiltroDeCelulares(string.IsNullOrWhiteSpace(texto) ? null : texto.Trim(), estadoFiltro), pagina, ct);
+            new FiltroDeCelulares(string.IsNullOrWhiteSpace(texto) ? null : texto.Trim(), estadoFiltro, pendienteFiltro), pagina, ct);
         var portadas = await celulares.ObtenerPortadasAsync(resultado.Items.Select(c => c.Id), ct);
         var conVentaCaida = await celulares.ObtenerConVentaCaidaAsync(
             resultado.Items.Where(c => c.Estado == EstadosDeCelular.Oculto).Select(c => c.Id), ct);

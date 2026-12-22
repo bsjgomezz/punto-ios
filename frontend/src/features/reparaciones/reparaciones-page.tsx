@@ -19,11 +19,17 @@ import { ListaOrdenes } from "./lista-ordenes";
 import { NuevaOrdenForm } from "./nueva-orden-form";
 import { AjustesDePrecio } from "./repuestos-del-presupuesto";
 import { Marca } from "@/components/marca";
+import { AvisoDeFiltro } from "@/features/panel/aviso-de-filtro";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
+import { useLlegadaFiltrada } from "@/features/panel/use-llegada-filtrada";
 
 type Lista =
   | { pagina: number; kind: "listo"; items: OrdenResumen[]; totalPages: number; total: number }
   | { pagina: number; kind: "sinPermiso" }
   | { pagina: number; kind: "error" };
+
+/** Lo que abre "Para hacer hoy". */
+const LLEGADAS = ["pendiente=entregar"] as const;
 
 /** Todas las órdenes y el punto de entrada para recibir un equipo (eligiendo primero al cliente). */
 export function ReparacionesPage() {
@@ -57,6 +63,12 @@ export function ReparacionesPage() {
   const [soloMias, setSoloMias] = useState(true);
   const [soloActivas, setSoloActivas] = useState(true);
   const [soloPlazoVencido, setSoloPlazoVencido] = useState(false);
+  const { filtro, soltar } = useLlegadaFiltrada("/reparaciones", LLEGADAS, () => {
+    setPagina(1);
+    setSoloActivas(true);
+    setSoloPlazoVencido(false);
+  });
+  const pendiente = filtro ? "entregar" : undefined;
   const tecnicoId = esTecnico && soloMias && me.kind === "listo" && me.me.usuarioId ? me.me.usuarioId : undefined;
 
   useEffect(() => {
@@ -66,7 +78,11 @@ export function ReparacionesPage() {
     user
       .getIdToken()
       .then((token) =>
-        listarOrdenes(token, { page: pagina, tecnicoId, soloActivas, plazoVencido: soloPlazoVencido || undefined }, controller.signal),
+        listarOrdenes(
+          token,
+          { page: pagina, tecnicoId, soloActivas, plazoVencido: soloPlazoVencido || undefined, pendiente },
+          controller.signal,
+        ),
       )
       .then((r) => setLista({ pagina, kind: "listo", items: r.items, totalPages: r.totalPages, total: r.totalCount }))
       .catch((error: unknown) => {
@@ -74,7 +90,7 @@ export function ReparacionesPage() {
         setLista({ pagina, kind: error instanceof ApiError && error.status === 403 ? "sinPermiso" : "error" });
       });
     return () => controller.abort();
-  }, [user, perfilCargando, pagina, tecnicoId, soloActivas, soloPlazoVencido]);
+  }, [user, perfilCargando, pagina, tecnicoId, soloActivas, soloPlazoVencido, pendiente]);
 
   function cambiarSoloMias(valor: boolean) {
     setSoloMias(valor);
@@ -89,6 +105,14 @@ export function ReparacionesPage() {
   function cambiarSoloPlazoVencido(valor: boolean) {
     setSoloPlazoVencido(valor);
     setPagina(1);
+  }
+
+  function verTodo() {
+    setPagina(1);
+    setSoloMias(false);
+    setSoloActivas(false);
+    setSoloPlazoVencido(false);
+    soltar();
   }
 
   async function buscar(evento: FormEvent) {
@@ -113,6 +137,7 @@ export function ReparacionesPage() {
       </header>
 
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/reparaciones" />
 
       <div className="section-head">
         <h1 className="page-title">Reparaciones</h1>
@@ -171,6 +196,14 @@ export function ReparacionesPage() {
         <NuevaOrdenForm cliente={cliente} onCreada={(orden) => router.push(`/reparaciones/${orden.id}`)} onCancelar={cancelar} />
       )}
 
+      {filtro && (
+        <AvisoDeFiltro
+          texto="Estás viendo solo los equipos listos para entregar."
+          verTodo="Ver todas las reparaciones"
+          onVerTodo={verTodo}
+        />
+      )}
+
       <div className="chips" role="group" aria-label="Filtros de reparaciones">
         {esTecnico && (
           <label className="chip">
@@ -212,7 +245,9 @@ export function ReparacionesPage() {
         <>
           <p className="list-count" role="status">
             {lista.total === 0
-              ? "Todavía no se recibió ningún equipo."
+              ? filtro
+                ? "No hay equipos listos para entregar."
+                : "Todavía no se recibió ningún equipo."
               : `${lista.total} ${lista.total === 1 ? "orden" : "órdenes"}`}
           </p>
           <ListaOrdenes ordenes={lista.items} />

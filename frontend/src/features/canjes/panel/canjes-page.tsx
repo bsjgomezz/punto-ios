@@ -7,6 +7,9 @@ import { Marca } from "@/components/marca";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import type { Pagina } from "@/features/clientes/api";
+import { AvisoDeFiltro } from "@/features/panel/aviso-de-filtro";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
+import { useLlegadaFiltrada } from "@/features/panel/use-llegada-filtrada";
 import { formatearMonto } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
 import { listarCanjes, type CanjePanelResumen, type FiltrosCanjes } from "../api";
@@ -17,6 +20,9 @@ type Resultado =
   | { clave: string; kind: "sinPermiso" }
   | { clave: string; kind: "error" };
 
+/** Lo que abre "Para hacer hoy". */
+const LLEGADAS = ["estado=nueva"] as const;
+
 /** Solicitudes de canje: filtro por estado (activas de entrada) o por plazo finalizado, búsqueda y listado paginado. */
 export function CanjesPage() {
   const { user } = useAuth();
@@ -24,6 +30,10 @@ export function CanjesPage() {
   const [texto, setTexto] = useState("");
   const [consulta, setConsulta] = useState<FiltrosCanjes>({ estado: FILTROS_DE_CANJE[0].valor, q: "", page: 1 });
   const [resultado, setResultado] = useState<Resultado | null>(null);
+  const { filtro, soltar } = useLlegadaFiltrada("/canjes", LLEGADAS, () => {
+    setTexto("");
+    setConsulta({ estado: "nueva", q: "", page: 1 });
+  });
 
   const clave = `${consulta.estado}|${consulta.q}|${consulta.page}`;
   const actualizando = resultado?.clave !== clave;
@@ -54,6 +64,17 @@ export function CanjesPage() {
     setConsulta((c) => ({ ...c, q: "", page: 1 }));
   }
 
+  function verTodo() {
+    setTexto("");
+    setConsulta({ estado: "", q: "", page: 1 });
+    soltar();
+  }
+
+  function filtrarPorEstado(estado: string) {
+    setConsulta((c) => ({ ...c, estado, page: 1 }));
+    soltar();
+  }
+
   const pagina = resultado?.kind === "listo" ? resultado.pagina : null;
 
   return (
@@ -64,10 +85,15 @@ export function CanjesPage() {
       </header>
 
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/canjes" />
 
       <div className="section-head">
         <h1 className="page-title">Canjes</h1>
       </div>
+
+      {filtro && (
+        <AvisoDeFiltro texto="Estás viendo solo los canjes para cotizar." verTodo="Ver todos los canjes" onVerTodo={verTodo} />
+      )}
 
       <div className="toolbar">
         <form className="search" role="search" onSubmit={buscar}>
@@ -96,7 +122,7 @@ export function CanjesPage() {
           <select
             id="filtro-estado-canje"
             value={consulta.estado}
-            onChange={(e) => setConsulta((c) => ({ ...c, estado: e.target.value, page: 1 }))}
+            onChange={(e) => filtrarPorEstado(e.target.value)}
           >
             {FILTROS_DE_CANJE.map((f) => (
               <option key={f.valor} value={f.valor}>
@@ -129,7 +155,9 @@ export function CanjesPage() {
             {pagina.totalCount === 0
               ? consulta.q
                 ? "Ningún canje coincide con la búsqueda."
-                : "No hay canjes para mostrar."
+                : filtro
+                  ? "No hay canjes para cotizar."
+                  : "No hay canjes para mostrar."
               : `${pagina.totalCount} ${pagina.totalCount === 1 ? "canje" : "canjes"}`}
           </p>
 

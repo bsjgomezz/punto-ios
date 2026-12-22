@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CampanaNotificaciones } from "@/features/notificaciones/campana-notificaciones";
+import { EnlaceAjustes } from "@/features/panel/enlace-ajustes";
 import { useAuth } from "./auth-provider";
 
 /** Vidriera con toldo: acceso al catálogo público desde el sistema. Decorativo (el link lleva su texto). */
@@ -20,7 +21,7 @@ function IconoCatalogo() {
   );
 }
 
-/** Barra de sesión del sistema: email, notificaciones, acceso al catálogo público ("/") y cerrar sesión. */
+/** Barra de sesión del sistema: email, notificaciones, ajustes, acceso al catálogo público ("/") y cerrar sesión. */
 export function SessionBar() {
   const { user, signOut } = useAuth();
   const router = useRouter();
@@ -34,6 +35,7 @@ export function SessionBar() {
     <div className="session-bar">
       <span className="session-email">{user?.email}</span>
       <CampanaNotificaciones />
+      <EnlaceAjustes />
       <Link href="/" className="btn btn-quiet session-catalogo">
         <IconoCatalogo />
         Ver catálogo

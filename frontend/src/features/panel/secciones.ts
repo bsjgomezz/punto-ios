@@ -1,0 +1,114 @@
+import type { NombreModulo } from "@/components/icono-modulo";
+
+export type Pestana = {
+  nombre: string;
+  ruta: string;
+  /** Permiso que la muestra; null = la ve todo el personal. */
+  permiso: string | null;
+};
+
+export type Seccion = {
+  nombre: string;
+  icono: NombreModulo;
+  pestanas: readonly Pestana[];
+  /** Pista de la tarjeta; sin ella nombra las pestañas que el usuario puede ver. */
+  pista?: string;
+};
+
+/**
+ * Las secciones del panel, en orden, con sus pantallas. Es la única lista: de acá salen las tarjetas del panel, las
+ * pestañas de cada pantalla y Ajustes. El permiso solo muestra u oculta; quien decide es el backend.
+ */
+export const SECCIONES = [
+  {
+    nombre: "Reparaciones",
+    icono: "reparaciones",
+    pestanas: [
+      { nombre: "Órdenes", ruta: "/reparaciones", permiso: null },
+      { nombre: "Tablero", ruta: "/control", permiso: "control.ver" },
+    ],
+  },
+  {
+    nombre: "Vender",
+    icono: "mostrador",
+    pestanas: [
+      { nombre: "Mostrador", ruta: "/mostrador", permiso: "ventas_mostrador.registrar" },
+      { nombre: "Celulares", ruta: "/celulares", permiso: "celulares.ver" },
+      { nombre: "Accesorios", ruta: "/accesorios", permiso: "accesorios.ver" },
+      { nombre: "Reservas", ruta: "/celulares/reservas", permiso: "celulares.ver" },
+    ],
+  },
+  {
+    nombre: "Tienda web",
+    icono: "pedidos",
+    pestanas: [
+      { nombre: "Pedidos", ruta: "/pedidos", permiso: "pedidos.ver" },
+      { nombre: "Canjes", ruta: "/canjes", permiso: "canjes.ver" },
+    ],
+  },
+  {
+    nombre: "Repuestos y compras",
+    icono: "repuestos",
+    pestanas: [
+      { nombre: "Repuestos", ruta: "/repuestos", permiso: "repuestos.ver" },
+      { nombre: "Compras", ruta: "/compras", permiso: "compras.ver" },
+      { nombre: "Proveedores", ruta: "/proveedores", permiso: "compras.ver" },
+      { nombre: "Uso", ruta: "/control/uso", permiso: "control.ver" },
+      { nombre: "Movimientos", ruta: "/control/movimientos", permiso: "control.ver" },
+    ],
+  },
+  {
+    nombre: "Plata",
+    icono: "caja",
+    pestanas: [
+      { nombre: "Caja", ruta: "/caja", permiso: "caja.operar" },
+      { nombre: "Ventas", ruta: "/ventas", permiso: "finanzas.ver" },
+      { nombre: "Finanzas", ruta: "/finanzas", permiso: "finanzas.ver" },
+      { nombre: "Gastos", ruta: "/finanzas/gastos", permiso: "finanzas.ver" },
+    ],
+  },
+  {
+    nombre: "Clientes",
+    icono: "clientes",
+    pista: "Buscar y registrar clientes",
+    pestanas: [{ nombre: "Clientes", ruta: "/clientes", permiso: null }],
+  },
+] as const satisfies readonly Seccion[];
+
+/** Se comporta como una sección, pero se entra por la ruedita de la barra de arriba. */
+export const AJUSTES = {
+  nombre: "Ajustes",
+  icono: "ajustes",
+  pestanas: [
+    { nombre: "Tienda", ruta: "/configuracion-tienda", permiso: "tienda.configurar" },
+    { nombre: "Usuarios", ruta: "/usuarios", permiso: "usuarios.ver" },
+    { nombre: "Roles", ruta: "/roles", permiso: "roles.ver" },
+  ],
+} as const satisfies Seccion;
+
+/** Dirección de una pantalla que es pestaña de alguna sección. */
+export type RutaDePestana = (typeof SECCIONES)[number]["pestanas"][number]["ruta"] | (typeof AJUSTES)["pestanas"][number]["ruta"];
+
+const TODAS: readonly Seccion[] = [...SECCIONES, AJUSTES];
+
+export function seccionDe(ruta: RutaDePestana): Seccion {
+  return TODAS.find((s) => s.pestanas.some((p) => p.ruta === ruta))!;
+}
+
+export function pestanasPermitidas(seccion: Seccion, permisos: readonly string[]): Pestana[] {
+  return seccion.pestanas.filter((p) => p.permiso === null || permisos.includes(p.permiso));
+}
+
+/** Las secciones en las que el usuario puede ver algo, con lo que puede ver en cada una. */
+export function seccionesPermitidas(permisos: readonly string[]): { seccion: Seccion; pestanas: Pestana[] }[] {
+  return SECCIONES.map((seccion) => ({ seccion, pestanas: pestanasPermitidas(seccion, permisos) })).filter(
+    ({ pestanas }) => pestanas.length > 0,
+  );
+}
+
+const enLista = new Intl.ListFormat("es", { type: "conjunction" });
+
+/** "Mostrador, celulares, accesorios y reservas". */
+export function pistaDeSeccion(seccion: Seccion, pestanas: readonly Pestana[]): string {
+  return seccion.pista ?? enLista.format(pestanas.map((p, i) => (i === 0 ? p.nombre : p.nombre.toLowerCase())));
+}

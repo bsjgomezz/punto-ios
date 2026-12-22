@@ -146,14 +146,23 @@ export type EdicionCelular = DatosCelular & { actualizarImei: boolean; imei?: st
 
 const ruta = (id: string) => `/api/v1/celulares/${encodeURIComponent(id)}`;
 
+export type FiltrosCelulares = {
+  q: string;
+  estado: string;
+  /** `publicar`: ocultos porque se cayó la venta. `costo`: vendidos sin costo (403 sin `celulares.ver_costos`). */
+  pendiente?: string;
+  page: number;
+};
+
 export function listarCelulares(
   token: string,
-  { q, estado, page }: { q: string; estado: string; page: number },
+  { q, estado, pendiente, page }: FiltrosCelulares,
   signal?: AbortSignal,
 ): Promise<Pagina<CelularResumen>> {
   const params = new URLSearchParams({ page: String(page), pageSize: String(TAMANO_PAGINA) });
   if (q.trim()) params.set("q", q.trim());
   if (estado) params.set("estado", estado);
+  if (pendiente) params.set("pendiente", pendiente);
   return apiGet<Pagina<CelularResumen>>(`/api/v1/celulares?${params}`, token, signal);
 }
 

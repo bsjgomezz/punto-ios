@@ -7,7 +7,11 @@ const mocks = vi.hoisted(() => {
   return { getIdToken, signOut: vi.fn(), push: vi.fn(), user: { email: "dueno@puntoios.com", getIdToken } };
 });
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: mocks.push }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: mocks.push }),
+  usePathname: () => "/celulares",
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/features/auth/auth-provider", () => ({
   useAuth: () => ({ user: mocks.user, signOut: mocks.signOut }),
 }));

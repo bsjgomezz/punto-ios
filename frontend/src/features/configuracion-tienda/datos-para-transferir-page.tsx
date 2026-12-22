@@ -6,6 +6,7 @@ import { Marca } from "@/components/marca";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 import { ApiError } from "@/lib/api/client";
 import { SIN_DATOS, guardarDatosParaTransferir, obtenerDatosParaTransferir, type DatosParaTransferir } from "./api";
@@ -182,6 +183,7 @@ export function DatosParaTransferirPage() {
       </header>
 
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/configuracion-tienda" />
 
       <div className="section-head">
         <h1 className="page-title">Configuración de la tienda</h1>

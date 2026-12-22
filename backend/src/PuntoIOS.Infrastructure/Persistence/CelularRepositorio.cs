@@ -23,7 +23,10 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
     public Task<CelularEnVenta?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
         db.CelularesEnVenta.FirstOrDefaultAsync(c => c.Id == id, ct);
 
-    public async Task<PagedResult<CelularEnVenta>> ListarAsync(FiltroDeCelulares filtro, PageRequest pagina, CancellationToken ct)
+    public Task<int> ContarAsync(FiltroDeCelulares filtro, CancellationToken ct) => Filtrar(filtro).CountAsync(ct);
+
+    /// <summary>Los celulares que cumplen el filtro, sin ordenar: la única regla para la lista y para contarlos.</summary>
+    private IQueryable<CelularEnVenta> Filtrar(FiltroDeCelulares filtro)
     {
         IQueryable<CelularEnVenta> consulta = db.CelularesEnVenta;
 
@@ -31,6 +34,14 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
         {
             consulta = consulta.Where(c => c.Estado == estado);
         }
+
+        consulta = filtro.Pendiente switch
+        {
+            FiltrosDePendienteDeCelular.Publicar => ConVentaCaida(consulta),
+            FiltrosDePendienteDeCelular.Costo => consulta.Where(c => c.Estado == EstadosDeCelular.Vendido
+                && db.VentasCelular.Any(v => v.CelularId == c.Id && v.CostoTotalSnapshot == null)),
+            _ => consulta,
+        };
 
         // Cada palabra debe aparecer en la marca, el modelo o el color; 4 dígitos también buscan el final del IMEI.
         foreach (var palabra in (filtro.Texto ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
@@ -53,6 +64,23 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
             }
         }
 
+        return consulta;
+    }
+
+    /// <summary>Los ocultos cuyo último cambio de estado en la auditoría es una venta caída.</summary>
+    private IQueryable<CelularEnVenta> ConVentaCaida(IQueryable<CelularEnVenta> celulares) => celulares
+        .Where(c => c.Estado == EstadosDeCelular.Oculto)
+        .Where(c => AccionesDeVentaCaida.Contains(db.Auditoria
+            .Where(r => r.Entidad == EntidadesAuditadas.Celular
+                && r.EntidadId == c.Id
+                && AccionesQueCambianElEstado.Contains(r.Accion))
+            .OrderByDescending(r => r.Fecha).ThenByDescending(r => r.Id)
+            .Select(r => r.Accion)
+            .FirstOrDefault()));
+
+    public async Task<PagedResult<CelularEnVenta>> ListarAsync(FiltroDeCelulares filtro, PageRequest pagina, CancellationToken ct)
+    {
+        var consulta = Filtrar(filtro);
         var total = await consulta.CountAsync(ct);
         var items = await consulta
             .OrderByDescending(c => c.CreadoEn).ThenByDescending(c => c.Id)
@@ -178,15 +206,7 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
             return new HashSet<Guid>();
         }
 
-        var caidos = await db.CelularesEnVenta
-            .Where(c => ids.Contains(c.Id) && c.Estado == EstadosDeCelular.Oculto)
-            .Where(c => AccionesDeVentaCaida.Contains(db.Auditoria
-                .Where(r => r.Entidad == EntidadesAuditadas.Celular
-                    && r.EntidadId == c.Id
-                    && AccionesQueCambianElEstado.Contains(r.Accion))
-                .OrderByDescending(r => r.Fecha).ThenByDescending(r => r.Id)
-                .Select(r => r.Accion)
-                .FirstOrDefault()))
+        var caidos = await ConVentaCaida(db.CelularesEnVenta.Where(c => ids.Contains(c.Id)))
             .Select(c => c.Id)
             .ToListAsync(ct);
         return caidos.ToHashSet();

@@ -74,6 +74,8 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<ItemDeCarrito> ItemsCarrito => Set<ItemDeCarrito>();
 
+    public DbSet<CelularDeCarrito> CelularesCarrito => Set<CelularDeCarrito>();
+
     public DbSet<CompraAProveedor> Compras => Set<CompraAProveedor>();
 
     public DbSet<VentaDeMostrador> VentasMostrador => Set<VentaDeMostrador>();

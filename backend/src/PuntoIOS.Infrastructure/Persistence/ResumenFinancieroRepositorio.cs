@@ -90,12 +90,15 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
     /// <summary>Mismo texto que escribe el consumo de repuestos al terminar la reparación (S30a).</summary>
     private static string MotivoDeConsumo(long numero) => $"Orden {numero}";
 
-    /// <summary>Celulares vendidos: venta = precio final (incluye la seña aplicada); costo = costo total copiado al vender.</summary>
+    /// <summary>
+    /// Celulares vendidos a mano: venta = precio final (incluye la seña aplicada); costo = costo total copiado al vender. Los
+    /// que salieron de un pedido de la tienda se cuentan en el pedido, como su ingreso en el libro.
+    /// </summary>
     private async Task<IEnumerable<VentaDelPeriodo>> CelularesVendidosAsync(
         DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct)
     {
         var vendidos = await db.VentasCelular.AsNoTracking()
-            .Where(v => v.VendidaEn >= desde && v.VendidaEn < hasta)
+            .Where(v => v.PedidoId == null && v.VendidaEn >= desde && v.VendidaEn < hasta)
             .Select(v => new { v.VendidaEn, v.PrecioFinal, v.CostoTotalSnapshot })
             .ToListAsync(ct);
         return vendidos.Select(v => new VentaDelPeriodo(
@@ -127,7 +130,8 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
     /// <summary>
     /// Pedidos web entregados en el período: venta = monto cobrado al entregar (el ingreso <c>pedido_web</c> del libro) o,
     /// si se entregó antes de S31 y no tiene cobro registrado, el total del pedido. Costo = el costo unitario copiado en
-    /// cada línea al entregar (null = sin costo, se advierte).
+    /// cada línea al entregar más el costo total copiado en la venta de cada celular del pedido (null = sin costo, se
+    /// advierte).
     /// </summary>
     private async Task<IEnumerable<VentaDelPeriodo>> PedidosWebEntregadosAsync(
         DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct)
@@ -146,11 +150,16 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
                         && m.Tipo == TiposDeMovimientoDeDinero.Ingreso
                         && ids.Contains(m.OrigenId))
             .ToDictionaryAsync(m => m.OrigenId, m => m.Monto, ct);
+        var celulares = (await db.VentasCelular.AsNoTracking()
+                .Where(v => v.PedidoId != null && ids.Contains(v.PedidoId.Value))
+                .Select(v => new { PedidoId = v.PedidoId!.Value, v.CostoTotalSnapshot })
+                .ToListAsync(ct))
+            .ToLookup(v => v.PedidoId, v => new LineaDeCosto(1, v.CostoTotalSnapshot));
         return entregados.Select(p => new VentaDelPeriodo(
             OrigenesDeMovimientoDeDinero.PedidoWeb,
             p.EntregadoEn!.Value,
             cobros.TryGetValue(p.Id, out var cobrado) ? cobrado : p.Total,
             false,
-            p.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario)).ToList()));
+            p.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario)).Concat(celulares[p.Id]).ToList()));
     }
 }

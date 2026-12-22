@@ -15,9 +15,9 @@ public sealed record TotalesDeVentas(IReadOnlyList<(string Metodo, int Ventas, d
 
 /// <summary>
 /// Puerto de persistencia de las ventas de mostrador (S30b). Ventas, variantes y productos son del local actual (filtro
-/// global). Comparte la unidad de trabajo con auditoría y notificaciones. Los bloqueos son <c>SELECT … FOR UPDATE</c>
-/// dentro de <see cref="EjecutarEnTransaccionAsync{T}"/>, con orden fijo: la venta primero (al anular), después las
-/// variantes ordenadas por id (el mismo orden que compras y pedidos).
+/// global). Comparte la unidad de trabajo con auditoría y notificaciones. Los bloqueos van dentro de
+/// <see cref="EjecutarEnTransaccionAsync{T}"/>, con orden fijo: la venta primero (al anular), después las variantes
+/// ordenadas por id (el mismo orden que compras y pedidos).
 /// </summary>
 public interface IVentaDeMostradorRepositorio
 {
@@ -47,9 +47,13 @@ public interface IVentaDeMostradorRepositorio
 
     Task<T> EjecutarEnTransaccionAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct);
 
+    /// <summary><c>SELECT … FOR UPDATE</c> sobre la venta.</summary>
     Task BloquearVentaAsync(Guid ventaId, CancellationToken ct);
 
-    /// <summary><c>SELECT … FOR UPDATE</c> sobre cada variante, SIEMPRE ordenadas por id.</summary>
+    /// <summary>
+    /// <c>SELECT … FOR NO KEY UPDATE</c> sobre cada variante, SIEMPRE ordenadas por id: guardarlas en un carrito no espera ni
+    /// se traba con una venta.
+    /// </summary>
     Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct);
 
     Task GuardarCambiosAsync(CancellationToken ct);

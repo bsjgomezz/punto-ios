@@ -54,6 +54,9 @@ export type Reserva = {
   motivoCancelacion: string | null;
 };
 
+/** Pedido de la tienda que reservó o compró el celular. */
+export type PedidoDelCelular = { id: string; numero: string };
+
 /** `costoTotal` y `ganancia` solo llegan con `celulares.ver_costos` (null si no había costo cargado al vender). */
 export type Venta = {
   id: string;
@@ -67,6 +70,8 @@ export type Venta = {
   vendidaEn: string;
   costoTotal?: number | null;
   ganancia?: number | null;
+  /** Pedido del que salió la venta; null en una venta a mano y ausente en una API anterior. */
+  pedido?: PedidoDelCelular | null;
 };
 
 /** Datos del equipo que suman los resúmenes de reservas y ventas. */
@@ -223,6 +228,10 @@ const MENSAJES: Record<string, { mensaje: string; recargar?: boolean }> = {
   precio_menor_que_sena: { mensaje: "El precio final no puede ser menor que la seña ya cobrada." },
   metodo_pago_requerido: { mensaje: "Elegí el método de pago." },
   garantia_invalida: { mensaje: "Elegí una garantía de la lista." },
+  reservado_por_pedido: {
+    mensaje: "Un cliente lo compró desde la tienda: está reservado por un pedido. Actualizamos la ficha.",
+    recargar: true,
+  },
   usar_reserva: { mensaje: 'Para reservar el celular usá "Reservar" en la sección Reserva y venta.' },
   usar_venta: { mensaje: 'Para vender el celular usá "Vender" en la sección Reserva y venta.' },
 };

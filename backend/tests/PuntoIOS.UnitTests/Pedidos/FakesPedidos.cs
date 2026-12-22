@@ -1,17 +1,21 @@
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Pedidos.Puertos;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Pedidos;
+using PuntoIOS.UnitTests.Celulares;
 
 namespace PuntoIOS.UnitTests.Pedidos;
 
 /// <summary>
 /// Pedidos, carrito y accesorios en memoria. Registra las transacciones y el orden en que se bloquean las variantes para
-/// poder revisar que siempre sea por id.
+/// poder revisar que siempre sea por id. Los celulares son los del <see cref="CelularRepoEnMemoria"/> del test, si se pasa:
+/// los mismos en los dos.
 /// </summary>
-internal sealed class PedidoRepoEnMemoria : IPedidoRepositorio
+internal sealed class PedidoRepoEnMemoria(CelularRepoEnMemoria? celulares = null) : IPedidoRepositorio
 {
+    private readonly CelularRepoEnMemoria _celulares = celulares ?? new CelularRepoEnMemoria();
     private long _secuencia;
 
     public List<Producto> Productos { get; } = [];
@@ -22,6 +26,8 @@ internal sealed class PedidoRepoEnMemoria : IPedidoRepositorio
     public Dictionary<Guid, Guid> Portadas { get; } = [];
 
     public List<ItemDeCarrito> Carrito { get; } = [];
+
+    public List<CelularDeCarrito> CelularesDelCarrito { get; } = [];
 
     public List<PedidoDeTienda> Pedidos { get; } = [];
 
@@ -37,6 +43,9 @@ internal sealed class PedidoRepoEnMemoria : IPedidoRepositorio
 
     public int Transacciones { get; private set; }
 
+    /// <summary>Qué se bloqueó, en orden: "cuenta", "pedido", "celulares" o "variantes".</summary>
+    public List<string> Bloqueos { get; } = [];
+
     public List<Guid> CuentasBloqueadas { get; } = [];
 
     public List<Guid> PedidosBloqueados { get; } = [];
@@ -51,6 +60,31 @@ internal sealed class PedidoRepoEnMemoria : IPedidoRepositorio
     public void AgregarAlCarrito(ItemDeCarrito item) => Carrito.Add(item);
 
     public void QuitarDelCarrito(ItemDeCarrito item) => Carrito.Remove(item);
+
+    public Task<IReadOnlyList<CelularDeCarrito>> ListarCelularesDelCarritoAsync(Guid cuentaClienteId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<CelularDeCarrito>>(CelularesDelCarrito
+            .Where(c => c.CuentaClienteId == cuentaClienteId).OrderBy(c => c.AgregadoEn).ThenBy(c => c.Id).ToList());
+
+    public void AgregarAlCarrito(CelularDeCarrito celular) => CelularesDelCarrito.Add(celular);
+
+    public void QuitarDelCarrito(CelularDeCarrito celular) => CelularesDelCarrito.Remove(celular);
+
+    public async Task<IReadOnlyDictionary<Guid, CelularEnTienda>> ObtenerCelularesAsync(
+        IEnumerable<Guid> celularIds, CancellationToken ct)
+    {
+        var ids = celularIds.ToHashSet();
+        var portadas = await _celulares.ObtenerPortadasAsync(ids, ct);
+        return _celulares.Celulares
+            .Where(c => ids.Contains(c.Id))
+            .ToDictionary(c => c.Id, c => new CelularEnTienda(c, portadas.GetValueOrDefault(c.Id)?.FotoId));
+    }
+
+    public Task<int> ContarCelularesSinPagarAsync(Guid cuentaClienteId, CancellationToken ct) =>
+        Task.FromResult(_celulares.Celulares.Count(c => Pedidos.Any(p => p.Id == c.ReservadoPorPedidoId
+            && p.CuentaClienteId == cuentaClienteId && p.EstaActivo && p.EstadoDePago != EstadosDePago.Pagado)));
+
+    public Task<FotoCelular?> ObtenerFotoDeCelularAsync(Guid celularId, Guid fotoId, CancellationToken ct) =>
+        Task.FromResult(_celulares.Fotos.FirstOrDefault(f => f.CelularId == celularId && f.Id == fotoId));
 
     public Task<IReadOnlyDictionary<Guid, VarianteEnVenta>> ObtenerVariantesAsync(
         IEnumerable<Guid> varianteIds, CancellationToken ct)
@@ -123,18 +157,27 @@ internal sealed class PedidoRepoEnMemoria : IPedidoRepositorio
 
     public Task BloquearCuentaAsync(Guid cuentaClienteId, CancellationToken ct)
     {
+        Bloqueos.Add("cuenta");
         CuentasBloqueadas.Add(cuentaClienteId);
         return Task.CompletedTask;
     }
 
     public Task BloquearPedidoAsync(Guid pedidoId, CancellationToken ct)
     {
+        Bloqueos.Add("pedido");
         PedidosBloqueados.Add(pedidoId);
+        return Task.CompletedTask;
+    }
+
+    public Task BloquearCelularesAsync(IEnumerable<Guid> celularIds, CancellationToken ct)
+    {
+        Bloqueos.Add("celulares");
         return Task.CompletedTask;
     }
 
     public Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct)
     {
+        Bloqueos.Add("variantes");
         BloqueosDeVariantes.Add(varianteIds.ToList());
         return Task.CompletedTask;
     }

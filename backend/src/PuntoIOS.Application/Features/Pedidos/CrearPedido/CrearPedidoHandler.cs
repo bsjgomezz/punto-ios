@@ -13,20 +13,31 @@ namespace PuntoIOS.Application.Features.Pedidos.CrearPedido;
 /// <summary>
 /// Pedido nuevo desde el carrito. <c>Entrega</c>: retiro o envio. <c>Direccion</c>: obligatoria con envío (5 a 200).
 /// <c>Nota</c>: opcional (hasta 500). <c>TotalVisto</c>: el total que vio el cliente, para detectar cambios de precio.
-/// <c>FormaDePago</c>: whatsapp o transferencia (null o vacío = whatsapp).
+/// <c>FormaDePago</c>: whatsapp o transferencia (null o vacío = whatsapp). <c>CelularesVistos</c>: los celulares que
+/// mostraba la pantalla al confirmar (null = ninguno, como una página de antes que no los conoce).
 /// </summary>
 public sealed record CrearPedidoCommand(
-    string Uid, string? Entrega, string? Direccion, string? Nota, decimal? TotalVisto, string? FormaDePago = null);
+    string Uid,
+    string? Entrega,
+    string? Direccion,
+    string? Nota,
+    decimal? TotalVisto,
+    string? FormaDePago = null,
+    IReadOnlyList<Guid>? CelularesVistos = null);
 
 /// <summary>
 /// La cuenta de cliente pasa su carrito a pedido (<c>POST /mi-cuenta/pedidos</c>). Todo corre en una transacción con la
-/// cuenta bloqueada y las variantes del carrito bloqueadas <c>FOR UPDATE</c> ordenadas por id. En orden: 404
+/// cuenta bloqueada y, <c>FOR NO KEY UPDATE</c>, los celulares del carrito y después las variantes (cada grupo por id): un
+/// mismo celular nunca queda en dos pedidos. En orden: 404
 /// <c>cuenta_inexistente</c>; 400 <c>entrega_invalida</c> / <c>direccion_invalida</c> / <c>nota_invalida</c> /
 /// <c>total_invalido</c> / <c>forma_de_pago_invalida</c>; 409 <c>transferencia_no_disponible</c> (el local no cargó sus
 /// datos bancarios), <c>perfil_incompleto</c> (con <c>campos</c>), <c>carrito_vacio</c>, <c>demasiados_pedidos</c> (3
-/// activos), <c>sin_stock_suficiente</c> (con <c>items</c>) y <c>precios_cambiaron</c>. Si todo
-/// está bien reserva el stock, crea el pedido pendiente (vence a las <see cref="PedidosOptions.HorasDeReserva"/> horas),
-/// vacía el carrito, lo audita (<c>creado</c>) y avisa a quienes tienen pedidos.gestionar.
+/// activos), <c>carrito_desactualizado</c> (los celulares del carrito no son exactamente los vistos),
+/// <c>demasiados_celulares</c> (con <c>maximo</c>), <c>celulares_no_disponibles</c> (con <c>celulares</c>; nunca se piden
+/// solo los accesorios), <c>sin_stock_suficiente</c> (con <c>items</c>) y <c>precios_cambiaron</c>. Si todo
+/// está bien reserva el stock y los celulares, crea el pedido pendiente (vence a las
+/// <see cref="PedidosOptions.HorasDeReserva"/> horas), vacía el carrito, lo audita (<c>creado</c>, y <c>reservado</c> en cada
+/// celular) y avisa a quienes tienen pedidos.gestionar.
 /// </summary>
 public sealed class CrearPedidoHandler(
     ICuentaClienteRepositorio cuentas,
@@ -81,7 +92,9 @@ public sealed class CrearPedidoHandler(
 
         var cuentaId = cuenta.Id;
         return await pedidos.EjecutarEnTransaccionAsync(
-            token => CrearAsync(cuentaId, entrega, comando.Direccion, comando.Nota, totalVisto, formaDePago, token), ct);
+            token => CrearAsync(
+                cuentaId, entrega, comando.Direccion, comando.Nota, totalVisto, formaDePago, comando.CelularesVistos ?? [], token),
+            ct);
     }
 
     private async Task<Resultado<PedidoDto>> CrearAsync(
@@ -91,6 +104,7 @@ public sealed class CrearPedidoHandler(
         string? nota,
         decimal totalVisto,
         string formaDePago,
+        IReadOnlyList<Guid> celularesVistos,
         CancellationToken ct)
     {
         await pedidos.BloquearCuentaAsync(cuentaId, ct);
@@ -115,7 +129,8 @@ public sealed class CrearPedidoHandler(
         }
 
         var carrito = await pedidos.ListarCarritoAsync(cuentaId, ct);
-        if (carrito.Count == 0)
+        var celularesDelCarrito = await pedidos.ListarCelularesDelCarritoAsync(cuentaId, ct);
+        if (carrito.Count == 0 && celularesDelCarrito.Count == 0)
         {
             return Resultado<PedidoDto>.Falla(PedidosErrores.Vacio());
         }
@@ -123,6 +138,30 @@ public sealed class CrearPedidoHandler(
         if (await pedidos.ContarActivosAsync(cuentaId, ct) >= PedidoDeTienda.MaximoActivosPorCuenta)
         {
             return Resultado<PedidoDto>.Falla(PedidosErrores.Demasiados());
+        }
+
+        // Una página de antes no muestra los iPhones guardados en la cuenta: nunca se pide algo que el cliente no vio.
+        var celularIds = celularesDelCarrito.Select(c => c.CelularId).ToList();
+        if (!celularIds.ToHashSet().SetEquals(celularesVistos))
+        {
+            return Resultado<PedidoDto>.Falla(PedidosErrores.CarritoCambiado());
+        }
+
+        // Con la cuenta bloqueada nadie más le suma reservados: dos pedidos a la vez no pasan el tope entre los dos.
+        if (celularIds.Count > 0
+            && await pedidos.ContarCelularesSinPagarAsync(cuentaId, ct) + celularIds.Count
+                > PedidoDeTienda.MaximoCelularesSinPagarPorCuenta)
+        {
+            return Resultado<PedidoDto>.Falla(PedidosErrores.MuchosCelulares());
+        }
+
+        var enTienda = await ReservasDePedido.BloquearCelularesAsync(pedidos, celularIds, ct);
+        var noDisponibles = celularIds.Where(id => enTienda.GetValueOrDefault(id) is not { SeVende: true }).ToList();
+        if (noDisponibles.Count > 0)
+        {
+            return Resultado<PedidoDto>.Falla(PedidosErrores.SinCelulares(noDisponibles
+                .Select(id => (id, enTienda.GetValueOrDefault(id) is { SePuedeNombrar: true } c ? c.Celular.NombreComercial : null))
+                .ToList()));
         }
 
         var ids = carrito.Select(i => i.VarianteId).ToList();
@@ -158,7 +197,8 @@ public sealed class CrearPedidoHandler(
                     i.Cantidad);
             })
             .ToList();
-        var total = items.Sum(i => i.Subtotal);
+        var celulares = celularIds.Select(id => CelularDePedido.Desde(enTienda[id].Celular, enTienda[id].PortadaFotoId)).ToList();
+        var total = items.Sum(i => i.Subtotal) + celulares.Sum(c => c.Precio);
         if (total != totalVisto)
         {
             return Resultado<PedidoDto>.Falla(PedidosErrores.Precios(total));
@@ -168,6 +208,11 @@ public sealed class CrearPedidoHandler(
         {
             variantes[item.VarianteId].Variante.Reservar(item.Cantidad);
             pedidos.QuitarDelCarrito(item);
+        }
+
+        foreach (var celular in celularesDelCarrito)
+        {
+            pedidos.QuitarDelCarrito(celular);
         }
 
         var ahora = reloj.GetUtcNow();
@@ -182,8 +227,10 @@ public sealed class CrearPedidoHandler(
             items,
             ahora,
             Math.Max(1, opciones.HorasDeReserva),
-            formaDePago);
+            formaDePago,
+            celulares);
         pedidos.Agregar(pedido);
+        ReservasDePedido.ReservarCelulares(auditoria, pedido, enTienda, ahora);
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId,
             EntidadesAuditadas.Pedido,

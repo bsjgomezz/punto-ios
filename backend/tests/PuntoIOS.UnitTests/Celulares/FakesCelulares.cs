@@ -33,6 +33,19 @@ internal sealed class CelularRepoEnMemoria : ICelularRepositorio
     /// <summary>Ocultos por una venta caída (en la base real sale de la auditoría; lo prueban los tests de integración).</summary>
     public HashSet<Guid> ConVentaCaida { get; } = [];
 
+    /// <summary>Pedidos de la tienda que "existen" (id → número).</summary>
+    public Dictionary<Guid, string> NumerosDePedido { get; } = [];
+
+    /// <summary>Cuántas veces se pidieron números de pedido (un listado los pide una sola vez por página).</summary>
+    public int ConsultasDeNumeros { get; private set; }
+
+    public Task<IReadOnlyDictionary<Guid, string>> ObtenerNumerosDePedidoAsync(IEnumerable<Guid> pedidoIds, CancellationToken ct)
+    {
+        ConsultasDeNumeros++;
+        return Task.FromResult<IReadOnlyDictionary<Guid, string>>(
+            pedidoIds.Distinct().Where(NumerosDePedido.ContainsKey).ToDictionary(id => id, id => NumerosDePedido[id]));
+    }
+
     public Task<IReadOnlySet<Guid>> ObtenerConVentaCaidaAsync(IEnumerable<Guid> celularIds, CancellationToken ct) =>
         Task.FromResult<IReadOnlySet<Guid>>(celularIds.Where(ConVentaCaida.Contains).ToHashSet());
 

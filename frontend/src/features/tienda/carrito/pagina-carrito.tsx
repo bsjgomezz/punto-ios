@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { urlDeFoto } from "@/features/catalogo/api";
 import { BotonWhatsApp } from "@/features/catalogo/boton-whatsapp";
-import { formatearPrecio } from "@/features/catalogo/equipo";
+import { detalleCorto, formatearPrecio, nombreCompleto, nombreDelEquipo } from "@/features/catalogo/equipo";
 import { mensajeDeErrorDelPortal } from "@/features/portal/api";
 import { formatearMonto } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
@@ -16,12 +17,14 @@ import {
   obtenerMiPedido,
   obtenerOpcionesDePago,
   type CarritoDto,
+  type CelularDeCarritoDto,
   type FormaDePago,
   type ItemCarritoDto,
   type OpcionesDePago,
   type PedidoDto,
 } from "./api";
-import { useCarrito } from "./carrito-provider";
+import { MENSAJE_ERROR_CARRITO, useCarrito } from "./carrito-provider";
+import { CoordinarEntrega, debeCoordinarEntrega } from "./coordinar-entrega";
 import { horasDeReserva, necesitaWhatsApp, OPCIONES_POR_DEFECTO, textoDeHoras } from "./pago";
 import { PagoPorTransferencia } from "./pago-por-transferencia";
 
@@ -121,7 +124,7 @@ function Carrito({ onCreado }: { onCreado: (pedido: PedidoDto) => void }) {
         </button>
       </div>
     );
-  } else if (detalle.carrito.items.length === 0) {
+  } else if (detalle.carrito.items.length === 0 && detalle.carrito.celulares.length === 0) {
     cuerpo = (
       <div className="cat-aviso">
         <h2 className="cat-aviso-titulo car-vacio-titulo">Tu carrito está vacío</h2>
@@ -157,13 +160,13 @@ function Carrito({ onCreado }: { onCreado: (pedido: PedidoDto) => void }) {
 }
 
 function ListaDelCarrito({ carrito, actualizando }: { carrito: CarritoDto; actualizando: boolean }) {
-  const { cambiarCantidad } = useCarrito();
+  const { cambiarCantidad, quitarCelular } = useCarrito();
   const [error, setError] = useState<string | null>(null);
 
-  async function cambiar(varianteId: string, cantidad: number) {
+  async function guardar(cambio: Promise<void>) {
     setError(null);
     try {
-      await cambiarCantidad(varianteId, cantidad);
+      await cambio;
     } catch (e) {
       setError(e instanceof Error ? e.message : "No pudimos actualizar el carrito.");
     }
@@ -180,11 +183,62 @@ function ListaDelCarrito({ carrito, actualizando }: { carrito: CarritoDto; actua
         </p>
       )}
       <ul className="car-items">
+        {carrito.celulares.map((celular) => (
+          <FilaDeCelular
+            key={celular.celularId}
+            celular={celular}
+            onQuitar={() => void guardar(quitarCelular(celular.celularId))}
+          />
+        ))}
         {carrito.items.map((item) => (
-          <FilaDelCarrito key={item.varianteId} item={item} onCantidad={(n) => void cambiar(item.varianteId, n)} />
+          <FilaDelCarrito
+            key={item.varianteId}
+            item={item}
+            onCantidad={(n) => void guardar(cambiarCantidad(item.varianteId, n))}
+          />
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Un iPhone: es una unidad única, así que no lleva cantidad y su precio es el subtotal. */
+function FilaDeCelular({ celular, onQuitar }: { celular: CelularDeCarritoDto; onQuitar: () => void }) {
+  const disponible = celular.problema === null;
+  // Vacíos si el equipo ya no se puede nombrar.
+  const nombre = nombreDelEquipo(celular) || "iPhone no disponible";
+  const detalle = detalleCorto(celular);
+
+  return (
+    <li className="car-item" data-problema={celular.problema ?? undefined}>
+      <div className="car-item-foto">
+        {celular.fotoId ? (
+          // eslint-disable-next-line @next/next/no-img-element -- foto pública servida por el backend
+          <img src={urlDeFoto(celular.celularId, celular.fotoId)} alt="" loading="lazy" />
+        ) : null}
+      </div>
+
+      <div className="car-item-info">
+        <p className="car-item-nombre">
+          {disponible ? <Link href={`/equipos/${encodeURIComponent(celular.celularId)}`}>{nombre}</Link> : nombre}
+        </p>
+        {detalle && <p className="car-item-variante">{detalle}</p>}
+        {!disponible && <p className="car-item-problema">Ya no está disponible: se vendió o se reservó</p>}
+      </div>
+
+      <div className="car-item-acciones">
+        <button
+          type="button"
+          className="link-button car-quitar cj-boton"
+          aria-label={`Quitar ${nombreCompleto(celular) || nombre}`}
+          onClick={onQuitar}
+        >
+          Quitar
+        </button>
+      </div>
+
+      {disponible && <p className="car-item-subtotal">{formatearPrecio(celular.precio)}</p>}
+    </li>
   );
 }
 
@@ -252,7 +306,14 @@ function FilaDelCarrito({ item, onCantidad }: { item: ItemCarritoDto; onCantidad
 
 // ---------- Hacer el pedido ----------
 
-type ErrorDelPedido = { mensaje: string; enlace?: { href: string; texto: string } };
+type ErrorDelPedido = {
+  mensaje: string;
+  enlace?: { href: string; texto: string };
+  /** iPhones que ya no están disponibles: hay que sacarlos del carrito para seguir. */
+  sacar?: string[];
+};
+
+const ERROR_AL_PEDIR = "No pudimos hacer el pedido. Verificá tu conexión e intentá de nuevo.";
 
 const NOMBRE_DE_CAMPO: Record<string, string> = { nombre: "tu nombre", telefono: "tu teléfono" };
 
@@ -263,6 +324,8 @@ function listaEnCastellano(partes: string[]): string {
 /** Qué decir ante cada error de `POST /mi-cuenta/pedidos`, y si hay que volver a leer el carrito. */
 export function errorDelPedido(error: unknown): ErrorDelPedido & { recargar: boolean } {
   const codigo = codigoDelError(error);
+  const problema = error instanceof ApiError && codigo ? error.problem : null;
+  const titulo = typeof problema?.title === "string" && problema.title.trim() ? problema.title : ERROR_AL_PEDIR;
   if (codigo === "perfil_incompleto") {
     const campos = error instanceof ApiError && Array.isArray(error.problem?.campos) ? error.problem.campos : [];
     const faltan = campos.map((c) => NOMBRE_DE_CAMPO[String(c)] ?? null).filter((c): c is string => c !== null);
@@ -289,15 +352,21 @@ export function errorDelPedido(error: unknown): ErrorDelPedido & { recargar: boo
       recargar: false,
     };
   }
+  if (codigo === "celulares_no_disponibles") {
+    const celulares: unknown[] = Array.isArray(problema?.celulares) ? problema.celulares : [];
+    const sacar = celulares
+      .map((c) => (c as { celularId?: unknown } | null)?.celularId)
+      .filter((id): id is string => typeof id === "string");
+    return { mensaje: titulo, sacar, recargar: true };
+  }
+  if (codigo === "demasiados_celulares") {
+    return { mensaje: titulo, enlace: { href: RUTA_MIS_COMPRAS, texto: "Ver mis compras" }, recargar: false };
+  }
+  if (codigo === "carrito_desactualizado") {
+    return { mensaje: "Tu carrito cambió en otro dispositivo. Revisalo y confirmá de nuevo.", recargar: true };
+  }
   if (error instanceof ApiError && error.status === 429) return { mensaje: mensajeDeErrorDelPortal(error), recargar: false };
-  const titulo = error instanceof ApiError && codigo ? error.problem?.title : null;
-  return {
-    mensaje:
-      typeof titulo === "string" && titulo.trim()
-        ? titulo
-        : "No pudimos hacer el pedido. Verificá tu conexión e intentá de nuevo.",
-    recargar: false,
-  };
+  return { mensaje: titulo, recargar: false };
 }
 
 function HacerPedido({
@@ -364,12 +433,13 @@ function FormularioDePedido({
   actualizando: boolean;
   onCreado: (pedido: PedidoDto) => void;
 }) {
-  const { obtenerToken, cambiarCantidad, recargar, vaciarTrasPedido } = useCarrito();
+  const { obtenerToken, cambiarCantidad, quitarCelular, recargar, vaciarTrasPedido } = useCarrito();
   const [entrega, setEntrega] = useState<"retiro" | "envio">("retiro");
   const [direccion, setDireccion] = useState("");
   const [nota, setNota] = useState("");
   const [errorDireccion, setErrorDireccion] = useState<string | null>(null);
-  const [error, setError] = useState<ErrorDelPedido | null>(null);
+  /** `alSacar`: no se pudieron sacar los iPhones de `sacar`. */
+  const [error, setError] = useState<(ErrorDelPedido & { alSacar?: boolean }) | null>(null);
   const [enviando, setEnviando] = useState(false);
   /** null mientras se cargan: sin saber cómo se puede pagar no se confirma. */
   const [opciones, setOpciones] = useState<OpcionesDePago | null>(null);
@@ -379,7 +449,10 @@ function FormularioDePedido({
   const idDireccion = useId();
   const idNota = useId();
   const idErrorDireccion = useId();
-  const hayBloqueantes = carrito.items.some(bloquea);
+  const hayBloqueantes = carrito.items.some(bloquea) || carrito.celulares.some((c) => c.problema !== null);
+  const porSacar = (error?.sacar ?? []).filter((id) => carrito.celulares.some((c) => c.celularId === id));
+  // Si ya los quitó desde la lista, "Sacalo del carrito para seguir" no va más.
+  const errorVigente = error?.sacar?.length && porSacar.length === 0 && !error.alSacar ? null : error;
 
   // Si no se pueden leer, el pedido se hace igual y se coordina por WhatsApp.
   useEffect(() => {
@@ -419,6 +492,7 @@ function FormularioDePedido({
         nota: nota.trim() || null,
         totalVisto: carrito.total,
         formaDePago,
+        celularesVistos: carrito.celulares.map((c) => c.celularId),
       });
       vaciarTrasPedido();
       onCreado(pedido);
@@ -433,6 +507,15 @@ function FormularioDePedido({
         setVersionOpciones((n) => n + 1);
       }
       if (problema.recargar) await recargar();
+    }
+  }
+
+  async function sacarDelCarrito(ids: string[]) {
+    setError(null);
+    try {
+      await Promise.all(ids.map((id) => quitarCelular(id)));
+    } catch (e) {
+      setError({ mensaje: e instanceof Error ? e.message : MENSAJE_ERROR_CARRITO, sacar: ids, alSacar: true });
     }
   }
 
@@ -546,13 +629,18 @@ function FormularioDePedido({
         <p className="car-nota car-nota-destacada">Quitá los productos que no están disponibles para seguir.</p>
       )}
 
-      {error && (
-        <div className="form-error car-error" role="alert">
-          <p>{error.mensaje}</p>
-          {error.enlace && (
-            <Link href={error.enlace.href} className="car-error-enlace">
-              {error.enlace.texto}
+      {errorVigente && (
+        <div className={`form-error car-error${porSacar.length > 0 ? " cj-bloqueo" : ""}`} role="alert">
+          <p>{errorVigente.mensaje}</p>
+          {errorVigente.enlace && (
+            <Link href={errorVigente.enlace.href} className="car-error-enlace">
+              {errorVigente.enlace.texto}
             </Link>
+          )}
+          {porSacar.length > 0 && (
+            <button type="button" className="btn btn-quiet cj-boton" onClick={() => void sacarDelCarrito(porSacar)}>
+              Sacar del carrito
+            </button>
           )}
         </div>
       )}
@@ -650,9 +738,10 @@ function ConfirmacionDePedido({
   const { obtenerToken } = useCarrito();
   const titulo = useRef<HTMLHeadingElement>(null);
   const porTransferencia = pedido.formaDePago === "transferencia";
-  // La pantalla de pago ya ofrece WhatsApp cuando no se puede transferir: no se repite abajo.
+  const coordina = debeCoordinarEntrega(pedido);
+  // Coordinar la entrega o la pantalla de pago (cuando no se puede transferir) ya ofrecen WhatsApp: no se repite abajo.
   const whatsapp =
-    porTransferencia && necesitaWhatsApp(pedido) ? null : linkDeWhatsApp(mensajeDelPedido(pedido.numero));
+    coordina || (porTransferencia && necesitaWhatsApp(pedido)) ? null : linkDeWhatsApp(mensajeDelPedido(pedido.numero));
 
   useEffect(() => {
     if (enfocar) titulo.current?.focus();
@@ -663,20 +752,24 @@ function ConfirmacionDePedido({
       <h1 id="car-titulo-confirmacion" ref={titulo} tabIndex={-1} className="cat-aviso-titulo car-confirmacion-titulo">
         {pedido.estado === "cancelado" ? "Pedido" : "Recibimos tu pedido"} {pedido.numero}
       </h1>
+      {coordina && <CoordinarEntrega pedido={pedido} />}
       <p className="car-confirmacion-total">
         Total <strong>{porTransferencia ? formatearMonto(pedido.total) : formatearPrecio(pedido.total)}</strong>
       </p>
       {porTransferencia ? (
         <PagoPorTransferencia pedido={pedido} obtenerToken={obtenerToken} onPedido={onPedido} />
       ) : (
-        <div className="car-confirmacion-pasos">
-          <h2 className="car-confirmacion-subtitulo">Qué sigue</h2>
-          <p>
-            Te escribimos por WhatsApp para coordinar el pago y la entrega
-            {pedido.entrega === "envio" ? ", y el costo del envío" : ""}. Reservamos el stock{" "}
-            {textoDeHoras(horasDeReserva(pedido))}.
-          </p>
-        </div>
+        // Ya pagado no hay pago que coordinar ni reserva que venza: lo que sigue está arriba.
+        !coordina && (
+          <div className="car-confirmacion-pasos">
+            <h2 className="car-confirmacion-subtitulo">Qué sigue</h2>
+            <p>
+              Te escribimos por WhatsApp para coordinar el pago y la entrega
+              {pedido.entrega === "envio" ? ", y el costo del envío" : ""}. Reservamos el stock{" "}
+              {textoDeHoras(horasDeReserva(pedido))}.
+            </p>
+          </div>
+        )
       )}
       <div className="car-confirmacion-acciones">
         {whatsapp && (

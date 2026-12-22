@@ -1,14 +1,26 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { equipoDeEjemplo } from "./ejemplos.test-utils";
+
+vi.mock("@/features/auth/use-sesion", () => ({
+  useSesion: () => ({ estado: "sin-sesion", sesion: null, recargar: () => undefined }),
+}));
+vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: null }) }));
+
+import { CLAVE_CELULARES, reiniciarAlmacenLocal } from "@/features/tienda/carrito/almacen-local";
+import { CarritoProvider } from "@/features/tienda/carrito/carrito-provider";
+import type { EquipoPublico } from "./api";
+import { equipoDeEjemplo, json } from "./ejemplos.test-utils";
 import { FOTOS_SIN_DEMORA, TarjetaEquipo } from "./tarjeta-equipo";
 
 beforeEach(() => {
+  localStorage.clear();
+  reiniciarAlmacenLocal();
   vi.stubEnv("NEXT_PUBLIC_WHATSAPP_NUMERO", "5493498522613");
 });
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
@@ -65,5 +77,55 @@ describe("TarjetaEquipo", () => {
     render(<TarjetaEquipo equipo={equipoDeEjemplo({ saludBateria: null })} indice={0} />);
 
     expect(screen.getByRole("article")).not.toHaveTextContent("Batería");
+  });
+});
+
+describe("TarjetaEquipo dentro del carrito", () => {
+  const renderConCarrito = (equipo: EquipoPublico) => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ items: [], total: 0, hayProblemas: false, celulares: [] })));
+    return render(
+      <CarritoProvider>
+        <TarjetaEquipo equipo={equipo} indice={0} />
+      </CarritoProvider>,
+    );
+  };
+
+  it('un disponible con precio tiene "Agregar al carrito" fuera del enlace de la tarjeta, antes de "Consultar"', async () => {
+    const equipo = equipoDeEjemplo();
+    renderConCarrito(equipo);
+
+    const agregar = screen.getByRole("button", { name: "Agregar al carrito: iPhone 13 128 GB Azul" });
+    expect(agregar.closest("a")).toBeNull();
+    const pie = agregar.closest(".cat-tarjeta-pie");
+    expect(pie).not.toBeNull();
+    const consultar = screen.getByRole("link", { name: "Consultar por WhatsApp por iPhone 13 128 GB Azul" });
+    expect(agregar.nextElementSibling).toBe(consultar);
+
+    fireEvent.click(agregar);
+    expect(await screen.findByText("Agregado al carrito.")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(CLAVE_CELULARES)!)).toEqual([equipo.id]);
+    expect(screen.getByRole("status").previousElementSibling).toBe(pie);
+    expect(screen.getByRole("link", { name: "Ver carrito: iPhone 13 128 GB Azul ya está agregado" })).toHaveAttribute(
+      "href",
+      "/tienda/carrito",
+    );
+  });
+
+  it.each([
+    ["reservado", equipoDeEjemplo({ estado: "reservado" })],
+    ["sin precio", equipoDeEjemplo({ precioVenta: null })],
+  ])("%s no se puede agregar", (_caso, equipo) => {
+    renderConCarrito(equipo);
+
+    expect(screen.getByRole("article")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("sin proveedor no aparece", () => {
+    render(<TarjetaEquipo equipo={equipoDeEjemplo()} indice={0} />);
+
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Consultar por WhatsApp/ })).toBeInTheDocument();
   });
 });

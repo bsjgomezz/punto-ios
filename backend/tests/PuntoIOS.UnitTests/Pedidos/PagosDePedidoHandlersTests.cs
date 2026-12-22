@@ -115,7 +115,8 @@ public class PagosDePedidoHandlersTests
             new NotificadorDeStockBajo(_notificaciones, _destinatarios),
             DelLocal(),
             _reloj,
-            new RegistradorDeMovimientosDeDinero(_finanzas, new LocalFijo(LocalId)));
+            new RegistradorDeMovimientosDeDinero(_finanzas, new LocalFijo(LocalId)),
+            new CelularRepoEnMemoria());
 
     private Task<Resultado<PedidoPanelDto>> EntregarAsync(Guid pedidoId, string metodoPago) =>
         CambiarEstado().HandleAsync(

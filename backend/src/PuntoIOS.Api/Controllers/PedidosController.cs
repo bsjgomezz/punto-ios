@@ -9,10 +9,21 @@ using PuntoIOS.Domain.Identidad;
 namespace PuntoIOS.Api.Controllers;
 
 /// <summary>
-/// Cambio de estado del pedido desde el panel. <c>Estado</c>: preparado, entregado o cancelado. <c>Motivo</c>: obligatorio
-/// al cancelar (3 a 200 caracteres). Al entregar, <c>MontoCobrado</c> y <c>MetodoPago</c> son obligatorios.
+/// Garantía de un celular del pedido. <c>Garantia</c>: sin_garantia, 15_dias, 30_dias, 45_dias o 60_dias.
 /// </summary>
-public sealed record CambiarEstadoPedidoRequest(string? Estado, string? Motivo = null, decimal? MontoCobrado = null, string? MetodoPago = null);
+public sealed record GarantiaDeCelularRequest(Guid? CelularId, string? Garantia);
+
+/// <summary>
+/// Cambio de estado del pedido desde el panel. <c>Estado</c>: preparado, entregado o cancelado. <c>Motivo</c>: obligatorio
+/// al cancelar (3 a 200 caracteres). Al entregar, <c>MontoCobrado</c> y <c>MetodoPago</c> son obligatorios, y
+/// <c>Garantias</c> lleva la de cada celular del pedido (se ignora si no tiene).
+/// </summary>
+public sealed record CambiarEstadoPedidoRequest(
+    string? Estado,
+    string? Motivo = null,
+    decimal? MontoCobrado = null,
+    string? MetodoPago = null,
+    List<GarantiaDeCelularRequest>? Garantias = null);
 
 /// <summary>
 /// Pago que se confirma. <c>ComprobanteId</c>: el id del comprobante que revisó el empleado (se lee crudo para que uno mal
@@ -30,8 +41,9 @@ public sealed record RechazarComprobanteRequest(JsonElement? ComprobanteId, stri
 public sealed record RegistrarPagoRequest(string? Medio);
 
 /// <summary>
-/// Pedidos de la tienda en el panel (S23.10). Ver (también los comprobantes): <c>pedidos.ver</c>; preparar, entregar,
-/// cancelar y todo lo del pago: <c>pedidos.gestionar</c>. Todo queda auditado en la entidad <c>pedido</c>.
+/// Pedidos de la tienda en el panel (S23.10). Ver (también los comprobantes y las fotos de los celulares):
+/// <c>pedidos.ver</c>; preparar, entregar, cancelar y todo lo del pago: <c>pedidos.gestionar</c>. Todo queda auditado en la
+/// entidad <c>pedido</c>.
 /// </summary>
 [ApiController]
 [Route("api/v1/pedidos")]
@@ -43,7 +55,8 @@ public sealed class PedidosController(
     RechazarComprobanteHandler rechazarComprobante,
     RegistrarPagoHandler registrarPago,
     RegistrarDevolucionHandler registrarDevolucion,
-    ObtenerComprobanteDePedidoHandler obtenerComprobante) : ControllerBase
+    ObtenerComprobanteDePedidoHandler obtenerComprobante,
+    ObtenerFotoDeCelularDePedidoHandler obtenerFotoDeCelular) : ControllerBase
 {
     /// <summary>
     /// Pedidos: pendientes primero (el que vence antes), después preparados y después el resto, del más nuevo al más viejo.
@@ -75,10 +88,11 @@ public sealed class PedidosController(
     }
 
     /// <summary>
-    /// Prepara, entrega (registra las ventas y descuenta el stock) o cancela (libera la reserva). 400
-    /// <c>estado_invalido</c> / <c>motivo_requerido</c> / <c>motivo_invalido</c>; 404 <c>pedido_inexistente</c>; 409
-    /// <c>transicion_invalida</c>, <c>stock_insuficiente</c> o <c>pago_por_revisar</c> (entregar o cancelar con un
-    /// comprobante sin revisar).
+    /// Prepara, entrega (vende los celulares, descuenta el stock y anota un solo ingreso) o cancela (libera la reserva). 400
+    /// <c>estado_invalido</c> / <c>motivo_requerido</c> / <c>motivo_invalido</c> / <c>garantia_invalida</c>; 404
+    /// <c>pedido_inexistente</c>; 409 <c>transicion_invalida</c>, <c>pago_por_revisar</c> (entregar o cancelar con un
+    /// comprobante sin revisar), <c>garantia_requerida</c> (con <c>celulares</c>: los ids que faltan),
+    /// <c>celular_no_reservado</c> o <c>stock_insuficiente</c>.
     /// </summary>
     [HttpPost("{id:guid}/estado")]
     [Authorize(Policy = Permisos.PedidosGestionar)]
@@ -86,7 +100,14 @@ public sealed class PedidosController(
         Guid id, CambiarEstadoPedidoRequest? request, CancellationToken ct)
     {
         var resultado = await cambiarEstado.HandleAsync(
-            new CambiarEstadoPedidoCommand(id, request?.Estado, request?.Motivo, request?.MontoCobrado, request?.MetodoPago), ct);
+            new CambiarEstadoPedidoCommand(
+                id,
+                request?.Estado,
+                request?.Motivo,
+                request?.MontoCobrado,
+                request?.MetodoPago,
+                LeerGarantias(request?.Garantias)),
+            ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 
@@ -155,6 +176,39 @@ public sealed class PedidosController(
         Response.Headers.XContentTypeOptions = "nosniff";
         Response.Headers.CacheControl = "private, max-age=3600";
         return File(resultado.Valor!.Contenido, resultado.Valor.TipoContenido);
+    }
+
+    /// <summary>
+    /// La foto de un celular del pedido, también si el equipo ya está vendido u oculto. 404 <c>foto_inexistente</c>.
+    /// </summary>
+    [HttpGet("{id:guid}/celulares/{celularId:guid}/foto")]
+    [Authorize(Policy = Permisos.PedidosVer)]
+    public async Task<IActionResult> FotoDeCelular(Guid id, Guid celularId, CancellationToken ct)
+    {
+        var resultado = await obtenerFotoDeCelular.HandleAsync(id, celularId, ct);
+        if (!resultado.EsExitoso)
+        {
+            return resultado.Error!.ToProblem();
+        }
+
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.CacheControl = "private, max-age=3600";
+        return File(resultado.Valor!.Contenido, resultado.Valor.TipoContenido);
+    }
+
+    /// <summary>Las garantías con su celular; lo que llega sin id (o vacío) se descarta.</summary>
+    private static List<GarantiaDeCelular> LeerGarantias(List<GarantiaDeCelularRequest>? garantias)
+    {
+        var leidas = new List<GarantiaDeCelular>();
+        foreach (var garantia in garantias ?? [])
+        {
+            if (garantia?.CelularId is { } celularId)
+            {
+                leidas.Add(new GarantiaDeCelular(celularId, garantia.Garantia));
+            }
+        }
+
+        return leidas;
     }
 
     /// <summary>El id, o null si falta o no es un texto con forma de id.</summary>

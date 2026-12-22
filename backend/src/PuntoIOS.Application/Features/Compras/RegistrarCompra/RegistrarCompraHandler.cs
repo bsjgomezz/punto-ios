@@ -27,8 +27,8 @@ public sealed record RegistrarCompraCommand(
     Guid? CuentaPagoId = null);
 
 /// <summary>
-/// Registra una compra a un proveedor (S29b) en UNA transacción: con las variantes bloqueadas <c>FOR UPDATE</c> (siempre
-/// ordenadas por id), por cada ítem registra un movimiento <c>compra</c> (motivo "Compra C-000123", con el costo unitario)
+/// Registra una compra a un proveedor (S29b) en UNA transacción: con las variantes bloqueadas <c>FOR NO KEY UPDATE</c>
+/// (siempre ordenadas por id), por cada ítem registra un movimiento <c>compra</c> (motivo "Compra C-000123", con el costo unitario)
 /// y lleva el costo de la variante al promedio ponderado (<see cref="VarianteDeProducto.RegistrarCompra"/>). Sirve para
 /// accesorios y repuestos por igual (alcanza compras.gestionar). Validaciones: proveedor obligatorio y del local (400
 /// <c>proveedor_inexistente</c>) y activo (409 <c>proveedor_inactivo</c>); de 1 a 100 ítems (400 <c>items_invalidos</c>)

@@ -1,6 +1,6 @@
 import type { Pagina, RegistroHistorial } from "@/features/clientes/api";
 import { apiDelete, apiGet, apiGetBlob, apiPost, apiPostForm, apiPut } from "@/lib/api/client";
-import type { Reserva, Venta } from "./reservas-api";
+import type { PedidoDelCelular, Reserva, Venta } from "./reservas-api";
 
 /** Estados de un celular en venta (mismos códigos que el backend, `EstadosDeCelular`). */
 export const ESTADOS_DE_CELULAR = [
@@ -100,6 +100,8 @@ export type Celular = {
   reservas?: Reserva[];
   /** Oculto porque se canceló o venció su reserva: espera que lo vuelvan a publicar (no lo ocultó el local). */
   ventaCaida?: boolean;
+  /** Pedido de la tienda que lo tiene reservado, o null. Con una reserva a mano (con seña) viene `reservaActiva`. */
+  reservadoPorPedido?: PedidoDelCelular | null;
 };
 
 export type CelularResumen = {

@@ -23,8 +23,8 @@ public sealed record RegistrarVentaDeMostradorCommand(
     string? Nota);
 
 /// <summary>
-/// Registra una venta de mostrador (S30b) en UNA transacción: con las variantes bloqueadas <c>FOR UPDATE</c> (ordenadas
-/// por id), por cada ítem registra un movimiento <c>venta</c> (motivo "Venta V-000045"). Vende solo lo disponible
+/// Registra una venta de mostrador (S30b) en UNA transacción: con las variantes bloqueadas <c>FOR NO KEY UPDATE</c>
+/// (ordenadas por id), por cada ítem registra un movimiento <c>venta</c> (motivo "Venta V-000045"). Vende solo lo disponible
 /// (<c>StockActual − StockReservado</c>): lo reservado por pedidos web o reparaciones no se toca (409
 /// <c>sin_stock_suficiente</c> con <c>items</c>). Precio por unidad: el de lista o uno menor con
 /// ventas_mostrador.descuento (403 <c>sin_permiso_descuento</c>; 400 <c>precio_invalido</c> si es mayor, cero o con más de

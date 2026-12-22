@@ -14,6 +14,14 @@ public sealed record ClienteDeCelularDto(Guid Id, string Nombre, string Telefono
         clientes.TryGetValue(id, out var c) ? new(c.Id, c.Nombre, c.Telefono) : new(id, string.Empty, string.Empty);
 }
 
+/// <summary>Pedido de la tienda que tiene reservado o que vendió el celular: el id y el número ("PED-000012").</summary>
+public sealed record PedidoDelCelularDto(Guid Id, string Numero)
+{
+    /// <summary>Null sin pedido. Si el pedido ya no se encuentra (no debería pasar: FK restrict), va sin número.</summary>
+    public static PedidoDelCelularDto? Desde(Guid? pedidoId, IReadOnlyDictionary<Guid, string> numeros) =>
+        pedidoId is { } id ? new(id, numeros.GetValueOrDefault(id, string.Empty)) : null;
+}
+
 /// <summary>
 /// Reserva de un celular (Fase 9). Montos en pesos. <c>Estado</c>: activa, convertida, vencida o cancelada.
 /// <c>DestinoSena</c>: pendiente, por_decidir, devuelta, retenida o aplicada. <c>MotivoCancelacion</c>: solo si la canceló
@@ -51,7 +59,8 @@ public sealed record ReservaDto(
 /// Venta de un celular (Fase 9). Montos en pesos. <c>Cliente</c>: null = consumidor final. <c>Saldo</c> = precio final −
 /// seña aplicada (lo cobrado al vender). <c>GarantiaVenceEn</c>: último día de garantía (null sin garantía).
 /// <c>CostoTotal</c> y <c>Ganancia</c>: copia del momento de la venta, solo con celulares.ver_costos (si no, null; también
-/// null si el costo de compra no estaba cargado).
+/// null si el costo de compra no estaba cargado). <c>Pedido</c>: el pedido de la tienda que lo vendió (se cobró en el
+/// pedido), o null en una venta a mano.
 /// </summary>
 public sealed record VentaDto(
     Guid Id,
@@ -64,9 +73,14 @@ public sealed record VentaDto(
     DateOnly? GarantiaVenceEn,
     DateTimeOffset VendidaEn,
     decimal? CostoTotal,
-    decimal? Ganancia)
+    decimal? Ganancia,
+    PedidoDelCelularDto? Pedido)
 {
-    public static VentaDto Desde(VentaDeCelular v, IReadOnlyDictionary<Guid, ClienteDeCelular> clientes, bool verCostos) =>
+    public static VentaDto Desde(
+        VentaDeCelular v,
+        IReadOnlyDictionary<Guid, ClienteDeCelular> clientes,
+        IReadOnlyDictionary<Guid, string> numerosDePedido,
+        bool verCostos) =>
         new(
             v.Id,
             v.ClienteId is { } clienteId ? ClienteDeCelularDto.Desde(clienteId, clientes) : null,
@@ -78,7 +92,8 @@ public sealed record VentaDto(
             v.GarantiaVenceEn,
             v.VendidaEn,
             verCostos ? v.CostoTotalSnapshot : null,
-            verCostos ? v.GananciaSnapshot : null);
+            verCostos ? v.GananciaSnapshot : null,
+            PedidoDelCelularDto.Desde(v.PedidoId, numerosDePedido));
 }
 
 /// <summary>Fila del listado de reservas: la reserva más los datos del equipo (sin IMEI ni costos).</summary>
@@ -123,7 +138,10 @@ public sealed record ReservaResumenDto(
     }
 }
 
-/// <summary>Fila del listado de ventas: la venta más los datos del equipo. Costo y ganancia, solo con celulares.ver_costos.</summary>
+/// <summary>
+/// Fila del listado de ventas: la venta más los datos del equipo. Costo y ganancia, solo con celulares.ver_costos.
+/// <c>Pedido</c>: igual que en <see cref="VentaDto"/>.
+/// </summary>
 public sealed record VentaResumenDto(
     Guid Id,
     Guid CelularId,
@@ -140,9 +158,14 @@ public sealed record VentaResumenDto(
     DateOnly? GarantiaVenceEn,
     DateTimeOffset VendidaEn,
     decimal? CostoTotal,
-    decimal? Ganancia)
+    decimal? Ganancia,
+    PedidoDelCelularDto? Pedido)
 {
-    public static VentaResumenDto Desde(VentaConCelular fila, IReadOnlyDictionary<Guid, ClienteDeCelular> clientes, bool verCostos)
+    public static VentaResumenDto Desde(
+        VentaConCelular fila,
+        IReadOnlyDictionary<Guid, ClienteDeCelular> clientes,
+        IReadOnlyDictionary<Guid, string> numerosDePedido,
+        bool verCostos)
     {
         var (v, c) = (fila.Venta, fila.Celular);
         return new(
@@ -161,6 +184,7 @@ public sealed record VentaResumenDto(
             v.GarantiaVenceEn,
             v.VendidaEn,
             verCostos ? v.CostoTotalSnapshot : null,
-            verCostos ? v.GananciaSnapshot : null);
+            verCostos ? v.GananciaSnapshot : null,
+            PedidoDelCelularDto.Desde(v.PedidoId, numerosDePedido));
     }
 }

@@ -4,11 +4,16 @@ using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Accesorios.Stock;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
+using PuntoIOS.Application.Features.Celulares;
+using PuntoIOS.Application.Features.Celulares.Puertos;
+using PuntoIOS.Application.Features.Celulares.Reservas;
+using PuntoIOS.Application.Features.Celulares.Ventas;
 using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Pedidos.Puertos;
 using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Auditoria;
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Pedidos;
 using PuntoIOS.Domain.Reparaciones;
@@ -104,12 +109,24 @@ public sealed class ObtenerPedidoHandler(IPedidoRepositorio pedidos, ICuentaClie
     }
 }
 
-/// <summary>Cambio de estado pedido desde el panel: <c>preparado</c>, <c>entregado</c> o <c>cancelado</c> (con motivo). Entregar exige monto y método de pago.</summary>
-public sealed record CambiarEstadoPedidoCommand(Guid PedidoId, string? Estado, string? Motivo, decimal? MontoCobrado = null, string? MetodoPago = null);
+/// <summary>La garantía elegida para un celular del pedido: un código de <see cref="OpcionesDeGarantia"/>.</summary>
+public sealed record GarantiaDeCelular(Guid CelularId, string? Garantia);
 
 /// <summary>
-/// El local prepara, entrega o cancela un pedido (<c>POST /pedidos/{id}/estado</c>), con el pedido y sus variantes
-/// bloqueados (las variantes ordenadas por id). 400 <c>estado_invalido</c>; cancelar exige motivo (400
+/// Cambio de estado pedido desde el panel: <c>preparado</c>, <c>entregado</c> o <c>cancelado</c> (con motivo). Entregar exige
+/// monto y método de pago y, si el pedido lleva celulares, la garantía de cada uno.
+/// </summary>
+public sealed record CambiarEstadoPedidoCommand(
+    Guid PedidoId,
+    string? Estado,
+    string? Motivo,
+    decimal? MontoCobrado = null,
+    string? MetodoPago = null,
+    IReadOnlyList<GarantiaDeCelular>? Garantias = null);
+
+/// <summary>
+/// El local prepara, entrega o cancela un pedido (<c>POST /pedidos/{id}/estado</c>), con el pedido, sus
+/// celulares y sus variantes bloqueados (en ese orden y cada grupo por id). 400 <c>estado_invalido</c>; cancelar exige motivo (400
 /// <c>motivo_requerido</c>, o <c>motivo_invalido</c> si no tiene de 3 a 200 caracteres); 404 <c>pedido_inexistente</c>;
 /// 409 <c>transicion_invalida</c>. Entregar libera la reserva y DESPUÉS registra una venta por ítem (motivo
 /// "Pedido PED-000012", con el aviso de stock bajo si corresponde); si alguna variante ya no tiene stock real, 409
@@ -120,7 +137,13 @@ public sealed record CambiarEstadoPedidoCommand(Guid PedidoId, string? Estado, s
 /// cuenta que el mapa asigna al método, y si el pago no estaba registrado el pedido queda pagado con ese medio. Cancelar
 /// libera la reserva y deja a devolver uno pagado. Con un comprobante sin revisar no se entrega ni se cancela: 409
 /// <c>pago_por_revisar</c>. Todo queda auditado en <c>pedido</c> (y cada
-/// venta, en el <c>producto</c>).
+/// venta, en el <c>producto</c> o el <c>celular</c>).
+/// <para>
+/// Cada celular del pedido se vende al entregar, con la garantía elegida, el precio congelado en el pedido y su costo
+/// copiado (<see cref="CostoDeVenta"/>): si falta alguna garantía, 409 <c>garantia_requerida</c> (con <c>celulares</c>);
+/// si no existe, 400 <c>garantia_invalida</c>; si el celular ya no lo reserva este pedido, 409
+/// <c>celular_no_reservado</c>. La venta no escribe en el libro: el único ingreso es el del pedido, por lo cobrado.
+/// </para>
 /// </summary>
 public sealed class CambiarEstadoPedidoHandler(
     IPedidoRepositorio pedidos,
@@ -129,7 +152,8 @@ public sealed class CambiarEstadoPedidoHandler(
     NotificadorDeStockBajo notificadorDeStock,
     ICurrentUserAccessor usuarioActual,
     TimeProvider reloj,
-    RegistradorDeMovimientosDeDinero movimientos)
+    RegistradorDeMovimientosDeDinero movimientos,
+    ICelularRepositorio celulares)
 {
     public async Task<Resultado<PedidoPanelDto>> HandleAsync(CambiarEstadoPedidoCommand comando, CancellationToken ct)
     {
@@ -179,7 +203,7 @@ public sealed class CambiarEstadoPedidoHandler(
 
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         var resultado = await pedidos.EjecutarEnTransaccionAsync(
-            token => CambiarAsync(comando.PedidoId, estado, comando.Motivo, comando.MontoCobrado, comando.MetodoPago?.Trim(), usuarioId, token), ct);
+            token => CambiarAsync(comando, estado, usuarioId, token), ct);
         if (!resultado.EsExitoso)
         {
             return Resultado<PedidoPanelDto>.Falla(resultado.Error!);
@@ -191,10 +215,10 @@ public sealed class CambiarEstadoPedidoHandler(
     }
 
     private async Task<Resultado<PedidoDeTienda>> CambiarAsync(
-        Guid pedidoId, string estado, string? motivo, decimal? montoCobrado, string? metodoPago, Guid? usuarioId, CancellationToken ct)
+        CambiarEstadoPedidoCommand comando, string estado, Guid? usuarioId, CancellationToken ct)
     {
-        await pedidos.BloquearPedidoAsync(pedidoId, ct);
-        var pedido = await pedidos.ObtenerPorIdAsync(pedidoId, ct);
+        await pedidos.BloquearPedidoAsync(comando.PedidoId, ct);
+        var pedido = await pedidos.ObtenerPorIdAsync(comando.PedidoId, ct);
         if (pedido is null)
         {
             return Resultado<PedidoDeTienda>.Falla(PedidosErrores.Inexistente());
@@ -220,7 +244,14 @@ public sealed class CambiarEstadoPedidoHandler(
                 break;
 
             case EstadosDePedido.Entregado:
-                if (await EntregarAsync(pedido, montoCobrado!.Value, metodoPago!, usuarioId, ahora, ct) is { } error)
+                if (await EntregarAsync(
+                        pedido,
+                        comando.MontoCobrado!.Value,
+                        comando.MetodoPago!.Trim(),
+                        comando.Garantias ?? [],
+                        usuarioId,
+                        ahora,
+                        ct) is { } error)
                 {
                     return Resultado<PedidoDeTienda>.Falla(error);
                 }
@@ -234,7 +265,7 @@ public sealed class CambiarEstadoPedidoHandler(
                     auditoria,
                     pedido,
                     OrigenesDeCancelacion.Local,
-                    motivo,
+                    comando.Motivo,
                     usuarioId,
                     AccionesAuditadas.Cancelado,
                     ahora,
@@ -247,12 +278,46 @@ public sealed class CambiarEstadoPedidoHandler(
     }
 
     /// <summary>
-    /// Libera la reserva y registra las ventas. Primero revisa todas las variantes: si alguna no alcanza devuelve el error
-    /// sin registrar nada (el caso de uso no guarda, así no cambia nada).
+    /// Libera la reserva y registra las ventas. Primero revisa las garantías, todos los celulares y todas las variantes: si
+    /// algo no se puede devuelve el error sin registrar nada (el caso de uso no guarda, así no cambia nada).
     /// </summary>
-    private async Task<Error?> EntregarAsync(PedidoDeTienda pedido, decimal montoCobrado, string metodoPago, Guid? usuarioId, DateTimeOffset ahora, CancellationToken ct)
+    private async Task<Error?> EntregarAsync(
+        PedidoDeTienda pedido,
+        decimal montoCobrado,
+        string metodoPago,
+        IReadOnlyList<GarantiaDeCelular> elegidas,
+        Guid? usuarioId,
+        DateTimeOffset ahora,
+        CancellationToken ct)
     {
+        // Las de celulares que no son del pedido no se miran; si una viene repetida vale la última.
+        var garantias = elegidas
+            .Where(g => !string.IsNullOrWhiteSpace(g.Garantia))
+            .GroupBy(g => g.CelularId)
+            .ToDictionary(g => g.Key, g => g.Last().Garantia!);
+        var sinGarantia = pedido.Celulares.Select(c => c.CelularId).Where(id => !garantias.ContainsKey(id)).ToList();
+        if (sinGarantia.Count > 0)
+        {
+            return PedidosErrores.FaltaGarantia(sinGarantia);
+        }
+
+        if (pedido.Celulares.Any(c => !VentaDeCelular.GarantiaEsValida(garantias[c.CelularId])))
+        {
+            return ReservasYVentasErrores.Garantia();
+        }
+
+        var enTienda = await ReservasDePedido.BloquearCelularesAsync(
+            pedidos, pedido.Celulares.Select(c => c.CelularId).ToList(), ct);
         var variantes = await ReservasDePedido.BloquearVariantesAsync(pedidos, pedido, ct);
+        foreach (var copia in pedido.Celulares)
+        {
+            var celular = enTienda.GetValueOrDefault(copia.CelularId)?.Celular;
+            if (celular?.Estado != EstadosDeCelular.Reservado || celular.ReservadoPorPedidoId != pedido.Id)
+            {
+                return PedidosErrores.SinReserva(celular?.NombreComercial ?? $"{copia.Modelo} {copia.Almacenamiento}");
+            }
+        }
+
         ReservasDePedido.Liberar(pedido, variantes);
 
         foreach (var item in pedido.Items)
@@ -303,7 +368,10 @@ public sealed class CambiarEstadoPedidoHandler(
             }
         }
 
-        // El cobro entra al libro de dinero en la misma transacción que la entrega (S31).
+        await VenderCelularesAsync(pedido, enTienda, garantias, metodoPago, usuarioId, ahora, ct);
+
+        // El cobro entra al libro de dinero en la misma transacción que la entrega (S31). Es el único ingreso: incluye los
+        // celulares, cuyas ventas no escriben en el libro.
         var errorMovimiento = await movimientos.RegistrarIngresoPorMetodoPagoAsync(
             metodoPago,
             montoCobrado,
@@ -327,5 +395,51 @@ public sealed class CambiarEstadoPedidoHandler(
             pedido.Items.ToDictionary(i => i.VarianteId, i => variantes[i.VarianteId].Variante.Costo),
             metodoPago);
         return null;
+    }
+
+    /// <summary>
+    /// Una venta por celular del pedido (ya bloqueado y revisado), al precio congelado: si se cobró otro monto, la diferencia
+    /// queda en el pedido. El cliente es la ficha vinculada hoy a la cuenta o, si no hay, la que tenía al pedir. La auditoría
+    /// no lleva costos.
+    /// </summary>
+    private async Task VenderCelularesAsync(
+        PedidoDeTienda pedido,
+        IReadOnlyDictionary<Guid, CelularEnTienda> enTienda,
+        IReadOnlyDictionary<Guid, string> garantias,
+        string metodoPago,
+        Guid? usuarioId,
+        DateTimeOffset ahora,
+        CancellationToken ct)
+    {
+        if (pedido.Celulares.Count == 0)
+        {
+            return;
+        }
+
+        var clienteId = (await cuentas.ObtenerPorIdAsync(pedido.CuentaClienteId, ct))?.ClienteId ?? pedido.ClienteId;
+        foreach (var copia in pedido.Celulares)
+        {
+            var celular = enTienda[copia.CelularId].Celular;
+            var estadoAnterior = celular.Estado;
+            var venta = VentaDeCelular.VenderPorPedido(
+                celular,
+                pedido.Id,
+                clienteId,
+                copia.Precio,
+                metodoPago,
+                garantias[copia.CelularId],
+                await CostoDeVenta.CalcularAsync(celulares, celular, ct),
+                usuarioId,
+                ahora);
+            celulares.AgregarVenta(venta);
+            auditoria.Agregar(AuditoriaDeReservas.Registrar(celular, AccionesAuditadas.Vendido, usuarioId, ahora,
+            [
+                new CambioDeCampo("venta", null, venta.Id.ToString()),
+                new CambioDeCampo("pedido", null, pedido.Numero),
+                new CambioDeCampo("precio_final", null, CelularEnVenta.FormatearMonto(venta.PrecioFinal)),
+                new CambioDeCampo("garantia", null, venta.Garantia),
+                new CambioDeCampo("estado", estadoAnterior, celular.Estado),
+            ]));
+        }
     }
 }

@@ -10,11 +10,15 @@ import {
   codigoDelError,
   listarMisPedidos,
   obtenerComprobante,
+  obtenerFotoDeMiCelular,
   obtenerMiPedido,
+  type CelularDePedidoDto,
   type ComprobanteDto,
   type PedidoDto,
   type PedidoResumenDto,
 } from "@/features/tienda/carrito/api";
+import { CelularDePedido } from "@/features/tienda/carrito/celular-de-pedido";
+import { CoordinarEntrega, debeCoordinarEntrega } from "@/features/tienda/carrito/coordinar-entrega";
 import {
   faltaPagar,
   fechaHoraDeArgentina,
@@ -122,6 +126,35 @@ function ChipDePago({ estado }: { estado: string }) {
   return (
     <span className="estado-chip pago-estado" data-estado={estado}>
       {texto}
+    </span>
+  );
+}
+
+/** Cómo pedir la foto de un iPhone del pedido, estable entre renders. */
+function useFotosDelPedido(pedidoId: string, obtenerToken: () => Promise<string>) {
+  return useCallback(
+    async (celularId: string, signal: AbortSignal) =>
+      obtenerFotoDeMiCelular(await obtenerToken(), pedidoId, celularId, signal),
+    [obtenerToken, pedidoId],
+  );
+}
+
+/** Los iPhones de un pedido en su fila de la lista, a todo el ancho. */
+function CelularesDeLaFila({
+  pedidoId,
+  celulares,
+  obtenerToken,
+}: {
+  pedidoId: string;
+  celulares: CelularDePedidoDto[];
+  obtenerToken: () => Promise<string>;
+}) {
+  const cargarFoto = useFotosDelPedido(pedidoId, obtenerToken);
+  return (
+    <span className="cuenta-compra-entrega" style={{ gridColumn: "1 / -1", display: "grid", gap: "0.5rem" }}>
+      {celulares.map((celular) => (
+        <CelularDePedido key={celular.celularId} celular={celular} cargarFoto={cargarFoto} />
+      ))}
     </span>
   );
 }
@@ -288,6 +321,9 @@ export function PestanaCompras({ obtenerToken }: { obtenerToken: () => Promise<s
                 <ChipDeEstado estado={pedido.estado} />
                 <ChipDePago estado={pedido.estadoDePago} />
               </span>
+              {pedido.celulares && pedido.celulares.length > 0 && (
+                <CelularesDeLaFila pedidoId={pedido.id} celulares={pedido.celulares} obtenerToken={obtenerToken} />
+              )}
               <span className="cuenta-compra-entrega">
                 {textoDeEntrega(pedido.entrega)} · {textoDeUnidades(pedido.cantidadDeUnidades)}
               </span>
@@ -362,6 +398,7 @@ function DetalleDeCompra({
   const pantallaDePago = useRef<HTMLDivElement>(null);
   const idMotivo = useId();
   const idPago = useId();
+  const cargarFoto = useFotosDelPedido(id, obtenerToken);
   const onCambioRef = useRef(onCambio);
   useEffect(() => {
     onCambioRef.current = onCambio;
@@ -481,9 +518,10 @@ function DetalleDeCompra({
     pedido.estado !== "entregado" &&
     (porTransferencia || quiereTransferir) &&
     (pedido.estadoDePago === "informado" || Boolean(pedido.datosParaTransferir) || necesitaWhatsApp(pedido));
-  // Cuando no se puede transferir, esa pantalla ya ofrece WhatsApp: no se repite abajo.
+  const coordina = debeCoordinarEntrega(pedido);
+  // Coordinar la entrega o la pantalla de pago (cuando no se puede transferir) ya ofrecen WhatsApp: no se repite abajo.
   const whatsapp =
-    muestraPago && necesitaWhatsApp(pedido)
+    coordina || (muestraPago && necesitaWhatsApp(pedido))
       ? null
       : linkDeWhatsApp(`Hola, te escribo por el pedido ${pedido.numero}.`);
   const explicaPagoEnCurso = pedido.estado === "pendiente" && pagoEnCurso;
@@ -505,8 +543,20 @@ function DetalleDeCompra({
         <ChipDeEstado estado={pedido.estado} />
       </header>
       {descripcion && <p className="cuenta-compra-descripcion">{descripcion}</p>}
+      {coordina && (
+        <div className="cat-aviso cj-exito">
+          <CoordinarEntrega pedido={pedido} />
+        </div>
+      )}
 
       <ul className="cuenta-compra-items" aria-label="Productos">
+        {(pedido.celulares ?? []).map((celular) => (
+          <li key={celular.celularId} className="cuenta-compra-item" style={{ alignItems: "center" }}>
+            <CelularDePedido celular={celular} cargarFoto={cargarFoto} ampliable />
+            <span className="cuenta-compra-item-cantidad">1 × {formatearPrecio(celular.precio)}</span>
+            <span className="cuenta-compra-item-subtotal">{formatearPrecio(celular.precio)}</span>
+          </li>
+        ))}
         {pedido.items.map((item) => (
           <li key={item.varianteId} className="cuenta-compra-item">
             <span className="cuenta-compra-item-nombre">

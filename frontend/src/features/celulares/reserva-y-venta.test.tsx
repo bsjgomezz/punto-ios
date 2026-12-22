@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const getIdToken = vi.fn();
@@ -737,6 +737,120 @@ describe("Reserva y venta: vendido", () => {
     expect(resumen).toHaveTextContent("ClienteConsumidor final");
     await waitFor(() => expect(resumen).toHaveTextContent("Costo totalSin costo cargado"));
     expect(resumen).toHaveTextContent("Ganancia—");
+  });
+});
+
+describe("Reserva y venta: pedido de la tienda", () => {
+  const PEDIDO = { id: "p12", numero: "PED-000012" };
+  const GESTION = [...VENDER, "celulares.gestionar"];
+  const porPedido: Celular = { ...reservado(), reservaActiva: null, reservas: [], reservadoPorPedido: PEDIDO };
+  const ventaPorPedido: Venta = { ...venta, cliente: null, senaAplicada: 0, saldo: 900000, metodoPagoSaldo: null, pedido: PEDIDO };
+  const vendido = (v: Venta): Celular => ({ ...base, estado: "vendido", estadosDisponibles: [], editable: false, venta: v });
+  const AVISO = "Un cliente lo compró desde la tienda: está reservado por un pedido. Actualizamos la ficha.";
+
+  beforeEach(() => {
+    mocks.getIdToken.mockResolvedValue("t");
+  });
+
+  function sinAccionesAMano(s: HTMLElement) {
+    for (const name of ["Reservar", "Vender", "Extender", "Cancelar reserva"]) {
+      expect(within(s).queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(s).not.toHaveTextContent("No se pudo leer la reserva activa");
+  }
+
+  it("un celular reservado por un pedido lo dice con enlace y sin acciones", async () => {
+    stubApi([...GESTION, "pedidos.ver"], porPedido);
+    render(<CelularDetalle id="c1" />);
+
+    const s = await seccion();
+    expect(await within(s).findByRole("link", { name: "PED-000012" })).toHaveAttribute("href", "/pedidos/p12");
+    expect(within(s).getByText(/^Reservado por el pedido/)).toHaveTextContent(/^Reservado por el pedido PED-000012\.$/);
+    expect(within(s).getByText("Se entrega o se cancela desde ese pedido.")).toBeInTheDocument();
+    sinAccionesAMano(s);
+  });
+
+  it("sin pedidos.ver el número no es un enlace", async () => {
+    stubApi(GESTION, porPedido);
+    render(<CelularDetalle id="c1" />);
+
+    const s = await seccion();
+    await screen.findByText('Un celular en estado "Reservado" no se puede editar.'); // los permisos ya cargaron
+    expect(s).toHaveTextContent("Reservado por el pedido PED-000012.");
+    expect(within(s).queryByRole("link")).not.toBeInTheDocument();
+    sinAccionesAMano(s);
+  });
+
+  it.each([
+    ["con reservadoPorPedido en null", { ...reservado(), reservadoPorPedido: null }],
+    ["sin reservadoPorPedido (una API anterior)", reservado()],
+  ])("una reserva con seña sigue igual %s", async (_, celular) => {
+    stubApi([...VENDER, "pedidos.ver"], celular);
+    render(<CelularDetalle id="c1" />);
+
+    const s = await seccion();
+    expect(await within(s).findByRole("button", { name: "Vender" })).toBeInTheDocument();
+    expect(within(s).getByRole("button", { name: "Extender" })).toBeInTheDocument();
+    expect(within(s).getByRole("button", { name: "Cancelar reserva" })).toBeInTheDocument();
+    expect(within(s).getByLabelText("Reserva activa")).toHaveTextContent("Ana Pérez");
+    expect(s).not.toHaveTextContent("Reservado por el pedido");
+  });
+
+  it("un reservado sin reserva ni pedido sigue avisando que no se pudo leer", async () => {
+    stubApi(VENDER, { ...reservado(), reservaActiva: null });
+    render(<CelularDetalle id="c1" />);
+
+    expect(await seccion()).toHaveTextContent("No se pudo leer la reserva activa. Actualizá la página.");
+  });
+
+  it("una venta por pedido muestra el pedido y no el saldo", async () => {
+    stubApi([...GESTION, "pedidos.ver"], vendido({ ...ventaPorPedido, costoTotal: 700000, ganancia: 200000 }));
+    render(<CelularDetalle id="c1" />);
+
+    const resumen = await screen.findByLabelText("Venta");
+    expect(await within(resumen).findByRole("link", { name: "PED-000012" })).toHaveAttribute("href", "/pedidos/p12");
+    expect(resumen).toHaveTextContent("ClienteCompra en la tienda");
+    expect(resumen).toHaveTextContent("PedidoPED-000012");
+    expect(resumen).toHaveTextContent(`Precio final${pesos(900000)}`);
+    expect(resumen).toHaveTextContent("Garantía30 días");
+    for (const texto of ["Consumidor final", "Seña aplicada", "Saldo cobrado", "Costo total", "Ganancia"]) {
+      expect(resumen).not.toHaveTextContent(texto);
+    }
+  });
+
+  it("una venta por pedido con ficha de cliente y ver_costos: el cliente, el costo y la ganancia; sin pedidos.ver, sin enlace", async () => {
+    stubApi(
+      ["celulares.ver", "celulares.ver_costos"],
+      vendido({ ...ventaPorPedido, cliente: venta.cliente, costoTotal: 700000, ganancia: 200000 }),
+    );
+    render(<CelularDetalle id="c1" />);
+
+    const resumen = await screen.findByLabelText("Venta");
+    await waitFor(() => expect(resumen).toHaveTextContent(`Costo total${pesos(700000)}`));
+    expect(resumen).toHaveTextContent(`Ganancia${pesos(200000)}`);
+    expect(within(resumen).getByRole("link", { name: "Ana Pérez" })).toHaveAttribute("href", "/clientes/cl1");
+    expect(resumen).toHaveTextContent("PedidoPED-000012");
+    expect(within(resumen).queryByRole("link", { name: "PED-000012" })).not.toBeInTheDocument();
+  });
+
+  it("reservar uno que se acaba de comprar avisa y relee la ficha", async () => {
+    const fetchMock = stubApi([...VENDER, "pedidos.ver"], [base, porPedido], (url, init) =>
+      init?.method === "POST" && url.endsWith("/c1/reserva") ? problema("reservado_por_pedido") : undefined,
+    );
+    render(<CelularDetalle id="c1" />);
+
+    fireEvent.click(await within(await seccion()).findByRole("button", { name: "Reservar" }));
+    const form = await screen.findByRole("form", { name: "Reservar celular" });
+    await within(form).findByLabelText("Seña");
+    await elegirClienteAna(form);
+    fireEvent.change(within(form).getByLabelText("Método de pago de la seña"), { target: { value: "efectivo" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Reservar" }));
+
+    expect(await screen.findByText(AVISO)).toBeInTheDocument();
+    const s = await seccion();
+    expect(await within(s).findByRole("link", { name: "PED-000012" })).toBeInTheDocument();
+    sinAccionesAMano(s);
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith("/api/v1/celulares/c1"))).toHaveLength(2);
   });
 });
 

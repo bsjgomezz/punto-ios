@@ -40,7 +40,7 @@ public class MigracionPagoPorTransferenciaTests(PostgresFixture postgres) : ICla
             [EstadosDePedido.Pendiente, EstadosDePedido.Preparado, EstadosDePedido.Entregado, EstadosDePedido.Cancelado];
         await InsertarPedidosViejosAsync(conexion, estados);
 
-        await migrador.MigrateAsync(MigracionProbada);
+        await migrador.MigrateAsync(); // hasta la última: abajo se lee con el modelo de hoy
 
         var pedidos = await db.PedidosTienda.AsNoTracking().OrderBy(p => p.Numero).ToListAsync();
         Assert.Equal(estados, pedidos.Select(p => p.Estado));

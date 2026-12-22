@@ -34,6 +34,7 @@ import {
   venderCelular,
   type AjustesReservas,
   type ClienteDeReserva,
+  type PedidoDelCelular,
   type Reserva,
   type Venta,
 } from "./reservas-api";
@@ -694,7 +695,23 @@ function TarjetaReserva({ celular, reserva, ahora }: { celular: Celular; reserva
   );
 }
 
-function ResumenDeVenta({ celular, venta, puedeVerCostos }: { celular: Celular; venta: Venta; puedeVerCostos: boolean }) {
+/** Número del pedido, con enlace a su ficha si el rol puede ver los pedidos. */
+function NumeroDePedido({ pedido, puedeVerPedidos }: { pedido: PedidoDelCelular; puedeVerPedidos: boolean }) {
+  return puedeVerPedidos ? <Link href={`/pedidos/${pedido.id}`}>{pedido.numero}</Link> : pedido.numero;
+}
+
+function ResumenDeVenta({
+  celular,
+  venta,
+  puedeVerCostos,
+  puedeVerPedidos,
+}: {
+  celular: Celular;
+  venta: Venta;
+  puedeVerCostos: boolean;
+  puedeVerPedidos: boolean;
+}) {
+  const pedido = venta.pedido ?? null;
   const conCostos = puedeVerCostos && venta.costoTotal !== undefined;
   return (
     <dl className="detail-list" aria-label="Venta">
@@ -710,26 +727,41 @@ function ResumenDeVenta({ celular, venta, puedeVerCostos }: { celular: Celular; 
               cliente={venta.cliente}
               mensaje={`Hola ${venta.cliente.nombre}, te escribimos de Punto iOS por el ${nombreDelEquipo(celular)} que compraste.`}
             />
+          ) : pedido ? (
+            "Compra en la tienda"
           ) : (
             "Consumidor final"
           )}
         </dd>
       </div>
+      {pedido && (
+        <div>
+          <dt>Pedido</dt>
+          <dd>
+            <NumeroDePedido pedido={pedido} puedeVerPedidos={puedeVerPedidos} />
+          </dd>
+        </div>
+      )}
       <div>
         <dt>Precio final</dt>
         <dd>{formatearMonto(venta.precioFinal)}</dd>
       </div>
-      <div>
-        <dt>Seña aplicada</dt>
-        <dd>{formatearMonto(venta.senaAplicada)}</dd>
-      </div>
-      <div>
-        <dt>Saldo cobrado</dt>
-        <dd>
-          {formatearMonto(venta.saldo)}
-          {venta.metodoPagoSaldo && ` · ${nombreDeMetodoDePago(venta.metodoPagoSaldo)}`}
-        </dd>
-      </div>
+      {/* Una venta por pedido se cobró en el pedido: acá no hay seña ni saldo. */}
+      {!pedido && (
+        <>
+          <div>
+            <dt>Seña aplicada</dt>
+            <dd>{formatearMonto(venta.senaAplicada)}</dd>
+          </div>
+          <div>
+            <dt>Saldo cobrado</dt>
+            <dd>
+              {formatearMonto(venta.saldo)}
+              {venta.metodoPagoSaldo && ` · ${nombreDeMetodoDePago(venta.metodoPagoSaldo)}`}
+            </dd>
+          </div>
+        </>
+      )}
       <div>
         <dt>Garantía</dt>
         <dd>
@@ -783,13 +815,15 @@ type Modo = "reservar" | "vender" | "extender" | "cancelar" | null;
 /**
  * Sección "Reserva y venta" de la ficha: según el estado, reservar o vender (disponible), la reserva activa con sus
  * acciones (reservado), el resumen de la venta (vendido) y los avisos de seña por decidir. Las acciones piden
- * `celulares.vender`; costo y ganancia de la venta, `celulares.ver_costos`.
+ * `celulares.vender`; costo y ganancia de la venta, `celulares.ver_costos`. Lo que reservó un pedido de la tienda no
+ * tiene acciones acá: se entrega o se cancela desde el pedido.
  */
 export function ReservaYVenta({
   celular,
   ahora,
   puedeVender,
   puedeVerCostos,
+  puedeVerPedidos,
   onHecho,
   onRecargar,
 }: {
@@ -798,6 +832,8 @@ export function ReservaYVenta({
   ahora: number;
   puedeVender: boolean;
   puedeVerCostos: boolean;
+  /** `pedidos.ver`: el número del pedido es un enlace. */
+  puedeVerPedidos: boolean;
   /** Acción terminada: mensaje para mostrar arriba; la ficha se vuelve a leer. */
   onHecho: (mensaje: string) => void;
   onRecargar: () => void;
@@ -806,6 +842,7 @@ export function ReservaYVenta({
   const [error, setError] = useState<string | null>(null);
 
   const reservaActiva = celular.reservaActiva ?? null;
+  const reservadoPorPedido = celular.reservadoPorPedido ?? null;
   const venta = celular.venta ?? null;
   const porDecidir = (celular.reservas ?? []).filter((r) => r.destinoSena === "por_decidir");
   const disponible = celular.estado === "disponible";
@@ -867,7 +904,14 @@ export function ReservaYVenta({
         ))}
 
       {reservado &&
-        (reservaActiva ? (
+        (reservadoPorPedido ? (
+          <div className="dup-warning">
+            <p>
+              Reservado por el pedido <NumeroDePedido pedido={reservadoPorPedido} puedeVerPedidos={puedeVerPedidos} />.
+            </p>
+            <p>Se entrega o se cancela desde ese pedido.</p>
+          </div>
+        ) : reservaActiva ? (
           <>
             <TarjetaReserva celular={celular} reserva={reservaActiva} ahora={ahora} />
             {puedeVender &&
@@ -897,7 +941,12 @@ export function ReservaYVenta({
 
       {vendido &&
         (venta ? (
-          <ResumenDeVenta celular={celular} venta={venta} puedeVerCostos={puedeVerCostos} />
+          <ResumenDeVenta
+            celular={celular}
+            venta={venta}
+            puedeVerCostos={puedeVerCostos}
+            puedeVerPedidos={puedeVerPedidos}
+          />
         ) : (
           <p className="list-count">No se pudo leer la venta. Actualizá la página.</p>
         ))}

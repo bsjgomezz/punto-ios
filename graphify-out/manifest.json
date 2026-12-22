@@ -24,15 +24,15 @@
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1797914057.0591605,
-    "seen": 1797914341.5010371,
-    "ast_hash": "cc266e259b160ada9deb592ba45c437d",
+    "mtime": 1797918982.392589,
+    "seen": 1797919693.8054605,
+    "ast_hash": "57fdd1d76e45a88f076dbd4a85a04d0b",
     "semantic_hash": ""
   },
   "docs/SDD.md": {
-    "mtime": 1797914057.085784,
-    "seen": 1797914341.5010371,
-    "ast_hash": "066fcef547a2c7a710fdbd8fdb183c65",
+    "mtime": 1797918982.4185357,
+    "seen": 1797919693.8054605,
+    "ast_hash": "ffd82aa5e22c12bf2963d39f403aad90",
     "semantic_hash": ""
   },
   "docs/ADR/0001-decisiones-iniciales.md": {
@@ -2142,9 +2142,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Celulares/CelularDtos.cs": {
-    "mtime": 1796597860.0,
-    "seen": 1796601750.1659856,
-    "ast_hash": "0118e32a5a91a5d7d0d5d0def697d5e8",
+    "mtime": 1797918982.066532,
+    "seen": 1797919693.7996697,
+    "ast_hash": "6bebc7d82a60ca8107bd74662084b034",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Celulares/CelularValidacion.cs": {
@@ -2154,9 +2154,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Celulares/ConsultarCelulares/ConsultarCelularesHandlers.cs": {
-    "mtime": 1795962005.4560604,
-    "seen": 1795970230.6402345,
-    "ast_hash": "0e782d241005ec41bb303f5cc4ec57d1",
+    "mtime": 1797918982.118721,
+    "seen": 1797919693.7996697,
+    "ast_hash": "7913095f7c80f30c7332bdd91d620f14",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Celulares/CrearCelular/CrearCelularHandler.cs": {
@@ -2172,9 +2172,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Celulares/Puertos/ICelularRepositorio.cs": {
-    "mtime": 1796597826.0,
-    "seen": 1796601750.1659856,
-    "ast_hash": "27cf3cdad84afaad5c821bba9037475f",
+    "mtime": 1797918982.153849,
+    "seen": 1797919693.7996697,
+    "ast_hash": "c0dfd568d8e4069ef48e26b55fa3eba6",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Celulares/RevelarImei/RevelarImeiCelularHandler.cs": {
@@ -2184,15 +2184,15 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Domain/Celulares/CatalogosDeCelular.cs": {
-    "mtime": 1796597740.0,
-    "seen": 1796601750.1659856,
-    "ast_hash": "5ba6752ae2c943e0ea54ed73e995dcdf",
+    "mtime": 1797918982.2323077,
+    "seen": 1797919693.7996697,
+    "ast_hash": "6dcb03d8e8089750cb91291a6750e8fe",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Domain/Celulares/CelularEnVenta.cs": {
-    "mtime": 1796597740.0,
-    "seen": 1796601750.1659856,
-    "ast_hash": "de37eb913c6f090e4443435655075beb",
+    "mtime": 1797918982.2546813,
+    "seen": 1797919693.7996697,
+    "ast_hash": "564b64dda38788b659f54209c8b0b280",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Domain/Celulares/FotoCelular.cs": {
@@ -2202,9 +2202,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Infrastructure/Persistence/CelularRepositorio.cs": {
-    "mtime": 1796598098.0,
-    "seen": 1796601750.1659856,
-    "ast_hash": "a1b9a16dae1557c9061347052a531f7a",
+    "mtime": 1797918982.2897198,
+    "seen": 1797919693.7996697,
+    "ast_hash": "dde24a0feca58ce1360e5b3b1f3dc253",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Infrastructure/Persistence/Configurations/CelularesConfiguraciones.cs": {
@@ -2244,9 +2244,9 @@
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Celulares/FakesCelulares.cs": {
-    "mtime": 1796598226.0,
-    "seen": 1796601750.1659856,
-    "ast_hash": "9b375123eeb6be091b50ea3b930dfcff",
+    "mtime": 1797918982.3169522,
+    "seen": 1797919693.7996697,
+    "ast_hash": "caca99e179f556d5fe3b8fa4598066cf",
     "semantic_hash": ""
   },
   "frontend/src/app/celulares/[id]/page.tsx": {
@@ -2262,21 +2262,21 @@
     "semantic_hash": ""
   },
   "frontend/src/features/celulares/api.ts": {
-    "mtime": 1796597596.0,
-    "seen": 1796601750.1721973,
-    "ast_hash": "eda0d835d6fb83586b635de3979a42e4",
+    "mtime": 1797918982.6312475,
+    "seen": 1797919693.8048446,
+    "ast_hash": "4eb03bd68902a514407f851a3e6e2a25",
     "semantic_hash": ""
   },
   "frontend/src/features/celulares/celular-detalle.test.tsx": {
-    "mtime": 1795967743.7742279,
-    "seen": 1795970230.6402345,
-    "ast_hash": "4c821f608a8353ad68741af7a8dc0313",
+    "mtime": 1797918982.6665542,
+    "seen": 1797919693.8048446,
+    "ast_hash": "b15193fe0b9cf50b375970139200751a",
     "semantic_hash": ""
   },
   "frontend/src/features/celulares/celular-detalle.tsx": {
-    "mtime": 1797710500.8196557,
-    "seen": 1797712690.0908136,
-    "ast_hash": "c59ea9178d70f7b3ee03e2a9b1166f1a",
+    "mtime": 1797918982.6824255,
+    "seen": 1797919693.8048446,
+    "ast_hash": "21858d74e71f96bf18b432c4750826b3",
     "semantic_hash": ""
   },
   "frontend/src/features/celulares/celular-form.tsx": {
@@ -2292,9 +2292,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/celulares/celulares-page.tsx": {
-    "mtime": 1797710500.8784509,
-    "seen": 1797712690.0908136,
-    "ast_hash": "824fd898ddc6f0d3fa4064d81f6a922a",
+    "mtime": 1797918982.699601,
+    "seen": 1797919693.8048446,
+    "ast_hash": "f592b747574bf26d819ee83e30202846",
     "semantic_hash": ""
   },
   "frontend/src/features/celulares/link-celulares.test.tsx": {
@@ -2310,9 +2310,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/celulares/lista-celulares.tsx": {
-    "mtime": 1796597788.0,
-    "seen": 1796601750.1721973,
-    "ast_hash": "016d1f126e8aa6a343d6aa015af612a5",
+    "mtime": 1797918982.7116542,
+    "seen": 1797919693.8048446,
+    "ast_hash": "d63e7acb9a1969d0ca0a327cfaffbb97",
     "semantic_hash": ""
   },
   "frontend/src/features/celulares/miniatura-celular.tsx": {
@@ -3210,9 +3210,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/cuenta/cabecera-identidad.tsx": {
-    "mtime": 1796321397.5396287,
-    "seen": 1796339600.0507557,
-    "ast_hash": "d7eeabddca517d59ae50755b426d4352",
+    "mtime": 1797918982.8488321,
+    "seen": 1797919693.8054605,
+    "ast_hash": "9086e57bf68f238758271b2ae436edb9",
     "semantic_hash": ""
   },
   "frontend/src/features/cuenta/dialogo-confirmacion.tsx": {
@@ -3984,9 +3984,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/Controllers/ReservasYVentasCelularesController.cs": {
-    "mtime": 1796598436.0,
-    "seen": 1796601750.1659856,
-    "ast_hash": "1981a055b8bf4c08e35731d3d31398a2",
+    "mtime": 1797918981.9966674,
+    "seen": 1797919693.7996697,
+    "ast_hash": "182eb1b9887ca2b4aa5352d82309a9ef",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Celulares/ReservasYVentasDtos.cs": {
@@ -4002,15 +4002,15 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Celulares/Reservas/AuditoriaDeReservas.cs": {
-    "mtime": 1796597920.0,
-    "seen": 1796601750.1659856,
-    "ast_hash": "bd2daa76b131982c2e158b78cd1281f8",
+    "mtime": 1797918982.1687632,
+    "seen": 1797919693.7996697,
+    "ast_hash": "d2fb59004f9cbf2940c0a346349a84ab",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Celulares/Reservas/NotificadorDeReservas.cs": {
-    "mtime": 1796597996.0,
-    "seen": 1796601750.1659856,
-    "ast_hash": "a6efb354b1f4fa3cead5993556d22763",
+    "mtime": 1797918982.1833615,
+    "seen": 1797919693.7996697,
+    "ast_hash": "f4395ec301371119331d4873dfacbbca",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Celulares/Reservas/ReservasDeCelularesOptions.cs": {
@@ -4020,15 +4020,15 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Celulares/Reservas/ReservasHandlers.cs": {
-    "mtime": 1797676611.8365996,
-    "seen": 1797689971.4184816,
-    "ast_hash": "24c81c112549a386b4b673ac62c6d892",
+    "mtime": 1797918982.203009,
+    "seen": 1797919693.7996697,
+    "ast_hash": "192e6aa70faa2c8cdc0172e73a13e923",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Celulares/Reservas/VencerReservasHandler.cs": {
-    "mtime": 1796597996.0,
-    "seen": 1796601750.1659856,
-    "ast_hash": "387ad043b1a9c47a04e8c0cd5db041fe",
+    "mtime": 1797918982.2141335,
+    "seen": 1797919693.7996697,
+    "ast_hash": "6d1b284c5d82fe78e14f7d4387c575dd",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Celulares/Ventas/VentasHandlers.cs": {
@@ -4038,9 +4038,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Domain/Celulares/ReservaDeCelular.cs": {
-    "mtime": 1796598732.0,
-    "seen": 1796601750.1659856,
-    "ast_hash": "95015099a58d80f52257ceed7662c700",
+    "mtime": 1797918982.2695923,
+    "seen": 1797919693.7996697,
+    "ast_hash": "228eb9268d2e1d2d020381ec72085cbe",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Domain/Celulares/VentaDeCelular.cs": {
@@ -4062,21 +4062,21 @@
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.IntegrationTests/ReservasYVentasCelularesEndpointTests.cs": {
-    "mtime": 1796598732.0,
-    "seen": 1796601750.1659856,
-    "ast_hash": "de9b8faa715c86379e81e2e51d49ff2b",
+    "mtime": 1797918982.2953584,
+    "seen": 1797919693.7996697,
+    "ast_hash": "759e3fff8c801080b8a7d5bee2b8d54c",
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Celulares/ReservasYVentasDeCelularTests.cs": {
-    "mtime": 1796598896.0,
-    "seen": 1796601750.1659856,
-    "ast_hash": "f2eb0f7b63caaf18825c1e41bcb54523",
+    "mtime": 1797918982.3232465,
+    "seen": 1797919693.7996697,
+    "ast_hash": "55e50f46b74eff4e80d270d34c76e59f",
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Celulares/ReservasYVentasHandlersTests.cs": {
-    "mtime": 1797637211.865269,
-    "seen": 1797689971.4204829,
-    "ast_hash": "f1f4819bdc506fd8f8ab5c910a1e6fae",
+    "mtime": 1797918982.3557165,
+    "seen": 1797919693.7996697,
+    "ast_hash": "a33a1dbfa2761c8e5a1be9d563c25ba1",
     "semantic_hash": ""
   },
   "frontend/src/app/celulares/reservas/page.tsx": {
@@ -4104,27 +4104,27 @@
     "semantic_hash": ""
   },
   "frontend/src/features/celulares/reserva-y-venta.test.tsx": {
-    "mtime": 1796599506.0,
-    "seen": 1796601750.1721973,
-    "ast_hash": "c4431e63367f3a109b65f3774440b72d",
+    "mtime": 1797918982.7319803,
+    "seen": 1797919693.8048446,
+    "ast_hash": "7221f07806a3c1635f400bdf0bf32e24",
     "semantic_hash": ""
   },
   "frontend/src/features/celulares/reserva-y-venta.tsx": {
-    "mtime": 1797710500.9120877,
-    "seen": 1797712690.0908136,
-    "ast_hash": "d8de3d8de333edfbeea11b84c593dd24",
+    "mtime": 1797918982.7508106,
+    "seen": 1797919693.8048446,
+    "ast_hash": "24539d87d73f2672ab21c4b25067c989",
     "semantic_hash": ""
   },
   "frontend/src/features/celulares/reservas-api.test.ts": {
-    "mtime": 1796598094.0,
-    "seen": 1796601750.1721973,
-    "ast_hash": "f46f73bf0184e4206aa69728d24ed2e2",
+    "mtime": 1797918982.7744873,
+    "seen": 1797919693.8048446,
+    "ast_hash": "d94ea93749365871fafc8629ed958708",
     "semantic_hash": ""
   },
   "frontend/src/features/celulares/reservas-api.ts": {
-    "mtime": 1796597592.0,
-    "seen": 1796601750.1721973,
-    "ast_hash": "37b0d49170216e41292418f2deac2b20",
+    "mtime": 1797918982.7973657,
+    "seen": 1797919693.8048446,
+    "ast_hash": "fb3ceb43ed5bfeed77abbbbda447ef1c",
     "semantic_hash": ""
   },
   "frontend/src/features/celulares/reservas-page.test.tsx": {
@@ -4146,9 +4146,9 @@
     "semantic_hash": ""
   },
   "docs/planes/F9-reservas-y-venta-de-celulares.md": {
-    "mtime": 1796597388.1825047,
-    "seen": 1796601750.1721973,
-    "ast_hash": "7d46f5a290066b335ad076f486d00402",
+    "mtime": 1797918982.432578,
+    "seen": 1797919693.8054605,
+    "ast_hash": "f96ffdcc23e5b2b36ec66d167e3383b5",
     "semantic_hash": ""
   },
   "docs/planes/S23.11-pago-online-mercado-pago.md": {
@@ -5622,15 +5622,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/canjes/textos.test.ts": {
-    "mtime": 1797894555.0062127,
-    "seen": 1797895142.4626663,
-    "ast_hash": "9166715f9b5f5817116c68cc828ee1bd",
+    "mtime": 1797918982.6170611,
+    "seen": 1797919693.8048446,
+    "ast_hash": "917b328ac9fcd23fda072ed72815315d",
     "semantic_hash": ""
   },
   "frontend/src/features/canjes/textos.ts": {
-    "mtime": 1797894555.050345,
-    "seen": 1797895142.4626663,
-    "ast_hash": "81f3b59c81eebab1c222521886b2511a",
+    "mtime": 1797918982.6220832,
+    "seen": 1797919693.8048446,
+    "ast_hash": "ae67b21e6f4b36e55334880cf4a62bee",
     "semantic_hash": ""
   },
   "frontend/src/features/canjes/validaciones.test.ts": {
@@ -5646,15 +5646,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/cuenta/pestana-canjes.test.tsx": {
-    "mtime": 1797894555.5416117,
-    "seen": 1797895142.4626663,
-    "ast_hash": "547295bd60d4e02b237231abe54410d0",
+    "mtime": 1797918982.890149,
+    "seen": 1797919693.8054605,
+    "ast_hash": "d6a1870d77a980d37f4a796d81643d7a",
     "semantic_hash": ""
   },
   "frontend/src/features/cuenta/pestana-canjes.tsx": {
-    "mtime": 1797894555.5858545,
-    "seen": 1797895142.4626663,
-    "ast_hash": "f0b3182fc664c7fcbaabae7d68e50458",
+    "mtime": 1797918982.916777,
+    "seen": 1797919693.8054605,
+    "ast_hash": "6a2d579ac49f466bfacfb51c74a40765",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-12-20-pago-por-transferencia.md": {
@@ -5835,6 +5835,42 @@
     "mtime": 1797903148.7978096,
     "seen": 1797903964.8919616,
     "ast_hash": "9a0907fdfc6780fb5e65859215fc7f76",
+    "semantic_hash": ""
+  },
+  "frontend/src/components/icono-lapiz.tsx": {
+    "mtime": 1797918982.598923,
+    "seen": 1797919693.8048446,
+    "ast_hash": "abeccfe5426122eb1b0cb294e81ecc13",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/celulares/aviso-venta-caida.tsx": {
+    "mtime": 1797918982.6453001,
+    "seen": 1797919693.8048446,
+    "ast_hash": "5a3c7c268380ed57be11ba4677b69c87",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/celulares/venta-caida.test.tsx": {
+    "mtime": 1797918982.8187215,
+    "seen": 1797919693.8048446,
+    "ast_hash": "e76f47d11c32109302c107a73a5f0aa6",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-12-22-compra-de-iphones.md": {
+    "mtime": 1797918982.4689462,
+    "seen": 1797919693.8054605,
+    "ast_hash": "d8ea0f7baf984a83249daf52aa57b94f",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-12-22-compra-de-iphones-design.md": {
+    "mtime": 1797918982.4752693,
+    "seen": 1797919693.8054605,
+    "ast_hash": "3de68df654736c724264d3774b8d2f61",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-12-22-seccion-ventas-design.md": {
+    "mtime": 1797918982.4752693,
+    "seen": 1797919693.8054605,
+    "ast_hash": "b5e8305cd29e65fcfc0845fa335a56c6",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

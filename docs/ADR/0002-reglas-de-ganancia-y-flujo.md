@@ -37,15 +37,18 @@ gasto (y además su costo al venderla) y restaría los retiros personales de la 
 | Fuente (`fuente`) | Se reconoce | Venta | Costo de lo vendido |
 |---|---|---|---|
 | Reparación (`reparacion`) | al entregar (`ordenes_reparacion.entregado_en`) | `monto_cobrado` (0 si no se cobró) | repuestos del stock consumidos al terminar: movimientos de stock `consumo_reparacion` con motivo "Orden N", cantidad × `costo_unitario` del movimiento (el costo promedio de la variante en ese momento). Sin costo en el movimiento → ítem sin costo |
-| Venta de celular (`venta_celular`) | al vender (`ventas_celular.vendida_en`) | `precio_final` (incluye la seña aplicada) | `costo_total_snapshot` (compra + gastos de reacondicionamiento, copiado al vender). Null → ítem sin costo |
+| Venta de celular (`venta_celular`) | al vender (`ventas_celular.vendida_en`), sin las que salieron de un pedido (`pedido_id`) | `precio_final` (incluye la seña aplicada) | `costo_total_snapshot` (compra + gastos de reacondicionamiento, copiado al vender). Null → ítem sin costo |
 | Mostrador (`mostrador`) | al registrar (`ventas_mostrador.registrada_en`), sin las anuladas | `total` | cantidad × `CostoUnitario` de cada línea (copia del costo de la variante —el costo promedio del inventario, S29b— al registrar la venta). Línea sin costo (null) → ítem sin costo |
-| Pedido web (`pedido_web`) | al entregar (`pedidos_tienda.entregado_en`, estado entregado) | monto cobrado al entregar (ingreso `pedido_web` del libro); si se entregó antes de S31 y no tiene cobro, el `total` del pedido | cantidad × `CostoUnitario` de cada línea (copia del costo de la variante al **entregar**, que es cuando se descuenta el stock; un pedido pendiente o preparado no tiene costo). Línea sin costo (null) → ítem sin costo |
+| Pedido web (`pedido_web`) | al entregar (`pedidos_tienda.entregado_en`, estado entregado) | monto cobrado al entregar (ingreso `pedido_web` del libro); si se entregó antes de S31 y no tiene cobro, el `total` del pedido | cantidad × `CostoUnitario` de cada línea (copia del costo de la variante al **entregar**, que es cuando se descuenta el stock; un pedido pendiente o preparado no tiene costo), más el `costo_total_snapshot` de cada celular del pedido. Línea o celular sin costo (null) → ítem sin costo |
 
 Lo que **no** es venta ni costo: señas (cobradas, devueltas o retenidas), compras de mercadería, gastos de
 reacondicionamiento de celulares (entran al costo del celular al venderlo), transferencias, ajustes de caja, retiros.
 
 ## Consecuencias
 - El resumen nunca contradice al libro: el libro es la verdad del dinero; las ventas y costos, la de los orígenes.
+- **Celulares vendidos por un pedido web (22 dic 2026).** Su venta y su costo cuentan en `pedido_web` y no en
+  `venta_celular`, porque la fuente es la del ingreso del libro: al entregar se escribe un solo `pedido_web` por lo cobrado,
+  que ya incluye el equipo. Sumar además su `precio_final` contaría la misma plata dos veces.
 - **Costo en las líneas (migración `CostoEnLineasDeVenta`, 19 dic 2026).** Cada línea de venta de mostrador y de pedido
   web guarda `CostoUnitario` (nullable, dentro del JSON `items`): la copia del costo de la variante (`VarianteDeProducto.Costo`,
   el costo promedio ponderado que mantienen las compras, el mismo que usa el inventario y el consumo de repuestos de S30)

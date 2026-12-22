@@ -25,8 +25,8 @@ public sealed record VenderCelularCommand(
 /// saldo; el cliente es el de la reserva). El celular pasa a vendido (sale del catálogo público). Copia la garantía con su
 /// vencimiento y el costo (compra + gastos) con la ganancia. 400 <c>garantia_invalida</c>, <c>precio_invalido</c>,
 /// <c>precio_menor_que_sena</c>, <c>metodo_pago_requerido</c>; 404 <c>celular_inexistente</c> o
-/// <c>cliente_inexistente</c>; 409 <c>celular_no_disponible</c>, <c>sin_precio</c> o <c>ficha_anulada</c>. Auditado
-/// (<c>vendido</c>, sin costos).
+/// <c>cliente_inexistente</c>; 409 <c>reservado_por_pedido</c> (se vende al entregar ese pedido),
+/// <c>celular_no_disponible</c>, <c>sin_precio</c> o <c>ficha_anulada</c>. Auditado (<c>vendido</c>, sin costos).
 /// </summary>
 public sealed class VenderCelularHandler(
     ICelularRepositorio celulares,
@@ -58,6 +58,11 @@ public sealed class VenderCelularHandler(
         if (celular is null)
         {
             return Resultado<CelularDto>.Falla(CelularValidacion.Inexistente());
+        }
+
+        if (await ReservadoPorPedido.ErrorAsync(celulares, celular, ct) is { } reservadoPorPedido)
+        {
+            return Resultado<CelularDto>.Falla(reservadoPorPedido);
         }
 
         ReservaDeCelular? reserva = null;
@@ -97,12 +102,7 @@ public sealed class VenderCelularHandler(
             return Resultado<CelularDto>.Falla(ReservasYVentasErrores.MetodoDePago());
         }
 
-        // Snapshot del costo: compra + gastos de este momento (null si el costo de compra no está cargado).
-        decimal? costoTotal = celular.CostoCompra is null
-            ? null
-            : RentabilidadDeCelular.Calcular(
-                celular.CostoCompra, (await celulares.ListarGastosAsync(celular.Id, ct)).Select(g => g.Monto), null).CostoTotal;
-
+        var costoTotal = await CostoDeVenta.CalcularAsync(celulares, celular, ct);
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         var estadoAnterior = celular.Estado;
         var venta = VentaDeCelular.Vender(
@@ -184,9 +184,13 @@ public sealed class ListarVentasHandler(ICelularRepositorio celulares, ICurrentU
         var clientes = clienteIds.Count == 0
             ? new Dictionary<Guid, ClienteDeCelular>()
             : await celulares.ObtenerClientesAsync(clienteIds, ct);
+        var pedidoIds = resultado.Items.Where(f => f.Venta.PedidoId is not null).Select(f => f.Venta.PedidoId!.Value).ToList();
+        var numerosDePedido = pedidoIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await celulares.ObtenerNumerosDePedidoAsync(pedidoIds, ct);
         var verCostos = FichaDeCelular.PuedeVerCostos(usuarioActual);
         return Resultado<PagedResult<VentaResumenDto>>.Ok(new PagedResult<VentaResumenDto>(
-            resultado.Items.Select(f => VentaResumenDto.Desde(f, clientes, verCostos)).ToList(),
+            resultado.Items.Select(f => VentaResumenDto.Desde(f, clientes, numerosDePedido, verCostos)).ToList(),
             resultado.Page,
             resultado.PageSize,
             resultado.TotalCount));

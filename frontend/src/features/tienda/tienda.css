@@ -360,6 +360,27 @@
   gap: 0.5rem;
 }
 
+/* El error de agregar un equipo, justo arriba de la barra: no le saca lugar al precio ni a los botones. */
+.tie-barra-error {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  background: var(--surface);
+}
+
+@media (max-width: 55.98rem) {
+  /* En el celular se ve (y se anuncia) el de la barra. */
+  .tie-error-en-pagina {
+    display: none;
+  }
+
+  /* Que el error tampoco tape el final de la página. */
+  .cat-pagina:has(.tie-barra-error .form-error) .cat-pie {
+    padding-bottom: calc(10rem + env(safe-area-inset-bottom));
+  }
+}
+
 /* En la barra del celular el botón de WhatsApp queda solo con el ícono: la acción principal es agregar. */
 .tie-barra-whatsapp .cat-whatsapp {
   gap: 0;

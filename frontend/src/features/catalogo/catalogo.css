@@ -654,6 +654,15 @@
   font-size: 0.9rem;
 }
 
+/* "Agregar al carrito" (tienda.css), encima del link estirado como el de WhatsApp. */
+.cat-tarjeta .tie-agregar {
+  position: relative;
+  z-index: 2;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.9rem;
+}
+
 .cat-nota-reservado {
   margin: 0.4rem 0 0;
   color: var(--muted);

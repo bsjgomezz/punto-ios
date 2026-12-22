@@ -296,7 +296,7 @@ function PanelVentas({ puedeVerCostos }: { puedeVerCostos: boolean }) {
                       {v.color && <span className="client-meta"> · {v.color}</span>}
                     </span>{" "}
                     <span className="client-meta">
-                      {v.cliente?.nombre ?? "Consumidor final"} · {fecha(v.vendidaEn)}
+                      {v.cliente?.nombre ?? (v.pedido ? `Pedido ${v.pedido.numero}` : "Consumidor final")} · {fecha(v.vendidaEn)}
                       {puedeVerCostos && v.ganancia !== undefined && v.ganancia !== null && (
                         <> · Ganancia {formatearMonto(v.ganancia)}</>
                       )}

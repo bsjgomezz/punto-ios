@@ -16,7 +16,8 @@ public sealed record CambiarEstadoCelularCommand(Guid CelularId, string? NuevoEs
 /// (409 <c>celular_sin_precio</c>). Restaurar un
 /// archivado vuelve a contar su IMEI: si mientras tanto se cargó otro celular con el mismo, 409 <c>imei_duplicado</c>.
 /// Reservado y vendido no se alcanzan ni se dejan a mano: 409 <c>usar_reserva</c> o <c>usar_venta</c> (Fase 9: se
-/// manejan con la reserva y la venta). Corre con el celular bloqueado: la transición se valida contra el estado ya
+/// manejan con la reserva y la venta). Si lo reservó un pedido de la tienda, cualquier cambio responde 409
+/// <c>reservado_por_pedido</c>. Corre con el celular bloqueado: la transición se valida contra el estado ya
 /// confirmado y no se cruza con quitar la última foto, una reserva ni una venta.
 /// </summary>
 public sealed class CambiarEstadoCelularHandler(
@@ -35,6 +36,11 @@ public sealed class CambiarEstadoCelularHandler(
         if (celular is null)
         {
             return Resultado<CelularDto>.Falla(CelularValidacion.Inexistente());
+        }
+
+        if (await ReservadoPorPedido.ErrorAsync(celulares, celular, ct) is { } reservadoPorPedido)
+        {
+            return Resultado<CelularDto>.Falla(reservadoPorPedido);
         }
 
         if (string.IsNullOrWhiteSpace(comando.NuevoEstado) || !EstadosDeCelular.Catalogo.ContainsKey(comando.NuevoEstado))

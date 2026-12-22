@@ -115,6 +115,12 @@ public interface ICelularRepositorio
     /// </summary>
     Task<IReadOnlySet<Guid>> ObtenerConVentaCaidaAsync(IEnumerable<Guid> celularIds, CancellationToken ct);
 
+    /// <summary>
+    /// Número ("PED-000012") de cada pedido de la tienda indicado, en una sola consulta y sin bloquearlos. Los inexistentes
+    /// no figuran.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, string>> ObtenerNumerosDePedidoAsync(IEnumerable<Guid> pedidoIds, CancellationToken ct);
+
     /// <summary>La venta del celular (hay a lo sumo una), o null.</summary>
     Task<VentaDeCelular?> ObtenerVentaAsync(Guid celularId, CancellationToken ct);
 

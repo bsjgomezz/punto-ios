@@ -569,11 +569,17 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("precio_venta");
 
+                    b.Property<Guid?>("ReservadoPorPedidoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reservado_por_pedido_id");
+
                     b.Property<int?>("SaludBateria")
                         .HasColumnType("integer")
                         .HasColumnName("salud_bateria");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ReservadoPorPedidoId");
 
                     b.HasIndex("LocalId", "Imei")
                         .IsUnique()
@@ -581,7 +587,10 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("LocalId", "Estado", "CreadoEn");
 
-                    b.ToTable("celulares_en_venta", (string)null);
+                    b.ToTable("celulares_en_venta", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_celulares_en_venta_reservado_por_pedido", "reservado_por_pedido_id IS NULL OR estado = 'reservado'");
+                        });
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Celulares.FotoCelular", b =>
@@ -849,6 +858,10 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(30)")
                         .HasColumnName("metodo_pago_saldo");
 
+                    b.Property<Guid?>("PedidoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pedido_id");
+
                     b.Property<decimal>("PrecioFinal")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)")
@@ -883,6 +896,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ClienteId");
 
+                    b.HasIndex("PedidoId");
+
                     b.HasIndex("ReservaId")
                         .IsUnique()
                         .HasFilter("reserva_id IS NOT NULL");
@@ -896,6 +911,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_ventas_celular_saldo", "saldo >= 0 AND saldo = precio_final - sena_aplicada");
 
                             t.HasCheckConstraint("CK_ventas_celular_sena_aplicada", "sena_aplicada >= 0");
+
+                            t.HasCheckConstraint("CK_ventas_celular_un_origen", "pedido_id IS NULL OR reserva_id IS NULL");
                         });
                 });
 
@@ -3040,6 +3057,35 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.ToTable("notificaciones", (string)null);
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Pedidos.CelularDeCarrito", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AgregadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("agregado_en");
+
+                    b.Property<Guid>("CelularId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("celular_id");
+
+                    b.Property<Guid>("CuentaClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cuenta_cliente_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CelularId");
+
+                    b.HasIndex("CuentaClienteId", "CelularId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_celulares_carrito_cuenta_cliente_id_celular_id");
+
+                    b.ToTable("celulares_carrito", (string)null);
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Pedidos.ItemDeCarrito", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3907,6 +3953,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("LocalId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Pedidos.PedidoDeTienda", null)
+                        .WithMany()
+                        .HasForeignKey("ReservadoPorPedidoId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Celulares.FotoCelular", b =>
@@ -3978,6 +4029,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("LocalId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Pedidos.PedidoDeTienda", null)
+                        .WithMany()
+                        .HasForeignKey("PedidoId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PuntoIOS.Domain.Celulares.ReservaDeCelular", null)
                         .WithMany()
@@ -4220,6 +4276,21 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.Navigation("Items");
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Pedidos.CelularDeCarrito", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Celulares.CelularEnVenta", null)
+                        .WithMany()
+                        .HasForeignKey("CelularId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Cuentas.CuentaCliente", null)
+                        .WithMany()
+                        .HasForeignKey("CuentaClienteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Pedidos.ItemDeCarrito", b =>
                 {
                     b.HasOne("PuntoIOS.Domain.Cuentas.CuentaCliente", null)
@@ -4253,6 +4324,42 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("LocalId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.OwnsMany("PuntoIOS.Domain.Pedidos.CelularDePedido", "Celulares", b1 =>
+                        {
+                            b1.Property<Guid>("PedidoDeTiendaId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<string>("Almacenamiento")
+                                .IsRequired();
+
+                            b1.Property<Guid>("CelularId");
+
+                            b1.Property<string>("Color");
+
+                            b1.Property<Guid?>("FotoId");
+
+                            b1.Property<string>("Marca")
+                                .IsRequired();
+
+                            b1.Property<string>("Modelo")
+                                .IsRequired();
+
+                            b1.Property<decimal>("Precio");
+
+                            b1.HasKey("PedidoDeTiendaId", "__synthesizedOrdinal");
+
+                            b1.ToTable("pedidos_tienda");
+
+                            b1
+                                .ToJson("celulares")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PedidoDeTiendaId");
+                        });
 
                     b.OwnsMany("PuntoIOS.Domain.Pedidos.ComprobanteDePago", "Comprobantes", b1 =>
                         {
@@ -4330,6 +4437,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                             b1.WithOwner()
                                 .HasForeignKey("PedidoDeTiendaId");
                         });
+
+                    b.Navigation("Celulares");
 
                     b.Navigation("Comprobantes");
 

@@ -52,6 +52,7 @@ const base: PedidoPanel = {
   pagadoEn: null,
   devueltoEn: null,
   comprobantes: [],
+  celulares: [],
 };
 
 type Comprobante = PedidoPanel["comprobantes"][number];
@@ -866,5 +867,329 @@ describe("PedidoDetalle: pago", () => {
     await cargar(stubApi(VER, pedido));
 
     expect(screen.getByRole("region", { name: "Fechas" })).not.toHaveTextContent("Reserva hasta");
+  });
+});
+
+describe("PedidoDetalle: iPhones", () => {
+  const iphone = (cambios: Partial<PedidoPanel["celulares"][number]> = {}): PedidoPanel["celulares"][number] => ({
+    celularId: "c1",
+    marca: "Apple",
+    modelo: "iPhone 13",
+    almacenamiento: "128 GB",
+    color: "Azul",
+    tieneFoto: true,
+    precio: 850000,
+    ...cambios,
+  });
+  const segundo = iphone({ celularId: "c2", modelo: "iPhone 12", almacenamiento: "64 GB", color: null, tieneFoto: false, precio: 600000 });
+  const funda = { ...base.items[0], cantidad: 1, subtotal: 25000 };
+  const conIphone: PedidoPanel = { ...base, total: 875000, cantidadDeUnidades: 2, items: [funda], celulares: [iphone()] };
+  const conDos: PedidoPanel = { ...conIphone, total: 1475000, cantidadDeUnidades: 3, celulares: [iphone(), segundo] };
+  /** Una API anterior a la compra de iPhones no manda `celulares`. */
+  const deAntes: Partial<PedidoPanel> = { ...base };
+  delete deAntes.celulares;
+
+  const GARANTIA = "Garantía de iPhone 13 128 GB Azul";
+  const GARANTIA_2 = "Garantía de iPhone 12 64 GB";
+  const NO_RESERVADO = "El iPhone 13 128 GB Azul ya no está reservado para este pedido. Revisá su ficha.";
+  const entregado = (pedido: PedidoPanel) => json({ ...pedido, estado: "entregado", entregadoEn: "2026-12-06T10:00:00Z" });
+  const fotos = (fetchMock: ReturnType<typeof stubApi>) => fetchMock.mock.calls.filter(([url]) => url.endsWith("/foto"));
+
+  /** Atiende la foto y, con `estado`, el cambio de estado. */
+  const responder =
+    (estado?: () => Response | Promise<Response>): Extra =>
+    (url, init) => {
+      if (url.endsWith("/foto")) return new Response("x");
+      return init?.method === "POST" ? estado?.() : undefined;
+    };
+
+  const abrirEntrega = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Marcar entregado" }));
+    return screen.getByRole("dialog");
+  };
+  const elegir = (etiqueta: string, value: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value } });
+  const cobrar = () => fireEvent.click(screen.getByRole("button", { name: "Cobrar y entregar" }));
+
+  beforeEach(() => {
+    mocks.getIdToken.mockResolvedValue("t");
+  });
+
+  it("los ítems muestran primero el iPhone, con foto, enlace a su ficha, precio y subtotal", async () => {
+    const fetchMock = stubApi([...VER, "celulares.ver"], conIphone, responder());
+
+    await cargar(fetchMock);
+
+    const filas = within(screen.getByRole("region", { name: "Ítems del pedido" })).getAllByRole("row");
+    expect(filas).toHaveLength(4);
+    expect(await within(filas[1]).findByRole("link", { name: /iPhone 13/ })).toHaveAttribute("href", "/celulares/c1");
+    expect(within(filas[1]).getByRole("rowheader")).toHaveTextContent("128 GB · Azul");
+    expect(within(filas[1]).getAllByRole("cell").map((c) => c.textContent!.replace(/\s/g, " "))).toEqual([
+      pesos(850000),
+      "1",
+      pesos(850000),
+    ]);
+    await waitFor(() => expect(filas[1].querySelector("img")).toHaveAttribute("src", "blob:comprobante"));
+    const [url, init] = fotos(fetchMock)[0];
+    expect(url).toMatch(/\/api\/v1\/pedidos\/o1\/celulares\/c1\/foto$/);
+    expect(init?.headers).toMatchObject({ Authorization: "Bearer t" });
+    expect(filas[2]).toHaveTextContent("Funda de silicona MagSafe");
+    expect(filas[3]).toHaveTextContent(pesos(875000));
+  });
+
+  it("sin celulares.ver el iPhone no es un enlace", async () => {
+    await cargar(stubApi(GESTION, conIphone, responder()));
+
+    const fila = screen.getAllByRole("row")[1];
+    expect(fila).toHaveTextContent("iPhone 13");
+    expect(within(fila).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("un iPhone sin foto no la pide", async () => {
+    const fetchMock = stubApi(GESTION, { ...conIphone, celulares: [segundo] }, responder());
+
+    await cargar(fetchMock);
+
+    expect(screen.getAllByRole("row")[1]).toHaveTextContent("iPhone 12");
+    expect(fotos(fetchMock)).toHaveLength(0);
+  });
+
+  it("entregar un pedido con un iPhone pide su garantía y la manda", async () => {
+    const fetchMock = stubApi(GESTION, conIphone, responder(() => entregado(conIphone)));
+    await cargar(fetchMock);
+
+    const dialogo = abrirEntrega();
+    expect(dialogo).toHaveTextContent(
+      "Registra la venta, descuenta el stock, marca vendidos los iPhones y anota el cobro en la caja.",
+    );
+    const garantia = screen.getByLabelText<HTMLSelectElement>(GARANTIA);
+    expect(garantia).toHaveValue("");
+    expect(Array.from(garantia.options).map((o) => [o.value, o.text])).toEqual([
+      ["", "Elegí la garantía"],
+      ["sin_garantia", "Sin garantía"],
+      ["15_dias", "15 días"],
+      ["30_dias", "30 días"],
+      ["45_dias", "45 días"],
+      ["60_dias", "60 días"],
+    ]);
+
+    fireEvent.click(screen.getByLabelText("Efectivo"));
+    cobrar();
+    expect(screen.getByRole("alert")).toHaveTextContent("Elegí la garantía de cada iPhone.");
+    expect(garantia).toHaveAttribute("aria-invalid", "true");
+    expect(posts(fetchMock)).toHaveLength(0);
+
+    elegir(GARANTIA, "30_dias");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(garantia).not.toHaveAttribute("aria-invalid");
+    cobrar();
+
+    expect(await screen.findByText(/Pedido entregado/)).toBeInTheDocument();
+    expect(posts(fetchMock)).toHaveLength(1);
+    expect(cuerpo(posts(fetchMock)[0])).toEqual({
+      estado: "entregado",
+      montoCobrado: 875000,
+      metodoPago: "efectivo",
+      garantias: [{ celularId: "c1", garantia: "30_dias" }],
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("con dos iPhones no entrega hasta elegir las dos garantías y manda cada una con su iPhone", async () => {
+    const fetchMock = stubApi(GESTION, conDos, responder(() => entregado(conDos)));
+    await cargar(fetchMock);
+    abrirEntrega();
+    fireEvent.click(screen.getByLabelText("Efectivo"));
+
+    elegir(GARANTIA_2, "sin_garantia");
+    cobrar();
+    expect(screen.getByRole("alert")).toHaveTextContent("Elegí la garantía de cada iPhone.");
+    expect(screen.getByLabelText(GARANTIA)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText(GARANTIA_2)).not.toHaveAttribute("aria-invalid");
+
+    // Volver a "Elegí la garantía" también cuenta como que falta.
+    elegir(GARANTIA, "60_dias");
+    elegir(GARANTIA_2, "");
+    cobrar();
+    expect(screen.getByRole("alert")).toHaveTextContent("Elegí la garantía de cada iPhone.");
+    expect(posts(fetchMock)).toHaveLength(0);
+
+    elegir(GARANTIA_2, "sin_garantia");
+    cobrar();
+    await screen.findByText(/Pedido entregado/);
+    expect(cuerpo(posts(fetchMock)[0]).garantias).toEqual([
+      { celularId: "c1", garantia: "60_dias" },
+      { celularId: "c2", garantia: "sin_garantia" },
+    ]);
+  });
+
+  it("dos iPhones iguales llevan el mismo número en los ítems y en su garantía; el distinto no lleva", async () => {
+    const pedido = { ...conDos, celulares: [iphone(), segundo, iphone({ celularId: "c3", tieneFoto: false })] };
+    const fetchMock = stubApi([...GESTION, "celulares.ver"], pedido, responder(() => entregado(pedido)));
+    await cargar(fetchMock);
+
+    const filas = screen.getAllByRole("row");
+    expect(await within(filas[1]).findByRole("link", { name: /^iPhone 13 \(1\)/ })).toHaveAttribute("href", "/celulares/c1");
+    expect(within(filas[2]).getByRole("link", { name: /^iPhone 12\s*64 GB$/ })).toHaveAttribute("href", "/celulares/c2");
+    expect(within(filas[3]).getByRole("link", { name: /^iPhone 13 \(2\)/ })).toHaveAttribute("href", "/celulares/c3");
+
+    abrirEntrega();
+    fireEvent.click(screen.getByLabelText("Efectivo"));
+    elegir(`${GARANTIA} (1)`, "30_dias");
+    elegir(GARANTIA_2, "sin_garantia");
+    elegir(`${GARANTIA} (2)`, "60_dias");
+    cobrar();
+    await screen.findByText(/Pedido entregado/);
+    expect(cuerpo(posts(fetchMock)[0]).garantias).toEqual([
+      { celularId: "c1", garantia: "30_dias" },
+      { celularId: "c2", garantia: "sin_garantia" },
+      { celularId: "c3", garantia: "60_dias" },
+    ]);
+  });
+
+  it("el mismo modelo en otro color no lleva número", async () => {
+    const negro = iphone({ celularId: "c3", color: "Negro", tieneFoto: false });
+    await cargar(stubApi(GESTION, { ...conDos, celulares: [iphone(), negro] }, responder()));
+
+    expect(screen.getByRole("region", { name: "Ítems del pedido" })).not.toHaveTextContent(/\(\d\)/);
+    abrirEntrega();
+    expect(screen.getByLabelText(GARANTIA)).toBeInTheDocument();
+    expect(screen.getByLabelText("Garantía de iPhone 13 128 GB Negro")).toBeInTheDocument();
+  });
+
+  it("al volver a abrir el diálogo las garantías arrancan sin elegir", async () => {
+    const fetchMock = stubApi(GESTION, conIphone, responder());
+    await cargar(fetchMock);
+
+    abrirEntrega();
+    elegir(GARANTIA, "60_dias");
+    fireEvent.click(screen.getByRole("button", { name: "Volver" }));
+    abrirEntrega();
+
+    expect(screen.getByLabelText(GARANTIA)).toHaveValue("");
+    fireEvent.click(screen.getByLabelText("Efectivo"));
+    cobrar();
+    expect(screen.getByRole("alert")).toHaveTextContent("Elegí la garantía de cada iPhone.");
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  it.each([
+    ["sin iPhones", base],
+    ["sin celulares en la respuesta (una API anterior)", deAntes as PedidoPanel],
+  ])("un pedido %s no pide garantía ni la manda", async (_, pedido) => {
+    const fetchMock = stubApi(GESTION, pedido, responder(() => entregado(pedido)));
+    await cargar(fetchMock);
+    expect(screen.getAllByRole("row")).toHaveLength(4);
+
+    const dialogo = abrirEntrega();
+    expect(dialogo).toHaveTextContent("Registra la venta, descuenta el stock y anota el cobro en la caja.");
+    expect(dialogo).not.toHaveTextContent(/iPhone|garantía/i);
+    fireEvent.click(screen.getByLabelText("Efectivo"));
+    cobrar();
+
+    await screen.findByText(/Pedido entregado/);
+    expect(cuerpo(posts(fetchMock)[0])).toStrictEqual({ estado: "entregado", montoCobrado: 65000, metodoPago: "efectivo" });
+  });
+
+  it("mientras se registra no se puede mandar de nuevo", async () => {
+    let responderEstado = () => {};
+    const fetchMock = stubApi(
+      GESTION,
+      conIphone,
+      responder(() => new Promise<Response>((resolver) => (responderEstado = () => resolver(entregado(conIphone))))),
+    );
+    await cargar(fetchMock);
+    abrirEntrega();
+    fireEvent.click(screen.getByLabelText("Efectivo"));
+    elegir(GARANTIA, "30_dias");
+
+    cobrar();
+    cobrar();
+    await waitFor(() => expect(posts(fetchMock)).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Cobrar y entregar" })).toBeDisabled();
+    expect(screen.getByLabelText(GARANTIA)).toBeDisabled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    cobrar();
+    responderEstado();
+
+    await screen.findByText(/Pedido entregado/);
+    expect(posts(fetchMock)).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      "garantia_requerida",
+      409,
+      "Elegí la garantía de cada iPhone para entregar el pedido. Si no ves la opción, actualizá la página.",
+    ],
+    ["garantia_invalida", 400, "Elegí la garantía: sin garantía, 15, 30, 45 o 60 días."],
+  ])("%s no cierra el diálogo: se corrige y se reintenta sin volver a cargar nada", async (codigo, status, title) => {
+    let respuesta = json({ title, codigo }, status);
+    const fetchMock = stubApi(GESTION, conIphone, responder(() => respuesta));
+    await cargar(fetchMock);
+    const dialogo = abrirEntrega();
+    fireEvent.change(screen.getByLabelText("Monto cobrado"), { target: { value: "870.000" } });
+    fireEvent.click(screen.getByLabelText("Mercado Pago"));
+    elegir(GARANTIA, "15_dias");
+    cobrar();
+
+    expect(await within(dialogo).findByRole("alert")).toHaveTextContent(title);
+    expect(screen.queryByText(/Pedido entregado/)).not.toBeInTheDocument();
+    expect(getsDeFicha(fetchMock)).toHaveLength(1);
+    expect(screen.getByLabelText("Monto cobrado")).toHaveValue("870.000");
+    expect(screen.getByLabelText("Mercado Pago")).toBeChecked();
+    expect(screen.getByLabelText(GARANTIA)).toHaveValue("15_dias");
+
+    respuesta = entregado(conIphone);
+    elegir(GARANTIA, "30_dias");
+    cobrar();
+    await screen.findByText(/Pedido entregado/);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(posts(fetchMock)).toHaveLength(2);
+    expect(cuerpo(posts(fetchMock)[1])).toEqual({
+      estado: "entregado",
+      montoCobrado: 870000,
+      metodoPago: "mercado_pago",
+      garantias: [{ celularId: "c1", garantia: "30_dias" }],
+    });
+  });
+
+  it("celular_no_reservado cierra el diálogo, muestra el aviso y relee la ficha", async () => {
+    const fetchMock = stubApi(
+      GESTION,
+      conIphone,
+      responder(() => json({ title: NO_RESERVADO, codigo: "celular_no_reservado" }, 409)),
+    );
+    await cargar(fetchMock);
+    abrirEntrega();
+    fireEvent.click(screen.getByLabelText("Efectivo"));
+    elegir(GARANTIA, "30_dias");
+    cobrar();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(NO_RESERVADO);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pedido entregado/)).not.toBeInTheDocument();
+    await waitFor(() => expect(getsDeFicha(fetchMock)).toHaveLength(2));
+    expect(screen.getByRole("alert")).toHaveTextContent(NO_RESERVADO);
+  });
+
+  it.each([
+    [1, conIphone, "El iPhone queda oculto, fuera de la tienda, hasta que lo vuelvas a publicar desde su ficha."],
+    [2, conDos, "Los iPhones quedan ocultos, fuera de la tienda, hasta que los vuelvas a publicar desde sus fichas."],
+  ])("cancelar avisa que el iPhone queda oculto (%i)", async (_, pedido, aviso) => {
+    await cargar(stubApi(GESTION, pedido, responder()));
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar pedido" }));
+
+    const dialogo = screen.getByRole("dialog");
+    expect(dialogo).toHaveTextContent("Se libera el stock reservado y no se puede deshacer.");
+    expect(within(dialogo).getByText(aviso)).toBeInTheDocument();
+  });
+
+  it("cancelar un pedido sin iPhones no habla de iPhones", async () => {
+    await cargar(stubApi(GESTION, base));
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar pedido" }));
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("iPhone");
   });
 });

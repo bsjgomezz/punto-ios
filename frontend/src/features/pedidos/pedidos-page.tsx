@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { BackLink } from "@/components/back-link";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import type { Pagina } from "@/features/clientes/api";
 import { textoDeEstadoDePago } from "@/features/cuenta/pestana-compras";
 import { formatearMonto } from "@/features/reparaciones/api";
+import type { CelularDePedidoDto } from "@/features/tienda/carrito/api";
+import { CelularDePedido } from "@/features/tienda/carrito/celular-de-pedido";
 import { faltaPagar } from "@/features/tienda/carrito/pago";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -16,11 +18,14 @@ import {
   FILTRO_POR_DEFECTO,
   listarPedidos,
   nombreDeEstadoPedido,
+  obtenerFotoDeCelularDePedido,
   textoDeVencimiento,
   type FiltrosPedidos,
   type PedidoPanelResumen,
 } from "./api";
 import { Marca } from "@/components/marca";
+// `CelularDePedido` usa las clases de "Mis compras" (todas con prefijo cuenta-).
+import "@/features/cuenta/cuenta.css";
 
 type Resultado =
   | { clave: string; kind: "listo"; pagina: Pagina<PedidoPanelResumen>; ahora: number }
@@ -42,6 +47,30 @@ export function ChipDePago({ estado }: { estado: string }) {
   return (
     <span className="estado-chip pago-estado" data-estado={estado}>
       {texto}
+    </span>
+  );
+}
+
+/** Descarga las fotos de los iPhones de un pedido. Estable: si cambia, `CelularDePedido` las vuelve a pedir. */
+export function useFotosDePedido(pedidoId: string) {
+  const { user } = useAuth();
+  return useCallback(
+    async (celularId: string, signal: AbortSignal) => {
+      if (!user) throw new Error("Sin sesión");
+      return obtenerFotoDeCelularDePedido(await user.getIdToken(), pedidoId, celularId, signal);
+    },
+    [user, pedidoId],
+  );
+}
+
+/** Los iPhones de un pedido en su fila de la lista. */
+function CelularesDeLaFila({ pedidoId, celulares }: { pedidoId: string; celulares: CelularDePedidoDto[] }) {
+  const cargarFoto = useFotosDePedido(pedidoId);
+  return (
+    <span style={{ display: "grid", gap: "0.5rem", marginTop: "0.5rem" }}>
+      {celulares.map((celular) => (
+        <CelularDePedido key={celular.celularId} celular={celular} cargarFoto={cargarFoto} />
+      ))}
     </span>
   );
 }
@@ -215,6 +244,7 @@ export function PedidosPage() {
                             </>
                           )}
                         </span>
+                        {p.celulares.length > 0 && <CelularesDeLaFila pedidoId={p.id} celulares={p.celulares} />}
                       </span>{" "}
                       {/* Uno debajo del otro: en el celular no entran los dos al lado del número. */}
                       <span className="orden-row-estados" style={{ flexDirection: "column", alignItems: "flex-end" }}>

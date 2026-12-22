@@ -187,6 +187,42 @@ describe("PedidosPage", () => {
     expect(screen.getByRole("link", { name: /PED-000017/ })).toHaveTextContent("vence en 5 h");
   });
 
+  it("la fila muestra el iPhone con almacenamiento, color y foto", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:foto");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const iphone = { celularId: "c1", marca: "Apple", modelo: "iPhone 13", almacenamiento: "128 GB", color: "Azul", tieneFoto: true, precio: 850000 };
+    const sinFoto = { ...iphone, celularId: "c2", modelo: "iPhone 12", almacenamiento: "64 GB", color: null, tieneFoto: false };
+    const fetchMock = stubApi((url) =>
+      url.endsWith("/foto") ? new Response("x") : json(pagina([{ ...pendiente, celulares: [iphone, sinFoto] }, { ...preparado, celulares: [] }])),
+    );
+
+    render(<PedidosPage />);
+
+    const fila = await screen.findByRole("link", { name: /^Pedido PED-000012/ });
+    const cuerpo = fila.querySelector<HTMLElement>(".orden-row-cuerpo")!;
+    expect(cuerpo).toHaveTextContent("iPhone 13");
+    expect(cuerpo).toHaveTextContent("128 GB · Azul");
+    expect(cuerpo).toHaveTextContent("iPhone 12");
+    await waitFor(() => expect(cuerpo.querySelector("img")).toHaveAttribute("src", "blob:foto"));
+    // La fila ya es un enlace: no puede llevar otro adentro.
+    expect(fila.querySelector("a")).toBeNull();
+    const fotos = fetchMock.mock.calls.map(([url]) => url).filter((url) => url.endsWith("/foto"));
+    expect(fotos).toEqual([expect.stringMatching(/\/api\/v1\/pedidos\/o1\/celulares\/c1\/foto$/)]);
+    expect(screen.getByRole("link", { name: /PED-000014/ }).querySelector(".foto-miniatura")).toBeNull();
+  });
+
+  it("sin celulares en la respuesta (una API anterior) la fila queda como siempre", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(() => json(pagina([pendiente])));
+
+    render(<PedidosPage />);
+
+    const fila = await screen.findByRole("link", { name: /^Pedido PED-000012/ });
+    expect(fila.querySelector(".orden-row-cuerpo")!.children).toHaveLength(2);
+    expect(fila.querySelector(".foto-miniatura")).toBeNull();
+  });
+
   it("busca por número, nombre o teléfono y quita el filtro", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     const fetchMock = stubApi((url) => (url.includes("q=") ? json(pagina([])) : json(pagina([pendiente]))));

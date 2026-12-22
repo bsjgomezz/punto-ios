@@ -78,6 +78,11 @@ describe("errores de reserva y venta", () => {
     ["precio_menor_que_sena", "El precio final no puede ser menor que la seña ya cobrada.", false],
     ["metodo_pago_requerido", "Elegí el método de pago.", false],
     ["garantia_invalida", "Elegí una garantía de la lista.", false],
+    [
+      "reservado_por_pedido",
+      "Un cliente lo compró desde la tienda: está reservado por un pedido. Actualizamos la ficha.",
+      true,
+    ],
     ["usar_reserva", 'Para reservar el celular usá "Reservar" en la sección Reserva y venta.', false],
     ["usar_venta", 'Para vender el celular usá "Vender" en la sección Reserva y venta.', false],
   ])("%s tiene su mensaje", (codigo, mensaje, recargar) => {

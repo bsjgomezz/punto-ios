@@ -10,6 +10,7 @@ using PuntoIOS.Application.Features.Finanzas.Caja;
 using PuntoIOS.Application.Features.Finanzas.Consultar;
 using PuntoIOS.Application.Features.Finanzas.Gastos;
 using PuntoIOS.Application.Features.Finanzas.Resumen;
+using PuntoIOS.Application.Features.Finanzas.Ventas;
 using PuntoIOS.Application.Features.Accesorios.ActualizarProducto;
 using PuntoIOS.Application.Features.Accesorios.CambiarEstado;
 using PuntoIOS.Application.Features.Accesorios.ConsultarProductos;
@@ -239,6 +240,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ListarMovimientosDeDineroHandler>();
         services.AddScoped<ObtenerResumenFinancieroHandler>();
         services.AddScoped<ExportarMovimientosHandler>();
+        services.AddScoped<ObtenerVentasDelPeriodoHandler>();
+        services.AddScoped<ObtenerVentasDelDiaHandler>();
         services.AddScoped<ObtenerCajaActualHandler>();
         services.AddScoped<AbrirCajaHandler>();
         services.AddScoped<CerrarCajaHandler>();

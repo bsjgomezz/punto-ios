@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
@@ -6,7 +7,27 @@ const mocks = vi.hoisted(() => {
   return { getIdToken, user: { email: "a@b.com", getIdToken } };
 });
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+/** Como en Next, lo que se lee de la dirección cambia con history.replaceState (jsdom no avisa: avisa `irA`). */
+const oyentes = new Set<() => void>();
+const replaceState = window.history.replaceState.bind(window.history);
+function irA(ruta: string) {
+  replaceState(null, "", ruta);
+  oyentes.forEach((avisar) => avisar());
+}
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () =>
+    new URLSearchParams(
+      useSyncExternalStore(
+        (avisar) => {
+          oyentes.add(avisar);
+          return () => oyentes.delete(avisar);
+        },
+        () => window.location.search,
+      ),
+    ),
+}));
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: mocks.user, signOut: vi.fn() }) }));
 
 import { formatearMonto } from "@/features/reparaciones/api";
@@ -247,6 +268,243 @@ describe("MostradorPage", () => {
 
     const delDia = await screen.findByRole("list", { name: "Ventas del día" });
     expect(within(delDia).queryByRole("button", { name: "Anular V-000045" })).not.toBeInTheDocument();
+  });
+});
+
+describe("MostradorPage con una venta en la dirección", () => {
+  const ID = "0b6f6a52-6f0e-4c57-9d6c-2f1a3f0b7c11";
+  const PERMISOS = ["ventas_mostrador.registrar", "ventas_mostrador.anular"];
+  const deAntes = (cambios: Partial<VentaDeMostrador> = {}) =>
+    venta({ id: ID, numero: "V-000007", registradaEn: "2026-12-03T15:30:00Z", ...cambios });
+
+  /** `respuestas`: lo que contesta GET /ventas/{id}, en orden (la última se repite). `enLista`: también es de hoy. */
+  function preparar({
+    respuestas = [() => json(deAntes())],
+    permisos = PERMISOS,
+    enLista = false,
+    ruta = `/mostrador?venta=${ID}`,
+  }: { respuestas?: (() => Response | Promise<Response>)[]; permisos?: string[]; enLista?: boolean; ruta?: string } = {}) {
+    mocks.getIdToken.mockResolvedValue("t");
+    let anulada = false;
+    const pendientes = [...respuestas];
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      const datos = deAntes(anulada ? { estado: "anulada", motivoAnulacion: "Error de carga" } : {});
+      if (url.includes("/api/v1/me")) return Promise.resolve(json(me(permisos)));
+      if (url.endsWith(`/ventas/${ID}/anular`)) {
+        anulada = true;
+        return Promise.resolve(json({ ...datos, estado: "anulada" }));
+      }
+      if (url.includes("/mostrador/productos")) return Promise.resolve(json([funda]));
+      if (url.includes("/mostrador/ventas?")) return Promise.resolve(json(listado(enLista ? [datos] : [venta()])));
+      if (url.endsWith("/mostrador/ventas") && init?.method === "POST") return Promise.resolve(json(venta(), 201));
+      if (url.includes("/mostrador/ventas/")) {
+        return Promise.resolve((pendientes.length > 1 ? pendientes.shift()! : pendientes[0])());
+      }
+      return Promise.resolve(json({}, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(window.history, "replaceState").mockImplementation((_datos, _titulo, url) => irA(String(url)));
+    replaceState(null, "", ruta);
+    render(<MostradorPage />);
+    return fetchMock;
+  }
+
+  const pedidosDeLaVenta = (fetchMock: ReturnType<typeof preparar>) =>
+    fetchMock.mock.calls.filter(([u, i]) => /\/mostrador\/ventas\/[^/]*$/.test(u) && i?.method === "GET");
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    replaceState(null, "", "/");
+    document.documentElement.removeAttribute("data-animaciones");
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  it("muestra la venta arriba de todo aunque no sea de hoy, sin tocar el formulario", async () => {
+    const fetchMock = preparar();
+
+    const vista = await screen.findByRole("region", { name: "Comprobante" });
+    expect(vista).toHaveTextContent("Comprobante V-000007");
+    expect(vista).toHaveTextContent("3/12/26");
+    expect(vista).toHaveTextContent("2 × Funda MagSafe (Negra)");
+    expect(vista).toHaveTextContent(`Total ${pesos(20000)}`);
+    expect(vista).toHaveTextContent("Pago: Efectivo");
+    const formulario = screen.getByRole("region", { name: "Nueva venta" });
+    expect(vista.compareDocumentPosition(formulario) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // El foco en el buscador correría la pantalla (y abriría el teclado) tapando la venta que se vino a ver.
+    expect(screen.getByLabelText("Buscar producto")).not.toHaveFocus();
+    expect(pedidosDeLaVenta(fetchMock).map(([u]) => u)).toEqual([expect.stringContaining(`/ventas/${ID}`)]);
+    expect(await screen.findByRole("list", { name: "Ventas del día" })).toHaveTextContent("V-000045");
+  });
+
+  it("anula desde ahí: la vista y la lista quedan anuladas", async () => {
+    const fetchMock = preparar({ enLista: true });
+    const vista = await screen.findByRole("region", { name: "Comprobante" });
+
+    fireEvent.click(await within(vista).findByRole("button", { name: "Anular V-000007" }));
+    expect(screen.getAllByLabelText("Motivo de la anulación de V-000007")).toHaveLength(1);
+    fireEvent.click(within(vista).getByRole("button", { name: "Anular y devolver stock" }));
+    expect(within(vista).getByRole("alert")).toHaveTextContent("Escribí el motivo");
+    fireEvent.change(within(vista).getByLabelText("Motivo de la anulación de V-000007"), {
+      target: { value: "Error de carga" },
+    });
+    fireEvent.click(within(vista).getByRole("button", { name: "Anular y devolver stock" }));
+
+    await waitFor(() => expect(vista).toHaveTextContent("Comprobante V-000007 · Anulada"));
+    expect(cuerpoDe(fetchMock, `/ventas/${ID}/anular`)).toEqual({ motivo: "Error de carga" });
+    await waitFor(() => expect(screen.getByRole("list", { name: "Ventas del día" })).toHaveTextContent("Anulada"));
+    expect(screen.queryByRole("button", { name: "Anular V-000007" })).not.toBeInTheDocument();
+  });
+
+  it("si se anula desde la lista, la vista también queda anulada", async () => {
+    preparar({ enLista: true });
+    const vista = await screen.findByRole("region", { name: "Comprobante" });
+    const lista = await screen.findByRole("list", { name: "Ventas del día" });
+
+    fireEvent.click(await within(lista).findByRole("button", { name: "Anular V-000007" }));
+    fireEvent.change(within(lista).getByLabelText("Motivo de la anulación de V-000007"), { target: { value: "Error" } });
+    fireEvent.click(within(lista).getByRole("button", { name: "Anular y devolver stock" }));
+
+    await waitFor(() => expect(vista).toHaveTextContent("Comprobante V-000007 · Anulada"));
+  });
+
+  /** jsdom no tiene scrollIntoView: se anota qué se acercó y cómo. */
+  function espiarDesplazamiento() {
+    const acercar = vi.fn(function (this: Element, opciones: ScrollIntoViewOptions) {
+      return { elemento: this, opciones };
+    });
+    Element.prototype.scrollIntoView = acercar as unknown as Element["scrollIntoView"];
+    return acercar;
+  }
+
+  async function anularEn(donde: HTMLElement) {
+    fireEvent.click(await within(donde).findByRole("button", { name: "Anular V-000007" }));
+    fireEvent.change(within(donde).getByLabelText("Motivo de la anulación de V-000007"), { target: { value: "Error" } });
+    fireEvent.click(within(donde).getByRole("button", { name: "Anular y devolver stock" }));
+    await waitFor(() => expect(within(donde).queryByLabelText(/^Motivo de la anulación/)).not.toBeInTheDocument());
+  }
+
+  it.each([
+    ["on", "smooth"],
+    ["off", "auto"],
+  ])("al anular desde ahí se ve el resultado: título a la vista y con el foco (animaciones %s)", async (animaciones, behavior) => {
+    document.documentElement.setAttribute("data-animaciones", animaciones);
+    const acercar = espiarDesplazamiento();
+    preparar({ enLista: true });
+    const vista = await screen.findByRole("region", { name: "Comprobante" });
+    // Solo abrir la venta no mueve nada.
+    expect(acercar).not.toHaveBeenCalled();
+
+    await anularEn(vista);
+
+    const titulo = within(vista).getByRole("heading");
+    await waitFor(() => expect(titulo).toHaveFocus());
+    expect(acercar.mock.results.map((r) => r.value)).toEqual([
+      { elemento: titulo, opciones: { block: "nearest", behavior } },
+    ]);
+    expect(titulo).toHaveAccessibleName("Comprobante V-000007 · Anulada");
+    // El número no se parte en "V-" y "000007" al cambiar de renglón.
+    expect(within(titulo).getByText("V-000007")).toHaveClass("fin-nowrap");
+  });
+
+  it("al anular desde la lista la pantalla no se mueve", async () => {
+    const acercar = espiarDesplazamiento();
+    preparar({ enLista: true });
+    const vista = await screen.findByRole("region", { name: "Comprobante" });
+
+    await anularEn(await screen.findByRole("list", { name: "Ventas del día" }));
+
+    await waitFor(() => expect(vista).toHaveTextContent("Comprobante V-000007 · Anulada"));
+    expect(acercar).not.toHaveBeenCalled();
+    expect(within(vista).getByRole("heading")).not.toHaveFocus();
+  });
+
+  it("sin permiso de anular, o si ya está anulada, no ofrece anular", async () => {
+    preparar({ permisos: ["ventas_mostrador.registrar"] });
+    const vista = await screen.findByRole("region", { name: "Comprobante" });
+    await screen.findByRole("list", { name: "Ventas del día" });
+    expect(within(vista).queryByRole("button", { name: /^Anular/ })).not.toBeInTheDocument();
+    cleanup();
+
+    preparar({ respuestas: [() => json(deAntes({ estado: "anulada" }))] });
+    const anulada = await screen.findByRole("region", { name: "Comprobante" });
+    // La otra venta de la lista ya ofrece anular: los permisos llegaron.
+    await screen.findByRole("button", { name: "Anular V-000045" });
+    expect(within(anulada).queryByRole("button", { name: /^Anular/ })).not.toBeInTheDocument();
+  });
+
+  it("lo que ya se cargó en la venta nueva no se pierde al llegar, anular ni cerrar la otra", async () => {
+    let responder!: (r: Response) => void;
+    preparar({ respuestas: [() => new Promise<Response>((r) => (responder = r))] });
+    expect(await screen.findByText("Cargando la venta…")).toBeInTheDocument();
+
+    await buscar("acc-000001");
+    await screen.findByRole("listitem", { name: "Funda MagSafe · Negra" });
+    fireEvent.change(screen.getByLabelText("Nota (opcional)"), { target: { value: "Para regalo" } });
+    await act(async () => responder(json(deAntes())));
+    const vista = await screen.findByRole("region", { name: "Comprobante" });
+    expect(screen.queryByText("Cargando la venta…")).not.toBeInTheDocument();
+    fireEvent.click(within(vista).getByRole("button", { name: "Nueva venta" }));
+
+    expect(screen.queryByRole("region", { name: "Comprobante" })).not.toBeInTheDocument();
+    expect(window.location.search).toBe("");
+    expect(screen.getByLabelText("Buscar producto")).toHaveFocus();
+    expect(screen.getByRole("listitem", { name: "Funda MagSafe · Negra" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Nota (opcional)")).toHaveValue("Para regalo");
+  });
+
+  it("al cobrar otra venta, el comprobante nuevo ocupa su lugar", async () => {
+    preparar();
+    await screen.findByRole("region", { name: "Comprobante" });
+    await buscar("acc-000001");
+    await screen.findByRole("listitem", { name: "Funda MagSafe · Negra" });
+    // Agregar productos no cierra la venta que se está mirando.
+    expect(screen.getByRole("region", { name: "Comprobante" })).toHaveTextContent("V-000007");
+    fireEvent.click(screen.getByRole("button", { name: "Efectivo" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Cobrar/ }));
+
+    await waitFor(() => expect(screen.getByRole("region", { name: "Comprobante" })).toHaveTextContent("V-000045"));
+    expect(window.location.search).toBe("");
+  });
+
+  it("si no existe lo dice y la pantalla sigue usable", async () => {
+    preparar({ respuestas: [() => json({ title: "No existe." }, 404)] });
+
+    expect(await screen.findByText("No encontramos esa venta.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reintentar" })).not.toBeInTheDocument();
+    await buscar("acc-000001");
+    expect(await screen.findByRole("listitem", { name: "Funda MagSafe · Negra" })).toBeInTheDocument();
+  });
+
+  it.each(["no-es-un-id", ".", "..%2Fproductos", ""])("con un id mal escrito (%j) no pide nada y dice que no la encontró", async (id) => {
+    const fetchMock = preparar({ ruta: `/mostrador?venta=${id}` });
+
+    expect(await screen.findByText("No encontramos esa venta.")).toBeInTheDocument();
+    await screen.findByRole("list", { name: "Ventas del día" });
+    expect(pedidosDeLaVenta(fetchMock)).toHaveLength(0);
+  });
+
+  it("si falla la conexión ofrece reintentar", async () => {
+    preparar({ respuestas: [() => Promise.reject(new TypeError("Failed to fetch")), () => json(deAntes())] });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo cargar la venta.");
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByRole("region", { name: "Comprobante" })).toHaveTextContent("V-000007");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("sin el parámetro no pide ninguna venta y el buscador arranca con el foco", async () => {
+    const fetchMock = preparar({ ruta: "/mostrador" });
+
+    await screen.findByRole("list", { name: "Ventas del día" });
+    expect(screen.getByLabelText("Buscar producto")).toHaveFocus();
+    expect(screen.queryByRole("region", { name: "Comprobante" })).not.toBeInTheDocument();
+    expect(pedidosDeLaVenta(fetchMock)).toHaveLength(0);
+    // "Ver" desde la lista sigue igual que siempre: sin anular en el comprobante.
+    await screen.findByRole("button", { name: "Anular V-000045" });
+    fireEvent.click(screen.getByRole("button", { name: "Ver" }));
+    const vista = screen.getByRole("region", { name: "Comprobante" });
+    expect(within(vista).queryByRole("button", { name: /^Anular/ })).not.toBeInTheDocument();
   });
 });
 

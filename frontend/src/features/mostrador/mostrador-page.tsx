@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { BackLink } from "@/components/back-link";
 import { CampoMonto } from "@/components/campo-monto";
 import { parsearMonto } from "@/features/accesorios/monto";
@@ -8,6 +9,7 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import { formatearMonto } from "@/features/reparaciones/api";
+import { animacionesActivas } from "@/lib/animaciones";
 import { ApiError } from "@/lib/api/client";
 import {
   LIMITES_VENTA,
@@ -20,6 +22,7 @@ import {
   horaDe,
   listarVentas,
   nombreDeMetodo,
+  obtenerVenta,
   registrarVenta,
   textoDelComprobante,
   type ItemSinStock,
@@ -40,6 +43,18 @@ type Busqueda =
   | { kind: "error"; mensaje: string };
 
 type Ventas = { kind: "cargando" } | { kind: "listo"; listado: ListadoDeVentas } | { kind: "error" };
+
+/** Lo que se leyó de la venta de `?venta=`. `anuladaAca`: se acaba de anular desde su comprobante. */
+type Enlazada = { id: string } & (
+  | { kind: "listo"; venta: VentaDeMostrador; anuladaAca?: boolean }
+  | { kind: "no-existe" }
+  | { kind: "error" }
+);
+
+/** `enComprobante`: se anula desde la venta de la dirección, no desde la fila de la lista. */
+type Anulacion = { id: string; enComprobante: boolean; motivo: string; enviando: boolean; error: string | null };
+
+const ES_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const nombreDe = (v: VarianteParaVender) => `${v.productoNombre} · ${v.varianteNombre}`;
 
@@ -70,8 +85,17 @@ function mensajeDeError(error: unknown): string {
  * Venta de mostrador (S30b): buscador grande (nombre, modelo o SKU; un SKU exacto, como el de un escáner, se agrega
  * solo), ítems con − / +, total grande, método de pago en botones y "Cobrar". Después, el comprobante para imprimir o
  * compartir por WhatsApp. Abajo, las ventas del día con el total por método y, con permiso, la anulación.
+ * Con `?venta={id}` (desde Ventas) muestra arriba esa venta, sea del día que sea.
  */
 export function MostradorPage() {
+  return (
+    <Suspense fallback={null}>
+      <Mostrador />
+    </Suspense>
+  );
+}
+
+function Mostrador() {
   const { user } = useAuth();
   const me = useMe();
   const permisos = me.kind === "listo" ? me.me.permisos : [];
@@ -90,9 +114,19 @@ export function MostradorPage() {
   const [comprobante, setComprobante] = useState<VentaDeMostrador | null>(null);
 
   const [ventas, setVentas] = useState<Ventas>({ kind: "cargando" });
-  const [anulando, setAnulando] = useState<{ id: string; motivo: string; enviando: boolean; error: string | null } | null>(
-    null,
-  );
+  const [anulando, setAnulando] = useState<Anulacion | null>(null);
+
+  const idEnlazado = useSearchParams().get("venta");
+  const [lectura, setLectura] = useState<Enlazada | null>(null);
+  const [intento, setIntento] = useState(0);
+  const tituloEnlazada = useRef<HTMLHeadingElement>(null);
+  /** null con un id en la dirección = todavía se está cargando. */
+  const enlazada: Enlazada | null =
+    idEnlazado !== null && !ES_ID.test(idEnlazado)
+      ? { id: idEnlazado, kind: "no-existe" }
+      : lectura?.id === idEnlazado
+        ? lectura
+        : null;
 
   const cargarVentas = useCallback(
     async (signal?: AbortSignal) => {
@@ -119,6 +153,47 @@ export function MostradorPage() {
       });
     return () => controller.abort();
   }, [user]);
+
+  useEffect(() => {
+    if (!user || idEnlazado === null || !ES_ID.test(idEnlazado)) return;
+    const controller = new AbortController();
+    user
+      .getIdToken()
+      .then((t) => obtenerVenta(t, idEnlazado, controller.signal))
+      .then((venta) => {
+        if (!controller.signal.aborted) setLectura({ id: idEnlazado, kind: "listo", venta });
+      })
+      .catch((e) => {
+        if (controller.signal.aborted) return;
+        setLectura({ id: idEnlazado, kind: e instanceof ApiError && e.status === 404 ? "no-existe" : "error" });
+      });
+    return () => controller.abort();
+  }, [user, idEnlazado, intento]);
+
+  // El botón de anular está debajo del comprobante y desaparece: en el celular "Anulada" quedaría arriba, fuera de la vista.
+  useEffect(() => {
+    if (lectura?.kind !== "listo" || !lectura.anuladaAca) return;
+    tituloEnlazada.current?.focus({ preventScroll: true });
+    tituloEnlazada.current?.scrollIntoView?.({ block: "nearest", behavior: animacionesActivas() ? "smooth" : "auto" });
+  }, [lectura]);
+
+  /** Saca `?venta=` de la dirección: se deja de ver esa venta y al recargar no vuelve. */
+  function quitarEnlazada() {
+    if (idEnlazado === null) return;
+    setAnulando((actual) => (actual?.enComprobante ? null : actual));
+    window.history.replaceState(null, "", "/mostrador");
+  }
+
+  function verComprobante(venta: VentaDeMostrador) {
+    quitarEnlazada();
+    setComprobante(venta);
+  }
+
+  function nuevaVenta() {
+    quitarEnlazada();
+    setComprobante(null);
+    buscador.current?.focus();
+  }
 
   function agregar(opcion: VarianteParaVender) {
     setError(null);
@@ -191,7 +266,7 @@ export function MostradorPage() {
         metodoPago: metodo,
         nota: nota.trim() || undefined,
       });
-      setComprobante(venta);
+      verComprobante(venta);
       setLineas([]);
       setMetodo(null);
       setNota("");
@@ -215,6 +290,11 @@ export function MostradorPage() {
       const anulada = await anularVenta(await user.getIdToken(), anulando.id, motivo);
       setAnulando(null);
       if (comprobante?.id === anulada.id) setComprobante(anulada);
+      setLectura((actual) =>
+        actual?.kind === "listo" && actual.venta.id === anulada.id
+          ? { ...actual, venta: anulada, anuladaAca: anulando.enComprobante }
+          : actual,
+      );
       void cargarVentas();
     } catch (e) {
       setAnulando({ ...anulando, enviando: false, error: mensajeDeError(e) });
@@ -222,6 +302,40 @@ export function MostradorPage() {
   }
 
   const enCarrito = new Set(lineas.map((l) => l.varianteId));
+
+  const formularioDeAnulacion = (v: VentaDeMostrador, anulando: Anulacion) => (
+    <div className="mostrador-anular no-imprimir">
+      <div className="field">
+        <label htmlFor={`motivo-${v.id}`}>Motivo de la anulación de {v.numero}</label>
+        <input
+          id={`motivo-${v.id}`}
+          value={anulando.motivo}
+          maxLength={LIMITES_VENTA.motivoMax}
+          disabled={anulando.enviando}
+          onChange={(e) => setAnulando({ ...anulando, motivo: e.target.value, error: null })}
+        />
+      </div>
+      {anulando.error && (
+        <p className="form-error" role="alert">
+          {anulando.error}
+        </p>
+      )}
+      <div className="form-actions">
+        <button type="button" className="btn btn-quiet" disabled={anulando.enviando} onClick={() => setAnulando(null)}>
+          No anular
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={anulando.enviando || !puedeGuardar}
+          title={tituloSinConexion(puedeGuardar)}
+          onClick={() => void confirmarAnulacion()}
+        >
+          {anulando.enviando ? "Anulando…" : "Anular y devolver stock"}
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <main className="shell mostrador">
@@ -235,51 +349,46 @@ export function MostradorPage() {
         <h1 className="page-title">Mostrador</h1>
       </div>
 
-      {comprobante && (
-        <section aria-label="Comprobante" className="client-form mostrador-comprobante">
-          <h2 className="client-form-title">
-            Comprobante {comprobante.numero}
-            {comprobante.estado === "anulada" && <span className="mostrador-anulada"> · Anulada</span>}
-          </h2>
-          <p className="client-meta">{fechaYHoraDe(comprobante.registradaEn)}</p>
-          <ul className="mostrador-comprobante-items">
-            {comprobante.items.map((i) => (
-              <li key={i.varianteId}>
-                <span>
-                  {i.cantidad} × {i.productoNombre} <span className="client-meta">({i.varianteNombre})</span>
-                </span>
-                <span className="num">{formatearMonto(i.subtotal)}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mostrador-total">
-            <span>Total</span> <strong>{formatearMonto(comprobante.total)}</strong>
-          </p>
-          <p className="client-meta">Pago: {nombreDeMetodo(comprobante.metodoPago)}</p>
-          <div className="form-actions no-imprimir">
-            <button type="button" className="btn btn-quiet" onClick={() => window.print()}>
-              Imprimir
-            </button>
-            <a
-              className="btn btn-quiet"
-              href={enlaceWhatsApp(textoDelComprobante(comprobante, formatearMonto))}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Compartir por WhatsApp
-            </a>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setComprobante(null);
-                buscador.current?.focus();
-              }}
-            >
-              Nueva venta
-            </button>
-          </div>
-        </section>
+      {idEnlazado === null && comprobante && <Comprobante venta={comprobante} onNueva={nuevaVenta} />}
+
+      {idEnlazado !== null && enlazada === null && (
+        <p className="gate-message no-imprimir" role="status">
+          Cargando la venta…
+        </p>
+      )}
+      {enlazada?.kind === "no-existe" && (
+        <p className="form-error no-imprimir" role="alert">
+          No encontramos esa venta.
+        </p>
+      )}
+      {enlazada?.kind === "error" && (
+        <p className="form-error no-imprimir" role="alert">
+          No se pudo cargar la venta.{" "}
+          <button
+            type="button"
+            className="btn btn-quiet btn-small"
+            onClick={() => {
+              setLectura(null);
+              setIntento((n) => n + 1);
+            }}
+          >
+            Reintentar
+          </button>
+        </p>
+      )}
+      {enlazada?.kind === "listo" && (
+        <Comprobante
+          venta={enlazada.venta}
+          tituloRef={tituloEnlazada}
+          onNueva={nuevaVenta}
+          onAnular={
+            puedeAnular && enlazada.venta.estado !== "anulada" && !anulando?.enComprobante
+              ? () => setAnulando({ id: enlazada.venta.id, enComprobante: true, motivo: "", enviando: false, error: null })
+              : undefined
+          }
+        >
+          {anulando?.enComprobante && formularioDeAnulacion(enlazada.venta, anulando)}
+        </Comprobante>
       )}
 
       <section aria-label="Nueva venta" className="client-form no-imprimir">
@@ -291,7 +400,8 @@ export function MostradorPage() {
             id="mostrador-busqueda"
             ref={buscador}
             type="search"
-            autoFocus
+            // Con una venta para ver, el foco acá correría la pantalla y abriría el teclado.
+            autoFocus={idEnlazado === null}
             autoComplete="off"
             enterKeyHint="search"
             value={texto}
@@ -520,53 +630,21 @@ export function MostradorPage() {
                       <strong className={`num ${v.estado === "anulada" ? "mostrador-tachado" : ""}`}>
                         {formatearMonto(v.total)}
                       </strong>{" "}
-                      <button type="button" className="btn btn-quiet btn-small" onClick={() => setComprobante(v)}>
+                      <button type="button" className="btn btn-quiet btn-small" onClick={() => verComprobante(v)}>
                         Ver
                       </button>
-                      {puedeAnular && v.estado !== "anulada" && anulando?.id !== v.id && (
+                      {puedeAnular && v.estado !== "anulada" && !(anulando?.id === v.id && !anulando.enComprobante) && (
                         <button
                           type="button"
                           className="btn btn-quiet btn-small"
                           aria-label={`Anular ${v.numero}`}
-                          onClick={() => setAnulando({ id: v.id, motivo: "", enviando: false, error: null })}
+                          onClick={() => setAnulando({ id: v.id, enComprobante: false, motivo: "", enviando: false, error: null })}
                         >
                           Anular
                         </button>
                       )}
                     </span>
-                    {anulando?.id === v.id && (
-                      <div className="mostrador-anular">
-                        <div className="field">
-                          <label htmlFor={`motivo-${v.id}`}>Motivo de la anulación de {v.numero}</label>
-                          <input
-                            id={`motivo-${v.id}`}
-                            value={anulando.motivo}
-                            maxLength={LIMITES_VENTA.motivoMax}
-                            disabled={anulando.enviando}
-                            onChange={(e) => setAnulando({ ...anulando, motivo: e.target.value, error: null })}
-                          />
-                        </div>
-                        {anulando.error && (
-                          <p className="form-error" role="alert">
-                            {anulando.error}
-                          </p>
-                        )}
-                        <div className="form-actions">
-                          <button type="button" className="btn btn-quiet" disabled={anulando.enviando} onClick={() => setAnulando(null)}>
-                            No anular
-                          </button>
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={anulando.enviando || !puedeGuardar}
-                            title={tituloSinConexion(puedeGuardar)}
-                            onClick={() => void confirmarAnulacion()}
-                          >
-                            {anulando.enviando ? "Anulando…" : "Anular y devolver stock"}
-                          </button>
-                        </div>
-                      </div>
-                    )}
+                    {anulando?.id === v.id && !anulando.enComprobante && formularioDeAnulacion(v, anulando)}
                   </li>
                 ))}
               </ul>
@@ -578,3 +656,72 @@ export function MostradorPage() {
   );
 }
 
+function Comprobante({
+  venta,
+  tituloRef,
+  onNueva,
+  onAnular,
+  children,
+}: {
+  venta: VentaDeMostrador;
+  /** Con esto el título puede recibir el foco. */
+  tituloRef?: Ref<HTMLHeadingElement>;
+  onNueva: () => void;
+  /** Sin esto no se ofrece anular. */
+  onAnular?: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <section aria-label="Comprobante" className="client-form mostrador-comprobante">
+      <h2 className="client-form-title" ref={tituloRef} tabIndex={tituloRef ? -1 : undefined}>
+        {/* Un solo bloque: el título es flex y, sueltos, cada pedazo se partía por su lado. */}
+        <span>
+          Comprobante <span className="fin-nowrap">{venta.numero}</span>
+          {venta.estado === "anulada" && (
+            <>
+              {" "}
+              <span className="mostrador-anulada fin-nowrap">· Anulada</span>
+            </>
+          )}
+        </span>
+      </h2>
+      <p className="client-meta">{fechaYHoraDe(venta.registradaEn)}</p>
+      <ul className="mostrador-comprobante-items">
+        {venta.items.map((i) => (
+          <li key={i.varianteId}>
+            <span>
+              {i.cantidad} × {i.productoNombre} <span className="client-meta">({i.varianteNombre})</span>
+            </span>
+            <span className="num">{formatearMonto(i.subtotal)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mostrador-total">
+        <span>Total</span> <strong>{formatearMonto(venta.total)}</strong>
+      </p>
+      <p className="client-meta">Pago: {nombreDeMetodo(venta.metodoPago)}</p>
+      <div className="form-actions no-imprimir">
+        <button type="button" className="btn btn-quiet" onClick={() => window.print()}>
+          Imprimir
+        </button>
+        <a
+          className="btn btn-quiet"
+          href={enlaceWhatsApp(textoDelComprobante(venta, formatearMonto))}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Compartir por WhatsApp
+        </a>
+        {onAnular && (
+          <button type="button" className="btn btn-quiet" aria-label={`Anular ${venta.numero}`} onClick={onAnular}>
+            Anular
+          </button>
+        )}
+        <button type="button" className="btn" onClick={onNueva}>
+          Nueva venta
+        </button>
+      </div>
+      {children}
+    </section>
+  );
+}

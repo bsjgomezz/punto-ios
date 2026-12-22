@@ -104,15 +104,15 @@ public sealed class CelularEnVenta
     /// "iPhone 13 128 GB Azul". La marca se omite si es Apple o si el modelo ya empieza con ella; si no, va adelante
     /// ("Samsung Galaxy S23 256 GB"). Misma regla que <c>nombreCompleto</c> del frontend.
     /// </summary>
-    public string NombreComercial
+    public string NombreComercial => NombreComercialDe(Marca, Modelo, Almacenamiento, Color);
+
+    /// <summary>La regla de <see cref="NombreComercial"/> para los datos sueltos de un equipo (p. ej. la copia de un pedido).</summary>
+    public static string NombreComercialDe(string marca, string modelo, string almacenamiento, string? color)
     {
-        get
-        {
-            var omitirMarca = Marca.Equals("Apple", StringComparison.OrdinalIgnoreCase)
-                || Modelo.StartsWith(Marca, StringComparison.OrdinalIgnoreCase);
-            var nombre = omitirMarca ? Modelo : $"{Marca} {Modelo}";
-            return Color is null ? $"{nombre} {Almacenamiento}" : $"{nombre} {Almacenamiento} {Color}";
-        }
+        var omitirMarca = marca.Equals("Apple", StringComparison.OrdinalIgnoreCase)
+            || modelo.StartsWith(marca, StringComparison.OrdinalIgnoreCase);
+        var nombre = omitirMarca ? modelo : $"{marca} {modelo}";
+        return color is null ? $"{nombre} {almacenamiento}" : $"{nombre} {almacenamiento} {color}";
     }
 
     public bool EsEditable => EstadosDeCelular.EsEditable(Estado);

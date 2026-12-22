@@ -118,6 +118,11 @@ export function listarVentas(token: string, dia?: string, signal?: AbortSignal):
   return apiGet<ListadoDeVentas>(`${BASE}/ventas?${params}`, token, signal);
 }
 
+/** Una venta por su id, sea del día que sea. 404 si no existe. */
+export function obtenerVenta(token: string, id: string, signal?: AbortSignal): Promise<VentaDeMostrador> {
+  return apiGet<VentaDeMostrador>(`${BASE}/ventas/${encodeURIComponent(id)}`, token, signal);
+}
+
 /** Registra la venta (resta el stock disponible) y devuelve el comprobante. */
 export function registrarVenta(token: string, datos: NuevaVenta): Promise<VentaDeMostrador> {
   return apiPost<VentaDeMostrador>(`${BASE}/ventas`, token, datos);

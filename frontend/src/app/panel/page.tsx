@@ -17,6 +17,7 @@ import { LinkProveedores } from "@/features/proveedores/link-proveedores";
 import { LinkRepuestos } from "@/features/repuestos/link-repuestos";
 import { LinkRoles } from "@/features/roles/link-roles";
 import { LinkUsuarios } from "@/features/usuarios/link-usuarios";
+import { LinkVentas } from "@/features/ventas/link-ventas";
 import { Marca } from "@/components/marca";
 
 export default function PanelPage() {
@@ -53,6 +54,7 @@ export default function PanelPage() {
               <LinkRepuestos />
               <LinkCompras />
               <LinkProveedores />
+              <LinkVentas />
               <LinkFinanzas />
               <LinkGastos />
               <LinkControl />

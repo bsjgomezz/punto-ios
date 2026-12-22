@@ -48,7 +48,7 @@ Fecha: 2026-12-19. Decidido con el dueño en conversación.
 - **Vencimiento**: la reserva de un pedido sin pagar pasa de 48 h a **12 h** (`Pedidos:HorasDeReserva` = 12, para todos
   los pedidos, así el stock no queda trabado para otros clientes). Un pedido con pago `informado` o `pagado` **no vence**;
   el vigilante solo cancela pedidos `pendiente` con pago `sin_pagar` o `rechazado`. Si Gestión rechaza el comprobante, el
-  plazo sigue siendo el original del pedido (no se renueva). La pantalla de pago avisa: "Subí el comprobante antes de [fecha y hora],
+  cliente tiene por lo menos 2 horas para subir otro (decisión del dueño, 22/12/2026); si le quedaba más, sigue el original. La pantalla de pago avisa: "Subí el comprobante antes de [fecha y hora],
   si no el pedido se cancela y los productos se liberan."
 - El cliente puede subir el comprobante en la confirmación del pedido o después desde *Mi cuenta*. Un cliente que eligió
   WhatsApp puede pasar a transferencia desde *Mi cuenta* mientras el pedido esté pendiente.

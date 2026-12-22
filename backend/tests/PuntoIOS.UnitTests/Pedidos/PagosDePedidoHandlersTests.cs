@@ -402,7 +402,7 @@ public class PagosDePedidoHandlersTests
     }
 
     [Fact]
-    public async Task Rechazar_exige_motivo_y_deja_rechazado_con_el_plazo_original()
+    public async Task Rechazar_exige_motivo_y_a_tiempo_deja_rechazado_con_el_plazo_original()
     {
         var p = await InformadoAsync();
         var venceEn = p.VenceEn;

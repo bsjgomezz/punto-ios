@@ -11,7 +11,7 @@ import { numeroWhatsapp } from "@/features/clientes/seguimiento";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
 import { METODOS_DE_PAGO, formatearMonto } from "@/features/reparaciones/api";
 import type { ComprobanteDto } from "@/features/tienda/carrito/api";
-import { faltaPagar } from "@/features/tienda/carrito/pago";
+import { faltaPagar, fechaHoraDeArgentina, motivoDelRechazo } from "@/features/tienda/carrito/pago";
 import { VistaDeComprobante } from "@/features/tienda/carrito/vista-de-comprobante";
 import { ApiError } from "@/lib/api/client";
 import { linkDeWhatsApp } from "@/lib/whatsapp";
@@ -98,8 +98,6 @@ const MENSAJES_DE_PAGO: Record<AccionDePago["tipo"], string> = {
   devolver: "Devolución registrada.",
 };
 
-const MENSAJE_RECHAZO_CON_RESERVA_VENCIDA = "Comprobante rechazado. Como la reserva ya venció, el pedido se cancela.";
-
 const MENSAJE_MOTIVO_DEL_RECHAZO = `Escribí el motivo del rechazo (entre ${MOTIVO.min} y ${MOTIVO.max} caracteres).`;
 const MENSAJE_MEDIO = "Elegí el medio: transferencia, efectivo u otro.";
 
@@ -133,21 +131,25 @@ function enviarAccionDePago(token: string, id: string, accion: AccionDePago): Pr
   return registrarDevolucion(token, id);
 }
 
-/** Rechazar no renueva el plazo: si ya pasó, el vigilante de vencidos cancela el pedido. Un preparado no vence. */
-function plazoCumplido(pedido: Pick<PedidoPanel, "estado" | "venceEn">): boolean {
-  return pedido.estado === "pendiente" && Date.now() >= Date.parse(pedido.venceEn);
+/** Hasta cuándo puede subir otro comprobante después de un rechazo; `null` si no tiene límite (un preparado no vence). */
+const plazoParaSubirOtro = (pedido: PedidoPanel) =>
+  pedido.estado === "pendiente" ? fechaHoraDeArgentina(pedido.venceEn) : null;
+
+function mensajeDeRechazo(pedido: PedidoPanel): string {
+  const plazo = plazoParaSubirOtro(pedido);
+  return `Comprobante rechazado: el cliente puede subir otro${plazo ? ` hasta el ${plazo}` : ""}.`;
 }
 
-/** `plazoCumplido`, al día aunque el plazo se cumpla con el diálogo abierto. */
-function usePlazoCumplido(pedido: Pick<PedidoPanel, "estado" | "venceEn">): boolean {
-  const { estado, venceEn } = pedido;
-  const [cumplido, setCumplido] = useState(() => plazoCumplido(pedido));
-  useEffect(() => {
-    const revisar = () => setCumplido(plazoCumplido({ estado, venceEn }));
-    const reloj = window.setTimeout(revisar, Math.max(0, Date.parse(venceEn) - Date.now()));
-    return () => window.clearTimeout(reloj);
-  }, [estado, venceEn]);
-  return cumplido;
+/** El cliente no recibe avisos de la app: se le escribe con el motivo y el plazo. */
+function linkParaAvisarElRechazo(pedido: PedidoPanel): string | null {
+  const motivo = motivoDelRechazo(pedido);
+  const plazo = plazoParaSubirOtro(pedido);
+  return linkDeWhatsApp(
+    `Hola ${pedido.cliente.nombre}, te escribimos de Punto iOS por tu pedido ${pedido.numero}: no pudimos confirmar el comprobante${
+      motivo ? `: ${motivo}` : ""
+    }. Podés subir otro${plazo ? ` hasta el ${plazo}` : ""} desde Mi cuenta, en Compras.`,
+    numeroWhatsapp(pedido.cliente.telefono),
+  );
 }
 
 /** "por transferencia" solo si se pagó así: un pago en efectivo se devuelve de otra forma. */
@@ -269,10 +271,8 @@ export function PedidoDetalle({ id }: { id: string }) {
     try {
       const pedido = await enviarAccionDePago(await user.getIdToken(), id, accion);
       setDialogoDePago(null);
-      const rechazado = accion.tipo === "rechazar" ? (pedido ?? (datos?.kind === "listo" ? datos.pedido : null)) : null;
-      setMensaje(
-        rechazado && plazoCumplido(rechazado) ? MENSAJE_RECHAZO_CON_RESERVA_VENCIDA : MENSAJES_DE_PAGO[accion.tipo],
-      );
+      const rechazado = accion.tipo === "rechazar" ? pedido : null;
+      setMensaje(rechazado ? mensajeDeRechazo(rechazado) : MENSAJES_DE_PAGO[accion.tipo]);
       actualizar(pedido);
     } catch (e) {
       const codigo = e instanceof ApiError ? e.problem?.codigo : undefined;
@@ -667,6 +667,7 @@ function SeccionDePago({
   const porRevisar = estado === "informado" ? pedido.comprobantes.at(-1) : undefined;
   const puedeRegistrar = puedeGestionar && faltaPagar(pedido) && transicionesDePedido(pedido.estado).length > 0;
   const comprobantes = [...pedido.comprobantes].reverse();
+  const avisarRechazo = puedeRegistrar && estado === "rechazado" ? linkParaAvisarElRechazo(pedido) : null;
   /** Comprobante sobre el que se está decidiendo: el diálogo va debajo de ese, aunque mientras tanto llegue otro. */
   const revisando = dialogo && "comprobanteId" in dialogo ? dialogo.comprobanteId : null;
   const abierto = dialogo && (
@@ -756,7 +757,14 @@ function SeccionDePago({
       )}
 
       {puedeRegistrar && dialogo?.tipo !== "registrar" && (
-        <div className="form-actions">{boton("Marcar como pagado", { tipo: "registrar" })}</div>
+        <div className="form-actions">
+          {avisarRechazo && (
+            <a href={avisarRechazo} target="_blank" rel="noopener noreferrer" className="btn cj-boton">
+              Avisarle por WhatsApp
+            </a>
+          )}
+          {boton("Marcar como pagado", { tipo: "registrar" }, avisarRechazo !== null)}
+        </div>
       )}
       {puedeGestionar && estado === "a_devolver" && (
         <>
@@ -823,7 +831,6 @@ function DialogoDePago({
   const [motivo, setMotivo] = useState("");
   const [medio, setMedio] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const reservaVencida = usePlazoCumplido(pedido);
 
   async function enviar(accion: AccionDePago) {
     setError(null);
@@ -863,9 +870,7 @@ function DialogoDePago({
         }}
       >
         <p>El cliente va a ver el motivo.</p>
-        {reservaVencida && (
-          <p>La reserva ya venció: si lo rechazás, el pedido se cancela y los productos se liberan.</p>
-        )}
+        {pedido.estado === "pendiente" && <p>Va a tener por lo menos 2 horas para subir otro.</p>}
         <div className="field">
           <label htmlFor={idMotivo}>Motivo</label>
           <textarea

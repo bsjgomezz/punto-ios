@@ -410,16 +410,7 @@ describe("descripcionDeEstado", () => {
   it("cancelado: venció la reserva o el motivo", () => {
     expect(
       descripcionDeEstado({ ...base, estado: "cancelado", canceladoPor: "vencimiento", motivoCancelacion: "Venció la reserva" }),
-    ).toBe("Venció la reserva de 48 horas");
-    expect(
-      descripcionDeEstado({
-        ...base,
-        estado: "cancelado",
-        canceladoPor: "vencimiento",
-        creadoEn: "2026-12-20T03:00:00Z",
-        venceEn: "2026-12-20T15:00:00Z",
-      }),
-    ).toBe("Venció la reserva de 12 horas");
+    ).toBe("Venció la reserva");
     expect(
       descripcionDeEstado({ ...base, estado: "cancelado", canceladoPor: "local", motivoCancelacion: "Sin stock real" }),
     ).toBe("Motivo: Sin stock real");

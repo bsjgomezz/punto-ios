@@ -220,7 +220,7 @@ public class PedidoDeTiendaTests
     }
 
     [Fact]
-    public void Con_pago_informado_o_pagado_no_vence_y_rechazado_vence_con_el_plazo_original()
+    public void Con_pago_informado_o_pagado_no_vence_y_rechazado_a_tiempo_vence_con_el_plazo_original()
     {
         var p = Pedido(forma: FormasDePago.Transferencia);
         p.InformarPago(Comprobante(p), Ahora.AddHours(1));
@@ -337,6 +337,34 @@ public class PedidoDeTiendaTests
             p.Comprobantes[0]);
         Assert.Equal("rechazado", p.Comprobantes[0].Estado);
         Assert.Equal(EstadosDeComprobante.Pendiente, p.Comprobantes[1].Estado);
+    }
+
+    [Theory]
+    [InlineData(2, 12)] // sobra plazo: queda el original
+    [InlineData(10, 12)] // justo 2 horas
+    [InlineData(11, 13)] // quedaba 1 hora
+    [InlineData(20, 22)] // el plazo ya había pasado
+    public void Rechazar_deja_al_menos_2_horas_para_subir_otro(int rechazado, int vence)
+    {
+        var p = Informado();
+
+        p.RechazarComprobante("No se ve el monto", Gestor, Ahora.AddHours(rechazado));
+
+        Assert.Equal(Ahora.AddHours(vence), p.VenceEn);
+        Assert.False(p.Vencido(p.VenceEn.AddTicks(-1)));
+        Assert.True(p.Vencido(p.VenceEn));
+    }
+
+    [Fact]
+    public void Rechazar_un_preparado_no_cambia_el_plazo()
+    {
+        var p = Informado();
+        p.Preparar(Gestor, Ahora.AddHours(1));
+
+        p.RechazarComprobante("No se ve el monto", Gestor, Ahora.AddHours(20));
+
+        Assert.Equal(Ahora.AddHours(12), p.VenceEn);
+        Assert.False(p.Vencido(Ahora.AddHours(50)));
     }
 
     [Fact]

@@ -34,8 +34,8 @@ public sealed class ConfirmarPagoHandler(
 }
 
 /// <summary>
-/// El local rechaza el comprobante (<c>POST /pedidos/{id}/pago/rechazar</c>) y el cliente puede subir otro, sin renovar el
-/// plazo. <c>comprobanteId</c> es el que revisó el empleado. En orden: 404 <c>pedido_inexistente</c>; 400
+/// El local rechaza el comprobante (<c>POST /pedidos/{id}/pago/rechazar</c>) y el cliente puede subir otro, con 2 horas
+/// como mínimo. <c>comprobanteId</c> es el que revisó el empleado. En orden: 404 <c>pedido_inexistente</c>; 400
 /// <c>comprobante_requerido</c>, <c>motivo_requerido</c> o <c>motivo_invalido</c> (3 a 200 caracteres); 409
 /// <c>pago_no_informado</c>; 409 <c>comprobante_desactualizado</c> si no es el último. Se audita como <c>comprobante_rechazado</c> con el motivo.
 /// </summary>

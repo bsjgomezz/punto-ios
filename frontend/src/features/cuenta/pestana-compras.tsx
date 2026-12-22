@@ -18,9 +18,7 @@ import {
 import {
   faltaPagar,
   fechaHoraDeArgentina,
-  horasDeReserva,
   necesitaWhatsApp,
-  textoDeHoras,
 } from "@/features/tienda/carrito/pago";
 import { PagoPorTransferencia } from "@/features/tienda/carrito/pago-por-transferencia";
 import { VistaDeComprobante } from "@/features/tienda/carrito/vista-de-comprobante";
@@ -84,12 +82,12 @@ const PAGO_EN_CURSO = "Ya nos informaste el pago: para cancelar el pedido escrib
 
 /** La línea que explica el estado al cliente (S23.10). */
 export function descripcionDeEstado(
-  pedido: Pick<PedidoDto, "estado" | "entrega" | "canceladoPor" | "motivoCancelacion" | "creadoEn" | "venceEn">,
+  pedido: Pick<PedidoDto, "estado" | "entrega" | "canceladoPor" | "motivoCancelacion">,
 ): string | null {
   if (pedido.estado === "pendiente") return "Recibimos tu pedido";
   if (pedido.estado === "preparado") return pedido.entrega === "envio" ? "Listo para enviar" : "Listo para retirar";
   if (pedido.estado === "cancelado") {
-    if (pedido.canceladoPor === "vencimiento") return `Venció la reserva de ${textoDeHoras(horasDeReserva(pedido))}`;
+    if (pedido.canceladoPor === "vencimiento") return "Venció la reserva";
     if (pedido.motivoCancelacion?.trim()) return `Motivo: ${pedido.motivoCancelacion.trim()}`;
     return pedido.canceladoPor === "cliente" ? "Lo cancelaste vos" : null;
   }

@@ -158,7 +158,7 @@ Cada transición exige permiso, se audita (quién, cuándo, desde/hacia) y puede
 ## 8. Reservas, ventas y concurrencia
 
 - Reservar/vender una unidad es transaccional y bloquea contra concurrencia (`xmin` / token de concurrencia optimista de Npgsql, o `SELECT ... FOR UPDATE`; restricción única parcial: una unidad solo puede tener una reserva activa). Dos clientes no pueden reservar o comprar la misma unidad.
-- Reserva vencida → la unidad vuelve a Disponible mediante un proceso programado (con notificación previa "próxima a vencer" y "vencida").
+- Reserva vencida o cancelada sin venta → la unidad queda Oculta (fuera de la tienda) hasta que el personal la vuelve a publicar; el vencimiento lo hace un proceso programado (con notificación previa "próxima a vencer" y "vencida").
 - Al convertir reserva en venta, la seña **se aplica como pago de esa venta**, no se registra otra vez como ingreso.
 - En offline, reservar o vender queda **Pendiente de confirmación** hasta que el backend confirme disponibilidad.
 
@@ -168,6 +168,7 @@ Cada transición exige permiso, se audita (quién, cuándo, desde/hacia) y puede
 - `reservas_celular`: precio copiado al reservar, seña > 0 y ≤ precio, vencimiento futuro y ≤ creada + 30 días. Estados `activa` → `convertida` / `vencida` / `cancelada`; `destino_sena` `pendiente` → `por_decidir` → `devuelta` | `retenida` (una sola vez), o `aplicada` al vender. Índice único filtrado `IX_reservas_celular_celular_id_activa` (una activa por celular).
 - `ventas_celular`: una por celular; `saldo = precio_final − sena_aplicada` (la seña no se vuelve a contar como ingreso); garantía con su vencimiento, costo total (compra + gastos; null sin costo de compra) y ganancia copiados al vender. Costo y ganancia solo con `celulares.ver_costos`.
 - Concurrencia: toda mutación corre en una transacción con `SELECT … FOR UPDATE` sobre el celular y después sobre la reserva (orden fijo). El vigilante `VigilanteDeReservasVencidas` (sección `ReservasDeCelulares`, cada 5 min) vence cada reserva en su propia transacción y la vuelve a mirar ya bloqueada; avisa `reserva_vencida` a quienes tienen `celulares.vender`. El cambio de estado manual hacia o desde reservado/vendido responde 409 `usar_reserva` / `usar_venta`.
+- "Volver a publicar" (2026-12-22): cancelar o vencer una reserva deja el celular `oculto`, con sus datos y fotos; ya no vuelve solo a la tienda. `CelularDto` y `CelularResumenDto` suman `ventaCaida`: está oculto y su último cambio de estado en la auditoría es `reserva_cancelada` o `reserva_vencida` (sin columna nueva ni migración). Volver a publicarlo, u ocultarlo a mano después, lo saca. El panel lo avisa en la ficha y en la lista con "Volver a publicar" y el lápiz "Editar" (`celulares.gestionar`). Quien agregue otra acción que le cambie el estado a un celular la tiene que sumar en `CelularRepositorio.AccionesQueCambianElEstado`.
 - Auditoría en `celular`: `reservado`, `reserva_extendida`, `reserva_cancelada`, `reserva_vencida`, `sena_devuelta`, `sena_retenida`, `vendido` (con montos, sin costos); los ajustes, en `local` (`editado`).
 
 ## 9. Finanzas

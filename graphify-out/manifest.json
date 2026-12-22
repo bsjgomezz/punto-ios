@@ -5610,15 +5610,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/canjes/plan-canje.test.tsx": {
-    "mtime": 1797894554.9213464,
-    "seen": 1797895142.4626663,
-    "ast_hash": "139c88808db4dd5caec73470727e4368",
+    "mtime": 1797916547.452911,
+    "seen": 1797916665.2591999,
+    "ast_hash": "8d3d13396f12f5324cea910c34507853",
     "semantic_hash": ""
   },
   "frontend/src/features/canjes/plan-canje.tsx": {
-    "mtime": 1797894554.95677,
-    "seen": 1797895142.4626663,
-    "ast_hash": "0b2004a1ee597cf9ef937240e88321e1",
+    "mtime": 1797916547.5169308,
+    "seen": 1797916665.2591999,
+    "ast_hash": "901a0a329c0caa74992de429045f9b08",
     "semantic_hash": ""
   },
   "frontend/src/features/canjes/textos.test.ts": {

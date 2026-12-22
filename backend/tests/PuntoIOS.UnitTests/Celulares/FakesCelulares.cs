@@ -30,6 +30,12 @@ internal sealed class CelularRepoEnMemoria : ICelularRepositorio
     /// <summary>Ids de las reservas bloqueadas, en orden.</summary>
     public List<Guid> ReservasBloqueadas { get; } = [];
 
+    /// <summary>Ocultos por una venta caída (en la base real sale de la auditoría; lo prueban los tests de integración).</summary>
+    public HashSet<Guid> ConVentaCaida { get; } = [];
+
+    public Task<IReadOnlySet<Guid>> ObtenerConVentaCaidaAsync(IEnumerable<Guid> celularIds, CancellationToken ct) =>
+        Task.FromResult<IReadOnlySet<Guid>>(celularIds.Where(ConVentaCaida.Contains).ToHashSet());
+
     public Task<CelularEnVenta?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
         Task.FromResult(Celulares.FirstOrDefault(c => c.Id == id));
 

@@ -17,9 +17,13 @@ public sealed class NotificadorDeReservas(INotificacionRepositorio notificacione
     /// <summary>Ruta del frontend con la ficha del celular en el panel.</summary>
     public static string Enlace(Guid celularId) => $"/celulares/{celularId}";
 
-    /// <summary>"Venció la reserva del iPhone 13 128 GB de Ana Pérez: decidí qué hacer con la seña".</summary>
+    /// <summary>
+    /// "Venció la reserva del iPhone 13 128 GB de Ana Pérez: decidí qué hacer con la seña. El celular quedó fuera de la
+    /// tienda".
+    /// </summary>
     public static string Texto(CelularEnVenta celular, string nombreCliente) =>
-        $"Venció la reserva del {celular.Modelo} {celular.Almacenamiento} de {nombreCliente}: decidí qué hacer con la seña";
+        $"Venció la reserva del {celular.Modelo} {celular.Almacenamiento} de {nombreCliente}: decidí qué hacer con la seña. "
+        + "El celular quedó fuera de la tienda";
 
     /// <summary>Agrega los avisos y devuelve a cuántos usuarios avisó.</summary>
     public async Task<int> ReservaVencidaAsync(

@@ -4,6 +4,7 @@ import {
   FILTROS_DE_CANJE,
   formatearPlazo,
   hoyEnArgentina,
+  mensajeDeCanjeAceptado,
   mensajeDeOferta,
   nombreDeEstadoDeCanje,
   nombreDeMotivoDeCierre,
@@ -83,6 +84,14 @@ describe("mensajeDeOferta", () => {
   it("arma el mensaje de WhatsApp con el monto, el plazo y el enlace", () => {
     expect(normalizar(mensajeDeOferta(canjePanel, "https://punto.ios/mi-cuenta?pestana=canjes"))).toBe(
       "Hola Ana, te escribimos de Punto iOS por tu solicitud de canje CAN-000004. Por tu iPhone 13 128 GB te ofrecemos $ 450.000,00, válido hasta el 22 dic 2026. Podés aceptarla o rechazarla desde Mi cuenta, en Canjes: https://punto.ios/mi-cuenta?pestana=canjes",
+    );
+  });
+});
+
+describe("mensajeDeCanjeAceptado", () => {
+  it("lleva el monto aceptado, el equipo y el número de la solicitud", () => {
+    expect(normalizar(mensajeDeCanjeAceptado(canjePanel))).toBe(
+      "Hola, acepté la oferta de $ 450.000,00 por mi iPhone 13 128 GB (solicitud CAN-000004). Quiero coordinar la entrega.",
     );
   });
 });

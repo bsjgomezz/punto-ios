@@ -29,7 +29,7 @@ internal static class AuditoriaDeReservas
             new CambioDeCampo("estado", estadoAnterior, celular.Estado),
         ]);
 
-    /// <summary>Cancelación o vencimiento: la seña pasa de pendiente a por decidir y el celular, si cambió, a disponible.</summary>
+    /// <summary>Cancelación o vencimiento: la seña pasa de pendiente a por decidir y el celular, si cambió, a oculto.</summary>
     public static RegistroAuditoria Finalizada(
         CelularEnVenta celular,
         ReservaDeCelular reserva,

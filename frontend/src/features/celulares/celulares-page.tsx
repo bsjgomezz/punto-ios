@@ -9,7 +9,14 @@ import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import type { Pagina } from "@/features/clientes/api";
 import { ApiError } from "@/lib/api/client";
-import { ESTADOS_DE_CELULAR, crearCelular, listarCelulares, type CelularResumen } from "./api";
+import {
+  ESTADOS_DE_CELULAR,
+  cambiarEstadoDeCelular,
+  crearCelular,
+  listarCelulares,
+  nombreDeEstadoCelular,
+  type CelularResumen,
+} from "./api";
 import { CelularForm } from "./celular-form";
 import { ListaCelulares } from "./lista-celulares";
 import { listarReservas } from "./reservas-api";
@@ -30,7 +37,19 @@ type Resultado =
   | { clave: string; kind: "sinPermiso" }
   | { clave: string; kind: "error" };
 
-/** Celulares en venta: búsqueda, filtro por estado, listado paginado y alta de una ficha nueva. */
+function errorAlPublicar(error: unknown): string {
+  if (error instanceof ApiError && error.status === 403) return "Tu rol no permite cambiar el estado del celular.";
+  if (error instanceof ApiError && error.problem?.codigo === "celular_sin_precio") {
+    return 'Falta el precio de venta: tocá "Editar", cargá el precio y después publicalo.';
+  }
+  if (error instanceof ApiError && error.problem?.title) return error.problem.title;
+  return "No se pudo cambiar el estado. Intentá de nuevo.";
+}
+
+/**
+ * Celulares en venta: búsqueda, filtro por estado, listado paginado y alta de una ficha nueva. Los ocultos por una venta
+ * caída se vuelven a publicar desde la misma lista.
+ */
 export function CelularesPage() {
   const { user } = useAuth();
   const me = useMe();
@@ -42,8 +61,12 @@ export function CelularesPage() {
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+  const [recarga, setRecarga] = useState(0);
+  const [publicando, setPublicando] = useState(false);
+  const [mensaje, setMensaje] = useState<string | null>(null);
+  const [errorPublicar, setErrorPublicar] = useState<{ id: string; mensaje: string } | null>(null);
 
-  const clave = `${consulta.q}|${consulta.estado}|${consulta.page}`;
+  const clave = `${consulta.q}|${consulta.estado}|${consulta.page}|${recarga}`;
   const actualizando = resultado?.clave !== clave;
 
   useEffect(() => {
@@ -79,6 +102,35 @@ export function CelularesPage() {
 
     return () => controller.abort();
   }, [user, consulta, clave]);
+
+  // Next conserva esta pantalla (con su estado) al ir a la ficha: al volver no tienen que quedar avisos viejos.
+  useEffect(
+    () => () => {
+      setMensaje(null);
+      setErrorPublicar(null);
+    },
+    [],
+  );
+
+  async function publicar(celular: CelularResumen) {
+    if (!user) return;
+    setMensaje(null);
+    setErrorPublicar(null);
+    setPublicando(true);
+    try {
+      const actualizado = await cambiarEstadoDeCelular(await user.getIdToken(), celular.id, "disponible");
+      setMensaje(
+        `${celular.marca} ${celular.modelo} ${celular.almacenamiento}: estado actualizado a ${nombreDeEstadoCelular(actualizado.estado)}.`,
+      );
+      setRecarga((n) => n + 1);
+    } catch (error) {
+      setErrorPublicar({ id: celular.id, mensaje: errorAlPublicar(error) });
+      // Un 409 puede ser que otra persona ya lo cambió: se vuelve a leer la lista.
+      if (error instanceof ApiError && error.status === 409) setRecarga((n) => n + 1);
+    } finally {
+      setPublicando(false);
+    }
+  }
 
   function buscar(evento: FormEvent) {
     evento.preventDefault();
@@ -165,6 +217,12 @@ export function CelularesPage() {
         </div>
       </div>
 
+      {mensaje && (
+        <p className="identity" data-state="ok" role="status">
+          {mensaje}
+        </p>
+      )}
+
       {resultado?.kind === "sinPermiso" && (
         <p className="form-error" role="alert">
           Tu rol no permite ver los celulares en venta.
@@ -197,6 +255,10 @@ export function CelularesPage() {
               token={token}
               vencimientos={resultado?.kind === "listo" ? resultado.vencimientos : {}}
               ahora={resultado?.kind === "listo" ? resultado.ahora : 0}
+              puedeGestionar={puedeCargar}
+              ocupado={publicando || actualizando}
+              errorAlPublicar={errorPublicar}
+              onPublicar={(c) => void publicar(c)}
             />
           </div>
 

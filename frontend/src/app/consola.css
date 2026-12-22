@@ -422,6 +422,46 @@ main .detail-list:not(.history .detail-list, .client-form .detail-list, .tu-cuen
 .estado-chip[data-estado="oculto"],
 .estado-chip[data-estado="archivado"] { --chip: #7d7889; }
 
+/* Celular oculto por una venta caída: el aviso con "Volver a publicar" y el lápiz (ficha y lista). */
+.venta-caida {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  max-width: none;
+}
+
+.client-list .venta-caida {
+  margin-top: 0.35rem;
+}
+
+.venta-caida p {
+  margin: 0;
+}
+
+.venta-caida > p:first-child {
+  flex: 1 1 14rem;
+}
+
+.venta-caida .form-error {
+  flex-basis: 100%;
+}
+
+.venta-caida-acciones {
+  display: flex;
+  gap: 0.6rem;
+}
+
+/* Área de toque de 44px, también para el lápiz solo. */
+.venta-caida-acciones .btn {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.venta-caida-acciones .btn[aria-label] {
+  padding-inline: 0;
+}
+
 /* En el celular los datos van dato arriba, valor abajo: dos columnas angostas cortaban todo. */
 @media (max-width: 520px) {
   .detail-list > div {

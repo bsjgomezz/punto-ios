@@ -18,7 +18,8 @@ public sealed record FotoCelularDto(Guid Id, DateTimeOffset CreadoEn)
 /// todo el personal. <c>Costos</c>: costo de compra, gastos y rentabilidad; null si quien consulta no tiene el permiso
 /// celulares.ver_costos. Es una vista interna: el catálogo público (S23) tiene su propio DTO. Fase 9: <c>ReservaActiva</c>
 /// (null si no hay), <c>Venta</c> (null si no se vendió) y <c>Reservas</c> (historial corto: las últimas 5, de la más nueva
-/// a la más vieja, incluida la activa).
+/// a la más vieja, incluida la activa). <c>VentaCaida</c>: está oculto porque se canceló o venció su última reserva y
+/// todavía no se volvió a publicar (falso si el local lo ocultó a propósito).
 /// </summary>
 public sealed record CelularDto(
     Guid Id,
@@ -41,7 +42,8 @@ public sealed record CelularDto(
     CostosCelularDto? Costos,
     ReservaDto? ReservaActiva,
     VentaDto? Venta,
-    IReadOnlyList<ReservaDto> Reservas)
+    IReadOnlyList<ReservaDto> Reservas,
+    bool VentaCaida)
 {
     /// <param name="costos">Solo para quien tiene celulares.ver_costos; si no, null.</param>
     public static CelularDto Desde(
@@ -50,7 +52,8 @@ public sealed record CelularDto(
         CostosCelularDto? costos,
         ReservaDto? reservaActiva = null,
         VentaDto? venta = null,
-        IReadOnlyList<ReservaDto>? reservas = null) =>
+        IReadOnlyList<ReservaDto>? reservas = null,
+        bool ventaCaida = false) =>
         new(
             c.Id,
             c.Marca,
@@ -72,7 +75,8 @@ public sealed record CelularDto(
             costos,
             reservaActiva,
             venta,
-            reservas ?? []);
+            reservas ?? [],
+            ventaCaida);
 }
 
 public sealed record GastoReacondicionamientoDto(Guid Id, string Concepto, decimal Monto, DateTimeOffset CreadoEn)
@@ -148,19 +152,22 @@ internal static class FichaDeCelular
             : await celulares.ObtenerClientesAsync(clienteIds, ct);
         var reservasDto = reservas.Select(r => ReservaDto.Desde(r, clientes)).ToList();
         var activa = reservas.FirstOrDefault(r => r.EstaActiva);
+        var ventaCaida = celular.Estado == EstadosDeCelular.Oculto
+            && (await celulares.ObtenerConVentaCaidaAsync([celular.Id], ct)).Contains(celular.Id);
         return CelularDto.Desde(
             celular,
             fotos,
             costos,
             activa is null ? null : reservasDto.First(r => r.Id == activa.Id),
             venta is null ? null : VentaDto.Desde(venta, clientes, verCostos),
-            reservasDto);
+            reservasDto,
+            ventaCaida);
     }
 }
 
 /// <summary>
 /// Fila del listado: datos principales, IMEI enmascarado, precio de venta (null = sin precio) y la portada (null si todavía
-/// no tiene fotos). Nunca lleva costos.
+/// no tiene fotos). Nunca lleva costos. <c>VentaCaida</c>: igual que en la ficha (<see cref="CelularDto"/>).
 /// </summary>
 public sealed record CelularResumenDto(
     Guid Id,
@@ -174,9 +181,10 @@ public sealed record CelularResumenDto(
     decimal? PrecioVenta,
     Guid? PortadaFotoId,
     int CantidadFotos,
-    DateTimeOffset CreadoEn)
+    DateTimeOffset CreadoEn,
+    bool VentaCaida)
 {
-    public static CelularResumenDto Desde(CelularEnVenta c, PortadaDeCelular? portada) =>
+    public static CelularResumenDto Desde(CelularEnVenta c, PortadaDeCelular? portada, bool ventaCaida = false) =>
         new(
             c.Id,
             c.Marca,
@@ -189,7 +197,8 @@ public sealed record CelularResumenDto(
             c.PrecioVenta,
             portada?.FotoId,
             portada?.CantidadFotos ?? 0,
-            c.CreadoEn);
+            c.CreadoEn,
+            ventaCaida);
 }
 
 /// <summary>Celular que ya tiene el IMEI (va en el 409 <c>imei_duplicado</c>, sin el IMEI).</summary>

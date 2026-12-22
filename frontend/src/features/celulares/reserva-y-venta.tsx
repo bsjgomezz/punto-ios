@@ -583,7 +583,7 @@ function DialogoCancelarReserva({ celular, reserva, onListo, onCancelar, onDesac
     setEnviando(true);
     try {
       await cancelarReserva(await user.getIdToken(), celular.id, texto);
-      onListo("Reserva cancelada: el celular volvió a estar disponible y la seña queda por decidir.");
+      onListo("Reserva cancelada: el celular quedó fuera de la tienda y la seña queda por decidir.");
     } catch (e) {
       const resultado = errorDeReserva(e, "No se pudo cancelar la reserva. Intentá de nuevo.");
       if (resultado.recargar) onDesactualizado(resultado.mensaje);
@@ -603,8 +603,8 @@ function DialogoCancelarReserva({ celular, reserva, onListo, onCancelar, onDesac
       onVolver={onCancelar}
     >
       <p>
-        El celular vuelve a estar disponible y la seña de {formatearMonto(reserva.montoSena)} queda por decidir: después
-        marcá si la devolviste o la retuviste.
+        El celular queda fuera de la tienda hasta que se vuelva a publicar y la seña de{" "}
+        {formatearMonto(reserva.montoSena)} queda por decidir: después marcá si la devolviste o la retuviste.
       </p>
       <div className="field">
         <label htmlFor={idMotivo}>Motivo</label>

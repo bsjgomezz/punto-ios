@@ -1,7 +1,7 @@
 # Graph Report - Punto iOS  (2026-12-22)
 
 ## Corpus Check
-- 960 files · ~706,357 words
+- 960 files · ~706,394 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 17 file(s) not represented in the graph (top: .css 8, (none) 5, .ico 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b88a6807`
+- Built from commit: `e00e0021`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -299,14 +299,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `Decisiones y desvíos` --references--> `ApiError`  [INFERRED]
   docs/planes/S23.4-S23.5-reporte.md → frontend/src/lib/api/client.ts
-- `S30a — Repuestos del stock en el presupuesto y la reparación` --references--> `ItemDePresupuesto`  [INFERRED]
-  docs/planes/F10-repuestos-compras-mostrador.md → backend/src/PuntoIOS.Domain/Reparaciones/TiposDeItemPresupuesto.cs
 - `Decisiones` --references--> `IAlmacenDeArchivos`  [INFERRED]
   docs/planes/S23.8-perfil-del-cliente.md → backend/src/PuntoIOS.Application/Common/Archivos/IAlmacenDeArchivos.cs
-- `Ajustes por local (`Local` suma columnas)` --references--> `Local`  [INFERRED]
-  docs/planes/F9-reservas-y-venta-de-celulares.md → backend/src/PuntoIOS.Domain/Locales/Local.cs
 - `S23.5 — Plazo de retiro vencido` --references--> `VigilanteDePlazosDeRetiro`  [INFERRED]
   docs/planes/S23.4-S23.5-reporte.md → backend/src/PuntoIOS.Api/Plazos/VigilanteDePlazosDeRetiro.cs
+- `S30a — Repuestos del stock en el presupuesto y la reparación` --references--> `ItemDePresupuesto`  [INFERRED]
+  docs/planes/F10-repuestos-compras-mostrador.md → backend/src/PuntoIOS.Domain/Reparaciones/TiposDeItemPresupuesto.cs
+- `Ajustes por local (`Local` suma columnas)` --references--> `Local`  [INFERRED]
+  docs/planes/F9-reservas-y-venta-de-celulares.md → backend/src/PuntoIOS.Domain/Locales/Local.cs
 
 ## Import Cycles
 - None detected.
@@ -1142,16 +1142,16 @@ Nodes (3): AlmacenEnMemoria, Archivos, Eliminados
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `usePuedeGuardar()` connect `react` to `formatearMonto`, `api/client.ts`, `BackLink`, `seguimiento-cliente.tsx`, `reparaciones/api.ts`, `pedido-detalle.tsx`, `useMe`, `IAlmacenDeArchivos`, `pagina-carrito.tsx`, `datos-para-transferir-page.tsx`, `celular-detalle.tsx`, `ApiError`, `mostrador-page.tsx`, `react`, `SessionBar`, `formulario-canje.test.tsx`, `reserva-y-venta.tsx`?**
-  _High betweenness centrality (0.078) - this node is a cross-community bridge._
+  _High betweenness centrality (0.079) - this node is a cross-community bridge._
 - **What connects `Microsoft.EntityFrameworkCore.Design (10.0.14)`, `coverlet.collector (6.0.4)`, `Microsoft.NET.Test.Sdk (17.14.1)` to the rest of the system?**
   _738 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Punto iOS — Software Design Document (SDD)` be split into smaller, more focused modules?**
   _Cohesion score 0.1111111111111111 - nodes in this community are weakly interconnected._
-- **Why does `Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)` connect `Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)` to `TimeProvider`, `seguimiento-cliente.tsx`, `3. Fases`, `ClienteDto`, `VarianteDeProducto`, `TiendaPublicaEndpointTests`, `AccesoriosHandlersTests`, `Fact`, `Guid`, `5. Modelo de dominio (resumen)`, `mi-cuenta.tsx`, `MiCuentaHandlersTests`, `ReservaDeCelular`, `InvalidOperationException`, `ProductoTests`, `AccesoriosEndpointTests`, `ProductoRepoEnMemoria`, `PedidosEndpointTests`, `roles-page.test.tsx`, `MiCuentaEndpointTests`, `ClienteResumenDto`, `AnulacionDeFichaTests`, `AyudasPortal.CrearClienteAsync`, `PedidosHandlersTests`, `CuentaCliente`?**
-  _High betweenness centrality (0.070) - this node is a cross-community bridge._
+- **Why does `useAuth()` connect `reserva-y-venta.tsx` to `seguimiento-cliente.tsx`, `celular-detalle.tsx`, `react`, `carrito-provider.tsx`, `SessionBar`, `react`, `formatearMonto`, `reparaciones/api.ts`, `useMe`, `auth-provider.tsx`, `mostrador-page.tsx`, `SessionBar`, `api/client.ts`, `mi-cuenta.tsx`, `pedido-detalle.tsx`, `ApiError`, `formulario-canje.test.tsx`, `BackLink`, `datos-para-transferir-page.tsx`, `BackLink`, `login-form.tsx`?**
+  _High betweenness centrality (0.073) - this node is a cross-community bridge._
 - **Should `PuntoIOS.ArchitectureTests.csproj` be split into smaller, more focused modules?**
   _Cohesion score 0.06504065040650407 - nodes in this community are weakly interconnected._
-- **Why does `Global Constraints` connect `IAlmacenDeArchivos` to `Guid`, `react`?**
-  _High betweenness centrality (0.068) - this node is a cross-community bridge._
+- **Why does `MiCuenta()` connect `mi-cuenta.tsx` to `mi-cuenta.test.tsx`, `useMe`, `S23.8 — Perfil del cliente (contrato y diseño)`, `Dominio (backend)`, `encabezado-publico.tsx`, `Fase 8c — Cuentas de cliente, roles y tienda (pedido del dueño, 2026-11-29)`, `formulario-canje.test.tsx`, `reserva-y-venta.tsx`?**
+  _High betweenness centrality (0.071) - this node is a cross-community bridge._
 - **Should `Task` be split into smaller, more focused modules?**
   _Cohesion score 0.017643710870802503 - nodes in this community are weakly interconnected._

@@ -10,12 +10,13 @@ public static class EstadosDeCelular
     public const string Borrador = "borrador";
     public const string Disponible = "disponible";
 
-    /// <summary>Lo pone solo el sistema al reservar (Fase 9); vuelve a disponible al cancelar o vencer la reserva.</summary>
+    /// <summary>Lo pone solo el sistema al reservar (Fase 9); pasa a oculto al cancelar o vencer la reserva.</summary>
     public const string Reservado = "reservado";
 
     /// <summary>Lo pone solo el sistema al vender (Fase 9). Conserva su historial.</summary>
     public const string Vendido = "vendido";
 
+    /// <summary>Fuera de la tienda: lo ocultó el personal, o el sistema al caerse la venta (reserva cancelada o vencida).</summary>
     public const string Oculto = "oculto";
 
     /// <summary>Fuera de uso. Su IMEI deja de contar como repetido; se puede restaurar a borrador.</summary>
@@ -90,7 +91,7 @@ public static class AccesoriosDeCelular
 /// <summary>
 /// Transiciones que el personal puede hacer a mano (S21). Todo lo que no figura acá se rechaza, incluido quedarse en el
 /// mismo estado. Hacia o desde "reservado" y "vendido" no hay transiciones manuales: las hace el sistema (Fase 9) al
-/// reservar (disponible → reservado), cancelar o vencer la reserva (reservado → disponible) y vender (disponible o
+/// reservar (disponible → reservado), cancelar o vencer la reserva (reservado → oculto) y vender (disponible o
 /// reservado → vendido), con <see cref="ReservaDeCelular"/> y <see cref="VentaDeCelular"/>.
 /// </summary>
 public static class MaquinaDeEstadosDeCelular

@@ -291,10 +291,10 @@ describe("PestanaCanjes: detalle", () => {
     const dialogo = screen.getByRole("dialog", {
       name: /¿Aceptás la oferta de \$\s450\.000,00\?/,
     });
-    expect(dialogo).toHaveTextContent("Te escribimos por WhatsApp para coordinar la entrega de tu iPhone y la compra.");
+    expect(dialogo).toHaveTextContent("Después escribinos por WhatsApp para coordinar la entrega de tu iPhone y la compra.");
     fireEvent.click(within(dialogo).getByRole("button", { name: "Sí, acepto la oferta" }));
 
-    await screen.findByText("Aceptaste la oferta. Te escribimos por WhatsApp para coordinar el canje.");
+    await screen.findByText("Aceptaste la oferta. Escribinos por WhatsApp para coordinar el canje.");
     const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "POST")!;
     expect(JSON.parse(String(init?.body))).toEqual({ ofertaNumero: 2 });
     expect(screen.queryByRole("button", { name: "Aceptar oferta" })).not.toBeInTheDocument();
@@ -491,6 +491,76 @@ describe("PestanaCanjes: detalle", () => {
   });
 });
 
+describe("PestanaCanjes: oferta aceptada", () => {
+  const COORDINAR = "Coordinar por WhatsApp la solicitud CAN-000004";
+  const ESCRIBINOS = "Escribinos por WhatsApp por la solicitud CAN-000004";
+  const aceptada = oferta({ respuesta: "aceptada", respondidaEn: "2026-12-20T18:00:00Z" });
+  const canjeAceptado = () =>
+    canje({ estado: "aceptada", imagenes: [], ofertaVigente: aceptada, ofertas: [anterior, aceptada] });
+
+  function stubAceptado() {
+    stubServidor({
+      [LISTA]: () => pagina([resumen({ estado: "aceptada", ofertaVigente: aceptada })]),
+      [DETALLE]: () => json(canjeAceptado()),
+    });
+  }
+
+  it("con la oferta aceptada muestra destacado «Coordinar por WhatsApp» con número, equipo y monto", async () => {
+    stubAceptado();
+    await abrirDetalle();
+
+    const boton = screen.getByRole("link", { name: COORDINAR });
+    expect(boton).toHaveTextContent("Coordinar por WhatsApp");
+    expect(boton).toHaveAttribute("data-grande", "true");
+    const destacado = boton.closest<HTMLElement>(".cj-destino")!;
+    expect(within(destacado).getByText("Coordiná tu canje")).toBeInTheDocument();
+    expect(
+      within(destacado).getByText("Aceptaste $ 450.000,00 por tu iPhone 13 128 GB. Solicitud CAN-000004."),
+    ).toBeInTheDocument();
+    expect(new URL(boton.getAttribute("href")!).searchParams.get("text")!.replace(/\s/g, " ")).toBe(
+      "Hola, acepté la oferta de $ 450.000,00 por mi iPhone 13 128 GB (solicitud CAN-000004). Quiero coordinar la entrega.",
+    );
+    expect(screen.queryByRole("link", { name: ESCRIBINOS })).not.toBeInTheDocument();
+  });
+
+  it("al aceptar la oferta el botón aparece sin recargar", async () => {
+    const fetchMock = stubServidor({
+      [LISTA]: () => pagina([resumen()]),
+      [DETALLE]: () => json(canje({ imagenes: [] })),
+      "POST /api/v1/mi-cuenta/canjes/c4/aceptar": () => json(canjeAceptado()),
+    });
+    await abrirDetalle();
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar oferta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sí, acepto la oferta" }));
+
+    expect(await screen.findByRole("link", { name: COORDINAR })).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.filter(([u, i]) => (i?.method ?? "GET") === "GET" && String(u).endsWith("/canjes/c4")),
+    ).toHaveLength(1);
+  });
+
+  it("una cotizada sigue con «Escribinos por WhatsApp» y sin el destacado", async () => {
+    stubServidor({
+      [LISTA]: () => pagina([resumen()]),
+      [DETALLE]: () => json(canje({ imagenes: [] })),
+    });
+    await abrirDetalle();
+
+    expect(screen.getByRole("link", { name: ESCRIBINOS })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: COORDINAR })).not.toBeInTheDocument();
+    expect(screen.queryByText("Coordiná tu canje")).not.toBeInTheDocument();
+  });
+
+  it("sin número de WhatsApp no hay botón", async () => {
+    vi.stubEnv("NEXT_PUBLIC_WHATSAPP_NUMERO", "");
+    stubAceptado();
+    await abrirDetalle();
+
+    expect(screen.getByText("Coordiná tu canje")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /WhatsApp/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("descripcionDeCanje", () => {
   const sinEspacios = (texto: string) => texto.replace(/\s/g, " ");
 
@@ -505,7 +575,7 @@ describe("descripcionDeCanje", () => {
       "El plazo de la oferta terminó. Escribinos por WhatsApp si te sigue interesando.",
     );
     expect(descripcionDeCanje(canje({ estado: "aceptada" }))).toBe(
-      "Aceptaste la oferta. Te escribimos por WhatsApp para coordinar el canje.",
+      "Aceptaste la oferta. Escribinos por WhatsApp para coordinar el canje.",
     );
     expect(descripcionDeCanje(canje({ estado: "rechazada" }))).toBe("Rechazaste la oferta.");
     expect(descripcionDeCanje(canje({ estado: "cerrada", motivoCierre: "concretada" }))).toBe("Canje concretado.");

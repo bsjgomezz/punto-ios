@@ -1,5 +1,5 @@
-/** Traduce un error de Firebase Auth a un mensaje claro para el usuario. */
-export function describeAuthError(error: unknown): string {
+/** Traduce un error de Firebase Auth a un mensaje claro para el usuario. `porDefecto`: el de un error desconocido. */
+export function describeAuthError(error: unknown, porDefecto = "No se pudo iniciar sesión. Probá de nuevo."): string {
   const code =
     typeof error === "object" && error !== null && "code" in error
       ? String((error as { code: unknown }).code)
@@ -33,6 +33,6 @@ export function describeAuthError(error: unknown): string {
     case "auth/network-request-failed":
       return "No hay conexión con el servicio de acceso. Revisá tu internet.";
     default:
-      return "No se pudo iniciar sesión. Probá de nuevo.";
+      return porDefecto;
   }
 }

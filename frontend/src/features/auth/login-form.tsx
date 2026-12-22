@@ -14,7 +14,7 @@ const noSubscribe = () => () => {};
 /** Mínimo que exige Firebase para una contraseña. */
 const LARGO_MINIMO_CONTRASENA = 6;
 
-type Modo = "ingresar" | "registrarse";
+type Modo = "ingresar" | "registrarse" | "recuperar";
 
 /** Qué se está enviando: cada botón muestra "Ingresando…" solo por lo suyo. */
 type Enviando = "email" | "google" | null;
@@ -50,10 +50,12 @@ export function destinoAlIngresar(sesion: Sesion, volver?: string | null): strin
 }
 
 export function LoginForm({ volver }: { volver?: string } = {}) {
-  const { signIn, signUp, signInWithGoogle, completarIngresoConGoogle, configError } = useAuth();
+  const { signIn, signUp, recuperarContrasena, signInWithGoogle, completarIngresoConGoogle, configError } = useAuth();
   const [modo, setModo] = useState<Modo>("ingresar");
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState<Enviando>(null);
+  /** Email al que se mandó el correo para cambiar la contraseña. */
+  const [correoEnviado, setCorreoEnviado] = useState<string | null>(null);
   const [redireccionResuelta, setRedireccionResuelta] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   /** Cada intento con Google tiene un número; uno vencido o abandonado ya no toca el formulario. */
@@ -63,6 +65,7 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
   // Solo hay espera al abrir si esta pestaña se fue a Google por redirección; si no, el formulario queda libre.
   const redireccionPendiente = useSyncExternalStore(noSubscribe, hayIngresoGooglePendiente, () => false);
   const registrando = modo === "registrarse";
+  const recuperando = modo === "recuperar";
   const esperandoGoogle = enviando === "google" || (redireccionPendiente && !redireccionResuelta);
   const ocupado = enviando !== null || esperandoGoogle;
 
@@ -120,9 +123,30 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
     };
   }, [completarIngresoConGoogle, volver]);
 
-  function cambiarModo() {
-    setModo(registrando ? "ingresar" : "registrarse");
+  function cambiarModo(nuevo: Modo) {
+    setModo(nuevo);
     setError(null);
+    setCorreoEnviado(null);
+    // Los botones del modo anterior desaparecen: el foco pasa al email, que conserva lo escrito.
+    formRef.current?.querySelector<HTMLInputElement>("#email")?.focus();
+  }
+
+  async function mandarCorreo(email: string) {
+    setCorreoEnviado(null);
+    if (!email) {
+      setError("Ingresá tu email.");
+      return;
+    }
+    setError(null);
+    setEnviando("email");
+    try {
+      await recuperarContrasena(email);
+      setCorreoEnviado(email);
+    } catch (caught) {
+      setError(describeAuthError(caught, "No se pudo mandar el correo. Probá de nuevo."));
+    } finally {
+      setEnviando(null);
+    }
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -132,6 +156,10 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
     const password = String(data.get("password") ?? "");
     const remember = data.get("remember") === "on";
 
+    if (recuperando) {
+      await mandarCorreo(email);
+      return;
+    }
     if (!email || !password) {
       setError("Ingresá tu email y tu contraseña.");
       return;
@@ -208,7 +236,9 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
   }
 
   const enviandoEmail = enviando === "email";
-  const textoBoton = registrando
+  const textoBoton = recuperando
+    ? enviandoEmail ? "Mandando…" : correoEnviado ? "Mandar otra vez" : "Mandar correo"
+    : registrando
     ? enviandoEmail ? "Creando cuenta…" : "Crear cuenta"
     : enviandoEmail ? "Ingresando…" : "Ingresar";
 
@@ -218,12 +248,16 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
       ref={formRef}
       onSubmit={onSubmit}
       noValidate
-      aria-label={registrando ? "Crear cuenta" : "Ingresar"}
+      aria-label={recuperando ? "Recuperar contraseña" : registrando ? "Crear cuenta" : "Ingresar"}
     >
       {configError ? (
         <p className="form-error" role="alert">
           {configError}
         </p>
+      ) : null}
+
+      {recuperando ? (
+        <p className="form-hint">Escribí el email de tu cuenta y te mandamos un correo para crear una contraseña nueva.</p>
       ) : null}
 
       <div className="field">
@@ -239,14 +273,24 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
         />
       </div>
 
-      <div className="field">
-        <label htmlFor="password">Contraseña</label>
-        <PasswordInput
-          id="password"
-          name="password"
-          autoComplete={registrando ? "new-password" : "current-password"}
-        />
-      </div>
+      {recuperando ? null : (
+        <div className="field">
+          <label htmlFor="password">Contraseña</label>
+          <PasswordInput
+            id="password"
+            name="password"
+            autoComplete={registrando ? "new-password" : "current-password"}
+          />
+        </div>
+      )}
+
+      {modo === "ingresar" ? (
+        <p className="form-switch form-olvide">
+          <button type="button" className="link-button" onClick={() => cambiarModo("recuperar")} disabled={ocupado}>
+            ¿Olvidaste tu contraseña?
+          </button>
+        </p>
+      ) : null}
 
       {registrando ? (
         <div className="field">
@@ -255,10 +299,12 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
         </div>
       ) : null}
 
-      <label className="remember">
-        <input type="checkbox" name="remember" defaultChecked />
-        Recordarme en este dispositivo
-      </label>
+      {recuperando ? null : (
+        <label className="remember">
+          <input type="checkbox" name="remember" defaultChecked />
+          Recordarme en este dispositivo
+        </label>
+      )}
 
       {registrando ? (
         <p className="form-hint">
@@ -273,22 +319,49 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
         </p>
       ) : null}
 
+      {/* La región ya está en la página cuando llega el aviso: así los lectores de pantalla lo leen. */}
+      {recuperando ? (
+        <div role="status">
+          {correoEnviado ? (
+            <p className="form-hint">
+              Si hay una cuenta con {correoEnviado}, te llega un correo con el enlace para crear una contraseña nueva. Puede
+              tardar unos minutos: revisá también el correo no deseado.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       <button type="submit" className="btn" disabled={ocupado}>
         {textoBoton}
       </button>
 
-      <p className="form-divider">o</p>
+      {recuperando ? (
+        <p className="form-switch">
+          <button type="button" className="link-button" onClick={() => cambiarModo("ingresar")} disabled={ocupado}>
+            Volver a ingresar
+          </button>
+        </p>
+      ) : (
+        <>
+          <p className="form-divider">o</p>
 
-      <button type="button" className="btn btn-quiet" onClick={onGoogle} disabled={ocupado}>
-        {esperandoGoogle ? "Ingresando con Google…" : "Continuar con Google"}
-      </button>
+          <button type="button" className="btn btn-quiet" onClick={onGoogle} disabled={ocupado}>
+            {esperandoGoogle ? "Ingresando con Google…" : "Continuar con Google"}
+          </button>
 
-      <p className="form-switch">
-        {registrando ? "¿Ya tenés cuenta?" : "¿No tenés cuenta?"}{" "}
-        <button type="button" className="link-button" onClick={cambiarModo} disabled={ocupado}>
-          {registrando ? "Ingresá" : "Creá una"}
-        </button>
-      </p>
+          <p className="form-switch">
+            {registrando ? "¿Ya tenés cuenta?" : "¿No tenés cuenta?"}{" "}
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => cambiarModo(registrando ? "ingresar" : "registrarse")}
+              disabled={ocupado}
+            >
+              {registrando ? "Ingresá" : "Creá una"}
+            </button>
+          </p>
+        </>
+      )}
     </form>
   );
 }

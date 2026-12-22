@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => {
     signIn: vi.fn(),
     signUp: vi.fn(),
     signInWithGoogle: vi.fn(),
+    recuperarContrasena: vi.fn(),
     completarIngresoConGoogle: vi.fn(),
     auth: { status: "signedOut" as string, configError: null as string | null },
     sesion: { tipo: "personal", nombre: "Gustavo", rol: "Administrador", permisos: [] } as Record<string, unknown>,
@@ -24,6 +25,7 @@ vi.mock("./auth-provider", () => ({
     signIn: mocks.signIn,
     signUp: mocks.signUp,
     signInWithGoogle: mocks.signInWithGoogle,
+    recuperarContrasena: mocks.recuperarContrasena,
     completarIngresoConGoogle: mocks.completarIngresoConGoogle,
   }),
 }));
@@ -55,6 +57,60 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+describe("LoginForm: olvidé mi contraseña", () => {
+  function abrir(email = "ana@gmail.com") {
+    render(<LoginForm />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+    fireEvent.click(screen.getByRole("button", { name: "¿Olvidaste tu contraseña?" }));
+  }
+
+  it("conserva el email, manda el correo y avisa sin decir si la cuenta existe", async () => {
+    mocks.recuperarContrasena.mockResolvedValue(undefined);
+    abrir(" ana@gmail.com ");
+
+    expect(screen.getByLabelText("Email")).toHaveFocus();
+    expect(screen.queryByLabelText("Contraseña")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continuar con Google" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mandar correo" }));
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Si hay una cuenta con ana@gmail.com, te llega un correo"));
+    expect(mocks.recuperarContrasena).toHaveBeenCalledWith("ana@gmail.com");
+    expect(mocks.signIn).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Mandar otra vez" })).toBeEnabled();
+  });
+
+  it("sin email lo pide y no llama a Firebase", () => {
+    abrir("");
+    fireEvent.click(screen.getByRole("button", { name: "Mandar correo" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Ingresá tu email.");
+    expect(mocks.recuperarContrasena).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["auth/invalid-email", "El email no es válido."],
+    ["auth/too-many-requests", "Demasiados intentos."],
+    ["auth/otro", "No se pudo mandar el correo. Probá de nuevo."],
+  ])("con %s muestra el error y deja reintentar", async (code, mensaje) => {
+    mocks.recuperarContrasena.mockRejectedValue({ code });
+    abrir();
+    fireEvent.click(screen.getByRole("button", { name: "Mandar correo" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(mensaje);
+    expect(screen.getByRole("button", { name: "Mandar correo" })).toBeEnabled();
+  });
+
+  it("se vuelve a ingresar, y al crear una cuenta no se ofrece", () => {
+    abrir();
+    fireEvent.click(screen.getByRole("button", { name: "Volver a ingresar" }));
+    expect(screen.getByLabelText("Contraseña")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).toHaveValue("ana@gmail.com");
+
+    fireEvent.click(screen.getByRole("button", { name: "Creá una" }));
+    expect(screen.queryByRole("button", { name: "¿Olvidaste tu contraseña?" })).not.toBeInTheDocument();
+  });
 });
 
 describe("LoginForm", () => {

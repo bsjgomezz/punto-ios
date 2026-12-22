@@ -80,6 +80,11 @@ public class ReservasYVentasCelularesEndpointTests(PostgresFixture postgres) : I
         HttpClient http, Guid celularId, decimal? precio = null, string? metodo = "transferencia_bancaria", Guid? clienteId = null) =>
         http.PostAsJsonAsync($"{Ruta}/{celularId}/venta", new VenderCelularRequest(clienteId, precio, metodo, "30_dias"));
 
+    private static async Task CambiarEstadoAsync(HttpClient http, Guid celularId, string estado) =>
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await http.PostAsJsonAsync($"{Ruta}/{celularId}/estado", new CambiarEstadoCelularRequest(estado))).StatusCode);
+
     private static async Task<string?> CodigoAsync(HttpResponseMessage respuesta) =>
         (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("codigo").GetString();
 
@@ -144,13 +149,15 @@ public class ReservasYVentasCelularesEndpointTests(PostgresFixture postgres) : I
         Assert.Equal(HttpStatusCode.BadRequest, lejos.StatusCode);
         Assert.Equal("vencimiento_invalido", await CodigoAsync(lejos));
 
-        // Cancelar: vuelve a disponible y la seña queda por decidir.
+        // Cancelar: queda oculto (fuera de la tienda, con sus datos y fotos) y la seña, por decidir.
         var sinMotivo = await admin.PostAsJsonAsync($"{Ruta}/{celular.Id}/reserva/cancelar", new CancelarReservaRequest(null));
         Assert.Equal("motivo_requerido", await CodigoAsync(sinMotivo));
         var cancelada = await admin.PostAsJsonAsync($"{Ruta}/{celular.Id}/reserva/cancelar", new CancelarReservaRequest("Se arrepintió"));
         Assert.Equal(HttpStatusCode.OK, cancelada.StatusCode);
         var libre = (await cancelada.Content.ReadFromJsonAsync<CelularDto>())!;
-        Assert.Equal("disponible", libre.Estado);
+        Assert.Equal(("oculto", true), (libre.Estado, libre.VentaCaida));
+        Assert.Equal((900_000m, 1), (libre.PrecioVenta!.Value, libre.Fotos.Count));
+        Assert.DoesNotContain(await CatalogoAsync(api), c => c.Id == celular.Id);
         Assert.Null(libre.ReservaActiva);
         var historial = Assert.Single(libre.Reservas);
         Assert.Equal(("cancelada", "por_decidir", "Se arrepintió"), (historial.Estado, historial.DestinoSena, historial.MotivoCancelacion));
@@ -173,7 +180,9 @@ public class ReservasYVentasCelularesEndpointTests(PostgresFixture postgres) : I
             (await admin.PostAsJsonAsync($"{Ruta}/reservas/{Guid.NewGuid()}/sena", new DecidirSenaRequest("devuelta"))).StatusCode);
         Assert.Empty((await admin.GetFromJsonAsync<PagedResult<ReservaResumenDto>>($"{Ruta}/reservas?estado=por_decidir"))!.Items);
 
-        // Reservar de nuevo y vender: la seña se aplica y se cobra solo el saldo.
+        // Volver a publicar, reservar de nuevo y vender: la seña se aplica y se cobra solo el saldo.
+        Assert.Equal("celular_no_disponible", await CodigoAsync(await ReservarAsync(admin, celular.Id, ana.Id)));
+        await CambiarEstadoAsync(admin, celular.Id, "disponible");
         Assert.Equal(HttpStatusCode.Created, (await ReservarAsync(admin, celular.Id, ana.Id, 100_000m)).StatusCode);
         var menor = await VenderAsync(admin, celular.Id, precio: 90_000m);
         Assert.Equal("precio_menor_que_sena", await CodigoAsync(menor));
@@ -325,7 +334,7 @@ public class ReservasYVentasCelularesEndpointTests(PostgresFixture postgres) : I
     }
 
     [Fact]
-    public async Task El_vigilante_vence_la_reserva_libera_el_celular_y_avisa_a_quienes_venden()
+    public async Task El_vigilante_vence_la_reserva_oculta_el_celular_y_avisa_a_quienes_venden()
     {
         using var api = await TestApi.CrearAsync(postgres);
         var admin = api.ClienteAdministrador();
@@ -342,7 +351,7 @@ public class ReservasYVentasCelularesEndpointTests(PostgresFixture postgres) : I
         Assert.Equal(1, await VencerAsync(api));
 
         var ficha = (await admin.GetFromJsonAsync<CelularDto>($"{Ruta}/{vencido.Id}"))!;
-        Assert.Equal("disponible", ficha.Estado);
+        Assert.Equal(("oculto", true), (ficha.Estado, ficha.VentaCaida));
         Assert.Equal(("vencida", "por_decidir"), (ficha.Reservas[0].Estado, ficha.Reservas[0].DestinoSena));
         Assert.Equal("reservado", (await admin.GetFromJsonAsync<CelularDto>($"{Ruta}/{vigente.Id}"))!.Estado);
         var avisos = await EnLaBaseAsync(api, db => db.Notificaciones
@@ -350,13 +359,52 @@ public class ReservasYVentasCelularesEndpointTests(PostgresFixture postgres) : I
             .ToListAsync());
         Assert.Equal(2, avisos.Count); // administrador y Recepción; el técnico no vende
         Assert.All(avisos, a => Assert.Equal($"/celulares/{vencido.Id}", a.Enlace));
-        Assert.Equal("Venció la reserva del iPhone 13 128 GB de Ana Pérez: decidí qué hacer con la seña", avisos[0].Texto);
+        Assert.Equal(
+            "Venció la reserva del iPhone 13 128 GB de Ana Pérez: decidí qué hacer con la seña. El celular quedó fuera de la tienda",
+            avisos[0].Texto);
         Assert.Equal(AccionesAuditadas.ReservaVencida, await EnLaBaseAsync(api, db => db.Auditoria
             .Where(r => r.EntidadId == vencido.Id)
             .OrderByDescending(r => r.Fecha)
             .Select(r => r.Accion)
             .FirstAsync()));
         Assert.Equal(0, await VencerAsync(api));
+    }
+
+    [Fact]
+    public async Task La_venta_caida_se_distingue_de_un_oculto_a_proposito_hasta_volver_a_publicar()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        var ana = await ClienteAsync(admin);
+        var caido = await PublicarAsync(admin, Imeis[0]);
+        var aProposito = await PublicarAsync(admin, Imeis[1]);
+        await CambiarEstadoAsync(admin, aProposito.Id, "oculto");
+
+        async Task<List<Guid>> CaidosEnLaListaAsync() =>
+            (await admin.GetFromJsonAsync<PagedResult<CelularResumenDto>>(Ruta))!.Items.Where(c => c.VentaCaida).Select(c => c.Id).ToList();
+        async Task<bool> CaidoEnLaFichaAsync(Guid id) => (await admin.GetFromJsonAsync<CelularDto>($"{Ruta}/{id}"))!.VentaCaida;
+
+        Assert.Empty(await CaidosEnLaListaAsync());
+        Assert.Equal(HttpStatusCode.Created, (await ReservarAsync(admin, caido.Id, ana.Id)).StatusCode);
+        Assert.False(await CaidoEnLaFichaAsync(caido.Id));
+        var cancelada = await admin.PostAsJsonAsync($"{Ruta}/{caido.Id}/reserva/cancelar", new CancelarReservaRequest("No vino"));
+        Assert.Equal(HttpStatusCode.OK, cancelada.StatusCode);
+
+        // Decidir la seña o editar los datos no lo saca de la espera.
+        var reservaId = (await cancelada.Content.ReadFromJsonAsync<CelularDto>())!.Reservas[0].Id;
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"{Ruta}/reservas/{reservaId}/sena", new DecidirSenaRequest("devuelta"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"{Ruta}/{caido.Id}/costo", new CambiarCostoCompraRequest(1m))).StatusCode);
+        Assert.Equal([caido.Id], await CaidosEnLaListaAsync());
+        Assert.True(await CaidoEnLaFichaAsync(caido.Id));
+        Assert.False(await CaidoEnLaFichaAsync(aProposito.Id));
+
+        // Volver a publicar: otra vez en la tienda. Si después lo ocultan a propósito, ya no cuenta como venta caída.
+        await CambiarEstadoAsync(admin, caido.Id, "disponible");
+        Assert.Contains(await CatalogoAsync(api), c => c.Id == caido.Id);
+        Assert.Empty(await CaidosEnLaListaAsync());
+        await CambiarEstadoAsync(admin, caido.Id, "oculto");
+        Assert.Empty(await CaidosEnLaListaAsync());
+        Assert.False(await CaidoEnLaFichaAsync(caido.Id));
     }
 
     [Fact]
@@ -418,23 +466,28 @@ public class ReservasYVentasCelularesEndpointTests(PostgresFixture postgres) : I
             var venta = VenderAsync(api.ClienteAdministrador(), celular.Id);
             var vencimiento = VencerAsync(api);
             await Task.WhenAll(venta, vencimiento);
+            var respuesta = await venta;
+            var vencidas = await vencimiento;
 
-            // Pase lo que pase primero, la venta se concreta (con la reserva convertida, o directa tras el vencimiento).
-            Assert.Equal(HttpStatusCode.Created, venta.Result.StatusCode);
+            // Gana uno solo: o la venta (con la reserva convertida), o el vencimiento (oculto, sin venta y con un 409).
             var reserva = await EnLaBaseAsync(api, db => db.ReservasCelular.SingleAsync(r => r.CelularId == celular.Id));
-            var registrada = await EnLaBaseAsync(api, db => db.VentasCelular.SingleAsync(v => v.CelularId == celular.Id));
-            if (vencimiento.Result == 1)
+            var registrada = await EnLaBaseAsync(api, db => db.VentasCelular.SingleOrDefaultAsync(v => v.CelularId == celular.Id));
+            var estado = (await admin.GetFromJsonAsync<CelularDto>($"{Ruta}/{celular.Id}"))!.Estado;
+            if (vencidas == 1)
             {
+                Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
+                Assert.Equal("celular_no_disponible", await CodigoAsync(respuesta));
                 Assert.Equal((EstadosDeReserva.Vencida, DestinosDeSena.PorDecidir), (reserva.Estado, reserva.DestinoSena));
-                Assert.Equal((0m, (Guid?)null), (registrada.SenaAplicada, registrada.ReservaId));
+                Assert.Null(registrada);
+                Assert.Equal("oculto", estado);
             }
             else
             {
+                Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
                 Assert.Equal((EstadosDeReserva.Convertida, DestinosDeSena.Aplicada), (reserva.Estado, reserva.DestinoSena));
-                Assert.Equal((180_000m, (Guid?)reserva.Id), (registrada.SenaAplicada, registrada.ReservaId));
+                Assert.Equal((180_000m, (Guid?)reserva.Id), (registrada!.SenaAplicada, registrada.ReservaId));
+                Assert.Equal("vendido", estado);
             }
-
-            Assert.Equal("vendido", (await admin.GetFromJsonAsync<CelularDto>($"{Ruta}/{celular.Id}"))!.Estado);
         }
     }
 }

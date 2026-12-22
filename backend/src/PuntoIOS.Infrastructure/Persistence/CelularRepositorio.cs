@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Celulares.Puertos;
+using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Locales;
 
@@ -10,6 +11,14 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
 {
     /// <summary>Dígitos que muestra el IMEI enmascarado: la búsqueda por IMEI usa solo esos (no revela nada más).</summary>
     private const int DigitosDeImeiBuscables = 4;
+
+    /// <summary>Acciones de la auditoría con las que se cae una venta: el celular queda oculto sin que nadie lo oculte.</summary>
+    private static readonly string[] AccionesDeVentaCaida =
+        [AccionesAuditadas.ReservaCancelada, AccionesAuditadas.ReservaVencida];
+
+    /// <summary>Todas las acciones que le cambian el estado a un celular (a mano, reservar, liberar y vender).</summary>
+    private static readonly string[] AccionesQueCambianElEstado =
+        [AccionesAuditadas.EstadoCambiado, AccionesAuditadas.Reservado, AccionesAuditadas.Vendido, .. AccionesDeVentaCaida];
 
     public Task<CelularEnVenta?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
         db.CelularesEnVenta.FirstOrDefaultAsync(c => c.Id == id, ct);
@@ -160,6 +169,28 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
             .OrderByDescending(r => r.CreadaEn).ThenByDescending(r => r.Id)
             .Take(maximo)
             .ToListAsync(ct);
+
+    public async Task<IReadOnlySet<Guid>> ObtenerConVentaCaidaAsync(IEnumerable<Guid> celularIds, CancellationToken ct)
+    {
+        var ids = celularIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var caidos = await db.CelularesEnVenta
+            .Where(c => ids.Contains(c.Id) && c.Estado == EstadosDeCelular.Oculto)
+            .Where(c => AccionesDeVentaCaida.Contains(db.Auditoria
+                .Where(r => r.Entidad == EntidadesAuditadas.Celular
+                    && r.EntidadId == c.Id
+                    && AccionesQueCambianElEstado.Contains(r.Accion))
+                .OrderByDescending(r => r.Fecha).ThenByDescending(r => r.Id)
+                .Select(r => r.Accion)
+                .FirstOrDefault()))
+            .Select(c => c.Id)
+            .ToListAsync(ct);
+        return caidos.ToHashSet();
+    }
 
     public Task<VentaDeCelular?> ObtenerVentaAsync(Guid celularId, CancellationToken ct) =>
         db.VentasCelular.FirstOrDefaultAsync(v => v.CelularId == celularId, ct);

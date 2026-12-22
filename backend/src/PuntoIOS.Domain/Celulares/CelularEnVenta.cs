@@ -282,7 +282,10 @@ public sealed class CelularEnVenta
         Estado = EstadosDeCelular.Reservado;
     }
 
-    /// <summary>Transición del sistema (Fase 9): reservado → disponible, al cancelar o vencer la reserva.</summary>
+    /// <summary>
+    /// Transición del sistema: reservado → oculto, al cancelar o vencer la reserva sin venta. Queda fuera de la tienda con
+    /// todos sus datos y fotos hasta que el personal lo vuelve a publicar.
+    /// </summary>
     internal void LiberarReserva()
     {
         if (Estado != EstadosDeCelular.Reservado)
@@ -290,7 +293,7 @@ public sealed class CelularEnVenta
             throw new InvalidOperationException("El celular no está reservado.");
         }
 
-        Estado = EstadosDeCelular.Disponible;
+        Estado = EstadosDeCelular.Oculto;
     }
 
     /// <summary>Transición del sistema (Fase 9): disponible o reservado → vendido. Solo la usa <see cref="VentaDeCelular"/>.</summary>

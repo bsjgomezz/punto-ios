@@ -108,6 +108,13 @@ public interface ICelularRepositorio
     /// <summary>Las últimas <paramref name="maximo"/> reservas del celular, de la más nueva a la más vieja.</summary>
     Task<IReadOnlyList<ReservaDeCelular>> ListarUltimasReservasAsync(Guid celularId, int maximo, CancellationToken ct);
 
+    /// <summary>
+    /// De los celulares indicados, los que están ocultos por una venta caída: el último cambio de estado que quedó en la
+    /// auditoría fue la cancelación o el vencimiento de su reserva. Al volver a publicarlo (o al ocultarlo a mano después)
+    /// el último cambio pasa a ser otro y deja de figurar.
+    /// </summary>
+    Task<IReadOnlySet<Guid>> ObtenerConVentaCaidaAsync(IEnumerable<Guid> celularIds, CancellationToken ct);
+
     /// <summary>La venta del celular (hay a lo sumo una), o null.</summary>
     Task<VentaDeCelular?> ObtenerVentaAsync(Guid celularId, CancellationToken ct);
 

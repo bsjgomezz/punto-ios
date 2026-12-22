@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatearMonto } from "@/features/reparaciones/api";
+import { AvisoVentaCaida } from "./aviso-venta-caida";
 import { nombreDeEstadoCelular, nombreDeEstadoFisico, type CelularResumen } from "./api";
 import { MiniaturaCelular } from "./miniatura-celular";
 import { textoDeVencimientoDeReserva } from "./reservas-api";
@@ -8,18 +9,28 @@ import { textoDeVencimientoDeReserva } from "./reservas-api";
  * Filas de celulares: portada, modelo con almacenamiento y color, estado físico, precio de venta y estado. Cada fila entera es un solo
  * enlace a la ficha (igual que el listado de reparaciones); su nombre accesible empieza con el modelo. Los reservados
  * suman al chip "vence en X h" si se conoce el vencimiento de su reserva (`vencimientos`: id del celular → venceEn,
- * contado contra `ahora`, en ms).
+ * contado contra `ahora`, en ms). Los ocultos por una venta caída llevan debajo el aviso para volver a publicarlos o
+ * editarlos (fuera del enlace de la fila).
  */
 export function ListaCelulares({
   celulares,
   token,
   vencimientos = {},
   ahora = 0,
+  puedeGestionar,
+  ocupado,
+  errorAlPublicar,
+  onPublicar,
 }: {
   celulares: CelularResumen[];
   token: string | null;
   vencimientos?: Record<string, string>;
   ahora?: number;
+  puedeGestionar: boolean;
+  /** Se está publicando uno o actualizando la lista. */
+  ocupado: boolean;
+  errorAlPublicar: { id: string; mensaje: string } | null;
+  onPublicar: (celular: CelularResumen) => void;
 }) {
   return (
     <ul className="client-list">
@@ -60,6 +71,16 @@ export function ListaCelulares({
               )}
             </span>
           </Link>
+          {c.ventaCaida && (
+            <AvisoVentaCaida
+              celular={c}
+              puedeGestionar={puedeGestionar}
+              ocupado={ocupado}
+              error={errorAlPublicar?.id === c.id ? errorAlPublicar.mensaje : null}
+              onPublicar={() => onPublicar(c)}
+              editar={`/celulares/${c.id}?editar=1`}
+            />
+          )}
         </li>
         );
       })}

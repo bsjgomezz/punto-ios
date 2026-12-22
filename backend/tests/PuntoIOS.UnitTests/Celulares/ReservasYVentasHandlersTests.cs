@@ -192,7 +192,7 @@ public class ReservasYVentasHandlersTests
     }
 
     [Fact]
-    public async Task Cancelar_libera_el_celular_y_la_sena_queda_por_decidir_una_sola_vez()
+    public async Task Cancelar_deja_el_celular_oculto_y_la_sena_queda_por_decidir_una_sola_vez()
     {
         var celular = NuevoDisponible();
         await ReservarAsync(celular.Id);
@@ -206,11 +206,14 @@ public class ReservasYVentasHandlersTests
         Assert.Equal(ReservasYVentasErrores.ReservaActiva, antesDeCancelar.Error!.Codigo);
         Assert.Equal(ReservasYVentasErrores.MotivoRequerido, sinMotivo.Error!.Codigo);
         Assert.Equal(ReservasYVentasErrores.MotivoInvalido, corto.Error!.Codigo);
-        Assert.Equal(EstadosDeCelular.Disponible, cancelada.Valor!.Estado);
+        Assert.Equal(EstadosDeCelular.Oculto, cancelada.Valor!.Estado);
+        Assert.Contains(EstadosDeCelular.Disponible, cancelada.Valor.EstadosDisponibles);
         Assert.Null(cancelada.Valor.ReservaActiva);
         var historial = Assert.Single(cancelada.Valor.Reservas);
         Assert.Equal((EstadosDeReserva.Cancelada, DestinosDeSena.PorDecidir, "Se arrepintió"), (historial.Estado, historial.DestinoSena, historial.MotivoCancelacion));
         Assert.Equal(AccionesAuditadas.ReservaCancelada, _auditoria.Registros.Last().Accion);
+        Assert.Contains(
+            new CambioDeCampo("estado", EstadosDeCelular.Reservado, EstadosDeCelular.Oculto), _auditoria.Registros.Last().Cambios);
 
         var invalido = await Decidir().HandleAsync(new DecidirSenaCommand(reservaId, "aplicada"), default);
         var devuelta = await Decidir().HandleAsync(new DecidirSenaCommand(reservaId, DestinosDeSena.Devuelta), default);
@@ -353,7 +356,7 @@ public class ReservasYVentasHandlersTests
         var cantidad = await Vencer().HandleAsync(default);
 
         Assert.Equal(1, cantidad);
-        Assert.Equal(EstadosDeCelular.Disponible, vencida.Estado);
+        Assert.Equal(EstadosDeCelular.Oculto, vencida.Estado);
         Assert.Equal(EstadosDeCelular.Reservado, vigente.Estado);
         Assert.Equal(EstadosDeCelular.Vendido, vendida.Estado);
         var reserva = _celulares.Reservas.Single(r => r.CelularId == vencida.Id);
@@ -361,16 +364,36 @@ public class ReservasYVentasHandlersTests
         Assert.Contains(reserva.Id, _celulares.ReservasBloqueadas);
         var registro = _auditoria.Registros.Last();
         Assert.Equal((AccionesAuditadas.ReservaVencida, (Guid?)null), (registro.Accion, registro.UsuarioId));
-        Assert.Contains(new CambioDeCampo("estado", EstadosDeCelular.Reservado, EstadosDeCelular.Disponible), registro.Cambios);
+        Assert.Contains(new CambioDeCampo("estado", EstadosDeCelular.Reservado, EstadosDeCelular.Oculto), registro.Cambios);
         Assert.Equal([Vendedor], _notificaciones.Para(TiposDeNotificacion.ReservaVencida));
         var aviso = _notificaciones.Notificaciones.Single();
         Assert.Equal(
-            ("Reserva vencida", "Venció la reserva del iPhone 13 128 GB de Ana Pérez: decidí qué hacer con la seña", $"/celulares/{vencida.Id}"),
+            (
+                "Reserva vencida",
+                "Venció la reserva del iPhone 13 128 GB de Ana Pérez: decidí qué hacer con la seña. El celular quedó fuera de la tienda",
+                $"/celulares/{vencida.Id}"),
             (aviso.Titulo, aviso.Texto, aviso.Enlace));
         Assert.Equal(vencida.Id, aviso.EntidadId);
 
         // Una segunda corrida no encuentra nada más.
         Assert.Equal(0, await Vencer().HandleAsync(default));
+    }
+
+    [Fact]
+    public async Task La_ficha_y_la_lista_marcan_solo_los_ocultos_por_una_venta_caida()
+    {
+        var caido = CelularEnVentaTests.EnEstado(EstadosDeCelular.Oculto);
+        var oculto = CelularEnVentaTests.EnEstado(EstadosDeCelular.Oculto, CelularEnVentaTests.OtroImei);
+        _celulares.Agregar(caido);
+        _celulares.Agregar(oculto);
+        _celulares.ConVentaCaida.Add(caido.Id);
+
+        var lista = (await new ListarCelularesHandler(_celulares).HandleAsync(null, null, new PageRequest(), default)).Valor!;
+        var ficha = new ObtenerCelularHandler(_celulares, _usuario);
+
+        Assert.Equal([caido.Id], lista.Items.Where(c => c.VentaCaida).Select(c => c.Id));
+        Assert.True((await ficha.HandleAsync(caido.Id, default)).Valor!.VentaCaida);
+        Assert.False((await ficha.HandleAsync(oculto.Id, default)).Valor!.VentaCaida);
     }
 
     [Fact]
@@ -495,6 +518,7 @@ public class ReservasYVentasHandlersTests
             _reloj.Ahora = Ahora.AddMinutes(i);
             await ReservarAsync(celular.Id);
             await Cancelar().HandleAsync(new CancelarReservaCommand(celular.Id, $"Motivo {i}"), default);
+            celular.CambiarEstado(EstadosDeCelular.Disponible, 1); // volver a publicar
         }
 
         var ficha = (await new ObtenerCelularHandler(_celulares, _usuario).HandleAsync(celular.Id, default)).Valor!;

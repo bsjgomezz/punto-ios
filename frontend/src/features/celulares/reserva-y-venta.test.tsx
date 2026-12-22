@@ -7,7 +7,10 @@ const mocks = vi.hoisted(() => {
   return { getIdToken, user: { email: "a@b.com", getIdToken } };
 });
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: mocks.user, signOut: vi.fn() }) }));
 
 import { formatearMonto } from "@/features/reparaciones/api";
@@ -283,7 +286,7 @@ describe("Reserva y venta: disponible", () => {
     fireEvent.change(within(form).getByLabelText("Método de pago de la seña"), { target: { value: "transferencia_bancaria" } });
     fireEvent.click(within(form).getByRole("button", { name: "Reservar" }));
 
-    expect(await screen.findByText(/El celular ya no está disponible: otra persona lo reservó o lo vendió/)).toBeInTheDocument();
+    expect(await screen.findByText(/El celular ya no está disponible: se reservó, se vendió o venció su reserva/)).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Reservar celular" })).not.toBeInTheDocument();
     await waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url.endsWith("/api/v1/celulares/c1")).length).toBe(2));
     expect(await screen.findByLabelText("Reserva activa")).toBeInTheDocument();
@@ -563,6 +566,7 @@ describe("Reserva y venta: reservado", () => {
 
     fireEvent.click(await within(await seccion()).findByRole("button", { name: "Cancelar reserva" }));
     const dialogo = screen.getByRole("dialog", { name: "¿Cancelar la reserva de Ana Pérez?" });
+    expect(dialogo).toHaveTextContent("El celular queda fuera de la tienda hasta que se vuelva a publicar");
     expect(dialogo).toHaveTextContent(`la seña de ${pesos(180000)} queda por decidir`);
 
     fireEvent.change(within(dialogo).getByLabelText("Motivo"), { target: { value: " x " } });
@@ -574,7 +578,7 @@ describe("Reserva y venta: reservado", () => {
     fireEvent.click(within(dialogo).getByRole("button", { name: "Sí, cancelar reserva" }));
 
     expect(
-      await screen.findByText("Reserva cancelada: el celular volvió a estar disponible y la seña queda por decidir."),
+      await screen.findByText("Reserva cancelada: el celular quedó fuera de la tienda y la seña queda por decidir."),
     ).toBeInTheDocument();
     expect(cuerpo(fetchMock, "POST", "/c1/reserva/cancelar")).toEqual({ motivo: "Se arrepintió" });
     const aviso = await screen.findByRole("group", { name: "Seña por decidir de Ana Pérez" });

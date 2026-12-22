@@ -98,6 +98,8 @@ export type Celular = {
   venta?: Venta | null;
   /** Últimas reservas del equipo (historial corto, hasta 5), incluidas las de seña por decidir. */
   reservas?: Reserva[];
+  /** Oculto porque se canceló o venció su reserva: espera que lo vuelvan a publicar (no lo ocultó el local). */
+  ventaCaida?: boolean;
 };
 
 export type CelularResumen = {
@@ -113,6 +115,8 @@ export type CelularResumen = {
   portadaFotoId: string | null;
   cantidadFotos: number;
   creadoEn: string;
+  /** Igual que en la ficha (`Celular`). */
+  ventaCaida?: boolean;
 };
 
 /** Celular que ya tiene el IMEI (viene en el 409 `imei_duplicado`). */

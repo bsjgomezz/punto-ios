@@ -271,7 +271,7 @@ public sealed record CancelarReservaCommand(Guid CelularId, string? Motivo);
 
 /// <summary>
 /// El personal cancela la reserva activa (<c>POST /celulares/{id}/reserva/cancelar</c>): la seña queda por decidir y el
-/// celular vuelve a disponible. 400 <c>motivo_requerido</c> o <c>motivo_invalido</c> (3 a 200); 404
+/// celular, oculto hasta que se vuelva a publicar. 400 <c>motivo_requerido</c> o <c>motivo_invalido</c> (3 a 200); 404
 /// <c>celular_inexistente</c>; 409 <c>reserva_no_activa</c>. Auditado (<c>reserva_cancelada</c>).
 /// </summary>
 public sealed class CancelarReservaHandler(

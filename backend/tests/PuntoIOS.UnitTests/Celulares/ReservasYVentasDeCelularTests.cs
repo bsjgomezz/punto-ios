@@ -130,14 +130,15 @@ public class ReservasYVentasDeCelularTests
     }
 
     [Fact]
-    public void Cancelar_libera_el_celular_y_deja_la_sena_por_decidir()
+    public void Cancelar_deja_el_celular_oculto_y_la_sena_por_decidir()
     {
         var celular = Disponible();
         var reserva = Reservar(celular);
 
         reserva.Cancelar(celular, "  Se arrepintió  ", UsuarioId, Ahora.AddHours(1));
 
-        Assert.Equal(EstadosDeCelular.Disponible, celular.Estado);
+        Assert.Equal(EstadosDeCelular.Oculto, celular.Estado);
+        Assert.False(EstadosDeCelular.EsVisibleEnCatalogo(celular.Estado));
         Assert.Equal((EstadosDeReserva.Cancelada, DestinosDeSena.PorDecidir), (reserva.Estado, reserva.DestinoSena));
         Assert.Equal(("Se arrepintió", UsuarioId, Ahora.AddHours(1)), (reserva.MotivoCancelacion, reserva.CanceladaPorUsuarioId, reserva.CanceladaEn!.Value));
         Assert.Throws<InvalidOperationException>(() => reserva.Cancelar(celular, "Otra vez", null, Ahora));
@@ -159,7 +160,7 @@ public class ReservasYVentasDeCelularTests
     }
 
     [Fact]
-    public void Vencer_solo_despues_del_vencimiento_y_libera_el_celular()
+    public void Vencer_solo_despues_del_vencimiento_y_deja_el_celular_oculto()
     {
         var celular = Disponible();
         var reserva = Reservar(celular, horas: 1);
@@ -168,9 +169,25 @@ public class ReservasYVentasDeCelularTests
         Assert.False(reserva.Vencida(Ahora.AddHours(1)));
         reserva.Vencer(celular, Ahora.AddHours(1).AddSeconds(1));
 
-        Assert.Equal(EstadosDeCelular.Disponible, celular.Estado);
+        Assert.Equal(EstadosDeCelular.Oculto, celular.Estado);
         Assert.Equal((EstadosDeReserva.Vencida, DestinosDeSena.PorDecidir), (reserva.Estado, reserva.DestinoSena));
         Assert.NotNull(reserva.VencidaEn);
+    }
+
+    [Fact]
+    public void Tras_una_venta_caida_conserva_los_datos_se_edita_y_se_vuelve_a_publicar()
+    {
+        var celular = Disponible();
+        var (modelo, imei, precio) = (celular.Modelo, celular.Imei, celular.PrecioVenta);
+        Reservar(celular).Cancelar(celular, "No viene", UsuarioId, Ahora);
+
+        Assert.Equal((modelo, imei, precio), (celular.Modelo, celular.Imei, celular.PrecioVenta));
+        Assert.True(celular.EsEditable);
+        Assert.Throws<InvalidOperationException>(() => Reservar(celular)); // hasta que se vuelva a publicar
+
+        celular.CambiarEstado(EstadosDeCelular.Disponible, 1);
+
+        Assert.True(Reservar(celular).EstaActiva);
     }
 
     [Theory]
@@ -289,7 +306,8 @@ public class ReservasYVentasDeCelularTests
         var reserva = Reservar(celular);
         reserva.Cancelar(celular, "No viene", null, Ahora);
 
-        // El celular volvió a disponible: con la reserva cancelada no se puede convertir.
+        // Aunque se vuelva a publicar, con la reserva cancelada no se puede convertir.
+        celular.CambiarEstado(EstadosDeCelular.Disponible, 1);
         Assert.Throws<InvalidOperationException>(() => VentaDeCelular.Vender(
             celular, reserva, null, 450_000m, MetodosDePago.Efectivo, OpcionesDeGarantia.SinGarantia, null, null, Ahora));
         Assert.Equal(DestinosDeSena.PorDecidir, reserva.DestinoSena);

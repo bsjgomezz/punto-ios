@@ -94,7 +94,7 @@ public sealed class ReservasYVentasCelularesController(
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 
-    /// <summary>Cancela la reserva activa: el celular vuelve a disponible y la seña queda por decidir.</summary>
+    /// <summary>Cancela la reserva activa: el celular queda oculto (hasta volver a publicarlo) y la seña, por decidir.</summary>
     [HttpPost("{id:guid}/reserva/cancelar")]
     [Authorize(Policy = Permisos.CelularesVender)]
     public async Task<ActionResult<CelularDto>> Cancelar(Guid id, CancelarReservaRequest request, CancellationToken ct)

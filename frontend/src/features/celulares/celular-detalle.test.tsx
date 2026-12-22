@@ -7,7 +7,10 @@ const mocks = vi.hoisted(() => {
   return { getIdToken, user: { email: "a@b.com", getIdToken } };
 });
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: mocks.user, signOut: vi.fn() }) }));
 
 import { formatearMonto } from "@/features/reparaciones/api";

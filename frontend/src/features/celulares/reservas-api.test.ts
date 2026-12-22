@@ -67,7 +67,7 @@ describe("errores de reserva y venta", () => {
   const problema = (codigo: string, status = 409) => new ApiError(status, { title: "Título del backend", codigo });
 
   it.each([
-    ["celular_no_disponible", "El celular ya no está disponible: otra persona lo reservó o lo vendió mientras tanto. Actualizamos la ficha.", true],
+    ["celular_no_disponible", "El celular ya no está disponible: se reservó, se vendió o venció su reserva mientras tanto. Actualizamos la ficha.", true],
     ["sin_precio", 'El celular no tiene precio de venta: tocá "Editar datos" y cargalo antes de reservarlo o venderlo.', false],
     ["sena_invalida", "La seña tiene que ser mayor a cero y no puede superar el precio del celular.", false],
     ["vencimiento_invalido", "El vencimiento tiene que ser posterior a ahora y dentro de los 30 días desde que se hizo la reserva.", false],

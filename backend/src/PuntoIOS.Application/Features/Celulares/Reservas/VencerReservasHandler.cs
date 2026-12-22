@@ -8,7 +8,7 @@ namespace PuntoIOS.Application.Features.Celulares.Reservas;
 /// Vence las reservas activas cuyo vencimiento ya pasó (Fase 9, S25); lo llama el vigilante cada 5 minutos. Cada reserva
 /// va en su propia transacción, con el celular y después la reserva bloqueados, y se vuelve a mirar ya bloqueada: si
 /// mientras tanto se vendió, se canceló o se extendió, no se toca. La reserva queda vencida con la seña por decidir, el
-/// celular vuelve a disponible (si seguía reservado), se audita <c>reserva_vencida</c> (sin usuario) y se avisa
+/// celular queda oculto (si seguía reservado) hasta que se vuelva a publicar, se audita <c>reserva_vencida</c> (sin usuario) y se avisa
 /// <c>reserva_vencida</c> a quienes tienen celulares.vender.
 /// </summary>
 public sealed class VencerReservasHandler(

@@ -16,10 +16,13 @@ import {
   type OfertaDeCanje,
 } from "@/features/canjes/api";
 import { ImagenPrivada } from "@/features/canjes/imagen-privada";
-import { formatearPlazo, nombreDeEstadoDeCanje } from "@/features/canjes/textos";
+import { formatearPlazo, mensajeDeCanjeAceptado, nombreDeEstadoDeCanje } from "@/features/canjes/textos";
 import { formatearMonto } from "@/features/reparaciones/api";
 import { linkDeWhatsApp } from "@/lib/whatsapp";
 import { DialogoConfirmacion } from "./dialogo-confirmacion";
+// En este orden: el tamaño de los botones del bloque destacado (canje.css) pisa el del botón de WhatsApp (catalogo.css).
+import "@/features/catalogo/catalogo.css";
+import "@/features/canjes/canje.css";
 
 /** Copy obligatorio del Plan canje, siempre junto a las fotos. */
 const AVISO_FOTOS =
@@ -43,7 +46,7 @@ export function descripcionDeCanje(canje: Canje): string {
       }
       return `Te ofrecemos ${formatearMonto(canje.ofertaVigente.monto)} por tu iPhone. La oferta vale hasta el ${formatearPlazo(canje.ofertaVigente.plazoHasta)}.`;
     case "aceptada":
-      return "Aceptaste la oferta. Te escribimos por WhatsApp para coordinar el canje.";
+      return "Aceptaste la oferta. Escribinos por WhatsApp para coordinar el canje.";
     case "rechazada":
       return "Rechazaste la oferta.";
     case "cerrada":
@@ -288,6 +291,30 @@ function textoDeRespuesta(oferta: OfertaDeCanje): string {
   return "Sin respuesta";
 }
 
+/** Oferta aceptada: lo que más se tiene que ver es cómo seguir, porque muchos clientes no leen el texto. */
+function CoordinarCanje({ canje }: { canje: Canje }) {
+  const whatsapp = linkDeWhatsApp(mensajeDeCanjeAceptado(canje));
+  const oferta = canje.ofertaVigente ? formatearMonto(canje.ofertaVigente.monto) : "la oferta";
+  return (
+    <div className="cat-aviso cj-exito">
+      <div className="cj-destino">
+        <p className="cj-destino-titulo">Coordiná tu canje</p>
+        <p>{`Aceptaste ${oferta} por tu ${canje.modeloNombre} ${canje.almacenamiento}. Solicitud ${canje.numero}.`}</p>
+        {whatsapp && (
+          <div className="cj-acciones">
+            <BotonWhatsApp
+              href={whatsapp}
+              texto="Coordinar por WhatsApp"
+              etiqueta={`Coordinar por WhatsApp la solicitud ${canje.numero}`}
+              grande
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 type EstadoDetalle = { tipo: "cargando" } | { tipo: "error"; noExiste: boolean } | { tipo: "listo"; canje: Canje };
 
 type Accion = "aceptar" | "rechazar" | "cancelar";
@@ -420,6 +447,7 @@ function DetalleDeCanje({
   const vigente = canje.ofertaVigente;
   const cotizada = canje.estado === "cotizada" && vigente !== null;
   const puedeAceptar = cotizada && !canje.plazoFinalizado;
+  const aceptada = canje.estado === "aceptada";
   const puedeCancelar = canje.estado === "nueva" || canje.estado === "cotizada";
   const whatsapp = linkDeWhatsApp(`Hola, te escribo por la solicitud de canje ${canje.numero}.`);
   const captura = canje.imagenes.filter((i) => i.tipo === "historial");
@@ -441,7 +469,7 @@ function DetalleDeCanje({
       titulo: `¿Aceptás la oferta de ${vigente ? formatearMonto(vigente.monto) : ""}?`,
       texto: "Sí, acepto la oferta",
       ocupado: "Aceptando la oferta…",
-      cuerpo: "Te escribimos por WhatsApp para coordinar la entrega de tu iPhone y la compra.",
+      cuerpo: "Después escribinos por WhatsApp para coordinar la entrega de tu iPhone y la compra.",
     },
     rechazar: {
       titulo: "¿Rechazás la oferta?",
@@ -465,6 +493,7 @@ function DetalleDeCanje({
         <ChipDeEstado estado={canje.estado} />
       </header>
       <p className="cuenta-compra-descripcion">{descripcionDeCanje(canje)}</p>
+      {aceptada && <CoordinarCanje canje={canje} />}
 
       <dl className="cuenta-compra-datos">
         {datos
@@ -565,7 +594,7 @@ function DetalleDeCanje({
               Rechazar oferta
             </button>
           )}
-          {whatsapp && (
+          {whatsapp && !aceptada && (
             <BotonWhatsApp
               href={whatsapp}
               texto="Escribinos por WhatsApp"

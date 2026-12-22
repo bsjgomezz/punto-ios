@@ -1,5 +1,5 @@
 import { formatearMonto } from "@/features/reparaciones/api";
-import type { CanjePanel } from "./api";
+import type { Canje, CanjePanel } from "./api";
 
 /** Filtros del listado del panel: "Activas" es el de entrada; "Todas" no manda `estado`. */
 export const FILTROS_DE_CANJE = [
@@ -58,4 +58,12 @@ export function mensajeDeOferta(canje: CanjePanel, urlCuenta: string): string {
     ? ` Por tu ${canje.modeloNombre} ${canje.almacenamiento} te ofrecemos ${formatearMonto(oferta.monto)}, válido hasta el ${formatearPlazo(oferta.plazoHasta)}.`
     : "";
   return `Hola ${nombre}, te escribimos de Punto iOS por tu solicitud de canje ${canje.numero}.${propuesta} Podés aceptarla o rechazarla desde Mi cuenta, en Canjes: ${urlCuenta}`;
+}
+
+/** Mensaje de WhatsApp del cliente para coordinar la entrega cuando ya aceptó la oferta. */
+export function mensajeDeCanjeAceptado(
+  canje: Pick<Canje, "numero" | "modeloNombre" | "almacenamiento" | "ofertaVigente">,
+): string {
+  const monto = canje.ofertaVigente ? ` de ${formatearMonto(canje.ofertaVigente.monto)}` : "";
+  return `Hola, acepté la oferta${monto} por mi ${canje.modeloNombre} ${canje.almacenamiento} (solicitud ${canje.numero}). Quiero coordinar la entrega.`;
 }

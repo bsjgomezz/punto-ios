@@ -205,7 +205,7 @@ export type ErrorDeReserva = { mensaje: string; recargar: boolean; codigo?: stri
 
 const MENSAJES: Record<string, { mensaje: string; recargar?: boolean }> = {
   celular_no_disponible: {
-    mensaje: "El celular ya no está disponible: otra persona lo reservó o lo vendió mientras tanto. Actualizamos la ficha.",
+    mensaje: "El celular ya no está disponible: se reservó, se vendió o venció su reserva mientras tanto. Actualizamos la ficha.",
     recargar: true,
   },
   sin_precio: { mensaje: 'El celular no tiene precio de venta: tocá "Editar datos" y cargalo antes de reservarlo o venderlo.' },

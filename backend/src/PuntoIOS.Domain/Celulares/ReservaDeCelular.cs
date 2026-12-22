@@ -219,8 +219,8 @@ public sealed class ReservaDeCelular
     }
 
     /// <summary>
-    /// El personal cancela la reserva activa (motivo de 3 a 200): la seña queda por decidir y el celular vuelve a
-    /// disponible.
+    /// El personal cancela la reserva activa (motivo de 3 a 200): la seña queda por decidir y el celular, oculto (fuera de
+    /// la tienda) hasta que se vuelva a publicar.
     /// </summary>
     public void Cancelar(CelularEnVenta celular, string motivo, Guid? usuarioId, DateTimeOffset ahora)
     {
@@ -246,7 +246,8 @@ public sealed class ReservaDeCelular
 
     /// <summary>
     /// El vigilante vence una reserva activa cuyo vencimiento ya pasó: la seña queda por decidir y el celular, si sigue
-    /// reservado, vuelve a disponible. Lanza <see cref="InvalidOperationException"/> si no está activa o no venció.
+    /// reservado, queda oculto hasta que se vuelva a publicar. Lanza <see cref="InvalidOperationException"/> si no está
+    /// activa o no venció.
     /// </summary>
     public void Vencer(CelularEnVenta celular, DateTimeOffset ahora)
     {

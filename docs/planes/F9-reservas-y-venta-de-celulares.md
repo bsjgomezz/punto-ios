@@ -39,9 +39,10 @@ Reglas:
 - Reservar: celular `disponible` con precio → pasa a `reservado` (en la misma transacción, celular bloqueado `FOR
   UPDATE`). Si ya está reservado → 409 `celular_no_disponible`.
 - Extender: cambia `VenceEn` (misma validación) solo si está activa.
-- Cancelar (personal): reserva `cancelada`, `DestinoSena = por_decidir`, celular vuelve a `disponible`.
+- Cancelar (personal): reserva `cancelada`, `DestinoSena = por_decidir`, celular a `oculto` (desde el 2026-12-22; antes volvía a
+  `disponible`): el personal lo vuelve a publicar.
 - Vencer (vigilante cada 5 min, como `VigilanteDePlazosDeRetiro`/`VigilanteDePedidosVencidos`): activa con `VenceEn` <
-  ahora → `vencida`, `por_decidir`, celular a `disponible` (si sigue `reservado`). Cada una en su transacción, celular y
+  ahora → `vencida`, `por_decidir`, celular a `oculto` (si sigue `reservado`). Cada una en su transacción, celular y
   reserva bloqueados, re-chequeo ya bloqueado.
 - Decidir seña: solo `por_decidir` → `devuelta` o `retenida` (una sola vez).
 - El cambio de estado genérico del celular sigue sin permitir ir a `reservado`/`vendido` ni salir de ellos (409
@@ -66,7 +67,7 @@ catálogo público (ya pasa por estado). Celular bloqueado `FOR UPDATE`.
 Auditoría: entidad `celular` (acciones `reservado`, `reserva_extendida`, `reserva_cancelada`, `reserva_vencida`,
 `sena_devuelta`, `sena_retenida`, `vendido`) con los montos.
 Avisos internos: `reserva_vencida` (a quienes tienen `celulares.vender`, enlace `/celulares/{id}`): "Venció la reserva
-del iPhone 13 128 GB de Ana Pérez: decidí qué hacer con la seña".
+del iPhone 13 128 GB de Ana Pérez: decidí qué hacer con la seña. El celular quedó fuera de la tienda".
 
 ## Permisos
 - `celulares.vender` — "Reservar y vender celulares (cobrar seña y saldo)": Admin, Admin2, Gestión, Recepción/Ventas

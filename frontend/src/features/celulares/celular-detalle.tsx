@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { type PointerEvent as EventoDePuntero, useEffect, useRef, useState } from "react";
 import { BackLink } from "@/components/back-link";
 import { useAuth } from "@/features/auth/auth-provider";
@@ -24,6 +25,7 @@ import {
   type Celular,
   type FotoCelular,
 } from "./api";
+import { AvisoVentaCaida } from "./aviso-venta-caida";
 import { CelularForm } from "./celular-form";
 import { CostosDelCelular } from "./costos-celular";
 import { MiniaturaCelular } from "./miniatura-celular";
@@ -149,7 +151,10 @@ function mensajeDeError(error: unknown, sinPermiso: string, porDefecto: string):
   return porDefecto;
 }
 
-/** Ficha de un celular en venta: datos, IMEI (completo solo con permiso), fotos, estado, edición e historial. */
+/**
+ * Ficha de un celular en venta: datos, IMEI (completo solo con permiso), fotos, estado, edición e historial. Con
+ * `?editar=1` (el lápiz de la lista) se abre con el formulario de edición, si se puede editar.
+ */
 export function CelularDetalle({ id }: { id: string }) {
   const { user } = useAuth();
   const puedeGuardar = usePuedeGuardar();
@@ -164,7 +169,8 @@ export function CelularDetalle({ id }: { id: string }) {
   const [recarga, setRecarga] = useState(0);
   const [datos, setDatos] = useState<Datos | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const [editando, setEditando] = useState(false);
+  const editarPorDireccion = useSearchParams().get("editar") === "1";
+  const [edicionAbierta, setEdicionAbierta] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [imei, setImei] = useState<string | null>(null);
   const [errorImei, setErrorImei] = useState<string | null>(null);
@@ -363,14 +369,27 @@ export function CelularDetalle({ id }: { id: string }) {
     };
   }
 
+  function cerrarEdicion() {
+    setEdicionAbierta(false);
+    if (editarPorDireccion) window.history.replaceState(null, "", window.location.pathname);
+  }
+
+  function abrirEdicion() {
+    setMensaje(null);
+    setEdicionAbierta(true);
+  }
+
   function alGuardar(actualizado: Celular) {
-    setEditando(false);
+    cerrarEdicion();
+    setErrorEstado(null);
     setImei(null);
     setMensaje(`Cambios guardados: ${actualizado.marca} ${actualizado.modelo}.`);
     recargar();
   }
 
   const celular = datos?.kind === "listo" ? datos.celular : null;
+  const editando = edicionAbierta || (editarPorDireccion && puedeGestionar && (celular?.editable ?? false));
+  const ventaCaida = celular?.ventaCaida ?? false;
   const historial = datos?.kind === "listo" ? datos.historial : [];
   const cantidadFotos = celular?.fotos.length ?? 0;
   const fotosVisibles = ordenOptimista ?? celular?.fotos ?? [];
@@ -427,6 +446,17 @@ export function CelularDetalle({ id }: { id: string }) {
             </p>
           )}
 
+          {ventaCaida && (
+            <AvisoVentaCaida
+              celular={celular}
+              puedeGestionar={puedeGestionar}
+              ocupado={cambiandoEstado}
+              error={errorEstado}
+              onPublicar={() => void cambiarEstado("disponible")}
+              editar={editando ? undefined : abrirEdicion}
+            />
+          )}
+
           {editando ? (
             <CelularForm
               titulo="Editar celular"
@@ -436,7 +466,7 @@ export function CelularDetalle({ id }: { id: string }) {
                 actualizarCelular(t, id, { ...d, actualizarImei: nuevoImei !== "", imei: nuevoImei || undefined })
               }
               onGuardado={alGuardar}
-              onCancelar={() => setEditando(false)}
+              onCancelar={cerrarEdicion}
             />
           ) : (
             <section aria-label="Datos del celular">
@@ -502,10 +532,7 @@ export function CelularDetalle({ id }: { id: string }) {
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => {
-                      setMensaje(null);
-                      setEditando(true);
-                    }}
+                    onClick={abrirEdicion}
                   >
                     Editar datos
                   </button>
@@ -526,7 +553,8 @@ export function CelularDetalle({ id }: { id: string }) {
             ) : (
               puedeGestionar && (
                 <div className="form-actions">
-                  {celular.estadosDisponibles.map((hacia) => (
+                  {/* Con la venta caída, "Volver a publicar" y su error están en el aviso de arriba. */}
+                  {celular.estadosDisponibles.filter((hacia) => !(ventaCaida && hacia === "disponible")).map((hacia) => (
                     <button
                       key={hacia}
                       type="button"
@@ -547,7 +575,7 @@ export function CelularDetalle({ id }: { id: string }) {
             {celular.estadosDisponibles.includes("disponible") && celular.precioVenta === null && (
               <p className="list-count">Para publicarlo hace falta el precio de venta.</p>
             )}
-            {errorEstado && (
+            {errorEstado && !ventaCaida && (
               <p className="form-error" role="alert">
                 {errorEstado}
               </p>

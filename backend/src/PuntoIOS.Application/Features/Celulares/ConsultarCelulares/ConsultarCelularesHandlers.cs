@@ -25,9 +25,11 @@ public sealed class ListarCelularesHandler(ICelularRepositorio celulares)
         var resultado = await celulares.ListarAsync(
             new FiltroDeCelulares(string.IsNullOrWhiteSpace(texto) ? null : texto.Trim(), estadoFiltro), pagina, ct);
         var portadas = await celulares.ObtenerPortadasAsync(resultado.Items.Select(c => c.Id), ct);
+        var conVentaCaida = await celulares.ObtenerConVentaCaidaAsync(
+            resultado.Items.Where(c => c.Estado == EstadosDeCelular.Oculto).Select(c => c.Id), ct);
 
         return Resultado<PagedResult<CelularResumenDto>>.Ok(new PagedResult<CelularResumenDto>(
-            resultado.Items.Select(c => CelularResumenDto.Desde(c, portadas.GetValueOrDefault(c.Id))).ToList(),
+            resultado.Items.Select(c => CelularResumenDto.Desde(c, portadas.GetValueOrDefault(c.Id), conVentaCaida.Contains(c.Id))).ToList(),
             resultado.Page,
             resultado.PageSize,
             resultado.TotalCount));

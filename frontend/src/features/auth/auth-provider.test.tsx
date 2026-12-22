@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => {
       auth.currentUser = null;
     }),
     signInWithPopup: vi.fn(),
+    sendPasswordResetEmail: vi.fn(),
     signInWithRedirect: vi.fn(),
     getRedirectResult: vi.fn(),
     setPersistence: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock("firebase/auth", () => ({
   createUserWithEmailAndPassword: vi.fn(),
   GoogleAuthProvider: vi.fn(),
   sendEmailVerification: vi.fn(),
+  sendPasswordResetEmail: mocks.sendPasswordResetEmail,
   setPersistence: mocks.setPersistence,
   signInWithEmailAndPassword: vi.fn(),
   signInWithPopup: mocks.signInWithPopup,
@@ -321,5 +323,49 @@ describe("AuthProvider.completarIngresoConGoogle (vuelta de la redirección)", (
     await consulta;
 
     expect(hayIngresoGooglePendiente()).toBe(true);
+  });
+});
+
+describe("AuthProvider.recuperarContrasena", () => {
+  function obtener() {
+    let recuperar!: (email: string) => Promise<void>;
+    function Captura() {
+      const auth = useAuth();
+      useEffect(() => {
+        recuperar = auth.recuperarContrasena;
+      });
+      return null;
+    }
+    render(
+      <AuthProvider>
+        <Captura />
+      </AuthProvider>,
+    );
+    return recuperar;
+  }
+
+  it("manda el correo con la vuelta a ingresar", async () => {
+    mocks.sendPasswordResetEmail.mockResolvedValue(undefined);
+    await obtener()("ana@gmail.com");
+
+    expect(mocks.sendPasswordResetEmail).toHaveBeenCalledWith(mocks.auth, "ana@gmail.com", {
+      url: `${window.location.origin}/ingresar`,
+    });
+  });
+
+  it("una cuenta que no existe termina bien; otros errores se lanzan", async () => {
+    const recuperar = obtener();
+    mocks.sendPasswordResetEmail.mockRejectedValueOnce({ code: "auth/user-not-found" });
+    await expect(recuperar("nadie@gmail.com")).resolves.toBeUndefined();
+    mocks.sendPasswordResetEmail.mockRejectedValueOnce({ code: "auth/too-many-requests" });
+    await expect(recuperar("ana@gmail.com")).rejects.toEqual({ code: "auth/too-many-requests" });
+  });
+
+  it("en un dominio sin autorizar lo manda sin el enlace de vuelta", async () => {
+    mocks.sendPasswordResetEmail
+      .mockRejectedValueOnce({ code: "auth/unauthorized-continue-uri" })
+      .mockResolvedValueOnce(undefined);
+    await obtener()("ana@gmail.com");
+    expect(mocks.sendPasswordResetEmail).toHaveBeenLastCalledWith(mocks.auth, "ana@gmail.com");
   });
 });

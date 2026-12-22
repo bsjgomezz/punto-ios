@@ -24,15 +24,15 @@
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1797903146.670862,
-    "seen": 1797903964.8919616,
-    "ast_hash": "046aef539d2dac9c1e7f3dab5dbe582a",
+    "mtime": 1797914057.0591605,
+    "seen": 1797914341.5010371,
+    "ast_hash": "cc266e259b160ada9deb592ba45c437d",
     "semantic_hash": ""
   },
   "docs/SDD.md": {
-    "mtime": 1797903146.7031963,
-    "seen": 1797903964.8919616,
-    "ast_hash": "a652bf9e37ecd4bb4b6e23e9a898ef46",
+    "mtime": 1797914057.085784,
+    "seen": 1797914341.5010371,
+    "ast_hash": "066fcef547a2c7a710fdbd8fdb183c65",
     "semantic_hash": ""
   },
   "docs/ADR/0001-decisiones-iniciales.md": {
@@ -3690,9 +3690,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/Controllers/PedidosController.cs": {
-    "mtime": 1797903144.861901,
-    "seen": 1797903964.8919616,
-    "ast_hash": "27e7edd5548181099248bebee00896fc",
+    "mtime": 1797914056.9371371,
+    "seen": 1797914341.4864857,
+    "ast_hash": "24be0059fa68a0461ab5b2174fd49d61",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/Pedidos/LimitesDePedidos.cs": {
@@ -3786,9 +3786,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Domain/Pedidos/PedidoDeTienda.cs": {
-    "mtime": 1797903145.6043599,
-    "seen": 1797903964.8919616,
-    "ast_hash": "30ca650ea7b5c7cd74f0f31e953aca92",
+    "mtime": 1797914056.9788227,
+    "seen": 1797914341.5010371,
+    "ast_hash": "b21fbb4f7d2cd29f73701809bc9fd1c1",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Infrastructure/Persistence/Configurations/PedidosConfiguraciones.cs": {
@@ -3828,9 +3828,9 @@
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Pedidos/PedidoDeTiendaTests.cs": {
-    "mtime": 1797903146.6175375,
-    "seen": 1797903964.8919616,
-    "ast_hash": "8e0526b45326e38cad68b93892549942",
+    "mtime": 1797914057.0347948,
+    "seen": 1797914341.5010371,
+    "ast_hash": "a442904ed7eb05ffd8040f1853590182",
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Pedidos/PedidosHandlersTests.cs": {
@@ -3864,15 +3864,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/cuenta/pestana-compras.test.tsx": {
-    "mtime": 1797903148.0630038,
-    "seen": 1797903964.8919616,
-    "ast_hash": "b010e86725beccee2a60dae83eedce7a",
+    "mtime": 1797914057.1304615,
+    "seen": 1797914341.5010371,
+    "ast_hash": "a0d3d067533566c24eb9bd11474ab40c",
     "semantic_hash": ""
   },
   "frontend/src/features/cuenta/pestana-compras.tsx": {
-    "mtime": 1797903148.188976,
-    "seen": 1797903964.8919616,
-    "ast_hash": "58ab8de611c5ed5361bdb30067753741",
+    "mtime": 1797914057.148484,
+    "seen": 1797914341.5010371,
+    "ast_hash": "8e93cdc2dc1edc856ba8afc6a32b6ed1",
     "semantic_hash": ""
   },
   "frontend/src/features/pedidos/api.test.ts": {
@@ -3900,15 +3900,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/pedidos/pedido-detalle.test.tsx": {
-    "mtime": 1797903148.4112601,
-    "seen": 1797903964.8919616,
-    "ast_hash": "e54d5d78b1e82434b701957be09c0b27",
+    "mtime": 1797914057.1726305,
+    "seen": 1797914341.5010371,
+    "ast_hash": "b74f64e748958de31fde868820d83e88",
     "semantic_hash": ""
   },
   "frontend/src/features/pedidos/pedido-detalle.tsx": {
-    "mtime": 1797903148.4363706,
-    "seen": 1797903964.8919616,
-    "ast_hash": "6f0cc029dc46fe3a8b16484cdfa6704f",
+    "mtime": 1797914057.196889,
+    "seen": 1797914341.5010371,
+    "ast_hash": "aad557d76b5a71bbef58e80cc7ab422b",
     "semantic_hash": ""
   },
   "frontend/src/features/pedidos/pedidos-page.test.tsx": {
@@ -5670,9 +5670,9 @@
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-12-19-compra-online-y-plan-canje-design.md": {
-    "mtime": 1797894552.1062891,
-    "seen": 1797895142.4626663,
-    "ast_hash": "d6fcd9120039157ea85d8feeeb313336",
+    "mtime": 1797914057.105914,
+    "seen": 1797914341.5010371,
+    "ast_hash": "e8b3a6e6dcf1f40fd88f31d116785c8b",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/Controllers/ConfiguracionTiendaController.cs": {
@@ -5694,9 +5694,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Pedidos/Panel/PagosDePedidoHandlers.cs": {
-    "mtime": 1797903145.11444,
-    "seen": 1797903964.8919616,
-    "ast_hash": "f409501448e539749be25148b04898ad",
+    "mtime": 1797914056.9570382,
+    "seen": 1797914341.4864857,
+    "ast_hash": "205a6a2b2b5bbc3086b478be403768e0",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Pedidos/Transferencias/DatosParaTransferirHandlers.cs": {
@@ -5748,9 +5748,9 @@
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Pedidos/PagosDePedidoHandlersTests.cs": {
-    "mtime": 1797903146.5952086,
-    "seen": 1797903964.8919616,
-    "ast_hash": "b1bbb2758e403c5c9b3ba7fbed3e823c",
+    "mtime": 1797914057.014905,
+    "seen": 1797914341.5010371,
+    "ast_hash": "19b6ab079575b2ed421115300a39497c",
     "semantic_hash": ""
   },
   "frontend/src/app/configuracion-tienda/page.tsx": {

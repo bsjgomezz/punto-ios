@@ -370,6 +370,15 @@ a.btn {
   text-underline-offset: 0.2em;
 }
 
+/* "¿Olvidaste tu contraseña?": pegado al campo, con alto para tocarlo cómodo. */
+.form-olvide {
+  margin-top: -0.75rem;
+}
+
+.form-olvide .link-button {
+  min-height: 44px;
+}
+
 .remember {
   display: flex;
   align-items: center;

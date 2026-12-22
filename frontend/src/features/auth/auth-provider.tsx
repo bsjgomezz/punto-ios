@@ -18,6 +18,7 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   sendEmailVerification,
+  sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -70,6 +71,11 @@ type AuthContextValue = {
    * Devuelve null si no se volvió de Google con una cuenta. Solo lanza errores de una redirección que empezamos.
    */
   completarIngresoConGoogle: () => Promise<IngresoGoogleCompletado | null>;
+  /**
+   * Manda el correo de Firebase para crear una contraseña nueva. Si no hay una cuenta con ese email termina
+   * bien igual: la pantalla no puede servir para averiguar quién tiene cuenta.
+   */
+  recuperarContrasena: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -175,6 +181,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
       completarIngresoConGoogle,
+      recuperarContrasena: async (email) => {
+        if (!auth) throw new Error(configError ?? "Firebase no está disponible.");
+        try {
+          // Al terminar, la página de Firebase ofrece volver a ingresar.
+          await sendPasswordResetEmail(auth, email, { url: `${window.location.origin}/ingresar` });
+        } catch (error) {
+          const codigo = codigoDeError(error);
+          if (codigo === "auth/user-not-found") return;
+          // Un dominio sin autorizar en Firebase (p. ej. una vista previa de Vercel): sin el enlace de vuelta.
+          if (codigo !== "auth/unauthorized-continue-uri") throw error;
+          await sendPasswordResetEmail(auth, email).catch((otro: unknown) => {
+            if (codigoDeError(otro) !== "auth/user-not-found") throw otro;
+          });
+        }
+      },
       signOut: async () => {
         // Privacidad (F12, S35d): el stock y la identidad guardados para verlos sin internet se van con la sesión.
         const uid = auth?.currentUser?.uid ?? session.user?.uid;

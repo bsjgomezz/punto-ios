@@ -47,5 +47,8 @@ export function getFirebaseAuth(): Auth {
   );
 
   const app = getApps().length > 0 ? getApp() : initializeApp({ apiKey, authDomain, projectId });
-  return getAuth(app);
+  const auth = getAuth(app);
+  // Los correos (verificar la cuenta, cambiar la contraseña) y las páginas de Firebase, en español.
+  auth.languageCode = "es";
+  return auth;
 }

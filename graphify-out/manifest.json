@@ -24,15 +24,15 @@
     "semantic_hash": ""
   },
   "docs/ROADMAP.md": {
-    "mtime": 1797947191.6061356,
-    "seen": 1797954931.1068273,
-    "ast_hash": "495b05c14508007560734c55ecc349c3",
+    "mtime": 1797972780.007125,
+    "seen": 1797974659.5607927,
+    "ast_hash": "a145d5205d35276ab677742871002b9c",
     "semantic_hash": ""
   },
   "docs/SDD.md": {
-    "mtime": 1797947191.6300638,
-    "seen": 1797954931.1068273,
-    "ast_hash": "20532f3aeefeb74d999a9f4ec0cc772f",
+    "mtime": 1797972780.1249995,
+    "seen": 1797974659.5607927,
+    "ast_hash": "29fcbae885d9346c321f66bae15c3f26",
     "semantic_hash": ""
   },
   "docs/ADR/0001-decisiones-iniciales.md": {
@@ -312,9 +312,9 @@
     "semantic_hash": ""
   },
   "frontend/src/app/panel/page.tsx": {
-    "mtime": 1797903147.2345278,
-    "seen": 1797903964.8919616,
-    "ast_hash": "df0a03d037e58e34e8f8f22dd6a30f12",
+    "mtime": 1797972780.2393954,
+    "seen": 1797974659.5607927,
+    "ast_hash": "136750d918986852d59cc698a570290a",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/auth-errors.test.ts": {
@@ -480,9 +480,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/Extensions/ServiceCollectionExtensions.cs": {
-    "mtime": 1797947188.08416,
-    "seen": 1797954931.1068273,
-    "ast_hash": "997688c59e40bea16923bd7a282c6a5e",
+    "mtime": 1797972779.5102782,
+    "seen": 1797974659.5587907,
+    "ast_hash": "8d550c453b92cf49616cf859fee35aac",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Common/Results/Resultado.cs": {
@@ -2190,9 +2190,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Domain/Celulares/CelularEnVenta.cs": {
-    "mtime": 1797947189.5733678,
-    "seen": 1797954931.1068273,
-    "ast_hash": "f1b1c750333d8b6da7c1c413cc4d6d90",
+    "mtime": 1797972779.7766924,
+    "seen": 1797974659.5607927,
+    "ast_hash": "f75a16078b70373a93aadf047804e207",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Domain/Celulares/FotoCelular.cs": {
@@ -2778,15 +2778,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/auth/use-sesion.test.tsx": {
-    "mtime": 1797903147.475714,
-    "seen": 1797903964.8919616,
-    "ast_hash": "a5bcda72dc7ac23b651b2abd462f6d69",
+    "mtime": 1797972780.3561974,
+    "seen": 1797974659.5607927,
+    "ast_hash": "e6e286a08e060f03af427f76c035eafb",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/use-sesion.ts": {
-    "mtime": 1797903147.50384,
-    "seen": 1797903964.8919616,
-    "ast_hash": "7f6eb9fe33c07abd5f2403970bede8c0",
+    "mtime": 1797972780.3772075,
+    "seen": 1797974659.5607927,
+    "ast_hash": "e653d3b66f06e316f203c533e0bb0ed6",
     "semantic_hash": ""
   },
   "frontend/src/features/catalogo/encabezado-publico.test.tsx": {
@@ -4170,9 +4170,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/icono-modulo.tsx": {
-    "mtime": 1797679335.113179,
-    "seen": 1797689971.4204829,
-    "ast_hash": "80debd01954fd5ceb43dd98a3056f8b4",
+    "mtime": 1797972780.3116531,
+    "seen": 1797974659.5607927,
+    "ast_hash": "22a690834efcec2bc60f5793fef7b0a9",
     "semantic_hash": ""
   },
   "frontend/src/lib/api/reintentos.test.ts": {
@@ -4614,9 +4614,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/mostrador/api.ts": {
-    "mtime": 1797676613.118545,
-    "seen": 1797689971.421482,
-    "ast_hash": "7de77c94304da3e84541c02477b9e06d",
+    "mtime": 1797972780.4069912,
+    "seen": 1797974659.5607927,
+    "ast_hash": "24903619c6e60c6d7509e9776caf2a6e",
     "semantic_hash": ""
   },
   "frontend/src/features/mostrador/link-mostrador.tsx": {
@@ -4626,15 +4626,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/mostrador/mostrador-page.test.tsx": {
-    "mtime": 1797710501.4041593,
-    "seen": 1797712690.0908136,
-    "ast_hash": "9c28637536781bebfe3e94c3a03271ee",
+    "mtime": 1797972780.4614892,
+    "seen": 1797974659.5607927,
+    "ast_hash": "e5cb84ff829557878fd6da199f4420a8",
     "semantic_hash": ""
   },
   "frontend/src/features/mostrador/mostrador-page.tsx": {
-    "mtime": 1797710501.434517,
-    "seen": 1797712690.0908136,
-    "ast_hash": "b4af2e5f54cc32f598d86eb7dca0584c",
+    "mtime": 1797972780.5049837,
+    "seen": 1797974659.5607927,
+    "ast_hash": "c1300ccf7660b2e8fdc0a760070b4279",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/Controllers/ControlController.cs": {
@@ -4740,9 +4740,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/Controllers/FinanzasController.cs": {
-    "mtime": 1797679334.3185575,
-    "seen": 1797689971.4184816,
-    "ast_hash": "a13744718e2a528dad79d801ca5d44c0",
+    "mtime": 1797972779.4710803,
+    "seen": 1797974659.5587907,
+    "ast_hash": "5d85e85d07c643ec216e79ae57056ad0",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Api/Controllers/GastosYRetirosController.cs": {
@@ -4788,9 +4788,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Finanzas/Puertos/IResumenFinancieroRepositorio.cs": {
-    "mtime": 1797679334.3442657,
-    "seen": 1797689971.4195032,
-    "ast_hash": "9f4f4a0687553591808414d897728c1b",
+    "mtime": 1797972779.6038623,
+    "seen": 1797974659.5587907,
+    "ast_hash": "a70a6f01ce612481d134229bb70720ea",
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Application/Features/Finanzas/RegistradorDeMovimientosDeDinero.cs": {
@@ -4920,9 +4920,9 @@
     "semantic_hash": ""
   },
   "backend/src/PuntoIOS.Infrastructure/Persistence/ResumenFinancieroRepositorio.cs": {
-    "mtime": 1797947190.7433617,
-    "seen": 1797954931.1068273,
-    "ast_hash": "dde80177a53b952e898e08767906a8de",
+    "mtime": 1797972779.8220682,
+    "seen": 1797974659.5607927,
+    "ast_hash": "f78f05069aa90a0860cfeb8e79f126b5",
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.IntegrationTests/CajaYGastosEndpointTests.cs": {
@@ -5088,9 +5088,9 @@
     "semantic_hash": ""
   },
   "docs/ADR/0002-reglas-de-ganancia-y-flujo.md": {
-    "mtime": 1797947191.570397,
-    "seen": 1797954931.1068273,
-    "ast_hash": "1d719c805aa699c610eb364af3ba2224",
+    "mtime": 1797972779.9334557,
+    "seen": 1797974659.5607927,
+    "ast_hash": "7645d0309985773a63b0d3d5f49aeea5",
     "semantic_hash": ""
   },
   "docs/planes/F11-finanzas.md": {
@@ -5991,6 +5991,96 @@
     "mtime": 1797947193.5995438,
     "seen": 1797954931.1068273,
     "ast_hash": "d5d28baad5490693d8a039125fc09295",
+    "semantic_hash": ""
+  },
+  "backend/src/PuntoIOS.Application/Features/Finanzas/Ventas/VentasDelNegocio.cs": {
+    "mtime": 1797972779.7073352,
+    "seen": 1797974659.5587907,
+    "ast_hash": "0d20a420c3c80aaf5fd936bc8e7a42f0",
+    "semantic_hash": ""
+  },
+  "backend/tests/PuntoIOS.IntegrationTests/VentasDelNegocioEndpointTests.cs": {
+    "mtime": 1797972779.843463,
+    "seen": 1797974659.5607927,
+    "ast_hash": "5a798c2b9522e583296c297ab0c60ba2",
+    "semantic_hash": ""
+  },
+  "backend/tests/PuntoIOS.UnitTests/Finanzas/VentasDelNegocioTests.cs": {
+    "mtime": 1797972779.8737707,
+    "seen": 1797974659.5607927,
+    "ast_hash": "b6bbf08fab0bd5abc9f2d9e9f1cdec65",
+    "semantic_hash": ""
+  },
+  "frontend/src/app/ventas/page.tsx": {
+    "mtime": 1797972780.261544,
+    "seen": 1797974659.5607927,
+    "ast_hash": "7c3422867a6c95f06d43fa7a3e10b651",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/ventas/api.test.ts": {
+    "mtime": 1797972780.556955,
+    "seen": 1797974659.5607927,
+    "ast_hash": "166414351fbd8f59511e7177fd42f5da",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/ventas/api.ts": {
+    "mtime": 1797972780.5902379,
+    "seen": 1797974659.5607927,
+    "ast_hash": "f7ae8dd9dfc712ef5eb351bb8eb5ccf8",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/ventas/grafico-ventas.test.tsx": {
+    "mtime": 1797972780.606856,
+    "seen": 1797974659.5607927,
+    "ast_hash": "feea5fae169f0eb5c34bf912177a2a0d",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/ventas/grafico-ventas.tsx": {
+    "mtime": 1797972780.6431718,
+    "seen": 1797974659.5607927,
+    "ast_hash": "bb54988ee7d8801b516df33e2aab55f8",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/ventas/link-ventas.test.tsx": {
+    "mtime": 1797972780.6674602,
+    "seen": 1797974659.5607927,
+    "ast_hash": "152ef776f8372cb49c97a50e32403975",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/ventas/link-ventas.tsx": {
+    "mtime": 1797972780.6734776,
+    "seen": 1797974659.5607927,
+    "ast_hash": "038ed99001159d64f940d783de179a7f",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/ventas/monto-con-signo.tsx": {
+    "mtime": 1797972780.704965,
+    "seen": 1797974659.5607927,
+    "ast_hash": "8cbe63d0ddc60a182ce4cd44c620e07a",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/ventas/ventas-del-dia.tsx": {
+    "mtime": 1797972780.7382312,
+    "seen": 1797974659.5607927,
+    "ast_hash": "6a8eeb873302fc2765b2b3d04793a625",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/ventas/ventas-page.test.tsx": {
+    "mtime": 1797972780.7764628,
+    "seen": 1797974659.5607927,
+    "ast_hash": "8a35001f19e1d8b463434f728fc2756b",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/ventas/ventas-page.tsx": {
+    "mtime": 1797972780.8215468,
+    "seen": 1797974659.5607927,
+    "ast_hash": "c5410887beab1e7b4b80f0a142d7d456",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/plans/2026-12-22-seccion-ventas.md": {
+    "mtime": 1797972780.1403348,
+    "seen": 1797974659.5607927,
+    "ast_hash": "2b6189fb5b81bc2d5115f4514d9a6423",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

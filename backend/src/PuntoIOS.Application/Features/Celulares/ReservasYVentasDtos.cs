@@ -58,8 +58,8 @@ public sealed record ReservaDto(
 /// <summary>
 /// Venta de un celular (Fase 9). Montos en pesos. <c>Cliente</c>: null = consumidor final. <c>Saldo</c> = precio final −
 /// seña aplicada (lo cobrado al vender). <c>GarantiaVenceEn</c>: último día de garantía (null sin garantía).
-/// <c>CostoTotal</c> y <c>Ganancia</c>: copia del momento de la venta, solo con celulares.ver_costos (si no, null; también
-/// null si el costo de compra no estaba cargado). <c>Pedido</c>: el pedido de la tienda que lo vendió (se cobró en el
+/// <c>CostoTotal</c> y <c>Ganancia</c>: copia del momento de la venta o de cuando se recalculó, solo con celulares.ver_costos (si
+/// no, null; también null mientras la venta no tenga costo). <c>Pedido</c>: el pedido de la tienda que lo vendió (se cobró en el
 /// pedido), o null en una venta a mano.
 /// </summary>
 public sealed record VentaDto(

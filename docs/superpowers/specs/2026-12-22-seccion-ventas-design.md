@@ -49,3 +49,23 @@ Que el dueño vea en un solo lugar qué se vendió, en el local y por la web, y 
 - Componente de gráfico propio en SVG a partir de `grafico-serie-diaria.tsx` (sin dependencias nuevas), usable con teclado y
   lector de pantalla, con botones y lista equivalentes; tocable en celular; sin internet, solo aviso.
 - Paginación de la lista y límites del período.
+
+## Agregado: costo de un celular ya vendido y "Recalcular ganancia" (22 dic 2026)
+
+Pedido por el dueño. Hoy un celular vendido sin costo queda para siempre "Sin costo cargado".
+
+- **Cuándo:** solo si el celular está `vendido` y su venta no tiene costo (`CostoTotalSnapshot` null). Una venta que ya tiene
+  costo no se toca, y un archivado tampoco.
+- **Cargar:** con `celulares.gestionar` y `celulares.ver_costos` se pueden editar el costo de compra y los gastos, como antes de
+  vender. Eso no cambia todavía la venta.
+- **Recalcular ganancia:** botón en "Costos y ganancia" de la ficha. Muestra la cuenta (vendido − costo total = ganancia) y pide
+  confirmar, porque después queda fija. Copia el costo en la venta con la regla de `CostoDeVenta`.
+  `POST /api/v1/celulares/{id}/venta/recalcular-ganancia` con `{ costoTotal }` (el que vio la persona). 409 `sin_venta`,
+  `ganancia_ya_calculada`, `costo_sin_cargar` o `costo_cambio` (el costo ya no es el visto; no cambia nada).
+- **Efecto:** Ventas, Finanzas, la ficha y la lista de ventas usan el costo nuevo en el día en que se vendió. No escribe en el libro
+  de dinero ni toca la caja. También sirve para un iPhone vendido por un pedido web.
+- **Auditoría** en el celular: `ganancia_recalculada`, con usuario, costo total y ganancia; esos montos se ven solo con
+  `celulares.ver_costos`.
+- **Desde Ventas:** una venta sin costo por culpa de un celular ofrece "Cargar el costo del celular", que abre su ficha en esa
+  sección. `VentaDelDiaDto` suma `celularesSinCosto: [{ id, nombre }]` (vacío si no hay).
+- Los accesorios vendidos sin costo quedan afuera de este agregado.

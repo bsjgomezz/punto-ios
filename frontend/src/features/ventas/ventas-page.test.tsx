@@ -24,7 +24,7 @@ const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuer
 const TODOS = ["finanzas.ver", "pedidos.ver", "celulares.ver", "ventas_mostrador.registrar"];
 
 type VentaBase = Pick<VentaDelDia, "id" | "fuente" | "descripcion" | "fecha" | "monto" | "costo"> &
-  Partial<Pick<VentaDelDia, "numero" | "celularId">>;
+  Partial<Pick<VentaDelDia, "numero" | "celularId" | "celularesSinCosto">>;
 
 /** Ventas del local de prueba, ya en orden de hora. El 22/12 es "hoy" y no tuvo ventas. */
 const VENTAS: VentaBase[] = [
@@ -478,6 +478,35 @@ describe("VentasPage: cada venta", () => {
     await waitFor(() => expect(filasDia()).toHaveLength(3));
     for (const f of filasDia()) fireEvent.click(f);
     expect(within(listaDia()).queryAllByRole("link")).toHaveLength(0);
+  });
+
+  it("a la que le falta el costo de un celular ofrece cargarlo, solo con los dos permisos", async () => {
+    const pedido: VentaBase = {
+      ...VENTAS[3],
+      costo: null,
+      celularesSinCosto: [
+        { id: "cel1", nombre: "iPhone 13 128 GB Azul" },
+        { id: "cel2", nombre: "iPhone 11 64 GB Negro" },
+      ],
+    };
+    stubApi({ permisos: [...TODOS, "celulares.gestionar", "celulares.ver_costos"], ventas: [VENTAS[2], pedido] });
+    const { unmount } = render(<VentasPage />);
+    await cargada();
+    for (const f of filasDia()) fireEvent.click(f);
+    const enlaces = within(listaDia()).getAllByRole("link", { name: /^Cargar el costo/ });
+    expect(enlaces.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Cargar el costo del iPhone 13 128 GB Azul", "/celulares/cel1#costos"],
+      ["Cargar el costo del iPhone 11 64 GB Negro", "/celulares/cel2#costos"],
+    ]);
+    expect(listaDia()).toHaveTextContent("Cargalo en la ficha y tocá “Recalcular ganancia”.");
+    unmount();
+
+    stubApi({ permisos: [...TODOS, "celulares.gestionar"], ventas: [pedido] });
+    render(<VentasPage />);
+    await cargada();
+    fireEvent.click(filasDia()[0]);
+    expect(screen.queryByRole("link", { name: /^Cargar el costo/ })).not.toBeInTheDocument();
+    expect(listaDia()).not.toHaveTextContent("Recalcular");
   });
 });
 

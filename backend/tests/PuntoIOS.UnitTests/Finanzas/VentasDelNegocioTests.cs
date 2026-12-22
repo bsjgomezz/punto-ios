@@ -218,6 +218,22 @@ public class VentasDelNegocioTests
         Assert.Empty(lecturas.Pedidas);
     }
 
+    [Fact]
+    public void Una_venta_dice_que_celulares_no_tienen_costo()
+    {
+        var iphone = new CelularSinCosto(Guid.NewGuid(), "iPhone 13 128 GB Azul");
+        var web = Venta(Web, 850_000m, Hora(11), [600_000m, null]);
+
+        var dia = DelDia(
+            "todas",
+            Venta(Mostrador, 25_000m, Hora(10), [null]), // un accesorio sin costo no es culpa de un celular
+            web with { Detalle = web.Detalle! with { CelularesSinCosto = [iphone] } });
+
+        Assert.Empty(dia.Ventas[0].CelularesSinCosto);
+        Assert.True(dia.Ventas[0].CostoFaltante);
+        Assert.Equal([iphone], dia.Ventas[1].CelularesSinCosto);
+    }
+
     /// <summary>Registra qué se pidió leer; el resumen completo (reparaciones y libro) no se tiene que pedir nunca.</summary>
     private sealed class LecturasFalsas : IResumenFinancieroRepositorio
     {

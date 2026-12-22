@@ -4,6 +4,7 @@ import {
   diaConVentasAnterior,
   diaConVentasSiguiente,
   enlaceDeVenta,
+  enlacesDeCosto,
   horaDeVenta,
   leerMonto,
   obtenerVentasDelDia,
@@ -136,5 +137,30 @@ describe("enlaceDeVenta", () => {
     expect(enlaceDeVenta(venta({ fuente: "pedido_web" }), ["celulares.ver", "ventas_mostrador.registrar"])).toBeNull();
     expect(enlaceDeVenta(venta({ fuente: "venta_celular", celularId: "c9" }), ["pedidos.ver"])).toBeNull();
     expect(enlaceDeVenta(venta({ fuente: "venta_celular", celularId: null }), todos)).toBeNull();
+  });
+});
+
+describe("enlacesDeCosto", () => {
+  const puede = ["celulares.gestionar", "celulares.ver_costos"];
+  const [azul, negro] = [
+    { id: "c1", nombre: "iPhone 13 128 GB Azul" },
+    { id: "c2", nombre: "iPhone 11 64 GB Negro" },
+  ];
+
+  it("lleva a la sección de costos de la ficha, con un enlace por celular", () => {
+    expect(enlacesDeCosto(venta({ celularesSinCosto: [azul] }), puede)).toEqual([
+      { href: "/celulares/c1#costos", texto: "Cargar el costo del celular" },
+    ]);
+    expect(enlacesDeCosto(venta({ celularesSinCosto: [azul, negro] }), puede)).toEqual([
+      { href: "/celulares/c1#costos", texto: "Cargar el costo del iPhone 13 128 GB Azul" },
+      { href: "/celulares/c2#costos", texto: "Cargar el costo del iPhone 11 64 GB Negro" },
+    ]);
+  });
+
+  it("pide los dos permisos, y sin celulares sin costo no hay enlaces", () => {
+    for (const permiso of puede) expect(enlacesDeCosto(venta({ celularesSinCosto: [azul] }), [permiso])).toEqual([]);
+    expect(enlacesDeCosto(venta({ celularesSinCosto: [] }), puede)).toEqual([]);
+    // Una API anterior no manda la lista.
+    expect(enlacesDeCosto(venta({}), puede)).toEqual([]);
   });
 });

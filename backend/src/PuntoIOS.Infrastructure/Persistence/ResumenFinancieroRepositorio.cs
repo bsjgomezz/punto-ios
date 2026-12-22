@@ -127,7 +127,12 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
             false,
             [new LineaDeCosto(1, v.CostoTotalSnapshot)])
         {
-            Detalle = nombres is null ? null : new DetalleDeVenta(v.Id, null, nombres[v.CelularId], v.CelularId),
+            Detalle = nombres is null
+                ? null
+                : new DetalleDeVenta(v.Id, null, nombres[v.CelularId], v.CelularId)
+                {
+                    CelularesSinCosto = v.CostoTotalSnapshot is null ? [new CelularSinCosto(v.CelularId, nombres[v.CelularId])] : [],
+                },
         });
     }
 
@@ -189,25 +194,34 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
             .ToDictionaryAsync(m => m.OrigenId, m => m.Monto, ct);
         var celulares = (await db.VentasCelular.AsNoTracking()
                 .Where(v => v.PedidoId != null && ids.Contains(v.PedidoId.Value))
-                .Select(v => new { PedidoId = v.PedidoId!.Value, v.CostoTotalSnapshot })
+                .Select(v => new { PedidoId = v.PedidoId!.Value, v.CelularId, v.CostoTotalSnapshot })
                 .ToListAsync(ct))
-            .ToLookup(v => v.PedidoId, v => new LineaDeCosto(1, v.CostoTotalSnapshot));
+            .ToLookup(v => v.PedidoId);
         return entregados.Select(p => new VentaDelPeriodo(
             OrigenesDeMovimientoDeDinero.PedidoWeb,
             p.EntregadoEn!.Value,
             cobros.TryGetValue(p.Id, out var cobrado) ? cobrado : p.Total,
             false,
-            p.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario)).Concat(celulares[p.Id]).ToList())
+            p.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario))
+                .Concat(celulares[p.Id].Select(v => new LineaDeCosto(1, v.CostoTotalSnapshot)))
+                .ToList())
         {
             Detalle = conDetalle
                 ? new DetalleDeVenta(
                     p.Id,
                     p.Numero,
-                    DescripcionDeVenta.De(
-                        p.Celulares.Select(c => CelularEnVenta.NombreComercialDe(c.Marca, c.Modelo, c.Almacenamiento, c.Color)),
-                        p.Items.Select(i => (i.ProductoNombre, i.Cantidad))),
+                    DescripcionDeVenta.De(p.Celulares.Select(NombreDe), p.Items.Select(i => (i.ProductoNombre, i.Cantidad))),
                     null)
+                {
+                    CelularesSinCosto = p.Celulares
+                        .Where(c => celulares[p.Id].Any(v => v.CelularId == c.CelularId && v.CostoTotalSnapshot is null))
+                        .Select(c => new CelularSinCosto(c.CelularId, NombreDe(c)))
+                        .ToList(),
+                }
                 : null,
         });
     }
+
+    private static string NombreDe(CelularDePedido c) =>
+        CelularEnVenta.NombreComercialDe(c.Marca, c.Modelo, c.Almacenamiento, c.Color);
 }

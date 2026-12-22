@@ -52,6 +52,8 @@ export type VentaDelDia = {
   gananciaDespues: number;
   /** Solo en `venta_celular`. */
   celularId: string | null;
+  /** Los celulares de la venta a los que les falta el costo. Opcional: una API anterior no lo manda. */
+  celularesSinCosto?: { id: string; nombre: string }[];
 };
 
 /** `GET /finanzas/ventas/dia`. Las ventas vienen en orden de hora. */
@@ -118,6 +120,16 @@ export function enlaceDeVenta(v: VentaDelDia, permisos: string[]): { href: strin
     default:
       return null;
   }
+}
+
+/** Sección de costos de la ficha de cada celular sin costo; vacío si el rol no puede cargarlo. */
+export function enlacesDeCosto(v: VentaDelDia, permisos: string[]): { href: string; texto: string }[] {
+  if (!permisos.includes("celulares.gestionar") || !permisos.includes("celulares.ver_costos")) return [];
+  const celulares = v.celularesSinCosto ?? [];
+  return celulares.map(({ id, nombre }) => ({
+    href: `/celulares/${encodeURIComponent(id)}#costos`,
+    texto: celulares.length === 1 ? "Cargar el costo del celular" : `Cargar el costo del ${nombre}`,
+  }));
 }
 
 // ---------- Textos ----------

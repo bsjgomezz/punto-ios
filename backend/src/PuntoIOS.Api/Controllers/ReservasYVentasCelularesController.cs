@@ -35,9 +35,13 @@ public sealed record DecidirSenaRequest(string? Destino);
 public sealed record VenderCelularRequest(
     Guid? ClienteId, decimal? PrecioFinal, string? MetodoPagoSaldo, string? Garantia);
 
+/// <summary>El costo total que vio la persona al confirmar, en pesos: si ya es otro, no se recalcula.</summary>
+public sealed record RecalcularGananciaRequest(decimal? CostoTotal);
+
 /// <summary>
 /// Reservas con seña y ventas de celulares (Fase 9, S24–S26). Solo el personal reserva y vende (celulares.vender); ver
-/// reservas y ventas pide celulares.ver; los ajustes de reservas, celulares.vender y celulares.ver_costos. Las mutaciones
+/// reservas y ventas pide celulares.ver; los ajustes de reservas, celulares.vender y celulares.ver_costos; recalcular la
+/// ganancia de una venta, celulares.gestionar y celulares.ver_costos, como cargar los costos. Las mutaciones
 /// corren con el celular bloqueado: dos reservas o ventas simultáneas del mismo equipo nunca pasan las dos.
 /// </summary>
 [ApiController]
@@ -51,6 +55,7 @@ public sealed class ReservasYVentasCelularesController(
     DecidirSenaHandler decidirSena,
     ListarReservasHandler listarReservas,
     VenderCelularHandler vender,
+    RecalcularGananciaHandler recalcularGanancia,
     ListarVentasHandler listarVentas) : ControllerBase
 {
     [HttpGet("ajustes-reservas")]
@@ -120,6 +125,19 @@ public sealed class ReservasYVentasCelularesController(
         var resultado = await vender.HandleAsync(
             new VenderCelularCommand(id, request.ClienteId, request.PrecioFinal, request.MetodoPagoSaldo, request.Garantia), ct);
         return resultado.EsExitoso ? Created($"/api/v1/celulares/{id}", resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>
+    /// Copia el costo cargado después de vender en una venta que quedó sin costo, una sola vez (las dos políticas juntas), y
+    /// devuelve la ficha. 409 <c>sin_venta</c>, <c>ganancia_ya_calculada</c>, <c>costo_sin_cargar</c> o <c>costo_cambio</c>.
+    /// </summary>
+    [HttpPost("{id:guid}/venta/recalcular-ganancia")]
+    [Authorize(Policy = Permisos.CelularesGestionar)]
+    [Authorize(Policy = Permisos.CelularesVerCostos)]
+    public async Task<ActionResult<CelularDto>> RecalcularGanancia(Guid id, RecalcularGananciaRequest request, CancellationToken ct)
+    {
+        var resultado = await recalcularGanancia.HandleAsync(new RecalcularGananciaCommand(id, request.CostoTotal), ct);
+        return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 
     /// <summary>

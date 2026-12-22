@@ -57,7 +57,7 @@ export type Reserva = {
 /** Pedido de la tienda que reservó o compró el celular. */
 export type PedidoDelCelular = { id: string; numero: string };
 
-/** `costoTotal` y `ganancia` solo llegan con `celulares.ver_costos` (null si no había costo cargado al vender). */
+/** `costoTotal` y `ganancia` solo llegan con `celulares.ver_costos` (null mientras la venta no tenga costo). */
 export type Venta = {
   id: string;
   cliente: ClienteDeReserva | null;

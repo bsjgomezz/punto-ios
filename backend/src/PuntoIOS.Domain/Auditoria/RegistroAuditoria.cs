@@ -115,6 +115,11 @@ public static class AccionesAuditadas
     /// <summary>Se quitó (borró) un gasto de reacondicionamiento (cambios "concepto" y "monto" anteriores; sensible).</summary>
     public const string GastoEliminado = "gasto_eliminado";
 
+    /// <summary>
+    /// Se completó el costo de una venta de celular que no lo tenía (cambios "costo_total" y "ganancia" nuevos; sensible).
+    /// </summary>
+    public const string GananciaRecalculada = "ganancia_recalculada";
+
     /// <summary>La persona guardó su perfil de cliente (los cambios llevan solo los campos que cambiaron).</summary>
     public const string PerfilEditado = "perfil_editado";
 

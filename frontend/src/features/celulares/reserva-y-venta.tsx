@@ -17,6 +17,7 @@ import {
 import { linkDeWhatsApp } from "@/lib/whatsapp";
 import { montoEnRango, type Celular } from "./api";
 import { BuscadorDeCliente } from "./buscador-cliente";
+import { FilaDeGanancia } from "./costos-celular";
 import {
   LIMITES_RESERVA,
   calcularSaldo,
@@ -773,12 +774,22 @@ function ResumenDeVenta({
         <>
           <div>
             <dt>Costo total</dt>
-            <dd>{venta.costoTotal === null || venta.costoTotal === undefined ? "Sin costo cargado" : formatearMonto(venta.costoTotal)}</dd>
+            <dd>
+              {typeof venta.costoTotal === "number"
+                ? formatearMonto(venta.costoTotal)
+                : (celular.costos?.costoCompra ?? null) === null
+                  ? "Sin costo cargado"
+                  : "Falta recalcular la ganancia"}
+            </dd>
           </div>
-          <div>
-            <dt>Ganancia</dt>
-            <dd>{venta.ganancia === null || venta.ganancia === undefined ? "—" : formatearMonto(venta.ganancia)}</dd>
-          </div>
+          {typeof venta.ganancia === "number" ? (
+            <FilaDeGanancia ganancia={venta.ganancia} />
+          ) : (
+            <div>
+              <dt>Ganancia</dt>
+              <dd>—</dd>
+            </div>
+          )}
         </>
       )}
     </dl>

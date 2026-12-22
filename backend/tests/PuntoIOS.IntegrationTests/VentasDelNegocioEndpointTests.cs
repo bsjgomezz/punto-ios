@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using PuntoIOS.Api.Controllers;
 using PuntoIOS.Application.Features.Accesorios;
 using PuntoIOS.Application.Features.Finanzas.Gastos;
+using PuntoIOS.Application.Features.Finanzas.Puertos;
 using PuntoIOS.Application.Features.Finanzas.Resumen;
 using PuntoIOS.Application.Features.Finanzas.Ventas;
 using PuntoIOS.Application.Features.Mostrador;
@@ -39,6 +40,9 @@ public class VentasDelNegocioEndpointTests(PostgresFixture postgres) : IClassFix
         ["MiCuenta:EscriturasPorMinutoPorIp"] = "10000",
         ["Pedidos:PedidosPorMinutoPorIp"] = "10000",
     };
+
+    /// <summary>La misma lista en los dos lados: los registros comparan las listas por referencia.</summary>
+    private static readonly IReadOnlyList<CelularSinCosto> SinCelulares = [];
 
     private static string Texto(DateOnly dia) => dia.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -225,18 +229,19 @@ public class VentasDelNegocioEndpointTests(PostgresFixture postgres) : IClassFix
             [
                 new VentaDelDiaDto(
                     primera.Id, "mostrador", "locales", primera.Numero, "Funda transparente × 3", Hora(Dia, 10, 12),
-                    30_000m, 12_000m, 18_000m, false, 0m, 18_000m, null),
+                    30_000m, 12_000m, 18_000m, false, 0m, 18_000m, null, SinCelulares),
                 new VentaDelDiaDto(
                     sinCosto.Id, "mostrador", "locales", sinCosto.Numero, "Funda transparente, Templado sin costo × 2", Hora(Dia, 11, 0),
-                    30_000m, null, null, true, 18_000m, 18_000m, null),
+                    30_000m, null, null, true, 18_000m, 18_000m, null, SinCelulares),
                 new VentaDelDiaDto(
                     pedido.Id, "pedido_web", "web", pedido.Numero, "iPhone 13 128 GB Azul, Funda de silicona × 2", Hora(Dia, 16, 40),
-                    910_000m, 568_000.50m, 341_999.50m, false, 18_000m, 359_999.50m, null),
+                    910_000m, 568_000.50m, 341_999.50m, false, 18_000m, 359_999.50m, null, SinCelulares),
                 new VentaDelDiaDto(
                     ventaCelular, "venta_celular", "locales", null, "iPhone 13 128 GB Azul", Hora(Dia, 18, 5),
-                    880_000m, 600_000m, 280_000m, false, 359_999.50m, 639_999.50m, celular),
+                    880_000m, 600_000m, 280_000m, false, 359_999.50m, 639_999.50m, celular, SinCelulares),
             ],
-            dia.Ventas);
+            dia.Ventas.Select(v => v with { CelularesSinCosto = SinCelulares }));
+        Assert.All(dia.Ventas, v => Assert.Empty(v.CelularesSinCosto)); // a la que le falta el costo es por un accesorio
         Assert.Matches("^V-\\d{6}$", primera.Numero);
         Assert.Matches("^PED-\\d{6}$", pedido.Numero);
 
@@ -265,7 +270,7 @@ public class VentasDelNegocioEndpointTests(PostgresFixture postgres) : IClassFix
         Assert.Equal(["fecha", "canal", "vendido", "ganancia", "ventas"], Campos(jsonDia));
         Assert.All(jsonDia.GetProperty("ventas").EnumerateArray(), v => Assert.Equal(
             ["id", "fuente", "canal", "numero", "descripcion", "fecha", "monto", "costo", "ganancia", "costoFaltante", "gananciaAntes",
-             "gananciaDespues", "celularId"],
+             "gananciaDespues", "celularId", "celularesSinCosto"],
             Campos(v)));
         Assert.Equal(JsonValueKind.Null, jsonDia.GetProperty("ventas")[1].GetProperty("ganancia").ValueKind);
 

@@ -125,7 +125,7 @@ internal static class CelularValidacion
             "precio_obligatorio",
             $"Un celular en estado \"{NombreDeEstado(estado)}\" tiene que tener precio de venta: no se puede borrar.");
 
-    /// <summary>Vendido o archivado: el costo de compra y los gastos ya no se tocan.</summary>
+    /// <summary>Archivado, o vendido con costo en su venta: el costo de compra y los gastos ya no se tocan.</summary>
     public static Error CostosNoEditables(string estado) =>
         new(
             TipoError.Conflicto,

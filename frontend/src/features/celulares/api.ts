@@ -55,8 +55,9 @@ export type GastoReacondicionamiento = { id: string; concepto: string; monto: nu
 
 /**
  * Costos y rentabilidad estimada (en pesos). Solo llegan con el permiso `celulares.ver_costos`; los calcula el backend.
- * `gananciaEstimada` es null si falta el precio o el costo de compra; `margenSobreCosto` (en %, 1 decimal) también si el
- * costo total es 0. `editables`: si se pueden cambiar el costo y los gastos (todo menos vendido y archivado).
+ * `gananciaEstimada` usa el precio de venta o, de un vendido, el precio final de su venta; es null si falta el precio o el
+ * costo de compra. `margenSobreCosto` (en %, 1 decimal) también si el costo total es 0. `editables`: si se pueden cambiar el
+ * costo y los gastos (todo menos archivado y vendido, salvo que su venta todavía no tenga costo).
  */
 export type CostosCelular = {
   costoCompra: number | null;
@@ -211,6 +212,15 @@ export function agregarGastoDeCelular(token: string, id: string, gasto: { concep
 
 export function quitarGastoDeCelular(token: string, id: string, gastoId: string): Promise<void> {
   return apiDelete(`${ruta(id)}/gastos/${encodeURIComponent(gastoId)}`, token);
+}
+
+/**
+ * Copia el costo cargado después de vender en la venta que quedó sin costo, una sola vez. `costoTotal`: el que vio la persona.
+ * Pide `celulares.gestionar` y `celulares.ver_costos`. 409 `sin_venta`, `ganancia_ya_calculada`, `costo_sin_cargar` o
+ * `costo_cambio` (el costo ya es otro: no cambia nada).
+ */
+export function recalcularGanancia(token: string, id: string, costoTotal: number): Promise<Celular> {
+  return apiPost<Celular>(`${ruta(id)}/venta/recalcular-ganancia`, token, { costoTotal });
 }
 
 /** Monto válido para el backend: hasta 2 decimales y sin superar el tope (el signo lo controla quien llama). */

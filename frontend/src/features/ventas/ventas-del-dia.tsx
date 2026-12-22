@@ -5,6 +5,7 @@ import { useId, useState, type Ref } from "react";
 import { formatearMonto } from "@/features/reparaciones/api";
 import {
   enlaceDeVenta,
+  enlacesDeCosto,
   horaDeVenta,
   leerMonto,
   tituloDelDia,
@@ -173,6 +174,7 @@ function FilaDeVenta({ venta: v, canal, permisos }: { venta: VentaDelDia; canal:
   const id = useId();
   const [abierta, setAbierta] = useState(false);
   const enlace = enlaceDeVenta(v, permisos);
+  const enlacesCosto = enlacesDeCosto(v, permisos);
   const ganancia = v.costoFaltante ? null : v.ganancia;
 
   return (
@@ -234,7 +236,17 @@ function FilaDeVenta({ venta: v, canal, permisos }: { venta: VentaDelDia; canal:
             </dd>
           </div>
         </dl>
-        {ganancia === null && <p className="ven-cuenta-aviso">No suma a la ganancia porque no tiene costo cargado.</p>}
+        {ganancia === null && (
+          <p className="ven-cuenta-aviso">
+            No suma a la ganancia porque no tiene costo cargado.
+            {enlacesCosto.length > 0 && " Cargalo en la ficha y tocá “Recalcular ganancia”."}
+          </p>
+        )}
+        {enlacesCosto.map(({ href, texto }) => (
+          <Link key={href} href={href} className="btn ven-enlace">
+            {texto}
+          </Link>
+        ))}
         {enlace && (
           <Link href={enlace.href} className="btn btn-quiet ven-enlace">
             {enlace.texto}

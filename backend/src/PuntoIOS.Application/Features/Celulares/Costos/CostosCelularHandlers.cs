@@ -16,7 +16,8 @@ public sealed record AgregarGastoCommand(Guid CelularId, string? Concepto, decim
 /// <summary>
 /// Cambia el costo de compra del celular (solo quien gestiona celulares y además tiene celulares.ver_costos: lo exige la
 /// API). Es un caso de uso aparte de la edición de la ficha, así editar la ficha sin el permiso de costos nunca lo pisa.
-/// Vendido o archivado: 409 <c>costos_no_editables</c>. Queda en el historial (solo lo ve quien tiene el permiso). Corre con
+/// Archivado, o vendido con costo en su venta: 409 <c>costos_no_editables</c>. De un vendido sin costo se puede cargar, y eso
+/// todavía no cambia la venta (<see cref="Ventas.RecalcularGananciaHandler"/>). Queda en el historial (solo lo ve quien tiene el permiso). Corre con
 /// el celular bloqueado.
 /// </summary>
 public sealed class CambiarCostoCompraHandler(
@@ -37,7 +38,8 @@ public sealed class CambiarCostoCompraHandler(
             return Resultado<CostosCelularDto>.Falla(CelularValidacion.Inexistente());
         }
 
-        if (!celular.AdmiteCambiosDeCostos)
+        var venta = await FichaDeCelular.VentaDeAsync(celulares, celular, ct);
+        if (!celular.AdmiteCambiosDeCostosCon(venta))
         {
             return Resultado<CostosCelularDto>.Falla(CelularValidacion.CostosNoEditables(celular.Estado));
         }
@@ -47,7 +49,7 @@ public sealed class CambiarCostoCompraHandler(
             return Resultado<CostosCelularDto>.Falla(CelularValidacion.CostoInvalido());
         }
 
-        if (celular.CambiarCostoCompra(comando.CostoCompra) is { } cambio)
+        if (celular.CambiarCostoCompra(comando.CostoCompra, venta) is { } cambio)
         {
             auditoria.Agregar(RegistroAuditoria.Registrar(
                 local.LocalId,
@@ -60,7 +62,8 @@ public sealed class CambiarCostoCompraHandler(
             await celulares.GuardarCambiosAsync(ct);
         }
 
-        return Resultado<CostosCelularDto>.Ok(CostosCelularDto.Desde(celular, await celulares.ListarGastosAsync(celular.Id, ct)));
+        return Resultado<CostosCelularDto>.Ok(
+            CostosCelularDto.Desde(celular, await celulares.ListarGastosAsync(celular.Id, ct), venta));
     }
 }
 
@@ -86,7 +89,8 @@ public sealed class AgregarGastoHandler(
             return Resultado<CostosCelularDto>.Falla(CelularValidacion.Inexistente());
         }
 
-        if (!celular.AdmiteCambiosDeCostos)
+        var venta = await FichaDeCelular.VentaDeAsync(celulares, celular, ct);
+        if (!celular.AdmiteCambiosDeCostosCon(venta))
         {
             return Resultado<CostosCelularDto>.Falla(CelularValidacion.CostosNoEditables(celular.Estado));
         }
@@ -98,7 +102,7 @@ public sealed class AgregarGastoHandler(
 
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         var ahora = reloj.GetUtcNow();
-        var gasto = celular.RegistrarGasto(comando.Concepto!, comando.Monto!.Value, usuarioId, ahora);
+        var gasto = celular.RegistrarGasto(comando.Concepto!, comando.Monto!.Value, usuarioId, ahora, venta);
         celulares.AgregarGasto(gasto);
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId,
@@ -113,7 +117,8 @@ public sealed class AgregarGastoHandler(
             ]));
         await celulares.GuardarCambiosAsync(ct);
 
-        return Resultado<CostosCelularDto>.Ok(CostosCelularDto.Desde(celular, await celulares.ListarGastosAsync(celular.Id, ct)));
+        return Resultado<CostosCelularDto>.Ok(
+            CostosCelularDto.Desde(celular, await celulares.ListarGastosAsync(celular.Id, ct), venta));
     }
 }
 
@@ -145,7 +150,8 @@ public sealed class EliminarGastoHandler(
             return Resultado<bool>.Falla(CelularValidacion.GastoInexistente());
         }
 
-        if (!celular.AdmiteCambiosDeCostos)
+        var venta = await FichaDeCelular.VentaDeAsync(celulares, celular, ct);
+        if (!celular.AdmiteCambiosDeCostosCon(venta))
         {
             return Resultado<bool>.Falla(CelularValidacion.CostosNoEditables(celular.Estado));
         }

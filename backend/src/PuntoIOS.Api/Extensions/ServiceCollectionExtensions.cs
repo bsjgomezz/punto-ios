@@ -223,6 +223,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ListarReservasHandler>();
         services.AddScoped<VencerReservasHandler>();
         services.AddScoped<VenderCelularHandler>();
+        services.AddScoped<RecalcularGananciaHandler>();
         services.AddScoped<ListarVentasHandler>();
 
         // Accesorios (S23.9): productos, variantes, stock (con su aviso de stock bajo) y fotos.

@@ -50,7 +50,7 @@ public sealed class ObtenerCelularHandler(ICelularRepositorio celulares, ICurren
 }
 
 /// <summary>
-/// Historial del celular. Sin el permiso celulares.ver_costos, los registros de costo y gastos aparecen sin sus valores
+/// Historial del celular. Sin el permiso celulares.ver_costos, los registros de costo, gastos y ganancia aparecen sin sus valores
 /// (se ve que hubo un cambio, no los montos ni los conceptos).
 /// </summary>
 public sealed class HistorialCelularHandler(
@@ -65,6 +65,7 @@ public sealed class HistorialCelularHandler(
         AccionesAuditadas.CostoCompraCambiado,
         AccionesAuditadas.GastoAgregado,
         AccionesAuditadas.GastoEliminado,
+        AccionesAuditadas.GananciaRecalculada,
     ];
 
     public async Task<Resultado<PagedResult<RegistroHistorialDto>>> HandleAsync(Guid id, PageRequest pagina, CancellationToken ct)

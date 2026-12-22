@@ -269,10 +269,9 @@ describe("PlanCanje", () => {
     const titulo = await screen.findByRole("heading", { level: 2, name: "Recibimos tu solicitud CAN-000004" });
     await waitFor(() => expect(titulo).toHaveFocus());
     const exito = titulo.closest(".cat-aviso") as HTMLElement;
-    expect(exito).toHaveTextContent(
-      "Te vamos a mandar una oferta. La vas a ver en Mi cuenta, en Canjes, y te avisamos por WhatsApp.",
-    );
-    expect(within(exito).getByRole("link", { name: "Ver mis canjes" })).toHaveAttribute("href", "/mi-cuenta?pestana=canjes");
+    expect(exito).toHaveTextContent("Seguí tu canje desde Mis canjes");
+    expect(exito).toHaveTextContent("Ahí ves en qué estado está y la oferta que te mandemos");
+    expect(within(exito).getByRole("link", { name: "Ir a Mis canjes" })).toHaveAttribute("href", "/mi-cuenta?pestana=canjes");
     const whatsapp = within(exito).getByRole("link", { name: "Escribinos por WhatsApp" });
     expect(whatsapp).toHaveAttribute(
       "href",

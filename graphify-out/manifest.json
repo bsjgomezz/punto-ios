@@ -300,9 +300,9 @@
     "semantic_hash": ""
   },
   "frontend/e2e/acceso.spec.ts": {
-    "mtime": 1797894552.2759852,
-    "seen": 1797895142.4626663,
-    "ast_hash": "e535f79c6d3ba87988214d23e15d07c9",
+    "mtime": 1797914848.1424189,
+    "seen": 1797915028.8068361,
+    "ast_hash": "c01a2261a1cec00d108d9d514035a82c",
     "semantic_hash": ""
   },
   "frontend/src/app/ingresar/page.tsx": {
@@ -324,27 +324,27 @@
     "semantic_hash": ""
   },
   "frontend/src/features/auth/auth-errors.ts": {
-    "mtime": 1797728158.4703963,
-    "seen": 1797731164.9518414,
-    "ast_hash": "f08a78146d2038c98b9bd2108fd9a140",
+    "mtime": 1797914848.4427228,
+    "seen": 1797915028.8068361,
+    "ast_hash": "bfd5c5f5eedf17fd337aaab775b4de64",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/auth-provider.tsx": {
-    "mtime": 1797728158.5551627,
-    "seen": 1797731164.9518414,
-    "ast_hash": "fd4b746a73562801db8d278d2212db7d",
+    "mtime": 1797914848.6237772,
+    "seen": 1797915028.8068361,
+    "ast_hash": "d2d78a29195ae6b3cdb5e00de98c43ab",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/login-form.test.tsx": {
-    "mtime": 1797728158.6035943,
-    "seen": 1797731164.9518414,
-    "ast_hash": "b101b0ca6df48a4ce61727ddcf6a65c4",
+    "mtime": 1797914848.7542953,
+    "seen": 1797915028.8068361,
+    "ast_hash": "3cc4a5825b5d53eb1917670f447e52be",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/login-form.tsx": {
-    "mtime": 1797728158.6224718,
-    "seen": 1797731164.9518414,
-    "ast_hash": "609e2278cc21b9f063566ba63f698f56",
+    "mtime": 1797914848.8521006,
+    "seen": 1797915028.8068361,
+    "ast_hash": "671da61f827095b28c0aa23be57919b6",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/require-auth.test.tsx": {
@@ -366,9 +366,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/firebase/client.ts": {
-    "mtime": 1797728158.7062998,
-    "seen": 1797731164.9518414,
-    "ast_hash": "95ffcc9817bb0ded24d25b87b03f7ac6",
+    "mtime": 1797914848.876985,
+    "seen": 1797915028.8068361,
+    "ast_hash": "8a1d4cd42f24797caeb19f256ca43ce7",
     "semantic_hash": ""
   },
   "frontend/src/features/auth/remembered-email.ts": {
@@ -5214,9 +5214,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/auth/auth-provider.test.tsx": {
-    "mtime": 1797728158.5125346,
-    "seen": 1797731164.9518414,
-    "ast_hash": "abcd0fd614716048599469aed5c3a4af",
+    "mtime": 1797914848.5499096,
+    "seen": 1797915028.8068361,
+    "ast_hash": "020262185f9b04592b654e38fa050fcc",
     "semantic_hash": ""
   },
   "frontend/src/features/pwa/app.ts": {

@@ -36,6 +36,54 @@
   outline-offset: 6px;
 }
 
+/* Solicitud recibida: lo que más se tiene que ver es dónde seguirla. */
+.cj-exito {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cj-destino {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 1.25rem clamp(0.9rem, 4vw, 1.25rem);
+  border: 2px solid var(--violet);
+  border-radius: 0.9rem;
+  background: rgb(124 77 255 / 0.16);
+}
+
+.cat-aviso .cj-destino p {
+  color: var(--text);
+}
+
+.cat-aviso .cj-destino .cj-destino-titulo {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* Los dos botones, del mismo tamaño: uno al lado del otro o, en el celular, uno debajo del otro. */
+.cj-destino .cj-acciones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: stretch;
+  margin-top: 0.6rem;
+}
+
+.cj-destino .cj-acciones > * {
+  justify-content: center;
+  width: 100%;
+  min-height: 3.5rem;
+  padding-inline: 0.5rem;
+  border-radius: 999px;
+  font-size: clamp(0.95rem, 4.4vw, 1.1rem);
+}
+
+.cj-destino .cj-acciones svg {
+  flex-shrink: 0;
+}
+
 .cj-acciones {
   display: flex;
   flex-wrap: wrap;

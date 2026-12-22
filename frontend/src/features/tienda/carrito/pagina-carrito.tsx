@@ -1,19 +1,36 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { BotonWhatsApp } from "@/features/catalogo/boton-whatsapp";
 import { formatearPrecio } from "@/features/catalogo/equipo";
 import { mensajeDeErrorDelPortal } from "@/features/portal/api";
+import { formatearMonto } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
 import { linkDeWhatsApp } from "@/lib/whatsapp";
 import { urlDeFotoDeAccesorio } from "../api";
-import { codigoDelError, crearPedido, type CarritoDto, type ItemCarritoDto, type PedidoDto } from "./api";
+import {
+  codigoDelError,
+  crearPedido,
+  obtenerMiPedido,
+  obtenerOpcionesDePago,
+  type CarritoDto,
+  type FormaDePago,
+  type ItemCarritoDto,
+  type OpcionesDePago,
+  type PedidoDto,
+} from "./api";
 import { useCarrito } from "./carrito-provider";
+import { horasDeReserva, necesitaWhatsApp, OPCIONES_POR_DEFECTO, textoDeHoras } from "./pago";
+import { PagoPorTransferencia } from "./pago-por-transferencia";
 
 export const RUTA_INGRESAR_DESDE_CARRITO = `/ingresar?volver=${encodeURIComponent("/tienda/carrito")}`;
 export const RUTA_MIS_COMPRAS = "/mi-cuenta?pestana=compras";
 export const RUTA_MIS_DATOS = "/mi-cuenta?pestana=datos";
+
+/** El pedido por pagar queda en la dirección: al recargar o volver de la app del banco siguen los datos para transferir. */
+const rutaDelPedido = (id: string) => `/tienda/carrito?pedido=${encodeURIComponent(id)}`;
 
 export const DIRECCION = { min: 5, max: 200 } as const;
 export const NOTA_MAX = 500;
@@ -40,21 +57,61 @@ function textoDelProblema(item: ItemCarritoDto): string | null {
   return null;
 }
 
-/** Página `/tienda/carrito`: productos, total, hacer el pedido y la confirmación. */
+/** Página `/tienda/carrito`: productos, total, hacer el pedido, la confirmación y el pago (`?pedido=`, en un Suspense). */
 export function PaginaCarrito() {
-  const carrito = useCarrito();
+  return (
+    <Suspense
+      fallback={
+        <>
+          <h1 className="car-titulo">Tu carrito</h1>
+          <CargandoCarrito />
+        </>
+      }
+    >
+      <CarritoOPedido />
+    </Suspense>
+  );
+}
+
+function CargandoCarrito() {
+  return (
+    <p className="cat-aviso" role="status">
+      Cargando tu carrito…
+    </p>
+  );
+}
+
+function CarritoOPedido() {
+  const idEnLaDireccion = useSearchParams().get("pedido");
+  const [idAnterior, setIdAnterior] = useState(idEnLaDireccion);
   const [pedido, setPedido] = useState<PedidoDto | null>(null);
+  const [recienHecho, setRecienHecho] = useState(false);
 
-  if (pedido) return <ConfirmacionDePedido pedido={pedido} />;
+  // Se tocó el carrito del encabezado (o Atrás): el pedido salió de la dirección y se vuelve a ver el carrito.
+  if (idEnLaDireccion !== idAnterior) {
+    setIdAnterior(idEnLaDireccion);
+    if (!idEnLaDireccion) setPedido(null);
+  }
 
+  function alCrear(creado: PedidoDto) {
+    setRecienHecho(true);
+    setPedido(creado);
+    if (creado.formaDePago === "transferencia") window.history.replaceState(null, "", rutaDelPedido(creado.id));
+  }
+
+  if (pedido && (!idEnLaDireccion || idEnLaDireccion === pedido.id)) {
+    return <ConfirmacionDePedido pedido={pedido} enfocar={recienHecho} onPedido={setPedido} />;
+  }
+  if (idEnLaDireccion) return <PedidoGuardado key={idEnLaDireccion} id={idEnLaDireccion} onPedido={setPedido} />;
+  return <Carrito onCreado={alCrear} />;
+}
+
+function Carrito({ onCreado }: { onCreado: (pedido: PedidoDto) => void }) {
+  const carrito = useCarrito();
   const { detalle } = carrito;
   let cuerpo: ReactNode;
   if (detalle.tipo === "cargando") {
-    cuerpo = (
-      <p className="cat-aviso" role="status">
-        Cargando tu carrito…
-      </p>
-    );
+    cuerpo = <CargandoCarrito />;
   } else if (detalle.tipo === "error") {
     cuerpo = (
       <div className="cat-aviso" role="alert">
@@ -85,7 +142,7 @@ export function PaginaCarrito() {
             <span>Total</span>
             <strong aria-live="polite">{formatearPrecio(detalle.carrito.total)}</strong>
           </p>
-          <HacerPedido carrito={detalle.carrito} actualizando={detalle.actualizando} onCreado={setPedido} />
+          <HacerPedido carrito={detalle.carrito} actualizando={detalle.actualizando} onCreado={onCreado} />
         </aside>
       </div>
     );
@@ -314,14 +371,35 @@ function FormularioDePedido({
   const [errorDireccion, setErrorDireccion] = useState<string | null>(null);
   const [error, setError] = useState<ErrorDelPedido | null>(null);
   const [enviando, setEnviando] = useState(false);
+  /** null mientras se cargan: sin saber cómo se puede pagar no se confirma. */
+  const [opciones, setOpciones] = useState<OpcionesDePago | null>(null);
+  const [versionOpciones, setVersionOpciones] = useState(0);
+  const [pagoElegido, setPagoElegido] = useState<FormaDePago>("transferencia");
+  const formaDePago: FormaDePago = opciones?.transferenciaDisponible ? pagoElegido : "whatsapp";
   const idDireccion = useId();
   const idNota = useId();
   const idErrorDireccion = useId();
   const hayBloqueantes = carrito.items.some(bloquea);
 
+  // Si no se pueden leer, el pedido se hace igual y se coordina por WhatsApp.
+  useEffect(() => {
+    const control = new AbortController();
+    obtenerToken()
+      .then((token) => obtenerOpcionesDePago(token, control.signal))
+      .then(
+        (leidas) => {
+          if (!control.signal.aborted) setOpciones(leidas);
+        },
+        () => {
+          if (!control.signal.aborted) setOpciones(OPCIONES_POR_DEFECTO);
+        },
+      );
+    return () => control.abort();
+  }, [obtenerToken, versionOpciones]);
+
   async function confirmar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    if (enviando || actualizando || hayBloqueantes) return;
+    if (enviando || actualizando || hayBloqueantes || !opciones) return;
     const direccionLimpia = direccion.trim();
     if (entrega === "envio" && (direccionLimpia.length < DIRECCION.min || direccionLimpia.length > DIRECCION.max)) {
       setErrorDireccion(`Escribí la dirección de envío (entre ${DIRECCION.min} y ${DIRECCION.max} caracteres).`);
@@ -340,6 +418,7 @@ function FormularioDePedido({
         direccion: entrega === "envio" ? direccionLimpia : null,
         nota: nota.trim() || null,
         totalVisto: carrito.total,
+        formaDePago,
       });
       vaciarTrasPedido();
       onCreado(pedido);
@@ -347,6 +426,12 @@ function FormularioDePedido({
       const problema = errorDelPedido(e);
       setError(problema);
       setEnviando(false);
+      if (codigoDelError(e) === "transferencia_no_disponible") {
+        // El local quitó sus datos mientras tanto: queda WhatsApp y se vuelven a leer las opciones.
+        setPagoElegido("whatsapp");
+        setOpciones({ ...opciones, transferenciaDisponible: false });
+        setVersionOpciones((n) => n + 1);
+      }
       if (problema.recargar) await recargar();
     }
   }
@@ -413,9 +498,49 @@ function FormularioDePedido({
         />
       </div>
 
-      <p className="car-nota">
-        No se paga ahora: te escribimos para coordinar el pago y la entrega. Reservamos el stock 48 horas.
-      </p>
+      {opciones?.transferenciaDisponible && (
+        <fieldset className="car-entrega">
+          <legend>Pago</legend>
+          <label className="car-opcion">
+            <input
+              type="radio"
+              name="pago"
+              value="transferencia"
+              checked={formaDePago === "transferencia"}
+              onChange={() => setPagoElegido("transferencia")}
+            />
+            <span>
+              Pagar por transferencia
+              <span className="car-opcion-nota">Te mostramos los datos para transferir y subís el comprobante.</span>
+            </span>
+          </label>
+          <label className="car-opcion">
+            <input
+              type="radio"
+              name="pago"
+              value="whatsapp"
+              checked={formaDePago === "whatsapp"}
+              onChange={() => setPagoElegido("whatsapp")}
+            />
+            <span>
+              Coordinar por WhatsApp
+              <span className="car-opcion-nota">Te escribimos para coordinar el pago y la entrega.</span>
+            </span>
+          </label>
+        </fieldset>
+      )}
+
+      {opciones ? (
+        <p className="car-nota">
+          {formaDePago === "transferencia"
+            ? `Reservamos el stock ${textoDeHoras(opciones.horasDeReserva)}: si no subís el comprobante antes, el pedido se cancela.`
+            : `No se paga ahora: te escribimos para coordinar el pago y la entrega. Reservamos el stock ${textoDeHoras(opciones.horasDeReserva)}.`}
+        </p>
+      ) : (
+        <p className="car-nota" role="status">
+          Cargando las formas de pago…
+        </p>
+      )}
 
       {hayBloqueantes && (
         <p className="car-nota car-nota-destacada">Quitá los productos que no están disponibles para seguir.</p>
@@ -432,47 +557,137 @@ function FormularioDePedido({
         </div>
       )}
 
-      <button type="submit" className="btn car-confirmar" disabled={enviando || actualizando || hayBloqueantes}>
-        {enviando ? "Confirmando…" : "Confirmar pedido"}
+      <button
+        type="submit"
+        className="btn car-confirmar"
+        disabled={enviando || actualizando || hayBloqueantes || !opciones}
+      >
+        {enviando ? "Confirmando…" : opciones ? "Confirmar pedido" : "Cargando…"}
       </button>
     </form>
   );
 }
 
-// ---------- Confirmación ----------
+// ---------- Confirmación y pago ----------
 
-function ConfirmacionDePedido({ pedido }: { pedido: PedidoDto }) {
-  const titulo = useRef<HTMLHeadingElement>(null);
-  const whatsapp = linkDeWhatsApp(mensajeDelPedido(pedido.numero));
+/** El pedido de `?pedido=`: se vuelve a leer de la cuenta (se recargó la página o se volvió a entrar). */
+function PedidoGuardado({ id, onPedido }: { id: string; onPedido: (pedido: PedidoDto) => void }) {
+  const { sesion, recargarSesion, obtenerToken } = useCarrito();
+  const [estado, setEstado] = useState<"cargando" | "error" | "inexistente">("cargando");
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
-    titulo.current?.focus();
-  }, []);
+    if (sesion !== "cliente") return;
+    const control = new AbortController();
+    obtenerToken()
+      .then((token) => obtenerMiPedido(token, id, control.signal))
+      .then(
+        (pedido) => {
+          if (!control.signal.aborted) onPedido(pedido);
+        },
+        (e: unknown) => {
+          if (!control.signal.aborted) setEstado(e instanceof ApiError && e.status === 404 ? "inexistente" : "error");
+        },
+      );
+    return () => control.abort();
+  }, [sesion, obtenerToken, id, intento, onPedido]);
+
+  if (sesion === "sin-sesion") {
+    return (
+      <div className="cat-aviso">
+        <p>Para ver tu pedido ingresá a tu cuenta.</p>
+        <Link href={`/ingresar?volver=${encodeURIComponent(rutaDelPedido(id))}`} className="btn cj-boton">
+          Ingresar
+        </Link>
+      </div>
+    );
+  }
+  if (sesion === "personal" || estado === "inexistente") {
+    return (
+      <div className="cat-aviso">
+        <p role="alert">No encontramos ese pedido.</p>
+        <Link href={RUTA_MIS_COMPRAS} className="btn cj-boton">
+          Ver mis compras
+        </Link>
+      </div>
+    );
+  }
+  if (sesion === "error" || estado === "error") {
+    return (
+      <div className="cat-aviso" role="alert">
+        <p>No pudimos cargar tu pedido. Verificá tu conexión e intentá de nuevo.</p>
+        <button
+          type="button"
+          className="btn cj-boton"
+          onClick={() => {
+            if (sesion === "error") return recargarSesion();
+            setEstado("cargando");
+            setIntento((n) => n + 1);
+          }}
+        >
+          Reintentar
+        </button>
+      </div>
+    );
+  }
+  return (
+    <p className="cat-aviso" role="status">
+      Cargando tu pedido…
+    </p>
+  );
+}
+
+function ConfirmacionDePedido({
+  pedido,
+  enfocar,
+  onPedido,
+}: {
+  pedido: PedidoDto;
+  /** Recién hecho: el foco va al título. Al volver a entrar no se mueve. */
+  enfocar: boolean;
+  onPedido: (pedido: PedidoDto) => void;
+}) {
+  const { obtenerToken } = useCarrito();
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const porTransferencia = pedido.formaDePago === "transferencia";
+  // La pantalla de pago ya ofrece WhatsApp cuando no se puede transferir: no se repite abajo.
+  const whatsapp =
+    porTransferencia && necesitaWhatsApp(pedido) ? null : linkDeWhatsApp(mensajeDelPedido(pedido.numero));
+
+  useEffect(() => {
+    if (enfocar) titulo.current?.focus();
+  }, [enfocar]);
 
   return (
     <section className="cat-aviso car-confirmacion" aria-labelledby="car-titulo-confirmacion">
       <h1 id="car-titulo-confirmacion" ref={titulo} tabIndex={-1} className="cat-aviso-titulo car-confirmacion-titulo">
-        Recibimos tu pedido {pedido.numero}
+        {pedido.estado === "cancelado" ? "Pedido" : "Recibimos tu pedido"} {pedido.numero}
       </h1>
       <p className="car-confirmacion-total">
-        Total <strong>{formatearPrecio(pedido.total)}</strong>
+        Total <strong>{porTransferencia ? formatearMonto(pedido.total) : formatearPrecio(pedido.total)}</strong>
       </p>
-      <div className="car-confirmacion-pasos">
-        <h2 className="car-confirmacion-subtitulo">Qué sigue</h2>
-        <p>
-          Te escribimos por WhatsApp para coordinar el pago y la entrega
-          {pedido.entrega === "envio" ? ", y el costo del envío" : ""}. Reservamos el stock 48 horas.
-        </p>
-      </div>
+      {porTransferencia ? (
+        <PagoPorTransferencia pedido={pedido} obtenerToken={obtenerToken} onPedido={onPedido} />
+      ) : (
+        <div className="car-confirmacion-pasos">
+          <h2 className="car-confirmacion-subtitulo">Qué sigue</h2>
+          <p>
+            Te escribimos por WhatsApp para coordinar el pago y la entrega
+            {pedido.entrega === "envio" ? ", y el costo del envío" : ""}. Reservamos el stock{" "}
+            {textoDeHoras(horasDeReserva(pedido))}.
+          </p>
+        </div>
+      )}
       <div className="car-confirmacion-acciones">
         {whatsapp && (
           <BotonWhatsApp
             href={whatsapp}
             texto="Escribinos por WhatsApp"
             etiqueta={`Escribinos por WhatsApp por el pedido ${pedido.numero}`}
+            grande
           />
         )}
-        <Link href={RUTA_MIS_COMPRAS} className="btn btn-quiet">
+        <Link href={RUTA_MIS_COMPRAS} className="btn btn-quiet cj-boton">
           Ver mis compras
         </Link>
       </div>

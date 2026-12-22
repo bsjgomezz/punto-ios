@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
@@ -26,6 +26,8 @@ const pendiente = {
   creadoEn: horasDesdeAhora(-10),
   venceEn: horasDesdeAhora(5.5),
   cliente: { nombre: "Ana Pérez", telefono: "3498 123456" },
+  formaDePago: "whatsapp",
+  estadoDePago: "sin_pagar",
 };
 const vencido = { ...pendiente, id: "o2", numero: "PED-000013", venceEn: horasDesdeAhora(-1), cliente: { nombre: "Beto", telefono: "1" } };
 const preparado = { ...pendiente, id: "o3", numero: "PED-000014", estado: "preparado", cantidadDeUnidades: 1, cliente: { nombre: "Caro", telefono: "2" } };
@@ -106,6 +108,83 @@ describe("PedidosPage", () => {
     fireEvent.change(screen.getByLabelText("Estado"), { target: { value: "" } });
     await waitFor(() => expect(consultas(fetchMock)).toHaveLength(3));
     expect(consultas(fetchMock)[2]).toEqual({ page: "1" });
+  });
+
+  it('el filtro "Pagos para revisar" manda pago=informado y con Todos no manda pago', async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi(() => json(pagina([])));
+
+    render(<PedidosPage />);
+    await screen.findByText("No hay pedidos para mostrar.");
+
+    const filtro = screen.getByLabelText("Pago") as HTMLSelectElement;
+    expect(filtro).toHaveValue("");
+    expect(Array.from(filtro.options).map((o) => o.text)).toEqual([
+      "Todos",
+      "Pagos para revisar",
+      "Sin pagar",
+      "Pagados",
+      "A devolver",
+    ]);
+
+    fireEvent.change(filtro, { target: { value: "informado" } });
+    await waitFor(() => expect(consultas(fetchMock)).toHaveLength(2));
+    expect(consultas(fetchMock)[1]).toEqual({ estado: "activos", pago: "informado", page: "1" });
+
+    fireEvent.change(filtro, { target: { value: "" } });
+    await waitFor(() => expect(consultas(fetchMock)).toHaveLength(3));
+    expect(consultas(fetchMock)[2]).toEqual({ estado: "activos", page: "1" });
+  });
+
+  it('"A devolver" pasa el estado a Todos: esos pedidos siempre están cancelados', async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi(() => json(pagina([])));
+
+    render(<PedidosPage />);
+    await screen.findByText("No hay pedidos para mostrar.");
+
+    fireEvent.change(screen.getByLabelText("Pago"), { target: { value: "a_devolver" } });
+    await waitFor(() => expect(consultas(fetchMock)).toHaveLength(2));
+    expect(consultas(fetchMock)[1]).toEqual({ pago: "a_devolver", page: "1" });
+    expect(screen.getByLabelText("Estado")).toHaveValue("");
+  });
+
+  it("la fila muestra el chip del pago, y nunca uno de sin pagar", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const informado = { ...pendiente, id: "o4", numero: "PED-000015", formaDePago: "transferencia", estadoDePago: "informado" };
+    const aDevolver = { ...informado, id: "o5", numero: "PED-000016", estado: "cancelado", estadoDePago: "a_devolver" };
+    // Entregado antes de que se guardara el pago: se cobró aunque figure sin pagar.
+    const entregado = { ...pendiente, id: "o6", numero: "PED-000017", estado: "entregado" };
+    stubApi(() => json(pagina([pendiente, informado, aDevolver, entregado])));
+
+    render(<PedidosPage />);
+
+    const chip = within(await screen.findByRole("link", { name: /PED-000015/ })).getByText("Pago informado");
+    expect(chip).toHaveClass("estado-chip", "pago-estado");
+    expect(chip).toHaveAttribute("data-estado", "informado");
+    expect(within(screen.getByRole("link", { name: /PED-000016/ })).getByText("A devolver")).toHaveAttribute(
+      "data-estado",
+      "a_devolver",
+    );
+    for (const numero of [/PED-000012/, /PED-000017/]) {
+      const fila = screen.getByRole("link", { name: numero });
+      expect(fila.querySelector(".pago-estado")).toBeNull();
+      expect(fila).not.toHaveTextContent("Sin pagar");
+    }
+  });
+
+  it("un pendiente con el pago informado o pagado no dice que vence", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const informado = { ...vencido, id: "o4", numero: "PED-000015", estadoDePago: "informado" };
+    const pagado = { ...pendiente, id: "o5", numero: "PED-000016", estadoDePago: "pagado" };
+    const rechazado = { ...pendiente, id: "o6", numero: "PED-000017", estadoDePago: "rechazado" };
+    stubApi(() => json(pagina([informado, pagado, rechazado])));
+
+    render(<PedidosPage />);
+
+    expect(await screen.findByRole("link", { name: /PED-000015/ })).not.toHaveTextContent(/venc/);
+    expect(screen.getByRole("link", { name: /PED-000016/ })).not.toHaveTextContent(/vence/);
+    expect(screen.getByRole("link", { name: /PED-000017/ })).toHaveTextContent("vence en 5 h");
   });
 
   it("busca por número, nombre o teléfono y quita el filtro", async () => {

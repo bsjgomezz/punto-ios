@@ -32,6 +32,9 @@ public static class TiposDeNotificacion
     /// <summary>Un cliente hizo un pedido en la tienda (S23.10).</summary>
     public const string PedidoTienda = "pedido_tienda";
 
+    /// <summary>El cliente subió el comprobante de una transferencia: hay que confirmarlo o rechazarlo.</summary>
+    public const string PagoInformado = "pago_informado";
+
     /// <summary>Venció la reserva de un celular (Fase 9): hay que decidir qué hacer con la seña.</summary>
     public const string ReservaVencida = "reserva_vencida";
 
@@ -44,7 +47,7 @@ public static class TiposDeNotificacion
     public static readonly IReadOnlySet<string> Todos = new HashSet<string>(StringComparer.Ordinal)
     {
         PresupuestoRespondidoPortal, PresupuestoCreado, EstadoCambiado, EquipoRecibido, PedidoWeb, PlazoVencido, StockBajo,
-        PedidoTienda, ReservaVencida, RepuestoFaltante, CanjeNuevo, CanjeRespondido,
+        PedidoTienda, ReservaVencida, RepuestoFaltante, CanjeNuevo, CanjeRespondido, PagoInformado,
     };
 }
 

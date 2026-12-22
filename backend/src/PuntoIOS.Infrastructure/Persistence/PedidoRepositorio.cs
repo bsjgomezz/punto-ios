@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Pedidos.Puertos;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Pedidos;
 using PuntoIOS.Infrastructure.Persistence.Configurations;
 
@@ -67,6 +68,9 @@ internal sealed class PedidoRepositorio(PuntoIosDbContext db) : IPedidoRepositor
         db.Database.SqlQueryRaw<long>(
             $"SELECT nextval('{PedidoDeTiendaConfiguration.SecuenciaNumero}') AS \"Value\"").SingleAsync(ct);
 
+    public Task<Local?> ObtenerLocalAsync(Guid localId, CancellationToken ct) =>
+        db.Locales.FirstOrDefaultAsync(l => l.Id == localId, ct);
+
     public void Agregar(PedidoDeTienda pedido) => db.PedidosTienda.Add(pedido);
 
     public void AgregarMovimiento(MovimientoDeStock movimiento) => db.MovimientosStock.Add(movimiento);
@@ -105,6 +109,12 @@ internal sealed class PedidoRepositorio(PuntoIosDbContext db) : IPedidoRepositor
             consulta = consulta.Where(p => lista.Contains(p.Estado));
         }
 
+        if (filtro.EstadosDePago is { } estadosDePago)
+        {
+            var lista = estadosDePago.ToList();
+            consulta = consulta.Where(p => lista.Contains(p.EstadoDePago));
+        }
+
         // Cada palabra tiene que aparecer en el texto de búsqueda (número, nombre y teléfono, ya en minúsculas y sin tildes).
         foreach (var palabra in (filtro.Texto ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
@@ -130,7 +140,8 @@ internal sealed class PedidoRepositorio(PuntoIosDbContext db) : IPedidoRepositor
 
     public async Task<IReadOnlyList<Guid>> ListarVencidosAsync(DateTimeOffset ahora, int maximo, CancellationToken ct) =>
         await db.PedidosTienda.AsNoTracking()
-            .Where(p => p.Estado == EstadosDePedido.Pendiente && p.VenceEn <= ahora)
+            .Where(p => p.Estado == EstadosDePedido.Pendiente && p.VenceEn <= ahora
+                && (p.EstadoDePago == EstadosDePago.SinPagar || p.EstadoDePago == EstadosDePago.Rechazado))
             .OrderBy(p => p.VenceEn).ThenBy(p => p.Id)
             .Take(maximo)
             .Select(p => p.Id)

@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { API_BASE_URL } from "@/lib/api/config";
 import type { PedidoDto, PedidoResumenDto } from "@/features/tienda/carrito/api";
-import { descripcionDeEstado, PestanaCompras } from "./pestana-compras";
+import { comprobanteDeEjemplo, datosDeEjemplo } from "@/features/tienda/carrito/ejemplos-carrito.test-utils";
+import { descripcionDeEstado, PestanaCompras, textoDeEstadoDePago } from "./pestana-compras";
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
 
@@ -27,6 +28,8 @@ const resumen = (cambios: Partial<PedidoResumenDto> = {}): PedidoResumenDto => (
   cantidadDeUnidades: 2,
   creadoEn: "2026-12-05T15:00:00Z",
   venceEn: "2026-12-07T15:00:00Z",
+  formaDePago: "whatsapp",
+  estadoDePago: "sin_pagar",
   ...cambios,
 });
 
@@ -50,6 +53,11 @@ const pedido = (cambios: Partial<PedidoDto> = {}): PedidoDto => ({
   canceladoEn: null,
   canceladoPor: null,
   motivoCancelacion: null,
+  medioDePago: null,
+  pagadoEn: null,
+  devueltoEn: null,
+  comprobantes: [],
+  datosParaTransferir: null,
   ...cambios,
 });
 
@@ -194,8 +202,203 @@ describe("PestanaCompras", () => {
   });
 });
 
+/** Abre el detalle de `detalle`; el servidor responde el mismo pedido salvo que se pasen otras rutas. */
+async function abrir(detalle: PedidoDto, rutas: Record<string, Manejador> = {}) {
+  const fetchMock = stubServidor({
+    "GET /api/v1/mi-cuenta/pedidos?page=1": () =>
+      pagina([resumen({ estado: detalle.estado, formaDePago: detalle.formaDePago, estadoDePago: detalle.estadoDePago })]),
+    "GET /api/v1/mi-cuenta/pedidos/p12": () => json(detalle),
+    ...rutas,
+  });
+  render(<PestanaCompras obtenerToken={obtenerToken} />);
+  fireEvent.click(await screen.findByRole("button", { name: /PED-000012/ }));
+  await screen.findByRole("heading", { name: "Pedido PED-000012" });
+  return fetchMock;
+}
+
+const YA_INFORMADO = "Ya nos informaste el pago: para cancelar el pedido escribinos por WhatsApp.";
+const porTransferencia = (cambios: Partial<PedidoDto> = {}) =>
+  pedido({ formaDePago: "transferencia", datosParaTransferir: datosDeEjemplo, ...cambios });
+const informado = () =>
+  porTransferencia({ estadoDePago: "informado", datosParaTransferir: null, comprobantes: [comprobanteDeEjemplo()] });
+const dato = (etiqueta: string) => screen.getByText(etiqueta, { selector: "dt" }).nextElementSibling;
+
+describe("PestanaCompras: el pago", () => {
+  beforeEach(() => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:comprobante");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('la fila muestra el chip "Pago informado", y ninguno si está sin pagar', async () => {
+    stubServidor({
+      "GET /api/v1/mi-cuenta/pedidos?page=1": () =>
+        pagina([resumen({ estadoDePago: "informado" }), resumen({ id: "p9", numero: "PED-000009", estado: "entregado" })]),
+    });
+    render(<PestanaCompras obtenerToken={obtenerToken} />);
+
+    const fila = await screen.findByRole("button", { name: /PED-000012/ });
+    const chip = within(fila).getByText("Pago informado");
+    expect(chip).toHaveClass("estado-chip", "pago-estado");
+    expect(chip).toHaveAttribute("data-estado", "informado");
+    const entregado = screen.getByRole("button", { name: /PED-000009/ });
+    expect(entregado.querySelector(".pago-estado")).toBeNull();
+    expect(entregado).not.toHaveTextContent("Sin pagar");
+  });
+
+  it("un pedido por transferencia sin pagar muestra los datos y el plazo", async () => {
+    await abrir(porTransferencia());
+
+    expect(dato("Forma de pago")).toHaveTextContent("Transferencia");
+    expect(dato("Estado del pago")).toHaveTextContent("Sin pagar");
+    expect(screen.getByRole("region", { name: "Pagá por transferencia" })).toHaveTextContent(datosDeEjemplo.cbu);
+    expect(screen.getByRole("button", { name: "Cancelar pedido" })).toBeInTheDocument();
+  });
+
+  it("al subir el comprobante lo confirma, deja de ofrecer cancelar y actualiza la fila", async () => {
+    await abrir(porTransferencia(), {
+      "POST /api/v1/mi-cuenta/pedidos/p12/comprobante": () => json(informado()),
+    });
+    fireEvent.change(screen.getByLabelText("Comprobante de la transferencia"), {
+      target: { files: [new File(["img"], "comprobante.png", { type: "image/png" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Subir comprobante" }));
+
+    expect(await screen.findByText(/^Recibimos tu comprobante/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pago por transferencia" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Cancelar pedido" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Volver a mis compras" }));
+    expect(await screen.findByRole("button", { name: /PED-000012/ })).toHaveTextContent("Pago informado");
+  });
+
+  it('un pedido por WhatsApp con datos ofrece "Pagar por transferencia" y lo despliega', async () => {
+    await abrir(pedido({ datosParaTransferir: datosDeEjemplo }));
+
+    expect(dato("Forma de pago")).toHaveTextContent("A coordinar por WhatsApp");
+    expect(screen.queryByText(datosDeEjemplo.cbu)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Pagar por transferencia" }));
+
+    expect(screen.getByText(datosDeEjemplo.cbu)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pagá por transferencia" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Pagar por transferencia" })).not.toBeInTheDocument();
+  });
+
+  it("un pedido por WhatsApp sin datos no ofrece transferir", async () => {
+    await abrir(pedido());
+    expect(screen.queryByRole("button", { name: "Pagar por transferencia" })).not.toBeInTheDocument();
+  });
+
+  it("por transferencia y sin datos del local ofrece WhatsApp una sola vez", async () => {
+    await abrir(porTransferencia({ datosParaTransferir: null, venceEn: "2100-01-01T00:00:00Z" }));
+    expect(screen.getByText("Escribinos por WhatsApp para coordinar el pago.")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /^Escribinos por WhatsApp/ })).toHaveLength(1);
+  });
+
+  it("con pago informado no ofrece cancelar y lo explica", async () => {
+    await abrir(informado());
+
+    expect(dato("Estado del pago")).toHaveTextContent("Pago informado");
+    expect(screen.queryByRole("button", { name: "Cancelar pedido" })).not.toBeInTheDocument();
+    expect(screen.getByText(YA_INFORMADO)).toBeInTheDocument();
+    // La reserva ya no vence: no se muestra una fecha límite.
+    expect(screen.queryByText("Reserva hasta")).not.toBeInTheDocument();
+  });
+
+  it("si el pago se informó desde otro lado (pago_en_curso), lo explica una vez y recarga", async () => {
+    const detalles = [pedido(), informado()];
+    await abrir(pedido(), {
+      "GET /api/v1/mi-cuenta/pedidos/p12": () => json(detalles.shift() ?? informado()),
+      "POST /api/v1/mi-cuenta/pedidos/p12/cancelar": () => json({ codigo: "pago_en_curso", title: "x" }, 409),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar pedido" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sí, cancelar el pedido" }));
+
+    // Al recargar, el aviso pasa a ser la explicación fija: es otro elemento, así que no se guarda la referencia.
+    await screen.findByText(YA_INFORMADO);
+    await waitFor(() => expect(dato("Estado del pago")).toHaveTextContent("Pago informado"));
+    expect(screen.getAllByText(YA_INFORMADO)).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Cancelar pedido" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Volver a mis compras" }));
+    expect(await screen.findByRole("button", { name: /PED-000012/ })).toHaveTextContent("Pago informado");
+  });
+
+  it("muestra los comprobantes con su estado y el motivo del rechazo", async () => {
+    const archivo = () => new Response("x");
+    await abrir(
+      porTransferencia({
+        estadoDePago: "informado",
+        datosParaTransferir: null,
+        comprobantes: [
+          comprobanteDeEjemplo({ id: "c1", estado: "rechazado", motivoRechazo: "No se ve el monto" }),
+          comprobanteDeEjemplo({ id: "c2", tipoContenido: "application/pdf" }),
+        ],
+      }),
+      {
+        "GET /api/v1/mi-cuenta/pedidos/p12/comprobantes/c1": archivo,
+        "GET /api/v1/mi-cuenta/pedidos/p12/comprobantes/c2": archivo,
+      },
+    );
+
+    const filas = within(screen.getByRole("list", { name: "Comprobantes" })).getAllByRole("listitem");
+    expect(filas).toHaveLength(2);
+    expect(filas[0]).toHaveTextContent("5 de dic de 2026, 13:00");
+    expect(filas[0]).toHaveTextContent("Rechazado: No se ve el monto");
+    expect(await within(filas[0]).findByRole("img")).toHaveAttribute("src", "blob:comprobante");
+    expect(filas[1]).toHaveTextContent("En revisión");
+    expect(await within(filas[1]).findByRole("link", { name: "Ver comprobante (PDF)" })).toBeInTheDocument();
+  });
+
+  it("a_devolver lo explica, y devuelto dice cuándo", async () => {
+    await abrir(
+      porTransferencia({
+        estado: "cancelado",
+        canceladoPor: "local",
+        estadoDePago: "a_devolver",
+        medioDePago: "transferencia",
+        datosParaTransferir: null,
+      }),
+    );
+    expect(dato("Estado del pago")).toHaveTextContent("Te lo devolvemos");
+    expect(
+      screen.getByText("Cancelamos el pedido: te devolvemos lo que pagaste por transferencia."),
+    ).toBeInTheDocument();
+    cleanup();
+
+    await abrir(
+      porTransferencia({
+        estado: "cancelado",
+        canceladoPor: "local",
+        estadoDePago: "devuelto",
+        medioDePago: "transferencia",
+        devueltoEn: "2026-12-08T15:00:00Z",
+        datosParaTransferir: null,
+      }),
+    );
+    expect(screen.getByText("Te devolvimos el pago el 8 dic 2026.")).toBeInTheDocument();
+  });
+
+  it("si se había pagado en efectivo, la devolución no habla de una transferencia", async () => {
+    await abrir(pedido({ estado: "cancelado", canceladoPor: "local", estadoDePago: "a_devolver", medioDePago: "efectivo" }));
+    expect(screen.getByText("Cancelamos el pedido: te devolvemos lo que pagaste.")).toBeInTheDocument();
+  });
+
+  it('un pedido entregado antes de esta función nunca dice "Sin pagar"', async () => {
+    await abrir(pedido({ estado: "entregado", entregadoEn: "2026-12-06T15:00:00Z" }));
+    expect(dato("Estado del pago")).toHaveTextContent("Pagado");
+    expect(screen.queryByText("Sin pagar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pagar por transferencia" })).not.toBeInTheDocument();
+  });
+
+  it("textoDeEstadoDePago nombra cada estado, y sin pagar no lleva chip", () => {
+    expect(
+      ["informado", "pagado", "rechazado", "a_devolver", "devuelto", "sin_pagar"].map(textoDeEstadoDePago),
+    ).toEqual(["Pago informado", "Pagado", "Comprobante rechazado", "Te lo devolvemos", "Devuelto", null]);
+  });
+});
+
 describe("descripcionDeEstado", () => {
-  const base = { entrega: "retiro", canceladoPor: null, motivoCancelacion: null };
+  const base = pedido();
 
   it("usa las palabras del cliente para cada estado", () => {
     expect(descripcionDeEstado({ ...base, estado: "pendiente" })).toBe("Recibimos tu pedido");
@@ -208,6 +411,15 @@ describe("descripcionDeEstado", () => {
     expect(
       descripcionDeEstado({ ...base, estado: "cancelado", canceladoPor: "vencimiento", motivoCancelacion: "Venció la reserva" }),
     ).toBe("Venció la reserva de 48 horas");
+    expect(
+      descripcionDeEstado({
+        ...base,
+        estado: "cancelado",
+        canceladoPor: "vencimiento",
+        creadoEn: "2026-12-20T03:00:00Z",
+        venceEn: "2026-12-20T15:00:00Z",
+      }),
+    ).toBe("Venció la reserva de 12 horas");
     expect(
       descripcionDeEstado({ ...base, estado: "cancelado", canceladoPor: "local", motivoCancelacion: "Sin stock real" }),
     ).toBe("Motivo: Sin stock real");

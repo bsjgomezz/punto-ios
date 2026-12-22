@@ -30,13 +30,65 @@ public sealed record ItemDePedido(
 }
 
 /// <summary>
-/// Pedido de la tienda de accesorios (S23.10), por local. Lo hace una cuenta de cliente con su carrito; no se paga online
-/// (el pago y la entrega se coordinan por WhatsApp). Al crearlo se reserva el stock de cada variante; entregarlo registra
+/// Comprobante de una transferencia que subió el cliente. El archivo vive en el almacén en <see cref="Ruta"/>, que genera
+/// siempre el sistema. <c>Estado</c> es un código de <see cref="EstadosDeComprobante"/>; el motivo es solo del rechazo.
+/// </summary>
+public sealed record ComprobanteDePago(
+    Guid Id,
+    string Ruta,
+    string TipoContenido,
+    long Tamano,
+    DateTimeOffset SubidoEn,
+    string Estado,
+    string? MotivoRechazo = null,
+    DateTimeOffset? RevisadoEn = null,
+    Guid? RevisadoPorUsuarioId = null)
+{
+    private static readonly IReadOnlyDictionary<string, string> TipoContenidoPorExtension = new Dictionary<string, string>
+    {
+        ["jpg"] = "image/jpeg",
+        ["png"] = "image/png",
+        ["webp"] = "image/webp",
+        ["pdf"] = "application/pdf",
+    };
+
+    /// <summary>
+    /// Comprobante nuevo, pendiente de revisión (el caso de uso ya reconoció el formato por su contenido). Lanza
+    /// <see cref="ArgumentException"/> si no es JPG, PNG, WebP o PDF, está vacío o pesa más de 10 MB.
+    /// </summary>
+    public static ComprobanteDePago Registrar(
+        Guid pedidoId, string extension, string tipoContenido, long tamano, DateTimeOffset ahora)
+    {
+        if (extension is null
+            || !TipoContenidoPorExtension.TryGetValue(extension, out var esperado)
+            || tipoContenido != esperado)
+        {
+            throw new ArgumentException("El comprobante tiene que ser JPG, PNG, WebP o PDF.", nameof(extension));
+        }
+
+        if (tamano is <= 0 or > PedidoDeTienda.TamanoMaximoComprobanteBytes)
+        {
+            throw new ArgumentException("El comprobante puede pesar hasta 10 MB.", nameof(tamano));
+        }
+
+        var id = Guid.CreateVersion7();
+        return new ComprobanteDePago(
+            id, $"pedidos/{pedidoId}/comprobantes/{id}.{extension}", tipoContenido, tamano, ahora, EstadosDeComprobante.Pendiente);
+    }
+}
+
+/// <summary>
+/// Pedido de la tienda de accesorios (S23.10), por local. Lo hace una cuenta de cliente con su carrito; el pago se
+/// coordina por WhatsApp o se hace por transferencia (el cliente sube el comprobante y el local lo revisa). Al crearlo se reserva el stock de cada variante; entregarlo registra
 /// las ventas; cancelarlo (el cliente, el local o el vencimiento de la reserva) libera lo reservado. Los datos del cliente
 /// y los precios son una copia del momento en que se pidió.
 /// <para>
 /// Estados: pendiente → preparado → entregado; pendiente → entregado (venta directa); pendiente/preparado → cancelado
 /// (<see cref="MaquinaDeEstadosDePedido"/>). Un pendiente vence en <see cref="VenceEn"/>; un preparado no vence.
+/// </para>
+/// <para>
+/// El pago (<see cref="EstadosDePago"/>) va aparte del estado del pedido: con el pago informado o pagado un pendiente no
+/// vence, y rechazar un comprobante no renueva el plazo. Nada queda pagado sin que alguien del local lo confirme.
 /// </para>
 /// </summary>
 public sealed class PedidoDeTienda
@@ -63,7 +115,12 @@ public sealed class PedidoDeTienda
     public const int MaximoActivosPorCuenta = 3;
 
     /// <summary>Horas de reserva por defecto (configurable en <c>Pedidos:HorasDeReserva</c>).</summary>
-    public const int HorasDeReservaPorDefecto = 48;
+    public const int HorasDeReservaPorDefecto = 12;
+
+    public const long TamanoMaximoComprobanteBytes = 10 * 1024 * 1024;
+
+    /// <summary>Comprobantes que admite un pedido, contando los rechazados (se guardan todos).</summary>
+    public const int MaximoComprobantes = 10;
 
     /// <summary>Motivo que queda cuando el vigilante cancela un pedido vencido.</summary>
     public const string MotivoVencimiento = "Venció la reserva";
@@ -137,6 +194,30 @@ public sealed class PedidoDeTienda
 
     public string? MotivoCancelacion { get; private set; }
 
+    /// <summary>Código de <see cref="FormasDePago"/>.</summary>
+    public string FormaDePago { get; private set; } = FormasDePago.Whatsapp;
+
+    /// <summary>Código de <see cref="EstadosDePago"/>.</summary>
+    public string EstadoDePago { get; private set; } = EstadosDePago.SinPagar;
+
+    /// <summary>Código de <see cref="MediosDePago"/>, o null si nunca se pagó.</summary>
+    public string? MedioDePago { get; private set; }
+
+    public DateTimeOffset? PagadoEn { get; private set; }
+
+    /// <summary>Quién del local confirmó el comprobante, registró el pago a mano o lo cobró al entregar.</summary>
+    public Guid? PagoRegistradoPorUsuarioId { get; private set; }
+
+    public DateTimeOffset? DevueltoEn { get; private set; }
+
+    public Guid? DevueltoPorUsuarioId { get; private set; }
+
+    /// <summary>Todos los comprobantes en el orden en que se subieron; el último es el que se revisa.</summary>
+    public List<ComprobanteDePago> Comprobantes { get; private set; } = [];
+
+    /// <summary>El cliente ya informó el pago o el local ya lo dio por pagado.</summary>
+    public bool PagoEnCurso => EstadoDePago is EstadosDePago.Informado or EstadosDePago.Pagado;
+
     public bool EstaActivo => EstadosDePedido.EsActivo(Estado);
 
     public int CantidadDeUnidades => Items.Sum(i => i.Cantidad);
@@ -204,8 +285,8 @@ public sealed class PedidoDeTienda
 
     /// <summary>
     /// Crea el pedido pendiente con la copia del perfil de la cuenta y de los ítems (el caso de uso ya reservó el stock).
-    /// Lanza <see cref="ArgumentException"/> si algún dato no es válido (perfil incompleto, entrega, dirección, nota o
-    /// ítems: de 1 a 20, sin repetir variante, cantidades de 1 a 10, precios positivos y subtotales coherentes).
+    /// Lanza <see cref="ArgumentException"/> si algún dato no es válido (perfil incompleto, entrega, dirección, nota, forma de
+    /// pago o ítems: de 1 a 20, sin repetir variante, cantidades de 1 a 10, precios positivos y subtotales coherentes).
     /// </summary>
     public static PedidoDeTienda Crear(
         Guid localId,
@@ -216,7 +297,8 @@ public sealed class PedidoDeTienda
         string? nota,
         IReadOnlyList<ItemDePedido> items,
         DateTimeOffset ahora,
-        int horasDeReserva)
+        int horasDeReserva,
+        string formaDePago = FormasDePago.Whatsapp)
     {
         ArgumentNullException.ThrowIfNull(cuenta);
         ArgumentNullException.ThrowIfNull(items);
@@ -245,6 +327,11 @@ public sealed class PedidoDeTienda
         if (horasDeReserva < 1)
         {
             throw new ArgumentException("La reserva tiene que durar al menos una hora.", nameof(horasDeReserva));
+        }
+
+        if (formaDePago is null || !FormasDePago.Catalogo.ContainsKey(formaDePago))
+        {
+            throw new ArgumentException("La forma de pago no existe.", nameof(formaDePago));
         }
 
         ValidarItems(items);
@@ -280,13 +367,109 @@ public sealed class PedidoDeTienda
             Items = items.ToList(),
             CreadoEn = ahora,
             VenceEn = ahora.AddHours(horasDeReserva),
+            FormaDePago = formaDePago,
         };
         pedido.TextoBusqueda = ArmarTextoBusqueda(pedido.Numero, nombre, telefono);
         return pedido;
     }
 
-    /// <summary>El pedido pendiente ya pasó su vencimiento (un preparado nunca vence).</summary>
-    public bool Vencido(DateTimeOffset ahora) => Estado == EstadosDePedido.Pendiente && ahora >= VenceEn;
+    /// <summary>El pedido pendiente ya pasó su plazo, sin mirar el pago (un preparado nunca vence).</summary>
+    public bool ReservaVencida(DateTimeOffset ahora) => Estado == EstadosDePedido.Pendiente && ahora >= VenceEn;
+
+    /// <summary>Se puede cancelar por vencimiento: pasó el plazo y el pago no está informado ni pagado.</summary>
+    public bool Vencido(DateTimeOffset ahora) => ReservaVencida(ahora) && EstadosDePago.PuedeVencer(EstadoDePago);
+
+    /// <summary>
+    /// El cliente puede subir un comprobante: pedido activo con la reserva vigente, pago sin pagar o rechazado, menos de
+    /// <see cref="MaximoComprobantes"/> y por transferencia (uno por WhatsApp puede pasar a transferencia si está pendiente).
+    /// </summary>
+    public bool AdmiteComprobante(DateTimeOffset ahora) =>
+        EstaActivo
+        && EstadosDePago.PuedeVencer(EstadoDePago)
+        && !ReservaVencida(ahora)
+        && (FormaDePago == FormasDePago.Transferencia || Estado == EstadosDePedido.Pendiente)
+        && Comprobantes.Count < MaximoComprobantes;
+
+    /// <summary>
+    /// El cliente subió el comprobante: el pago queda informado y la forma de pago pasa a transferencia. Lanza
+    /// <see cref="InvalidOperationException"/> si no <see cref="AdmiteComprobante"/>.
+    /// </summary>
+    public void InformarPago(ComprobanteDePago comprobante, DateTimeOffset ahora)
+    {
+        ArgumentNullException.ThrowIfNull(comprobante);
+        if (!AdmiteComprobante(ahora))
+        {
+            throw new InvalidOperationException("El pedido no admite comprobantes.");
+        }
+
+        Comprobantes.Add(comprobante);
+        FormaDePago = FormasDePago.Transferencia;
+        EstadoDePago = EstadosDePago.Informado;
+    }
+
+    /// <summary>
+    /// El local aceptó el último comprobante: pagado por transferencia. Lanza <see cref="InvalidOperationException"/> si el
+    /// pago no está informado.
+    /// </summary>
+    public void ConfirmarPago(Guid? usuarioId, DateTimeOffset ahora)
+    {
+        ExigirPagoInformado();
+        RevisarUltimoComprobante(EstadosDeComprobante.Aceptado, null, usuarioId, ahora);
+        MarcarPagado(MediosDePago.Transferencia, usuarioId, ahora);
+    }
+
+    /// <summary>
+    /// El local rechazó el último comprobante (queda guardado con el motivo) y el cliente puede subir otro; el plazo sigue
+    /// siendo el original. Lanza <see cref="InvalidOperationException"/> si el pago no está informado y
+    /// <see cref="ArgumentException"/> si el motivo no tiene de 3 a 200 caracteres.
+    /// </summary>
+    public void RechazarComprobante(string? motivo, Guid? usuarioId, DateTimeOffset ahora)
+    {
+        ExigirPagoInformado();
+        if (!MotivoEsValido(OrigenesDeCancelacion.Local, motivo))
+        {
+            throw new ArgumentException(
+                $"El motivo tiene que tener entre {LargoMinimoMotivo} y {LargoMaximoMotivo} caracteres.", nameof(motivo));
+        }
+
+        RevisarUltimoComprobante(EstadosDeComprobante.Rechazado, NormalizarTexto(motivo), usuarioId, ahora);
+        EstadoDePago = EstadosDePago.Rechazado;
+    }
+
+    /// <summary>
+    /// El local registra el pago a mano, sin comprobante. Lanza <see cref="ArgumentException"/> si el medio no existe y
+    /// <see cref="InvalidOperationException"/> si el pedido está cancelado o el pago no está sin pagar ni rechazado.
+    /// </summary>
+    public void RegistrarPago(string medio, Guid? usuarioId, DateTimeOffset ahora)
+    {
+        if (medio is null || !MediosDePago.Catalogo.ContainsKey(medio))
+        {
+            throw new ArgumentException("El medio de pago no existe.", nameof(medio));
+        }
+
+        if (Estado == EstadosDePedido.Cancelado || !EstadosDePago.PuedeVencer(EstadoDePago))
+        {
+            throw new InvalidOperationException("No se puede registrar el pago de este pedido.");
+        }
+
+        MarcarPagado(medio, usuarioId, ahora);
+    }
+
+    /// <summary>
+    /// El local ya devolvió el dinero de un pedido pagado que canceló. Lanza <see cref="InvalidOperationException"/> si no
+    /// está a devolver.
+    /// </summary>
+    public void RegistrarDevolucion(Guid? usuarioId, DateTimeOffset ahora)
+    {
+        if (EstadoDePago != EstadosDePago.ADevolver)
+        {
+            throw new InvalidOperationException("El pedido no tiene una devolución pendiente.");
+        }
+
+        EstadoDePago = EstadosDePago.Devuelto;
+        DevueltoEn = ahora;
+        DevueltoPorUsuarioId = usuarioId;
+    }
 
     /// <summary>El local lo separó: pendiente → preparado. Lanza <see cref="InvalidOperationException"/> desde otro estado.</summary>
     public void Preparar(Guid? usuarioId, DateTimeOffset ahora)
@@ -299,35 +482,45 @@ public sealed class PedidoDeTienda
 
     /// <summary>
     /// Se entregó (pendiente o preparado → entregado). El caso de uso libera la reserva y registra las ventas en la misma
-    /// transacción. <paramref name="costoUnitarioPorVariante"/>: el costo de cada variante en ese momento (con las filas
-    /// bloqueadas), que queda copiado en su ítem (null o ausente = sin costo registrado). Lanza
-    /// <see cref="InvalidOperationException"/> desde otro estado y <see cref="ArgumentException"/> si un costo no es válido.
+    /// transacción. <paramref name="costos"/>: el costo de cada variante en ese momento (con las filas
+    /// bloqueadas), que queda copiado en su ítem (null o ausente = sin costo registrado).
+    /// <paramref name="metodoDeCobro"/> (<c>MetodosDePago</c>): con qué se cobró; si el pago no estaba registrado, queda
+    /// pagado con ese medio. Lanza <see cref="InvalidOperationException"/> desde otro estado o con un comprobante sin revisar y <see cref="ArgumentException"/> si un costo no es válido.
     /// </summary>
     public void Entregar(
-        Guid? usuarioId, DateTimeOffset ahora, IReadOnlyDictionary<Guid, decimal?>? costoUnitarioPorVariante = null)
+        Guid? usuarioId,
+        DateTimeOffset ahora,
+        IReadOnlyDictionary<Guid, decimal?>? costos = null,
+        string? metodoDeCobro = null)
     {
         ExigirTransicion(EstadosDePedido.Entregado);
-        if (costoUnitarioPorVariante is not null)
+        ExigirSinPagoPorRevisar();
+        if (costos is not null)
         {
-            if (costoUnitarioPorVariante.Values.Any(c => c is { } costo && !VarianteDeProducto.CostoEsValido(costo)))
+            if (costos.Values.Any(c => c is { } costo && !VarianteDeProducto.CostoEsValido(costo)))
             {
-                throw new ArgumentException("El costo de un ítem no es válido.", nameof(costoUnitarioPorVariante));
+                throw new ArgumentException("El costo de un ítem no es válido.", nameof(costos));
             }
 
             Items = Items
-                .Select(i => i with { CostoUnitario = costoUnitarioPorVariante.GetValueOrDefault(i.VarianteId) })
+                .Select(i => i with { CostoUnitario = costos.GetValueOrDefault(i.VarianteId) })
                 .ToList();
         }
 
         Estado = EstadosDePedido.Entregado;
         EntregadoEn = ahora;
         EntregadoPorUsuarioId = usuarioId;
+        if (metodoDeCobro is not null && EstadoDePago != EstadosDePago.Pagado)
+        {
+            MarcarPagado(MediosDePago.DesdeMetodoDeCobro(metodoDeCobro), usuarioId, ahora);
+        }
     }
 
     /// <summary>
     /// Cancela el pedido (el caso de uso libera la reserva). El cliente y el vencimiento solo cancelan un pendiente; el
-    /// local, un pendiente o un preparado, siempre con motivo (3 a 200). Lanza <see cref="InvalidOperationException"/>
-    /// si no se puede desde el estado actual y <see cref="ArgumentException"/> si el origen o el motivo no son válidos.
+    /// local, un pendiente o un preparado, siempre con motivo (3 a 200). Con un comprobante sin revisar no
+    /// cancela nadie; uno pagado solo lo cancela el local y queda a devolver. Lanza <see cref="InvalidOperationException"/>
+    /// si no se puede desde el estado actual (del pedido o del pago) y <see cref="ArgumentException"/> si el origen o el motivo no son válidos.
     /// </summary>
     public void Cancelar(string origen, string? motivo, Guid? usuarioId, DateTimeOffset ahora)
     {
@@ -342,6 +535,12 @@ public sealed class PedidoDeTienda
             throw new InvalidOperationException("Solo se puede cancelar así un pedido pendiente.");
         }
 
+        ExigirSinPagoPorRevisar();
+        if (origen != OrigenesDeCancelacion.Local && PagoEnCurso)
+        {
+            throw new InvalidOperationException("Un pedido pagado solo lo cancela el local.");
+        }
+
         if (!MotivoEsValido(origen, motivo))
         {
             throw new ArgumentException(
@@ -353,11 +552,15 @@ public sealed class PedidoDeTienda
         CanceladoPor = origen;
         CanceladoPorUsuarioId = usuarioId;
         MotivoCancelacion = NormalizarTexto(motivo);
+        if (EstadoDePago == EstadosDePago.Pagado)
+        {
+            EstadoDePago = EstadosDePago.ADevolver;
+        }
     }
 
     /// <summary>
     /// El vigilante cancela un pendiente vencido con el motivo <see cref="MotivoVencimiento"/>. Lanza
-    /// <see cref="InvalidOperationException"/> si no está pendiente o todavía no venció.
+    /// <see cref="InvalidOperationException"/> si no está pendiente, todavía no venció o el pago está en curso.
     /// </summary>
     public void Vencer(DateTimeOffset ahora)
     {
@@ -375,6 +578,40 @@ public sealed class PedidoDeTienda
         {
             throw new InvalidOperationException($"Un pedido {EstadosDePedido.Nombre(Estado).ToLowerInvariant()} no puede pasar a \"{hacia}\".");
         }
+    }
+
+    private void ExigirPagoInformado()
+    {
+        if (EstadoDePago != EstadosDePago.Informado)
+        {
+            throw new InvalidOperationException("El pedido no tiene un comprobante para revisar.");
+        }
+    }
+
+    private void ExigirSinPagoPorRevisar()
+    {
+        if (EstadoDePago == EstadosDePago.Informado)
+        {
+            throw new InvalidOperationException("El pedido tiene un comprobante sin revisar.");
+        }
+    }
+
+    private void RevisarUltimoComprobante(string estado, string? motivo, Guid? usuarioId, DateTimeOffset ahora)
+    {
+        var ultimo = Comprobantes.Count - 1;
+        Comprobantes = Comprobantes
+            .Select((c, i) => i == ultimo
+                ? c with { Estado = estado, MotivoRechazo = motivo, RevisadoEn = ahora, RevisadoPorUsuarioId = usuarioId }
+                : c)
+            .ToList();
+    }
+
+    private void MarcarPagado(string medio, Guid? usuarioId, DateTimeOffset ahora)
+    {
+        EstadoDePago = EstadosDePago.Pagado;
+        MedioDePago = medio;
+        PagadoEn = ahora;
+        PagoRegistradoPorUsuarioId = usuarioId;
     }
 
     private static void ValidarItems(IReadOnlyList<ItemDePedido> items)

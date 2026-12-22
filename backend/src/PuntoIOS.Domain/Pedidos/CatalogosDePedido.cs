@@ -1,3 +1,5 @@
+using PuntoIOS.Domain.Reparaciones;
+
 namespace PuntoIOS.Domain.Pedidos;
 
 /// <summary>
@@ -67,4 +69,77 @@ public static class OrigenesDeCancelacion
 
     public static readonly IReadOnlySet<string> Todos =
         new HashSet<string>(StringComparer.Ordinal) { Cliente, Local, Vencimiento };
+}
+
+/// <summary>Cómo eligió pagar el cliente: coordinando por WhatsApp o por transferencia (sube el comprobante).</summary>
+public static class FormasDePago
+{
+    public const string Whatsapp = "whatsapp";
+    public const string Transferencia = "transferencia";
+
+    public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
+    {
+        [Whatsapp] = "Coordinar por WhatsApp",
+        [Transferencia] = "Transferencia",
+    };
+}
+
+/// <summary>
+/// Estado del pago de un pedido, separado del estado del pedido: sin pagar → informado (subió el comprobante) → pagado o
+/// rechazado (puede subir otro). Cancelar un pagado lo deja a devolver, y después devuelto.
+/// </summary>
+public static class EstadosDePago
+{
+    public const string SinPagar = "sin_pagar";
+    public const string Informado = "informado";
+    public const string Pagado = "pagado";
+    public const string Rechazado = "rechazado";
+    public const string ADevolver = "a_devolver";
+    public const string Devuelto = "devuelto";
+
+    public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
+    {
+        [SinPagar] = "Sin pagar",
+        [Informado] = "Pago informado",
+        [Pagado] = "Pagado",
+        [Rechazado] = "Comprobante rechazado",
+        [ADevolver] = "A devolver",
+        [Devuelto] = "Devuelto",
+    };
+
+    /// <summary>La reserva de un pedido pendiente vence solo si está sin pagar o con el comprobante rechazado.</summary>
+    public static bool PuedeVencer(string estado) => estado is SinPagar or Rechazado;
+
+    public static string Nombre(string estado) => Catalogo.GetValueOrDefault(estado, estado);
+}
+
+/// <summary>Con qué se pagó el pedido.</summary>
+public static class MediosDePago
+{
+    public const string Transferencia = "transferencia";
+    public const string Efectivo = "efectivo";
+    public const string Otro = "otro";
+
+    public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
+    {
+        [Transferencia] = "Transferencia",
+        [Efectivo] = "Efectivo",
+        [Otro] = "Otro",
+    };
+
+    /// <summary>El medio que corresponde al método del cobro al entregar (<see cref="MetodosDePago"/>).</summary>
+    public static string DesdeMetodoDeCobro(string metodoPago) => metodoPago switch
+    {
+        MetodosDePago.TransferenciaBancaria => Transferencia,
+        MetodosDePago.Efectivo => Efectivo,
+        _ => Otro,
+    };
+}
+
+/// <summary>Revisión de un comprobante de transferencia por parte del local.</summary>
+public static class EstadosDeComprobante
+{
+    public const string Pendiente = "pendiente";
+    public const string Aceptado = "aceptado";
+    public const string Rechazado = "rechazado";
 }

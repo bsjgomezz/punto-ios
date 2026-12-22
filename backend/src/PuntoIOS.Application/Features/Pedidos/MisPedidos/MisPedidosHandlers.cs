@@ -1,3 +1,4 @@
+using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
@@ -30,7 +31,8 @@ public sealed class ListarMisPedidosHandler(ICuentaClienteRepositorio cuentas, I
 }
 
 /// <summary>Un pedido de la cuenta (<c>GET /mi-cuenta/pedidos/{id}</c>). 404 <c>pedido_inexistente</c> si no es suyo.</summary>
-public sealed class ObtenerMiPedidoHandler(ICuentaClienteRepositorio cuentas, IPedidoRepositorio pedidos)
+public sealed class ObtenerMiPedidoHandler(
+    ICuentaClienteRepositorio cuentas, IPedidoRepositorio pedidos, ILocalActual local, TimeProvider reloj)
 {
     public async Task<Resultado<PedidoDto>> HandleAsync(string uid, Guid pedidoId, CancellationToken ct)
     {
@@ -41,21 +43,26 @@ public sealed class ObtenerMiPedidoHandler(ICuentaClienteRepositorio cuentas, IP
         }
 
         var pedido = await pedidos.ObtenerDeLaCuentaAsync(pedidoId, cuenta.Id, ct);
-        return pedido is null
-            ? Resultado<PedidoDto>.Falla(PedidosErrores.Inexistente())
-            : Resultado<PedidoDto>.Ok(PedidoDto.Desde(pedido));
+        if (pedido is null)
+        {
+            return Resultado<PedidoDto>.Falla(PedidosErrores.Inexistente());
+        }
+
+        var delLocal = await pedidos.ObtenerLocalAsync(local.LocalId, ct);
+        return Resultado<PedidoDto>.Ok(PedidoDto.Desde(pedido, delLocal?.DatosParaTransferir, reloj.GetUtcNow()));
     }
 }
 
 /// <summary>
 /// El cliente cancela su pedido (<c>POST /mi-cuenta/pedidos/{id}/cancelar</c>), solo si está pendiente (si no, 409
-/// <c>transicion_invalida</c>). El motivo es opcional (hasta 200; si no, 400 <c>motivo_invalido</c>). Con el pedido y sus
+/// <c>transicion_invalida</c>) y sin el pago informado ni pagado (409 <c>pago_en_curso</c>). El motivo es opcional (hasta 200; si no, 400 <c>motivo_invalido</c>). Con el pedido y sus
 /// variantes bloqueados libera la reserva; queda auditado como <c>cancelado</c> por <c>cliente</c>.
 /// </summary>
 public sealed class CancelarMiPedidoHandler(
     ICuentaClienteRepositorio cuentas,
     IPedidoRepositorio pedidos,
     IAuditoriaRepositorio auditoria,
+    ILocalActual local,
     TimeProvider reloj)
 {
     public async Task<Resultado<PedidoDto>> HandleAsync(string uid, Guid pedidoId, string? motivo, CancellationToken ct)
@@ -81,11 +88,17 @@ public sealed class CancelarMiPedidoHandler(
                 return Resultado<PedidoDto>.Falla(PedidosErrores.Inexistente());
             }
 
+            if (pedido.EstaActivo && pedido.PagoEnCurso)
+            {
+                return Resultado<PedidoDto>.Falla(PedidosErrores.PagoYaInformado());
+            }
+
             if (pedido.Estado != EstadosDePedido.Pendiente)
             {
                 return Resultado<PedidoDto>.Falla(PedidosErrores.Transicion(pedido.Estado, EstadosDePedido.Cancelado));
             }
 
+            var ahora = reloj.GetUtcNow();
             await ReservasDePedido.CancelarAsync(
                 pedidos,
                 auditoria,
@@ -94,10 +107,11 @@ public sealed class CancelarMiPedidoHandler(
                 motivo,
                 null,
                 AccionesAuditadas.Cancelado,
-                reloj.GetUtcNow(),
+                ahora,
                 token);
             await pedidos.GuardarCambiosAsync(token);
-            return Resultado<PedidoDto>.Ok(PedidoDto.Desde(pedido));
+            var delLocal = await pedidos.ObtenerLocalAsync(local.LocalId, token);
+            return Resultado<PedidoDto>.Ok(PedidoDto.Desde(pedido, delLocal?.DatosParaTransferir, ahora));
         }, ct);
     }
 }

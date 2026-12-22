@@ -56,7 +56,7 @@ internal static class ReservasDePedido
         DateTimeOffset ahora,
         CancellationToken ct)
     {
-        var anterior = pedido.Estado;
+        var (anterior, pagoAnterior) = (pedido.Estado, pedido.EstadoDePago);
         var variantes = await BloquearVariantesAsync(pedidos, pedido, ct);
         Liberar(pedido, variantes);
         if (origen == OrigenesDeCancelacion.Vencimiento)
@@ -68,14 +68,22 @@ internal static class ReservasDePedido
             pedido.Cancelar(origen, motivo, usuarioId, ahora);
         }
 
-        auditoria.Agregar(Auditar(pedido, accion, anterior, usuarioId, ahora));
+        auditoria.Agregar(Auditar(pedido, accion, anterior, pagoAnterior, usuarioId, ahora));
     }
 
-    /// <summary>Registro de auditoría del cambio de estado; con la cancelación suma quién canceló y el motivo.</summary>
+    /// <summary>
+    /// Registro de auditoría del cambio de estado, con el del pago si también cambió; con la cancelación suma quién canceló y
+    /// el motivo.
+    /// </summary>
     public static RegistroAuditoria Auditar(
-        PedidoDeTienda pedido, string accion, string estadoAnterior, Guid? usuarioId, DateTimeOffset ahora)
+        PedidoDeTienda pedido, string accion, string estadoAnterior, string pagoAnterior, Guid? usuarioId, DateTimeOffset ahora)
     {
         var cambios = new List<CambioDeCampo> { new("estado", estadoAnterior, pedido.Estado) };
+        if (pedido.EstadoDePago != pagoAnterior)
+        {
+            cambios.Add(new CambioDeCampo("estado_de_pago", pagoAnterior, pedido.EstadoDePago));
+        }
+
         if (pedido.Estado == EstadosDePedido.Cancelado)
         {
             cambios.Add(new CambioDeCampo("cancelado_por", null, pedido.CanceladoPor));

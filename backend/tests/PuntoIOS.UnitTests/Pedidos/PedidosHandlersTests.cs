@@ -136,7 +136,7 @@ public class PedidosHandlersTests
         Assert.True(resultado.EsExitoso, resultado.Error?.Codigo);
         var pedido = resultado.Valor!;
         Assert.Equal(("PED-000001", EstadosDePedido.Pendiente, 60_000m, 3), (pedido.Numero, pedido.Estado, pedido.Total, pedido.CantidadDeUnidades));
-        Assert.Equal(Ahora.AddHours(48), pedido.VenceEn);
+        Assert.Equal(Ahora.AddHours(12), pedido.VenceEn);
         Assert.Equal("San MartÃ­n 1234, San Justo", pedido.Direccion);
         Assert.Equal([("Negra", 2, 50_000m), ("Lila", 1, 10_000m)], pedido.Items.Select(i => (i.VarianteNombre, i.Cantidad, i.Subtotal)));
         Assert.Equal((5, 2, 3), (negra.StockActual, negra.StockReservado, negra.Disponible));
@@ -204,7 +204,7 @@ public class PedidosHandlersTests
         Assert.Equal(3, variante.StockReservado);
 
         // Al cancelar uno vuelve a haber lugar.
-        Assert.True((await new CancelarMiPedidoHandler(_cuentas, _pedidos, _auditoria, _reloj)
+        Assert.True((await new CancelarMiPedidoHandler(_cuentas, _pedidos, _auditoria, new LocalFijo(LocalId), _reloj)
             .HandleAsync(Uid, tercero.Id, null, default)).EsExitoso);
         Assert.True((await CrearAsync(25_000m)).EsExitoso);
     }
@@ -382,7 +382,7 @@ public class PedidosHandlersTests
         var variante = Variante(5);
         var pedido = await PedidoAsync(variante, 2);
         var otra = NuevaCuenta("uid-otra", "3498 99-9999");
-        var cancelar = new CancelarMiPedidoHandler(_cuentas, _pedidos, _auditoria, _reloj);
+        var cancelar = new CancelarMiPedidoHandler(_cuentas, _pedidos, _auditoria, new LocalFijo(LocalId), _reloj);
 
         AssertError(await cancelar.HandleAsync("uid-otra", pedido.Id, null, default), TipoError.NoEncontrado, PedidosErrores.PedidoInexistente);
         AssertError(
@@ -501,7 +501,7 @@ public class PedidosHandlersTests
         var reciente = await PedidoAsync(variante, 1);
         Assert.Equal(6, variante.StockReservado);
 
-        _reloj.Ahora = Ahora.AddHours(48);
+        _reloj.Ahora = Ahora.AddHours(12);
         var vencidos = await new VencerPedidosHandler(_pedidos, _auditoria, _reloj).HandleAsync(default);
 
         Assert.Equal(1, vencidos);
@@ -514,9 +514,35 @@ public class PedidosHandlersTests
         Assert.Equal(4, variante.StockReservado);
         Assert.Contains(_auditoria.Registros, r => r.EntidadId == vencido.Id && r.Accion == AccionesAuditadas.Vencido);
 
-        _reloj.Ahora = Ahora.AddHours(49);
+        _reloj.Ahora = Ahora.AddHours(13);
         Assert.Equal(1, await new VencerPedidosHandler(_pedidos, _auditoria, _reloj).HandleAsync(default));
         Assert.Equal(3, variante.StockReservado);
+    }
+
+    [Fact]
+    public async Task El_vigilante_no_vence_pedidos_con_pago_informado_o_pagado()
+    {
+        var variante = Variante(10);
+        var informado = await PedidoAsync(variante, 1);
+        var pagado = await PedidoAsync(variante, 1);
+        var rechazado = await PedidoAsync(variante, 1);
+        PedidoDeTienda Guardado(PedidoDto dto) => _pedidos.Pedidos.Single(p => p.Id == dto.Id);
+        foreach (var pedido in new[] { informado, pagado, rechazado })
+        {
+            Guardado(pedido).InformarPago(
+                ComprobanteDePago.Registrar(pedido.Id, "png", "image/png", 100, Ahora), Ahora);
+        }
+
+        Guardado(pagado).ConfirmarPago(Gestor, Ahora);
+        Guardado(rechazado).RechazarComprobante("No se lee", Gestor, Ahora);
+        _reloj.Ahora = Ahora.AddHours(12);
+
+        Assert.Equal(1, await new VencerPedidosHandler(_pedidos, _auditoria, _reloj).HandleAsync(default));
+
+        Assert.Equal(
+            (EstadosDePedido.Pendiente, EstadosDePedido.Pendiente, EstadosDePedido.Cancelado),
+            (Guardado(informado).Estado, Guardado(pagado).Estado, Guardado(rechazado).Estado));
+        Assert.Equal(2, variante.StockReservado);
     }
 
     [Fact]

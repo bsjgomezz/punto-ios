@@ -1,4 +1,4 @@
-import { ApiError, apiGet, apiPost, apiPostPublico, apiPut } from "@/lib/api/client";
+import { ApiError, apiGet, apiGetBlob, apiPost, apiPostForm, apiPostPublico, apiPut } from "@/lib/api/client";
 import { RUTA_TIENDA } from "../api";
 
 /** Una línea del carrito tal como se guarda: solo la variante y la cantidad (los precios los da el servidor). */
@@ -33,6 +33,29 @@ export const CARRITO_VACIO: CarritoDto = { items: [], total: 0, hayProblemas: fa
 
 export type EstadoPedido = "pendiente" | "preparado" | "entregado" | "cancelado";
 export type Entrega = "retiro" | "envio";
+export type FormaDePago = "whatsapp" | "transferencia";
+export type EstadoDePago = "sin_pagar" | "informado" | "pagado" | "rechazado" | "a_devolver" | "devuelto";
+
+/** Un comprobante de transferencia que subió el cliente (se guardan todos, también los rechazados). */
+export type ComprobanteDto = {
+  id: string;
+  tipoContenido: string;
+  subidoEn: string;
+  estado: "pendiente" | "aceptado" | "rechazado";
+  motivoRechazo: string | null;
+  revisadoEn: string | null;
+};
+
+/** Cuenta del local para transferir. */
+export type DatosParaTransferirDto = {
+  alias: string;
+  cbu: string;
+  titular: string;
+  banco: string;
+  cuit: string | null;
+};
+
+export type OpcionesDePago = { transferenciaDisponible: boolean; horasDeReserva: number };
 
 export type PedidoResumenDto = {
   id: string;
@@ -42,7 +65,9 @@ export type PedidoResumenDto = {
   total: number;
   cantidadDeUnidades: number;
   creadoEn: string;
-  venceEn: string | null;
+  venceEn: string;
+  formaDePago: FormaDePago;
+  estadoDePago: EstadoDePago;
 };
 
 export type ItemDePedidoDto = {
@@ -64,6 +89,12 @@ export type PedidoDto = PedidoResumenDto & {
   canceladoEn: string | null;
   canceladoPor: "cliente" | "local" | "vencimiento" | string | null;
   motivoCancelacion: string | null;
+  medioDePago: "transferencia" | "efectivo" | "otro" | null;
+  pagadoEn: string | null;
+  devueltoEn: string | null;
+  comprobantes: ComprobanteDto[];
+  /** Solo si el local los tiene cargados y el pedido todavía admite un comprobante. */
+  datosParaTransferir: DatosParaTransferirDto | null;
 };
 
 export type PaginaDePedidos = {
@@ -79,6 +110,7 @@ export type DatosDelPedido = {
   direccion: string | null;
   nota: string | null;
   totalVisto: number;
+  formaDePago: FormaDePago;
 };
 
 const MI_CUENTA = "/api/v1/mi-cuenta";
@@ -110,12 +142,40 @@ export function obtenerMiPedido(token: string, id: string, signal?: AbortSignal)
   return apiGet<PedidoDto>(`${MI_CUENTA}/pedidos/${encodeURIComponent(id)}`, token, signal);
 }
 
+/** Cómo se puede pagar un pedido y cuántas horas se reserva el stock. */
+export function obtenerOpcionesDePago(token: string, signal?: AbortSignal): Promise<OpcionesDePago> {
+  return apiGet<OpcionesDePago>(`${MI_CUENTA}/opciones-de-pago`, token, signal);
+}
+
 export function crearPedido(token: string, datos: DatosDelPedido): Promise<PedidoDto> {
   return apiPost<PedidoDto>(`${MI_CUENTA}/pedidos`, token, datos);
 }
 
 export function cancelarMiPedido(token: string, id: string, motivo: string | null): Promise<PedidoDto> {
   return apiPost<PedidoDto>(`${MI_CUENTA}/pedidos/${encodeURIComponent(id)}/cancelar`, token, motivo ? { motivo } : {});
+}
+
+/**
+ * Sube el comprobante de la transferencia y el pago queda informado. 400 `comprobante_invalido` / `comprobante_muy_grande`;
+ * 409 `transferencia_no_disponible`, `pedido_vencido`, `demasiados_comprobantes` o `pago_no_admite_comprobante`.
+ */
+export function subirComprobante(token: string, pedidoId: string, archivo: File): Promise<PedidoDto> {
+  const form = new FormData();
+  form.append("archivo", archivo);
+  return apiPostForm<PedidoDto>(`${MI_CUENTA}/pedidos/${encodeURIComponent(pedidoId)}/comprobante`, token, form);
+}
+
+export function obtenerComprobante(
+  token: string,
+  pedidoId: string,
+  comprobanteId: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  return apiGetBlob(
+    `${MI_CUENTA}/pedidos/${encodeURIComponent(pedidoId)}/comprobantes/${encodeURIComponent(comprobanteId)}`,
+    token,
+    signal,
+  );
 }
 
 /** Código de negocio del error (ProblemDetails `codigo`), o null. */

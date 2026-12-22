@@ -2408,6 +2408,13 @@ ul.chips .chip span {
 .estado-chip.pedido-estado[data-estado="pendiente"] { --chip: #e8b04a; }
 .estado-chip.pedido-estado[data-estado="preparado"] { --chip: #3ccf7a; }
 
+/* Estado del pago de un pedido, al lado del estado del pedido: por revisar, listo, con problema y devolución. */
+.estado-chip.pago-estado[data-estado="informado"] { --chip: #e8b04a; }
+.estado-chip.pago-estado[data-estado="pagado"] { --chip: #3ccf7a; }
+.estado-chip.pago-estado[data-estado="rechazado"] { --chip: #f0646e; }
+.estado-chip.pago-estado[data-estado="a_devolver"] { --chip: var(--violet); }
+.estado-chip.pago-estado[data-estado="devuelto"] { --chip: #7d7889; opacity: 0.85; }
+
 .pedido-vence[data-vencido] {
   color: var(--bad);
   font-weight: 700;

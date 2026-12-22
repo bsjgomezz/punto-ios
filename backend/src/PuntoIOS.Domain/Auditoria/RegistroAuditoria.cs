@@ -230,6 +230,21 @@ public static class AccionesAuditadas
 
     /// <summary>El local cerró la solicitud de canje. Cambios: "estado" (anterior → cerrada), "motivo" y "nota".</summary>
     public const string Cerrado = "cerrado";
+
+    /// <summary>El cliente subió el comprobante de la transferencia de un pedido.</summary>
+    public const string PagoInformado = "pago_informado";
+
+    /// <summary>El local aceptó el comprobante: el pedido quedó pagado por transferencia.</summary>
+    public const string PagoConfirmado = "pago_confirmado";
+
+    /// <summary>El local rechazó el comprobante de un pedido, con motivo.</summary>
+    public const string ComprobanteRechazado = "comprobante_rechazado";
+
+    /// <summary>El local registró a mano el pago de un pedido, sin comprobante.</summary>
+    public const string PagoRegistrado = "pago_registrado";
+
+    /// <summary>El local devolvió el dinero de un pedido pagado que canceló.</summary>
+    public const string DevolucionRegistrada = "devolucion_registrada";
 }
 
 /// <summary>

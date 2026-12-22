@@ -8,6 +8,7 @@ import { TuCuenta } from "@/features/auth/tu-cuenta";
 import { LinkCanjes } from "@/features/canjes/panel/link-canjes";
 import { LinkCelulares } from "@/features/celulares/link-celulares";
 import { LinkCompras } from "@/features/compras/link-compras";
+import { LinkConfiguracionTienda } from "@/features/configuracion-tienda/link-configuracion-tienda";
 import { LinkControl } from "@/features/control/link-control";
 import { LinkCaja, LinkFinanzas, LinkGastos } from "@/features/finanzas/link-caja";
 import { LinkMostrador } from "@/features/mostrador/link-mostrador";
@@ -62,6 +63,7 @@ export default function PanelPage() {
                 <span className="panel-link-name">Notificaciones</span>
                 <span className="panel-link-hint">Avisos de presupuestos y reparaciones</span>
               </Link>
+              <LinkConfiguracionTienda />
               <LinkUsuarios />
               <LinkRoles />
             </nav>

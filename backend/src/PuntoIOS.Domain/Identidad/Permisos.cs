@@ -90,6 +90,11 @@ public static class Permisos
     /// <summary>Preparar, entregar y cancelar pedidos de la tienda. Los mismos roles que tienen accesorios.gestionar.</summary>
     public const string PedidosGestionar = "pedidos.gestionar";
 
+    /// <summary>
+    /// Cargar o quitar los datos bancarios con los que se cobran los pedidos por transferencia. Solo Administrador y Admin2.
+    /// </summary>
+    public const string TiendaConfigurar = "tienda.configurar";
+
     /// <summary>Plan canje: ver las solicitudes de canje (con el IMEI completo y las imágenes) en el panel.</summary>
     public const string CanjesVer = "canjes.ver";
 
@@ -179,6 +184,7 @@ public static class Permisos
         [AccesoriosStockMinimo] = "Ver y cambiar el stock mínimo de accesorios y repuestos (sin el permiso solo se ve si hay stock bajo)",
         [PedidosVer] = "Ver los pedidos de la tienda",
         [PedidosGestionar] = "Preparar, entregar y cancelar pedidos",
+        [TiendaConfigurar] = "Cargar los datos bancarios para cobrar los pedidos por transferencia",
         [CanjesVer] = "Ver las solicitudes de canje",
         [CanjesGestionar] = "Cargar ofertas y cerrar solicitudes de canje",
         [RepuestosVer] = "Ver los repuestos, su stock y sus movimientos (sin costos)",
@@ -268,6 +274,7 @@ public static class Permisos
         [AccesoriosStockMinimo] = GrupoAccesorios,
         [PedidosVer] = GrupoPedidos,
         [PedidosGestionar] = GrupoPedidos,
+        [TiendaConfigurar] = GrupoPedidos,
         [CanjesVer] = GrupoCanjes,
         [CanjesGestionar] = GrupoCanjes,
         [RepuestosVer] = GrupoRepuestos,

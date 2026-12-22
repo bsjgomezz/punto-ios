@@ -124,8 +124,9 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         [
             Permisos.UsuariosVer, Permisos.UsuariosGestionar, Permisos.RolesVer, Permisos.RolesGestionar,
         ];
-        // Retiros personales: solo Administrador/Admin2 (decisión F11).
-        var gestion = Permisos.Catalogo.Keys.Except(administracion).Except([Permisos.FinanzasRetiros]);
+        // Retiros personales (decisión F11) y datos bancarios de la tienda (tienda.configurar): solo Administrador/Admin2.
+        var gestion = Permisos.Catalogo.Keys.Except(administracion)
+            .Except([Permisos.FinanzasRetiros, Permisos.TiendaConfigurar]);
         var admin2 = Permisos.Catalogo.Keys.Except([Permisos.RolesGestionar]);
 
         builder.HasData(

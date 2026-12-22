@@ -103,7 +103,7 @@ public sealed class AccesoriosController(
     /// <summary>
     /// Accesorios del más nuevo al más viejo. <c>buscar</c>: nombre, marca, modelos o SKU (sin distinguir tildes);
     /// <c>tipo</c> y <c>estado</c> filtran por código; <c>stockBajo=true</c>: solo los que tienen alguna variante activa en
-    /// su mínimo o por debajo. Nunca trae repuestos, aunque se pida <c>tipo=repuesto</c> (S29b).
+    /// su mínimo o por debajo, sin los archivados (salvo con <c>estado=archivado</c>). Nunca trae repuestos, aunque se pida <c>tipo=repuesto</c> (S29b).
     /// </summary>
     [HttpGet]
     [Authorize(Policy = Permisos.AccesoriosVer)]

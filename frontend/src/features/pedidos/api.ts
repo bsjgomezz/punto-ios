@@ -131,7 +131,14 @@ export type PedidoPanel = Omit<PedidoPanelResumen, "cliente"> & {
   comprobantes: ComprobanteDto[];
 };
 
-export type FiltrosPedidos = { estado: string; pago: string; q: string; page: number };
+export type FiltrosPedidos = {
+  estado: string;
+  pago: string;
+  /** `entregar`: pagados que falta entregar. */
+  pendiente?: string;
+  q: string;
+  page: number;
+};
 
 const BASE = "/api/v1/pedidos";
 const ruta = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
@@ -149,6 +156,7 @@ export async function listarPedidos(
   const params = new URLSearchParams();
   if (filtros.estado) params.set("estado", filtros.estado);
   if (filtros.pago) params.set("pago", filtros.pago);
+  if (filtros.pendiente) params.set("pendiente", filtros.pendiente);
   if (filtros.q.trim()) params.set("q", filtros.q.trim());
   params.set("page", String(filtros.page));
   const pagina = await apiGet<Pagina<PedidoPanelResumen>>(`${BASE}?${params}`, token, signal);

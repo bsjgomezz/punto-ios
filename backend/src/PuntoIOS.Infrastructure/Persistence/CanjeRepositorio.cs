@@ -46,7 +46,10 @@ internal sealed class CanjeRepositorio(PuntoIosDbContext db) : ICanjeRepositorio
         return new PagedResult<SolicitudDeCanje>(items, pagina.Page, pagina.PageSize, total);
     }
 
-    public async Task<PagedResult<SolicitudDeCanje>> ListarAsync(FiltroDeCanjes filtro, PageRequest pagina, CancellationToken ct)
+    public Task<int> ContarAsync(FiltroDeCanjes filtro, CancellationToken ct) => Filtrar(filtro).CountAsync(ct);
+
+    /// <summary>Las solicitudes que cumplen el filtro, sin ordenar: la única regla para la lista y para contarlas.</summary>
+    private IQueryable<SolicitudDeCanje> Filtrar(FiltroDeCanjes filtro)
     {
         IQueryable<SolicitudDeCanje> consulta = db.SolicitudesCanje.AsNoTracking();
         if (filtro.Estados is { } estados)
@@ -68,6 +71,12 @@ internal sealed class CanjeRepositorio(PuntoIosDbContext db) : ICanjeRepositorio
             consulta = consulta.Where(s => EF.Functions.Like(s.TextoBusqueda, patron));
         }
 
+        return consulta;
+    }
+
+    public async Task<PagedResult<SolicitudDeCanje>> ListarAsync(FiltroDeCanjes filtro, PageRequest pagina, CancellationToken ct)
+    {
+        var consulta = Filtrar(filtro);
         var total = await consulta.CountAsync(ct);
 
         // Nuevas primero (la más vieja primero), después el resto por última actualización (la más reciente primero).

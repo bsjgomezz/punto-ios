@@ -32,6 +32,7 @@ import {
   type VentaDeMostrador,
 } from "./api";
 import { Marca } from "@/components/marca";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 /** Un ítem del carrito: la variante encontrada, la cantidad y el precio por unidad escrito (vacío = el de lista). */
@@ -338,7 +339,7 @@ function Mostrador() {
   );
 
   return (
-    <main className="shell mostrador">
+    <main className="shell shell-wide mostrador">
       <header className="panel-head no-imprimir">
         <Marca />
         <SessionBar />
@@ -346,6 +347,7 @@ function Mostrador() {
 
       <div className="no-imprimir">
         <BackLink href="/panel">Volver al panel</BackLink>
+        <PestanasDeSeccion ruta="/mostrador" />
         <h1 className="page-title">Mostrador</h1>
       </div>
 

@@ -52,10 +52,17 @@ internal sealed class CelularRepoEnMemoria : ICelularRepositorio
     public Task<CelularEnVenta?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
         Task.FromResult(Celulares.FirstOrDefault(c => c.Id == id));
 
+    public async Task<int> ContarAsync(FiltroDeCelulares filtro, CancellationToken ct) =>
+        (await ListarAsync(filtro, new PageRequest(), ct)).TotalCount;
+
     public Task<PagedResult<CelularEnVenta>> ListarAsync(FiltroDeCelulares filtro, PageRequest pagina, CancellationToken ct)
     {
         var items = Celulares
             .Where(c => filtro.Estado is null || c.Estado == filtro.Estado)
+            .Where(c => filtro.Pendiente != FiltrosDePendienteDeCelular.Publicar
+                || (c.Estado == EstadosDeCelular.Oculto && ConVentaCaida.Contains(c.Id)))
+            .Where(c => filtro.Pendiente != FiltrosDePendienteDeCelular.Costo
+                || (c.Estado == EstadosDeCelular.Vendido && Ventas.Any(v => v.CelularId == c.Id && v.CostoTotalSnapshot is null)))
             .Where(c => filtro.Texto is null || c.Modelo.Contains(filtro.Texto, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(c => c.CreadoEn)
             .ToList();

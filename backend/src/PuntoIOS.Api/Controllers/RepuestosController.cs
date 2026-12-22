@@ -25,7 +25,7 @@ public sealed class RepuestosController(
     /// <summary>
     /// Repuestos del más nuevo al más viejo. <c>buscar</c>: nombre, marca, modelos o SKU (sin distinguir tildes);
     /// <c>estado</c> filtra por código; <c>stockBajo=true</c>: solo los que tienen alguna variante activa en su mínimo o
-    /// por debajo. Nunca lleva costos.
+    /// por debajo, sin los archivados (salvo con <c>estado=archivado</c>). Nunca lleva costos.
     /// </summary>
     [HttpGet]
     [Authorize(Policy = Permisos.RepuestosVer)]

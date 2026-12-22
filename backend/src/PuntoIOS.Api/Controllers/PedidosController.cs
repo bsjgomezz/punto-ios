@@ -62,7 +62,8 @@ public sealed class PedidosController(
     /// Pedidos: pendientes primero (el que vence antes), después preparados y después el resto, del más nuevo al más viejo.
     /// <c>estado</c>: vacío = todos, <c>activos</c> (pendiente y preparado) o un estado (400 <c>estado_invalido</c> si no
     /// existe). <c>pago</c>: vacío = todos o un estado de pago (400 <c>pago_invalido</c>); <c>sin_pagar</c> no trae
-    /// entregados ni cancelados. <c>q</c>: número, nombre o teléfono del cliente, sin distinguir tildes.
+    /// entregados ni cancelados. <c>pendiente=entregar</c>: solo los pagados que faltan entregar (otro valor, 400
+    /// <c>pendiente_invalido</c>). <c>q</c>: número, nombre o teléfono del cliente, sin distinguir tildes.
     /// </summary>
     [HttpGet]
     [Authorize(Policy = Permisos.PedidosVer)]
@@ -72,9 +73,11 @@ public sealed class PedidosController(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = PageRequest.DefaultPageSize,
         [FromQuery] string? pago = null,
+        [FromQuery] string? pendiente = null,
         CancellationToken ct = default)
     {
-        var resultado = await listar.HandleAsync(new ListarPedidosQuery(estado, q, new PageRequest(page, pageSize), pago), ct);
+        var resultado = await listar.HandleAsync(
+            new ListarPedidosQuery(estado, q, new PageRequest(page, pageSize), pago, pendiente), ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 

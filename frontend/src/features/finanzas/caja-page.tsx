@@ -32,6 +32,7 @@ import {
 import { DialogoFormulario } from "./dialogo-formulario";
 import { useNombresDeUsuarios } from "./use-nombres-de-usuarios";
 import { Marca } from "@/components/marca";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Tab = "dia" | "cierres";
@@ -215,6 +216,7 @@ export function CajaPage() {
         <SessionBar />
       </header>
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/caja" />
     </>
   );
 

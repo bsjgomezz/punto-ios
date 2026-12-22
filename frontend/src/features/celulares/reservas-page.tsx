@@ -23,6 +23,7 @@ import {
 } from "./reservas-api";
 import { AccionesDeSena } from "./sena-por-decidir";
 import { Marca } from "@/components/marca";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Pestana = "activas" | "por_decidir" | "ventas";
@@ -526,7 +527,8 @@ export function ReservasPage() {
         <SessionBar />
       </header>
 
-      <BackLink href="/celulares">Volver a celulares</BackLink>
+      <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/celulares/reservas" />
 
       <div className="section-head">
         <h1 className="page-title">Reservas y ventas</h1>

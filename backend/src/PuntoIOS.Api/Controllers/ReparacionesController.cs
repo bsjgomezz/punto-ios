@@ -127,7 +127,9 @@ public sealed class ReparacionesController(
     /// Órdenes de la más nueva a la más vieja. Con <c>clienteId</c>, solo las de ese cliente; con <c>tecnicoId</c>,
     /// solo las asignadas a ese técnico; con <c>soloActivas=true</c>, sin las entregadas ni las canceladas.
     /// Sin <c>soloActivas</c> (o en <c>false</c>) devuelve todas, incluidas las terminadas. Con
-    /// <c>plazoVencido=true</c>, solo las que superaron los 30 días de plazo de retiro (S23.5).
+    /// <c>plazoVencido=true</c>, solo las que superaron los 30 días de plazo de retiro (S23.5). Con
+    /// <c>pendiente=entregar</c>, solo las que esperan retiro: listo para retirar o devolución sin reparar (otro valor, 400
+    /// <c>pendiente_invalido</c>).
     /// </summary>
     [HttpGet]
     [Authorize(Policy = Permisos.ReparacionesVer)]
@@ -138,9 +140,20 @@ public sealed class ReparacionesController(
         [FromQuery] bool plazoVencido = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = PageRequest.DefaultPageSize,
-        CancellationToken ct = default) =>
-        Ok(await listar.HandleAsync(
-            new FiltroDeOrdenes(clienteId, tecnicoId, soloActivas, plazoVencido), new PageRequest(page, pageSize), ct));
+        [FromQuery] string? pendiente = null,
+        CancellationToken ct = default)
+    {
+        var paraEntregar = !string.IsNullOrWhiteSpace(pendiente);
+        if (paraEntregar && pendiente!.Trim() != FiltrosDePendienteDeOrden.Entregar)
+        {
+            return FiltrosDePendienteDeOrden.Invalido().ToProblem();
+        }
+
+        return Ok(await listar.HandleAsync(
+            new FiltroDeOrdenes(clienteId, tecnicoId, soloActivas, plazoVencido, ParaEntregar: paraEntregar),
+            new PageRequest(page, pageSize),
+            ct));
+    }
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = Permisos.ReparacionesVer)]

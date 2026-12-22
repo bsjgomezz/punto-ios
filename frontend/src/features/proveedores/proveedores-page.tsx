@@ -19,6 +19,7 @@ import {
   type ProveedorCompleto,
 } from "./api";
 import { Marca } from "@/components/marca";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Consulta = { buscar: string; incluirInactivos: boolean; page: number };
@@ -120,6 +121,7 @@ export function ProveedoresPage() {
       </header>
 
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/proveedores" />
 
       <div className="section-head">
         <h1 className="page-title">Proveedores</h1>

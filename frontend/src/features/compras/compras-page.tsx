@@ -19,6 +19,7 @@ import {
   type FiltrosCompras,
 } from "./api";
 import { Marca } from "@/components/marca";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 
 type Resultado =
   | { clave: string; kind: "listo"; pagina: Pagina<CompraResumen> }
@@ -85,6 +86,7 @@ export function ComprasPage() {
       </header>
 
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/compras" />
 
       <div className="section-head">
         <h1 className="page-title">Compras</h1>

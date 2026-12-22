@@ -74,7 +74,7 @@ public class CostosCelularHandlersTests
 
         var sinPermiso = (await Obtener(SinCostos).HandleAsync(celular.Id, default)).Valor!;
         var conPermiso = (await Obtener(ConCostos).HandleAsync(celular.Id, default)).Valor!;
-        var fila = (await new ListarCelularesHandler(_celulares).HandleAsync(null, null, new PageRequest(), default)).Valor!.Items.Single();
+        var fila = (await new ListarCelularesHandler(_celulares, SinCostos).HandleAsync(null, null, null, new PageRequest(), default)).Valor!.Items.Single();
 
         Assert.Equal(450_000m, sinPermiso.PrecioVenta);
         Assert.Null(sinPermiso.Costos);

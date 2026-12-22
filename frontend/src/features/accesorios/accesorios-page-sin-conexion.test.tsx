@@ -7,7 +7,11 @@ const mocks = vi.hoisted(() => {
   return { getIdToken, user: { uid: "u1", email: "tec@puntoios.com", getIdToken } };
 });
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  usePathname: () => "/repuestos",
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: mocks.user, signOut: vi.fn() }) }));
 
 import { ConexionContext, type EstadoConexion } from "@/features/pwa/use-conexion";

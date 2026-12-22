@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { esFalloDeRed, leerCopiaIdentidad } from "@/features/pwa/copia-identidad";
 import { apiGetConReintentos } from "@/lib/api/client";
 import { useAuth } from "./auth-provider";
+import { useMemoriaDeSesion } from "./memoria-de-sesion";
 
 export type SesionPersonal = {
   tipo: "personal";
@@ -115,21 +116,26 @@ function sesionSinConexion(uid: string | null | undefined): SesionPersonal | nul
  * y tampoco manda a ingresar, porque Firebase ya tiene la sesión y eso armaría un ida y vuelta sin fin.
  * Única excepción (F12): si falla por red y hay una identidad del personal guardada para ese uid, queda `personal`
  * con `sinConexion: true`, que solo deja ver el stock.
+ * La sesión del personal ya confirmada se reusa un rato (`crearMemoriaDeSesion`); `recargar` siempre consulta.
  */
 type ResultadoInterno = EstadoSesion & { clave: string };
 
 export function useSesion(): ResultadoSesion {
   const { status, user } = useAuth();
+  const memoria = useMemoriaDeSesion();
   const [version, setVersion] = useState(0);
-  const recargar = useCallback(() => setVersion((n) => n + 1), []);
+  const recargar = useCallback(() => {
+    memoria?.olvidar();
+    setVersion((n) => n + 1);
+  }, [memoria]);
 
   const fase = status === "signedIn" && user ? "con-sesion" : status === "loading" ? "cargando" : "sin-sesion";
   const clave = `${fase}|${version}`;
-  const [resultado, setResultado] = useState<ResultadoInterno>(() => ({
-    clave,
-    estado: fase === "sin-sesion" ? "sin-sesion" : "cargando",
-    sesion: null,
-  }));
+  const [resultado, setResultado] = useState<ResultadoInterno>(() => {
+    const guardada = fase === "con-sesion" ? memoria?.leer(user?.uid) : null;
+    if (guardada) return { clave, estado: "personal", sesion: guardada };
+    return { clave, estado: fase === "sin-sesion" ? "sin-sesion" : "cargando", sesion: null };
+  });
 
   // Mientras no esté la respuesta, la fase decide: nunca mostramos el panel "por si acaso".
   const vigente: ResultadoInterno =
@@ -146,9 +152,17 @@ export function useSesion(): ResultadoSesion {
 
     const controller = new AbortController();
     let activo = true;
-    user
-      .getIdToken()
-      .then((token: string) => consultarSesion(token, controller.signal))
+    const guardada = memoria?.leer(user.uid);
+    const consulta = guardada
+      ? Promise.resolve<Sesion>(guardada)
+      : user
+          .getIdToken()
+          .then((token: string) => consultarSesion(token, controller.signal))
+          .then((sesion) => {
+            if (activo && sesion.tipo === "personal") memoria?.guardar(user.uid, sesion);
+            return sesion;
+          });
+    consulta
       .then((sesion) => {
         if (activo) setResultado({ clave, estado: sesion.tipo, sesion });
       })
@@ -162,7 +176,7 @@ export function useSesion(): ResultadoSesion {
       activo = false;
       controller.abort();
     };
-  }, [clave, fase, user]);
+  }, [clave, fase, memoria, user]);
 
   return { estado: vigente.estado, sesion: vigente.sesion, recargar };
 }

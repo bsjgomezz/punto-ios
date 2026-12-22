@@ -380,7 +380,16 @@ export function listarOrdenes(
     tecnicoId,
     soloActivas,
     plazoVencido,
-  }: { clienteId?: string; page?: number; tecnicoId?: string; soloActivas?: boolean; plazoVencido?: boolean },
+    pendiente,
+  }: {
+    clienteId?: string;
+    page?: number;
+    tecnicoId?: string;
+    soloActivas?: boolean;
+    plazoVencido?: boolean;
+    /** `entregar`: terminadas o sin reparar que esperan que las retiren. */
+    pendiente?: string;
+  },
   signal?: AbortSignal,
 ): Promise<Pagina<OrdenResumen>> {
   const params = new URLSearchParams({ page: String(page), pageSize: "20" });
@@ -388,6 +397,7 @@ export function listarOrdenes(
   if (tecnicoId) params.set("tecnicoId", tecnicoId);
   if (soloActivas !== undefined) params.set("soloActivas", String(soloActivas));
   if (plazoVencido !== undefined) params.set("plazoVencido", String(plazoVencido));
+  if (pendiente) params.set("pendiente", pendiente);
   return apiGet<Pagina<OrdenResumen>>(`/api/v1/reparaciones?${params}`, token, signal);
 }
 

@@ -87,6 +87,9 @@ public static class PedidosErrores
     /// <summary>400: el filtro <c>pago</c> del listado no es un estado de pago.</summary>
     public const string PagoInvalido = "pago_invalido";
 
+    /// <summary>400: el filtro <c>pendiente</c> del listado no existe.</summary>
+    public const string PendienteInvalido = "pendiente_invalido";
+
     internal static Error Inexistente() =>
         new(TipoError.NoEncontrado, PedidoInexistente, "El pedido no existe.");
 

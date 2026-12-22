@@ -19,6 +19,7 @@ vi.mock("@/features/notificaciones/campana-notificaciones", () => ({
   CampanaNotificaciones: () => <button type="button">Notificaciones</button>,
 }));
 
+import { PermisosDeSesionContext } from "./permisos-de-sesion";
 import { SessionBar } from "./session-bar";
 
 afterEach(() => {
@@ -44,5 +45,28 @@ describe("SessionBar", () => {
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/ingresar"));
     expect(mocks.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  describe("Ajustes", () => {
+    const conPermisos = (permisos: string[] | null) =>
+      render(
+        <PermisosDeSesionContext.Provider value={permisos}>
+          <SessionBar />
+        </PermisosDeSesionContext.Provider>,
+      );
+
+    it.each([
+      [["tienda.configurar", "usuarios.ver", "roles.ver"], "/configuracion-tienda"],
+      [["usuarios.ver", "roles.ver"], "/usuarios"],
+      [["roles.ver"], "/roles"],
+    ])("con %j la ruedita abre %s", (permisos, ruta) => {
+      conPermisos(permisos);
+      expect(screen.getByRole("link", { name: "Ajustes" })).toHaveAttribute("href", ruta);
+    });
+
+    it.each([[["usuarios.gestionar", "roles.gestionar", "finanzas.ver"]], [[]], [null]])("con %j no aparece", (permisos) => {
+      conPermisos(permisos);
+      expect(screen.queryByRole("link", { name: "Ajustes" })).not.toBeInTheDocument();
+    });
   });
 });

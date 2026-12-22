@@ -69,6 +69,7 @@ using PuntoIOS.Application.Features.MiCuenta.VincularReparaciones;
 using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Notificaciones.ConsultarNotificaciones;
 using PuntoIOS.Application.Features.Notificaciones.MarcarLeidas;
+using PuntoIOS.Application.Features.Panel;
 using PuntoIOS.Application.Features.Pedidos;
 using PuntoIOS.Application.Features.Pedidos.Carrito;
 using PuntoIOS.Application.Features.Pedidos.CrearPedido;
@@ -259,6 +260,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ObtenerFotoProductoHandler>();
         services.AddScoped<EliminarFotoProductoHandler>();
         services.AddScoped<ReordenarFotosProductoHandler>();
+
+        // Panel de inicio: "Para hacer hoy".
+        services.AddScoped<ObtenerPendientesHandler>();
 
         // Notificaciones internas: el notificador lo usan los handlers de Reparaciones y del portal (mismo scope, misma
         // unidad de trabajo); los otros cuatro atienden /api/v1/notificaciones.

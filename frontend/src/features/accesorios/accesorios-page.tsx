@@ -30,6 +30,12 @@ import { AccesorioForm } from "./accesorio-form";
 import { ListaAccesorios } from "./lista-accesorios";
 import { SECCION_ACCESORIOS, nombreDeEstadoEnSeccion, type SeccionDeProductos } from "./seccion";
 import { Marca } from "@/components/marca";
+import { AvisoDeFiltro } from "@/features/panel/aviso-de-filtro";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
+import { useLlegadaFiltrada } from "@/features/panel/use-llegada-filtrada";
+
+/** Lo que abre "Para hacer hoy". */
+const LLEGADAS = ["stockBajo=true"] as const;
 
 type Resultado =
   | { clave: string; kind: "listo"; pagina: Pagina<ProductoResumen> }
@@ -58,6 +64,11 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+
+  const { filtro, soltar } = useLlegadaFiltrada(seccion.ruta, LLEGADAS, () => {
+    setTexto("");
+    setConsulta({ buscar: "", tipo: "", estado: "", stockBajo: true, page: 1 });
+  });
 
   const clave = `${consulta.buscar}|${consulta.tipo}|${consulta.estado}|${consulta.stockBajo}|${consulta.page}`;
   const actualizando = resultado?.clave !== clave;
@@ -130,8 +141,20 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
     setConsulta((c) => ({ ...c, buscar: "", page: 1 }));
   }
 
+  function verTodo() {
+    setTexto("");
+    setConsulta({ buscar: "", tipo: "", estado: "", stockBajo: false, page: 1 });
+    soltar();
+  }
+
+  function filtrarPorStockBajo(stockBajo: boolean) {
+    setConsulta((c) => ({ ...c, stockBajo, page: 1 }));
+    soltar();
+  }
+
   const pagina = resultado?.kind === "listo" ? resultado.pagina : null;
-  const filtrando = consulta.buscar !== "" || consulta.tipo !== "" || consulta.estado !== "" || consulta.stockBajo;
+  const filtraAlgoMas = consulta.buscar !== "" || consulta.tipo !== "" || consulta.estado !== "";
+  const filtrando = filtraAlgoMas || consulta.stockBajo;
 
   // Con el formulario de alta abierto no se cambia de vista: se perdería lo escrito (su Guardar queda desactivado).
   if (sinConexion && !cargando) {
@@ -143,6 +166,7 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
         </header>
 
         <BackLink href="/panel">Volver al panel</BackLink>
+        <PestanasDeSeccion ruta={seccion.ruta} />
 
         <div className="section-head">
           <h1 className="page-title">{seccion.titulo}</h1>
@@ -196,6 +220,7 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
       </header>
 
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta={seccion.ruta} />
 
       <div className="section-head">
         <h1 className="page-title">{seccion.titulo}</h1>
@@ -216,6 +241,14 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
           guardar={(t, datos) => crearAccesorio(t, datos)}
           onGuardado={(producto) => router.push(`${seccion.ruta}/${producto.id}`)}
           onCancelar={() => setCargando(false)}
+        />
+      )}
+
+      {filtro && (
+        <AvisoDeFiltro
+          texto={`Estás viendo solo los ${plural} con stock bajo.`}
+          verTodo={`Ver todos los ${plural}`}
+          onVerTodo={verTodo}
         />
       )}
 
@@ -280,7 +313,7 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
             <input
               type="checkbox"
               checked={consulta.stockBajo}
-              onChange={(e) => setConsulta((c) => ({ ...c, stockBajo: e.target.checked, page: 1 }))}
+              onChange={(e) => filtrarPorStockBajo(e.target.checked)}
             />
             <span>Stock bajo</span>
           </label>
@@ -307,9 +340,11 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
         <>
           <p className="list-count" role="status">
             {pagina.totalCount === 0
-              ? filtrando
-                ? `Ningún ${singular} coincide con la búsqueda.`
-                : `Todavía no hay ${plural} cargados.`
+              ? filtro && !filtraAlgoMas
+                ? `No hay ${plural} con stock bajo.`
+                : filtrando
+                  ? `Ningún ${singular} coincide con la búsqueda.`
+                  : `Todavía no hay ${plural} cargados.`
               : `${pagina.totalCount} ${pagina.totalCount === 1 ? singular : plural}`}
           </p>
 

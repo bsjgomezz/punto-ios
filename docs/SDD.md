@@ -211,6 +211,22 @@ Presupuesto pendiente/aprobado/rechazado · reparación recibida/en diagnóstico
 
 - REST bajo `/api/v1`. DTOs específicos; nunca se devuelven entidades de EF.
 - Endpoints públicos propios: `POST /publico/solicitudes-reparacion` (pedido web, 202 con solo `{ numeroOrden }`) y filtros del panel como `GET /reparaciones?plazoVencido=true`. Los DTO del panel incluyen plazo y pedido web; los del portal son separados y no incluyen datos internos.
+- **"Para hacer hoy" (sin migración):** `GET /api/v1/panel/pendientes` responde `{ pendientes: [{ codigo, cantidad }] }` en orden fijo, sin ceros y solo con lo que el usuario puede resolver; sin ninguno de los permisos, lista vacía; una cuenta de cliente, 403. No lleva datos de clientes, montos ni IMEI. Cada cantidad es el `totalCount` de la lista que abre: las dos salen del mismo filtro del repositorio (`Filtrar`, usado por `ListarAsync` y `ContarAsync`). Una consulta por renglón visible (10 como máximo).
+
+  | `codigo` | Permiso | Lista que abre |
+  |---|---|---|
+  | `comprobantes_por_revisar` | `pedidos.gestionar` | `GET /pedidos?pago=informado` |
+  | `devoluciones_por_hacer` | `pedidos.gestionar` | `GET /pedidos?pago=a_devolver` |
+  | `pedidos_por_entregar` | `pedidos.gestionar` | `GET /pedidos?pendiente=entregar` (pagados, pendientes o preparados) |
+  | `canjes_por_cotizar` | `canjes.gestionar` | `GET /canjes?estado=nueva` |
+  | `reparaciones_para_entregar` | `reparaciones.recepcion` | `GET /reparaciones?pendiente=entregar` (`listo_para_retirar` y `devolucion_sin_reparar`) |
+  | `celulares_para_publicar` | `celulares.gestionar` | `GET /celulares?pendiente=publicar` (los de `ventaCaida`) |
+  | `celulares_sin_costo` | `celulares.gestionar` y `celulares.ver_costos` | `GET /celulares?pendiente=costo` (vendidos con la venta sin costo; 403 `sin_permiso_costos` sin `celulares.ver_costos`) |
+  | `repuestos_por_reponer` | `repuestos.gestionar` | `GET /repuestos?stockBajo=true` |
+  | `accesorios_por_reponer` | `accesorios.stock` | `GET /accesorios?stockBajo=true` |
+  | `caja_sin_cerrar` | `caja.operar` | `GET /finanzas/caja` (1 si la caja abierta es de un día de Argentina anterior) |
+
+  Las listas piden además su permiso de ver. El stock bajo se cuenta por producto, como la lista: uno con dos variantes bajas cuenta una vez, y `stockBajo=true` deja afuera los archivados (salvo con `estado=archivado`). `pendiente` se combina con los demás filtros; vacío no filtra y otro valor responde 400 `pendiente_invalido`.
 - Toda colección: `page`, `pageSize` (máximo definido, p. ej. 100), `sortBy`, `sortDirection` (lista blanca) y filtros específicos. Respuesta: `{ items, page, pageSize, totalCount, totalPages }`.
 - Validación en backend. Errores con **ProblemDetails** (RFC 9457) consistentes.
 - Mutaciones críticas aceptan `Idempotency-Key`.

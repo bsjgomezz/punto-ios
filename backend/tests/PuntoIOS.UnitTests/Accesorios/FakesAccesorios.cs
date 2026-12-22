@@ -32,6 +32,9 @@ internal sealed class ProductoRepoEnMemoria : IProductoRepositorio
     public Task<Producto?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
         Task.FromResult(Productos.FirstOrDefault(p => p.Id == id));
 
+    public async Task<int> ContarAsync(FiltroDeProductos filtro, CancellationToken ct) =>
+        (await ListarAsync(filtro, new PageRequest(), ct)).TotalCount;
+
     public Task<PagedResult<Producto>> ListarAsync(FiltroDeProductos filtro, PageRequest pagina, CancellationToken ct)
     {
         var items = Productos
@@ -39,6 +42,7 @@ internal sealed class ProductoRepoEnMemoria : IProductoRepositorio
             .Where(p => filtro.Tipo is null || p.Tipo == filtro.Tipo)
             .Where(p => filtro.Estado is null || p.Estado == filtro.Estado)
             .Where(p => !filtro.StockBajo || Variantes.Any(v => v.ProductoId == p.Id && v.StockBajo))
+            .Where(p => !filtro.StockBajo || filtro.Estado is not null || p.Estado != EstadosDeProducto.Archivado)
             .Where(p => filtro.Texto is null
                 || p.TextoBusqueda.Contains(Producto.NormalizarParaBusqueda(filtro.Texto), StringComparison.Ordinal)
                 || Variantes.Any(v => v.ProductoId == p.Id && v.Sku.Contains(filtro.Texto, StringComparison.OrdinalIgnoreCase)))

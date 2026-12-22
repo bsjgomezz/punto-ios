@@ -31,6 +31,7 @@ import {
 } from "./api";
 import { DialogoFormulario } from "./dialogo-formulario";
 import { Marca } from "@/components/marca";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 const TABS: { id: TipoEgreso; label: string }[] = [
@@ -153,6 +154,7 @@ export function GastosPage() {
         <SessionBar />
       </header>
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/finanzas/gastos" />
     </>
   );
 

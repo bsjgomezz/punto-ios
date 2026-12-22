@@ -24,6 +24,9 @@ import {
   type PedidoPanelResumen,
 } from "./api";
 import { Marca } from "@/components/marca";
+import { AvisoDeFiltro } from "@/features/panel/aviso-de-filtro";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
+import { useLlegadaFiltrada } from "@/features/panel/use-llegada-filtrada";
 // `CelularDePedido` usa las clases de "Mis compras" (todas con prefijo cuenta-).
 import "@/features/cuenta/cuenta.css";
 
@@ -31,6 +34,26 @@ type Resultado =
   | { clave: string; kind: "listo"; pagina: Pagina<PedidoPanelResumen>; ahora: number }
   | { clave: string; kind: "sinPermiso" }
   | { clave: string; kind: "error" };
+
+/** Lo que abre "Para hacer hoy". Los desplegables quedan diciendo lo mismo que el aviso. */
+const LLEGADAS = {
+  "pago=informado": {
+    filtros: { estado: "", pago: "informado" },
+    aviso: "Estás viendo solo los pedidos con un comprobante para revisar.",
+    vacio: "No hay comprobantes para revisar.",
+  },
+  "pago=a_devolver": {
+    filtros: { estado: "", pago: "a_devolver" },
+    aviso: "Estás viendo solo los pedidos con un pago para devolver.",
+    vacio: "No hay pagos para devolver.",
+  },
+  "pendiente=entregar": {
+    filtros: { estado: "activos", pago: "pagado", pendiente: "entregar" },
+    aviso: "Estás viendo solo los pedidos pagados para entregar.",
+    vacio: "No hay pedidos pagados para entregar.",
+  },
+};
+const CLAVES_DE_LLEGADA = Object.keys(LLEGADAS) as (keyof typeof LLEGADAS)[];
 
 const unidades = (n: number) => `${n} ${n === 1 ? "unidad" : "unidades"}`;
 
@@ -82,8 +105,12 @@ export function PedidosPage() {
   const [texto, setTexto] = useState("");
   const [consulta, setConsulta] = useState<FiltrosPedidos>({ estado: FILTRO_POR_DEFECTO, pago: "", q: "", page: 1 });
   const [resultado, setResultado] = useState<Resultado | null>(null);
+  const { filtro, soltar } = useLlegadaFiltrada("/pedidos", CLAVES_DE_LLEGADA, (llegada) => {
+    setTexto("");
+    setConsulta({ ...LLEGADAS[llegada].filtros, q: "", page: 1 });
+  });
 
-  const clave = `${consulta.estado}|${consulta.pago}|${consulta.q}|${consulta.page}`;
+  const clave = `${consulta.estado}|${consulta.pago}|${consulta.pendiente ?? ""}|${consulta.q}|${consulta.page}`;
   const actualizando = resultado?.clave !== clave;
 
   useEffect(() => {
@@ -112,14 +139,27 @@ export function PedidosPage() {
     setConsulta((c) => ({ ...c, q: "", page: 1 }));
   }
 
+  function verTodo() {
+    setTexto("");
+    setConsulta({ estado: "", pago: "", q: "", page: 1 });
+    soltar();
+  }
+
+  function filtrarPorEstado(estado: string) {
+    setConsulta((c) => ({ ...c, estado, pendiente: undefined, page: 1 }));
+    soltar();
+  }
+
   function filtrarPorPago(pago: string) {
     setConsulta((c) => ({
       ...c,
       pago,
+      pendiente: undefined,
       // Lo que hay que devolver siempre es de un pedido cancelado: con "Activos" la lista saldría vacía.
       estado: pago === "a_devolver" && c.estado !== "cancelado" ? "" : c.estado,
       page: 1,
     }));
+    soltar();
   }
 
   const pagina = resultado?.kind === "listo" ? resultado.pagina : null;
@@ -134,10 +174,13 @@ export function PedidosPage() {
       </header>
 
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/pedidos" />
 
       <div className="section-head">
         <h1 className="page-title">Pedidos</h1>
       </div>
+
+      {filtro && <AvisoDeFiltro texto={LLEGADAS[filtro].aviso} verTodo="Ver todos los pedidos" onVerTodo={verTodo} />}
 
       <div className="toolbar">
         <form className="search" role="search" onSubmit={buscar}>
@@ -167,7 +210,7 @@ export function PedidosPage() {
             id="filtro-estado-pedido"
             style={ALTO_TACTIL}
             value={consulta.estado}
-            onChange={(e) => setConsulta((c) => ({ ...c, estado: e.target.value, page: 1 }))}
+            onChange={(e) => filtrarPorEstado(e.target.value)}
           >
             {FILTROS_DE_ESTADO.map((f) => (
               <option key={f.valor} value={f.valor}>
@@ -216,7 +259,9 @@ export function PedidosPage() {
             {pagina.totalCount === 0
               ? consulta.q
                 ? "Ningún pedido coincide con la búsqueda."
-                : "No hay pedidos para mostrar."
+                : filtro
+                  ? LLEGADAS[filtro].vacio
+                  : "No hay pedidos para mostrar."
               : `${pagina.totalCount} ${pagina.totalCount === 1 ? "pedido" : "pedidos"}`}
           </p>
 

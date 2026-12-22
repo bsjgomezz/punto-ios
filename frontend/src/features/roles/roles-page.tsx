@@ -17,6 +17,7 @@ import {
 import { DialogoRoles } from "./dialogo-roles";
 import { EditorRol } from "./editor-rol";
 import { Marca } from "@/components/marca";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Editor = { clave: number; id: string | null };
@@ -192,6 +193,7 @@ export function RolesPage() {
       </header>
 
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/roles" />
 
       {estadoMe.kind === "cargando" && (
         <p className="gate-message" role="status">

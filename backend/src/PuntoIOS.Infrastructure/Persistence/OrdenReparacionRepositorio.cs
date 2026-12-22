@@ -11,7 +11,10 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
     public Task<OrdenReparacion?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
         db.OrdenesReparacion.FirstOrDefaultAsync(o => o.Id == id, ct);
 
-    public async Task<PagedResult<OrdenReparacion>> ListarAsync(FiltroDeOrdenes filtro, PageRequest pagina, CancellationToken ct)
+    public Task<int> ContarAsync(FiltroDeOrdenes filtro, CancellationToken ct) => Filtrar(filtro).CountAsync(ct);
+
+    /// <summary>Las órdenes que cumplen el filtro, sin ordenar: la única regla para la lista y para contarlas.</summary>
+    private IQueryable<OrdenReparacion> Filtrar(FiltroDeOrdenes filtro)
     {
         IQueryable<OrdenReparacion> consulta = db.OrdenesReparacion;
         if (filtro.ClienteId is { } clienteId)
@@ -35,6 +38,18 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
             consulta = consulta.Where(o => o.PlazoRetiroDesde <= limite);
         }
 
+        if (filtro.ParaEntregar)
+        {
+            var esperanRetiro = EstadosDeReparacion.ConPlazoDeRetiro.ToList();
+            consulta = consulta.Where(o => esperanRetiro.Contains(o.Estado));
+        }
+
+        return consulta;
+    }
+
+    public async Task<PagedResult<OrdenReparacion>> ListarAsync(FiltroDeOrdenes filtro, PageRequest pagina, CancellationToken ct)
+    {
+        var consulta = Filtrar(filtro);
         var total = await consulta.CountAsync(ct);
         var items = await consulta
             .OrderByDescending(o => o.Numero)

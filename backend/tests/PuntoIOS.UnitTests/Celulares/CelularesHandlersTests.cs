@@ -288,10 +288,10 @@ public class CelularesHandlersTests
         var portada = await SubirAsync(conFoto.Id);
         await SubirAsync(conFoto.Id);
         await CrearAsync(OtroImei);
-        var handler = new ListarCelularesHandler(_celulares);
+        var handler = new ListarCelularesHandler(_celulares, new UsuarioFijo(Guid.NewGuid()));
 
-        var pagina = (await handler.HandleAsync(null, null, new PageRequest(), default)).Valor!;
-        var filtrado = (await handler.HandleAsync(null, "perdido", new PageRequest(), default)).Error;
+        var pagina = (await handler.HandleAsync(null, null, null, new PageRequest(), default)).Valor!;
+        var filtrado = (await handler.HandleAsync(null, "perdido", null, new PageRequest(), default)).Error;
 
         Assert.Equal(2, pagina.TotalCount);
         var fila = pagina.Items.Single(c => c.Id == conFoto.Id);
@@ -335,7 +335,7 @@ public class CelularesHandlersTests
         Assert.Equal($"{c},{a},{b}", cambio.Nuevo);
         Assert.True(_celulares.Bloqueos > 0);
 
-        var fila = (await new ListarCelularesHandler(_celulares).HandleAsync(null, null, new PageRequest(), default)).Valor!.Items.Single();
+        var fila = (await new ListarCelularesHandler(_celulares, new UsuarioFijo(Guid.NewGuid())).HandleAsync(null, null, null, new PageRequest(), default)).Valor!.Items.Single();
         Assert.Equal(c, fila.PortadaFotoId);
     }
 

@@ -9,6 +9,7 @@ import { useMe } from "@/features/auth/use-me";
 import { hoyEnArgentina } from "@/features/compras/api";
 import { PERMISOS_FINANZAS, mensajeDeError } from "@/features/finanzas/api";
 import { diasDelRango, rangoDePeriodo, validarRango, type Rango } from "@/features/finanzas/periodo";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 import { formatearMonto } from "@/features/reparaciones/api";
 import { animacionesActivas } from "@/lib/animaciones";
 import { ApiError } from "@/lib/api/client";
@@ -156,6 +157,7 @@ export function VentasPage() {
         <SessionBar />
       </header>
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/ventas" />
       <h1 className="page-title">Ventas</h1>
     </>
   );

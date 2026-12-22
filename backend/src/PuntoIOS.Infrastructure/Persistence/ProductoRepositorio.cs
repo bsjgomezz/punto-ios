@@ -13,7 +13,10 @@ internal sealed class ProductoRepositorio(PuntoIosDbContext db) : IProductoRepos
     public Task<Producto?> ObtenerPorIdAsync(Guid id, CancellationToken ct) =>
         db.Productos.FirstOrDefaultAsync(p => p.Id == id, ct);
 
-    public async Task<PagedResult<Producto>> ListarAsync(FiltroDeProductos filtro, PageRequest pagina, CancellationToken ct)
+    public Task<int> ContarAsync(FiltroDeProductos filtro, CancellationToken ct) => Filtrar(filtro).CountAsync(ct);
+
+    /// <summary>Los productos que cumplen el filtro, sin ordenar: la única regla para la lista y para contarlos.</summary>
+    private IQueryable<Producto> Filtrar(FiltroDeProductos filtro)
     {
         IQueryable<Producto> consulta = db.Productos;
 
@@ -36,6 +39,12 @@ internal sealed class ProductoRepositorio(PuntoIosDbContext db) : IProductoRepos
         {
             consulta = consulta.Where(p => db.VariantesProducto.Any(
                 v => v.ProductoId == p.Id && v.Activa && v.StockActual <= v.StockMinimo));
+
+            // Un archivado ya no se repone: solo si se piden los archivados.
+            if (filtro.Estado is null)
+            {
+                consulta = consulta.Where(p => p.Estado != EstadosDeProducto.Archivado);
+            }
         }
 
         // Cada palabra tiene que aparecer en el texto de búsqueda (nombre, marca y modelos, ya en minúsculas y sin
@@ -49,6 +58,12 @@ internal sealed class ProductoRepositorio(PuntoIosDbContext db) : IProductoRepos
                 || db.VariantesProducto.Any(v => v.ProductoId == p.Id && EF.Functions.ILike(v.Sku, patronSku)));
         }
 
+        return consulta;
+    }
+
+    public async Task<PagedResult<Producto>> ListarAsync(FiltroDeProductos filtro, PageRequest pagina, CancellationToken ct)
+    {
+        var consulta = Filtrar(filtro);
         var total = await consulta.CountAsync(ct);
         var items = await consulta
             .OrderByDescending(p => p.CreadoEn).ThenByDescending(p => p.Id)

@@ -16,14 +16,33 @@ import {
   listarCelulares,
   nombreDeEstadoCelular,
   type CelularResumen,
+  type FiltrosCelulares,
 } from "./api";
 import { CelularForm } from "./celular-form";
 import { ListaCelulares } from "./lista-celulares";
 import { listarReservas } from "./reservas-api";
 import { Marca } from "@/components/marca";
+import { AvisoDeFiltro } from "@/features/panel/aviso-de-filtro";
+import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
+import { useLlegadaFiltrada } from "@/features/panel/use-llegada-filtrada";
 
 /** Reservas activas que se leen para mostrar el "vence en X h" de los reservados (el máximo que acepta el backend). */
 const RESERVAS_PARA_VENCIMIENTOS = 100;
+
+/** Lo que abre "Para hacer hoy". */
+const LLEGADAS = {
+  "pendiente=publicar": {
+    pendiente: "publicar",
+    aviso: "Estás viendo solo los celulares para volver a publicar.",
+    vacio: "No hay celulares para volver a publicar.",
+  },
+  "pendiente=costo": {
+    pendiente: "costo",
+    aviso: "Estás viendo solo los celulares vendidos sin costo cargado.",
+    vacio: "No hay celulares vendidos sin costo cargado.",
+  },
+};
+const CLAVES_DE_LLEGADA = Object.keys(LLEGADAS) as (keyof typeof LLEGADAS)[];
 
 type Resultado =
   | {
@@ -57,7 +76,7 @@ export function CelularesPage() {
   const puedeCargar = me.kind === "listo" && me.me.permisos.includes("celulares.gestionar");
 
   const [texto, setTexto] = useState("");
-  const [consulta, setConsulta] = useState({ q: "", estado: "", page: 1 });
+  const [consulta, setConsulta] = useState<FiltrosCelulares>({ q: "", estado: "", page: 1 });
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -66,7 +85,12 @@ export function CelularesPage() {
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [errorPublicar, setErrorPublicar] = useState<{ id: string; mensaje: string } | null>(null);
 
-  const clave = `${consulta.q}|${consulta.estado}|${consulta.page}|${recarga}`;
+  const { filtro, soltar } = useLlegadaFiltrada("/celulares", CLAVES_DE_LLEGADA, (llegada) => {
+    setTexto("");
+    setConsulta({ q: "", estado: "", pendiente: LLEGADAS[llegada].pendiente, page: 1 });
+  });
+
+  const clave = `${consulta.q}|${consulta.estado}|${consulta.pendiente ?? ""}|${consulta.page}|${recarga}`;
   const actualizando = resultado?.clave !== clave;
 
   useEffect(() => {
@@ -142,6 +166,17 @@ export function CelularesPage() {
     setConsulta((c) => ({ ...c, q: "", page: 1 }));
   }
 
+  function verTodo() {
+    setTexto("");
+    setConsulta({ q: "", estado: "", page: 1 });
+    soltar();
+  }
+
+  function filtrarPorEstado(estado: string) {
+    setConsulta((c) => ({ ...c, estado, pendiente: undefined, page: 1 }));
+    soltar();
+  }
+
   const pagina = resultado?.kind === "listo" ? resultado.pagina : null;
   const filtrando = consulta.q !== "" || consulta.estado !== "";
 
@@ -153,6 +188,7 @@ export function CelularesPage() {
       </header>
 
       <BackLink href="/panel">Volver al panel</BackLink>
+      <PestanasDeSeccion ruta="/celulares" />
 
       <div className="section-head">
         <h1 className="page-title">Celulares</h1>
@@ -177,6 +213,8 @@ export function CelularesPage() {
           onCancelar={() => setCargando(false)}
         />
       )}
+
+      {filtro && <AvisoDeFiltro texto={LLEGADAS[filtro].aviso} verTodo="Ver todos los celulares" onVerTodo={verTodo} />}
 
       <div className="toolbar">
         <form className="search" role="search" onSubmit={buscar}>
@@ -205,7 +243,7 @@ export function CelularesPage() {
           <select
             id="filtro-estado-celular"
             value={consulta.estado}
-            onChange={(e) => setConsulta((c) => ({ ...c, estado: e.target.value, page: 1 }))}
+            onChange={(e) => filtrarPorEstado(e.target.value)}
           >
             <option value="">Todos los estados</option>
             {ESTADOS_DE_CELULAR.map((e) => (
@@ -225,7 +263,9 @@ export function CelularesPage() {
 
       {resultado?.kind === "sinPermiso" && (
         <p className="form-error" role="alert">
-          Tu rol no permite ver los celulares en venta.
+          {filtro === "pendiente=costo"
+            ? "Tu rol no permite ver los costos de los celulares."
+            : "Tu rol no permite ver los celulares en venta."}
         </p>
       )}
       {resultado?.kind === "error" && (
@@ -245,7 +285,9 @@ export function CelularesPage() {
             {pagina.totalCount === 0
               ? filtrando
                 ? "Ningún celular coincide con la búsqueda."
-                : "Todavía no hay celulares cargados."
+                : filtro
+                  ? LLEGADAS[filtro].vacio
+                  : "Todavía no hay celulares cargados."
               : `${pagina.totalCount} ${pagina.totalCount === 1 ? "celular" : "celulares"}`}
           </p>
 

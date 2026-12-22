@@ -388,7 +388,7 @@ public class ReservasYVentasHandlersTests
         _celulares.Agregar(oculto);
         _celulares.ConVentaCaida.Add(caido.Id);
 
-        var lista = (await new ListarCelularesHandler(_celulares).HandleAsync(null, null, new PageRequest(), default)).Valor!;
+        var lista = (await new ListarCelularesHandler(_celulares, _usuario).HandleAsync(null, null, null, new PageRequest(), default)).Valor!;
         var ficha = new ObtenerCelularHandler(_celulares, _usuario);
 
         Assert.Equal([caido.Id], lista.Items.Where(c => c.VentaCaida).Select(c => c.Id));

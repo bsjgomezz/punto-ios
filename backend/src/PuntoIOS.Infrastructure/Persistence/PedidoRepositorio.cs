@@ -148,7 +148,10 @@ internal sealed class PedidoRepositorio(PuntoIosDbContext db) : IPedidoRepositor
         return new PagedResult<PedidoDeTienda>(items, pagina.Page, pagina.PageSize, total);
     }
 
-    public async Task<PagedResult<PedidoDeTienda>> ListarAsync(FiltroDePedidos filtro, PageRequest pagina, CancellationToken ct)
+    public Task<int> ContarAsync(FiltroDePedidos filtro, CancellationToken ct) => Filtrar(filtro).CountAsync(ct);
+
+    /// <summary>Los pedidos que cumplen el filtro, sin ordenar: la única regla para la lista y para contarlos.</summary>
+    private IQueryable<PedidoDeTienda> Filtrar(FiltroDePedidos filtro)
     {
         IQueryable<PedidoDeTienda> consulta = db.PedidosTienda.AsNoTracking();
         if (filtro.Estados is { } estados)
@@ -163,6 +166,12 @@ internal sealed class PedidoRepositorio(PuntoIosDbContext db) : IPedidoRepositor
             consulta = consulta.Where(p => lista.Contains(p.EstadoDePago));
         }
 
+        if (filtro.PorEntregar)
+        {
+            consulta = consulta.Where(p => p.EstadoDePago == EstadosDePago.Pagado
+                && (p.Estado == EstadosDePedido.Pendiente || p.Estado == EstadosDePedido.Preparado));
+        }
+
         // Cada palabra tiene que aparecer en el texto de búsqueda (número, nombre y teléfono, ya en minúsculas y sin tildes).
         foreach (var palabra in (filtro.Texto ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
@@ -170,6 +179,12 @@ internal sealed class PedidoRepositorio(PuntoIosDbContext db) : IPedidoRepositor
             consulta = consulta.Where(p => EF.Functions.Like(p.TextoBusqueda, patron));
         }
 
+        return consulta;
+    }
+
+    public async Task<PagedResult<PedidoDeTienda>> ListarAsync(FiltroDePedidos filtro, PageRequest pagina, CancellationToken ct)
+    {
+        var consulta = Filtrar(filtro);
         var total = await consulta.CountAsync(ct);
 
         // Pendientes primero (el que vence antes), después preparados (el más viejo primero), después el resto (el más

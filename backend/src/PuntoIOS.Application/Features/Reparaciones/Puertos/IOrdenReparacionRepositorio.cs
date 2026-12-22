@@ -11,6 +11,9 @@ public interface IOrdenReparacionRepositorio
     /// <summary>Órdenes de la más nueva a la más vieja, filtradas según <paramref name="filtro"/>.</summary>
     Task<PagedResult<OrdenReparacion>> ListarAsync(FiltroDeOrdenes filtro, PageRequest pagina, CancellationToken ct);
 
+    /// <summary>El total de <see cref="ListarAsync"/> con ese filtro, sin traer las órdenes.</summary>
+    Task<int> ContarAsync(FiltroDeOrdenes filtro, CancellationToken ct);
+
     /// <summary>
     /// Hasta <paramref name="maximo"/> órdenes del cliente, de la más reciente a la más vieja (por fecha de ingreso).
     /// Sin paginación: lo usa el portal público, que muestra un tope fijo de órdenes.

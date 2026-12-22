@@ -1,6 +1,7 @@
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Pedidos.Puertos;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Pedidos;
 
 namespace PuntoIOS.UnitTests.Pedidos;
@@ -25,6 +26,12 @@ internal sealed class PedidoRepoEnMemoria : IPedidoRepositorio
     public List<PedidoDeTienda> Pedidos { get; } = [];
 
     public List<MovimientoDeStock> Movimientos { get; } = [];
+
+    /// <summary>El local con sus datos para transferir (null = no existe).</summary>
+    public Local? Local { get; set; }
+
+    /// <summary>El filtro de la última llamada a <see cref="ListarAsync"/>.</summary>
+    public FiltroDePedidos? UltimoFiltro { get; private set; }
 
     public int Guardados { get; private set; }
 
@@ -62,6 +69,9 @@ internal sealed class PedidoRepoEnMemoria : IPedidoRepositorio
 
     public Task<long> ReservarNumeroAsync(CancellationToken ct) => Task.FromResult(++_secuencia);
 
+    public Task<Local?> ObtenerLocalAsync(Guid localId, CancellationToken ct) =>
+        Task.FromResult(Local?.Id == localId ? Local : null);
+
     public void Agregar(PedidoDeTienda pedido) => Pedidos.Add(pedido);
 
     public void AgregarMovimiento(MovimientoDeStock movimiento) => Movimientos.Add(movimiento);
@@ -85,8 +95,10 @@ internal sealed class PedidoRepoEnMemoria : IPedidoRepositorio
 
     public Task<PagedResult<PedidoDeTienda>> ListarAsync(FiltroDePedidos filtro, PageRequest pagina, CancellationToken ct)
     {
+        UltimoFiltro = filtro;
         var items = Pedidos
             .Where(p => filtro.Estados is null || filtro.Estados.Contains(p.Estado))
+            .Where(p => filtro.EstadosDePago is null || filtro.EstadosDePago.Contains(p.EstadoDePago))
             .Where(p => filtro.Texto is null
                 || p.TextoBusqueda.Contains(Producto.NormalizarParaBusqueda(filtro.Texto), StringComparison.Ordinal))
             .OrderBy(p => p.Estado == EstadosDePedido.Pendiente ? 0 : p.Estado == EstadosDePedido.Preparado ? 1 : 2)
@@ -100,7 +112,7 @@ internal sealed class PedidoRepoEnMemoria : IPedidoRepositorio
 
     public Task<IReadOnlyList<Guid>> ListarVencidosAsync(DateTimeOffset ahora, int maximo, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Guid>>(
-            Pedidos.Where(p => p.Estado == EstadosDePedido.Pendiente && p.VenceEn <= ahora)
+            Pedidos.Where(p => p.Vencido(ahora))
                 .OrderBy(p => p.VenceEn).Take(maximo).Select(p => p.Id).ToList());
 
     public Task<T> EjecutarEnTransaccionAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct)

@@ -6,10 +6,13 @@ import { BackLink } from "@/components/back-link";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import type { Pagina } from "@/features/clientes/api";
+import { textoDeEstadoDePago } from "@/features/cuenta/pestana-compras";
 import { formatearMonto } from "@/features/reparaciones/api";
+import { faltaPagar } from "@/features/tienda/carrito/pago";
 import { ApiError } from "@/lib/api/client";
 import {
   FILTROS_DE_ESTADO,
+  FILTROS_DE_PAGO,
   FILTRO_POR_DEFECTO,
   listarPedidos,
   nombreDeEstadoPedido,
@@ -26,15 +29,32 @@ type Resultado =
 
 const unidades = (n: number) => `${n} ${n === 1 ? "unidad" : "unidades"}`;
 
-/** Pedidos de la tienda: filtro por estado (activos de entrada), búsqueda y listado paginado. */
+/** Alto mínimo de 44 px para el dedo. */
+const ALTO_TACTIL = { minHeight: "2.75rem" };
+
+/**
+ * Chip del estado del pago, con los textos de "Mis compras" salvo el de la devolución, que allá le habla al cliente
+ * ("Te lo devolvemos"). Sin nada que destacar (`sin_pagar`) no se muestra.
+ */
+export function ChipDePago({ estado }: { estado: string }) {
+  const texto = estado === "a_devolver" ? "A devolver" : textoDeEstadoDePago(estado);
+  if (!texto) return null;
+  return (
+    <span className="estado-chip pago-estado" data-estado={estado}>
+      {texto}
+    </span>
+  );
+}
+
+/** Pedidos de la tienda: filtros por estado (activos de entrada) y por pago, búsqueda y listado paginado. */
 export function PedidosPage() {
   const { user } = useAuth();
 
   const [texto, setTexto] = useState("");
-  const [consulta, setConsulta] = useState<FiltrosPedidos>({ estado: FILTRO_POR_DEFECTO, q: "", page: 1 });
+  const [consulta, setConsulta] = useState<FiltrosPedidos>({ estado: FILTRO_POR_DEFECTO, pago: "", q: "", page: 1 });
   const [resultado, setResultado] = useState<Resultado | null>(null);
 
-  const clave = `${consulta.estado}|${consulta.q}|${consulta.page}`;
+  const clave = `${consulta.estado}|${consulta.pago}|${consulta.q}|${consulta.page}`;
   const actualizando = resultado?.clave !== clave;
 
   useEffect(() => {
@@ -61,6 +81,16 @@ export function PedidosPage() {
   function limpiar() {
     setTexto("");
     setConsulta((c) => ({ ...c, q: "", page: 1 }));
+  }
+
+  function filtrarPorPago(pago: string) {
+    setConsulta((c) => ({
+      ...c,
+      pago,
+      // Lo que hay que devolver siempre es de un pedido cancelado: con "Activos" la lista saldría vacía.
+      estado: pago === "a_devolver" && c.estado !== "cancelado" ? "" : c.estado,
+      page: 1,
+    }));
   }
 
   const pagina = resultado?.kind === "listo" ? resultado.pagina : null;
@@ -106,10 +136,27 @@ export function PedidosPage() {
           <label htmlFor="filtro-estado-pedido">Estado</label>
           <select
             id="filtro-estado-pedido"
+            style={ALTO_TACTIL}
             value={consulta.estado}
             onChange={(e) => setConsulta((c) => ({ ...c, estado: e.target.value, page: 1 }))}
           >
             {FILTROS_DE_ESTADO.map((f) => (
+              <option key={f.valor} value={f.valor}>
+                {f.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="field">
+          <label htmlFor="filtro-pago-pedido">Pago</label>
+          <select
+            id="filtro-pago-pedido"
+            style={ALTO_TACTIL}
+            value={consulta.pago}
+            onChange={(e) => filtrarPorPago(e.target.value)}
+          >
+            {FILTROS_DE_PAGO.map((f) => (
               <option key={f.valor} value={f.valor}>
                 {f.nombre}
               </option>
@@ -147,7 +194,8 @@ export function PedidosPage() {
           <div aria-busy={actualizando}>
             <ul className="client-list">
               {pagina.items.map((p) => {
-                const vence = p.estado === "pendiente" ? textoDeVencimiento(p.venceEn, ahora) : null;
+                // Con el pago informado o pagado la reserva ya no vence.
+                const vence = p.estado === "pendiente" && faltaPagar(p) ? textoDeVencimiento(p.venceEn, ahora) : null;
                 return (
                   <li key={p.id}>
                     <Link className="orden-row pedido-row" href={`/pedidos/${p.id}`}>
@@ -168,8 +216,12 @@ export function PedidosPage() {
                           )}
                         </span>
                       </span>{" "}
-                      <span className="estado-chip pedido-estado" data-estado={p.estado}>
-                        {nombreDeEstadoPedido(p.estado)}
+                      {/* Uno debajo del otro: en el celular no entran los dos al lado del número. */}
+                      <span className="orden-row-estados" style={{ flexDirection: "column", alignItems: "flex-end" }}>
+                        <span className="estado-chip pedido-estado" data-estado={p.estado}>
+                          {nombreDeEstadoPedido(p.estado)}
+                        </span>{" "}
+                        <ChipDePago estado={p.estadoDePago} />
                       </span>
                     </Link>
                   </li>

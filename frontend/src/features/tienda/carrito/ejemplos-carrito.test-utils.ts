@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import { API_BASE_URL } from "@/lib/api/config";
-import type { CarritoDto, ItemCarritoDto, PedidoDto } from "./api";
+import type { CarritoDto, ComprobanteDto, DatosParaTransferirDto, ItemCarritoDto, PedidoDto } from "./api";
 
 export const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
 export const problema = (status: number, codigo: string, extra: Record<string, unknown> = {}) =>
@@ -44,7 +44,7 @@ export function pedidoDeEjemplo(cambios: Partial<PedidoDto> = {}): PedidoDto {
     total: 50000,
     cantidadDeUnidades: 2,
     creadoEn: "2026-12-05T15:00:00Z",
-    venceEn: "2026-12-07T15:00:00Z",
+    venceEn: "2026-12-06T03:00:00Z",
     direccion: null,
     nota: null,
     items: [],
@@ -53,8 +53,41 @@ export function pedidoDeEjemplo(cambios: Partial<PedidoDto> = {}): PedidoDto {
     canceladoEn: null,
     canceladoPor: null,
     motivoCancelacion: null,
+    formaDePago: "whatsapp",
+    estadoDePago: "sin_pagar",
+    medioDePago: null,
+    pagadoEn: null,
+    devueltoEn: null,
+    comprobantes: [],
+    datosParaTransferir: null,
     ...cambios,
   };
+}
+
+/** Datos inventados (el CBU solo cumple los dígitos verificadores). */
+export const datosDeEjemplo: DatosParaTransferirDto = {
+  alias: "tienda.de.prueba",
+  cbu: "2850590940090418135201",
+  titular: "Local de Prueba SRL",
+  banco: "Banco de Prueba",
+  cuit: "20123456786",
+};
+
+export function comprobanteDeEjemplo(cambios: Partial<ComprobanteDto> = {}): ComprobanteDto {
+  return {
+    id: "c1",
+    tipoContenido: "image/png",
+    subidoEn: "2026-12-05T16:00:00Z",
+    estado: "pendiente",
+    motivoRechazo: null,
+    revisadoEn: null,
+    ...cambios,
+  };
+}
+
+/** Pedido por transferencia, sin pagar y con los datos del local. */
+export function pedidoPorTransferencia(cambios: Partial<PedidoDto> = {}): PedidoDto {
+  return pedidoDeEjemplo({ formaDePago: "transferencia", datosParaTransferir: datosDeEjemplo, ...cambios });
 }
 
 export type Manejador = (init?: RequestInit) => Response | Promise<Response>;

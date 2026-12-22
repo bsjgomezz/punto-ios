@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -9,15 +9,38 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/features/auth/use-sesion", () => ({ useSesion: () => mocks.sesion }));
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: mocks.user }) }));
 
+/** Como el router de Next: `history.replaceState` cambia la dirección y useSearchParams se vuelve a leer. */
+const direccion = vi.hoisted(() => {
+  const oyentes = new Set<() => void>();
+  return {
+    avisar: () => oyentes.forEach((oyente) => oyente()),
+    suscribir: (oyente: () => void) => {
+      oyentes.add(oyente);
+      return () => void oyentes.delete(oyente);
+    },
+  };
+});
+vi.mock("next/navigation", async () => {
+  const { useMemo, useSyncExternalStore } = await import("react");
+  return {
+    useSearchParams: () => {
+      const consulta = useSyncExternalStore(direccion.suscribir, () => window.location.search);
+      return useMemo(() => new URLSearchParams(consulta), [consulta]);
+    },
+  };
+});
+
 import { CLAVE_CARRITO, reiniciarAlmacenLocal } from "./almacen-local";
 import { CarritoProvider } from "./carrito-provider";
 import {
   carritoDe,
+  comprobanteDeEjemplo,
   cuerpoDe,
   itemDeEjemplo,
   json,
   llamadasA,
   pedidoDeEjemplo,
+  pedidoPorTransferencia,
   problema,
   stubServidor,
   type Manejador,
@@ -47,6 +70,13 @@ function comoCliente() {
   mocks.user = { uid: "uid-ana", getIdToken: () => Promise.resolve("token-ana") };
 }
 
+const RUTA_OPCIONES = "GET /api/v1/mi-cuenta/opciones-de-pago";
+const opcionesDePago = (transferenciaDisponible: boolean, horasDeReserva = 12) => () =>
+  json({ transferenciaDisponible, horasDeReserva });
+
+/** El botón aparece cuando ya se sabe cómo se puede pagar. */
+const confirmar = async () => fireEvent.click(await screen.findByRole("button", { name: "Confirmar pedido" }));
+
 /** Cliente con un carrito en la cuenta; `carritos` se va consumiendo en cada GET (el último se repite). */
 function servidorDeCliente(carritos: ReturnType<typeof carritoDe>[], extra: Record<string, Manejador> = {}) {
   const pendientes = [...carritos];
@@ -56,7 +86,14 @@ function servidorDeCliente(carritos: ReturnType<typeof carritoDe>[], extra: Reco
   });
 }
 
+const replaceState = window.history.replaceState.bind(window.history);
+
 beforeEach(() => {
+  replaceState(null, "", "/tienda/carrito");
+  vi.spyOn(window.history, "replaceState").mockImplementation((...args) => {
+    replaceState(...args);
+    direccion.avisar();
+  });
   localStorage.clear();
   reiniciarAlmacenLocal();
   vi.stubEnv("NEXT_PUBLIC_WHATSAPP_NUMERO", "5493498522613");
@@ -68,6 +105,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 describe("PaginaCarrito: contenido", () => {
@@ -215,9 +253,11 @@ describe("PaginaCarrito: hacer el pedido", () => {
     });
     renderPagina();
 
-    expect(await screen.findByText(/No se paga ahora: te escribimos para coordinar el pago y la entrega/)).toHaveTextContent(
-      "Reservamos el stock 48 horas.",
-    );
+    expect(
+      await screen.findByText(
+        "No se paga ahora: te escribimos para coordinar el pago y la entrega. Reservamos el stock 12 horas.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Retiro en el local" })).toBeChecked();
     fireEvent.change(screen.getByLabelText("Nota (opcional)"), { target: { value: "  Paso el viernes " } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar pedido" }));
@@ -225,10 +265,18 @@ describe("PaginaCarrito: hacer el pedido", () => {
     const titulo = await screen.findByRole("heading", { level: 1, name: "Recibimos tu pedido PED-000012" });
     await waitFor(() => expect(titulo).toHaveFocus());
     const [llamada] = llamadasA(fetchMock, "POST", "/api/v1/mi-cuenta/pedidos");
-    expect(cuerpoDe(llamada)).toEqual({ entrega: "retiro", direccion: null, nota: "Paso el viernes", totalVisto: 50000 });
+    expect(cuerpoDe(llamada)).toEqual({
+      entrega: "retiro",
+      direccion: null,
+      nota: "Paso el viernes",
+      totalVisto: 50000,
+      formaDePago: "whatsapp",
+    });
     expect((llamada[1] as RequestInit).headers).toMatchObject({ Authorization: "Bearer token-ana" });
 
     expect(plano(screen.getByText(/^Total/).textContent)).toContain("$ 50.000");
+    expect(screen.getByText(/^Te escribimos por WhatsApp/)).toHaveTextContent("Reservamos el stock 12 horas.");
+    expect(window.location.search).toBe("");
     const whatsapp = screen.getByRole("link", { name: "Escribinos por WhatsApp por el pedido PED-000012" });
     expect(new URL(whatsapp.getAttribute("href")!).searchParams.get("text")).toBe("Hola, hice el pedido PED-000012.");
     expect(screen.getByRole("link", { name: "Ver mis compras" })).toHaveAttribute("href", "/mi-cuenta?pestana=compras");
@@ -243,7 +291,7 @@ describe("PaginaCarrito: hacer el pedido", () => {
 
     fireEvent.click(await screen.findByRole("radio", { name: /Envío/ }));
     expect(screen.getByText("El costo del envío lo coordinamos por WhatsApp.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await confirmar();
 
     expect(await screen.findByText(/Escribí la dirección de envío/)).toBeInTheDocument();
     expect(screen.getByLabelText("Dirección de envío")).toHaveAttribute("aria-invalid", "true");
@@ -342,7 +390,7 @@ describe("PaginaCarrito: hacer el pedido", () => {
     renderPagina();
 
     expect(await screen.findByText("Te dejamos 3, es lo que hay")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar pedido" }));
+    await confirmar();
 
     await screen.findByRole("heading", { level: 1, name: "Recibimos tu pedido PED-000012" });
     expect(cuerpoDe(llamadasA(fetchMock, "PUT", "/api/v1/mi-cuenta/carrito")[0])).toEqual({
@@ -362,5 +410,200 @@ describe("PaginaCarrito: hacer el pedido", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Confirmar pedido" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Probá de nuevo en 1 minuto.");
+  });
+});
+
+describe("PaginaCarrito: cómo pagar", () => {
+  it("con transferencia disponible elige transferencia y muestra los datos y el plazo al confirmar", async () => {
+    comoCliente();
+    const fetchMock = servidorDeCliente([carritoDe([itemDeEjemplo()])], {
+      [RUTA_OPCIONES]: opcionesDePago(true, 9),
+      "POST /api/v1/mi-cuenta/pedidos": () => json(pedidoPorTransferencia({ total: 50000.5 }), 201),
+    });
+    renderPagina();
+
+    const pago = await screen.findByRole("group", { name: "Pago" });
+    expect(within(pago).getByRole("radio", { name: /^Pagar por transferencia/ })).toBeChecked();
+    expect(pago).toHaveTextContent("Te mostramos los datos para transferir y subís el comprobante.");
+    expect(within(pago).getByRole("radio", { name: /^Coordinar por WhatsApp/ })).not.toBeChecked();
+    expect(pago).toHaveTextContent("Te escribimos para coordinar el pago y la entrega.");
+    expect(
+      screen.getByText("Reservamos el stock 9 horas: si no subís el comprobante antes, el pedido se cancela."),
+    ).toBeInTheDocument();
+    await confirmar();
+
+    expect(await screen.findByText("2850590940090418135201")).toBeInTheDocument();
+    expect(cuerpoDe(llamadasA(fetchMock, "POST", "/api/v1/mi-cuenta/pedidos")[0]).formaDePago).toBe("transferencia");
+    expect(screen.getByText(/^Subí el comprobante antes del /)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Recibimos tu pedido PED-000012" })).toHaveFocus();
+    // El total de arriba es el mismo monto exacto, con centavos.
+    expect(plano(screen.getByText(/^Total/).textContent)).toContain("$ 50.000,50");
+    expect(screen.queryByText("Qué sigue")).not.toBeInTheDocument();
+  });
+
+  it("eligiendo WhatsApp manda whatsapp y cambia la nota de la reserva", async () => {
+    comoCliente();
+    const fetchMock = servidorDeCliente([carritoDe([itemDeEjemplo()])], {
+      [RUTA_OPCIONES]: opcionesDePago(true),
+      "POST /api/v1/mi-cuenta/pedidos": () => json(pedidoDeEjemplo(), 201),
+    });
+    renderPagina();
+
+    fireEvent.click(await screen.findByRole("radio", { name: /^Coordinar por WhatsApp/ }));
+    expect(
+      screen.getByText("No se paga ahora: te escribimos para coordinar el pago y la entrega. Reservamos el stock 12 horas."),
+    ).toBeInTheDocument();
+    await confirmar();
+
+    expect(await screen.findByText("Qué sigue")).toBeInTheDocument();
+    expect(cuerpoDe(llamadasA(fetchMock, "POST", "/api/v1/mi-cuenta/pedidos")[0]).formaDePago).toBe("whatsapp");
+  });
+
+  it("sin transferencia disponible no muestra la elección y manda whatsapp", async () => {
+    comoCliente();
+    const fetchMock = servidorDeCliente([carritoDe([itemDeEjemplo()])], {
+      [RUTA_OPCIONES]: opcionesDePago(false, 24),
+      "POST /api/v1/mi-cuenta/pedidos": () => json(pedidoDeEjemplo(), 201),
+    });
+    renderPagina();
+
+    expect(await screen.findByText(/^No se paga ahora/)).toHaveTextContent("Reservamos el stock 24 horas.");
+    expect(screen.queryByRole("group", { name: "Pago" })).not.toBeInTheDocument();
+    await confirmar();
+
+    await screen.findByRole("heading", { level: 1, name: "Recibimos tu pedido PED-000012" });
+    expect(cuerpoDe(llamadasA(fetchMock, "POST", "/api/v1/mi-cuenta/pedidos")[0]).formaDePago).toBe("whatsapp");
+  });
+
+  it("mientras no se sabe cómo se puede pagar no deja confirmar", async () => {
+    comoCliente();
+    servidorDeCliente([carritoDe([itemDeEjemplo()])], { [RUTA_OPCIONES]: () => new Promise<Response>(() => undefined) });
+    renderPagina();
+
+    expect(await screen.findByText("Cargando las formas de pago…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cargando…" })).toBeDisabled();
+    expect(screen.queryByText(/Reservamos el stock/)).not.toBeInTheDocument();
+  });
+
+  it("transferencia_no_disponible vuelve a WhatsApp con el mensaje", async () => {
+    comoCliente();
+    const title = "Por ahora no tomamos transferencias desde la web. Elegí coordinar por WhatsApp.";
+    const opciones = [opcionesDePago(true), opcionesDePago(false)];
+    const pedidos = [() => problema(409, "transferencia_no_disponible", { title }), () => json(pedidoDeEjemplo(), 201)];
+    const fetchMock = servidorDeCliente([carritoDe([itemDeEjemplo()])], {
+      [RUTA_OPCIONES]: () => opciones.shift()!(),
+      "POST /api/v1/mi-cuenta/pedidos": () => pedidos.shift()!(),
+    });
+    renderPagina();
+
+    await confirmar();
+    expect(await screen.findByRole("alert")).toHaveTextContent(title);
+    await waitFor(() => expect(llamadasA(fetchMock, "GET", "/api/v1/mi-cuenta/opciones-de-pago")).toHaveLength(2));
+    expect(screen.queryByRole("group", { name: "Pago" })).not.toBeInTheDocument();
+    expect(screen.getByText(/^No se paga ahora/)).toBeInTheDocument();
+
+    await confirmar();
+    await screen.findByRole("heading", { level: 1, name: "Recibimos tu pedido PED-000012" });
+    const formas = llamadasA(fetchMock, "POST", "/api/v1/mi-cuenta/pedidos").map((l) => cuerpoDe(l).formaDePago);
+    expect(formas).toEqual(["transferencia", "whatsapp"]);
+  });
+});
+
+describe("PaginaCarrito: volver al pedido por pagar", () => {
+  const RUTA_PEDIDO = "GET /api/v1/mi-cuenta/pedidos/p12";
+
+  it("deja el pedido en la dirección: al recargar siguen los datos para transferir", async () => {
+    comoCliente();
+    const fetchMock = servidorDeCliente([carritoDe([itemDeEjemplo()]), carritoDe([])], {
+      [RUTA_OPCIONES]: opcionesDePago(true),
+      "POST /api/v1/mi-cuenta/pedidos": () => json(pedidoPorTransferencia(), 201),
+      [RUTA_PEDIDO]: () => json(pedidoPorTransferencia()),
+    });
+    const { unmount } = renderPagina();
+    await confirmar();
+    await screen.findByText("2850590940090418135201");
+    expect(window.location.search).toBe("?pedido=p12");
+    // El pedido que respondió el servidor alcanza: no se vuelve a pedir.
+    expect(llamadasA(fetchMock, "GET", "/api/v1/mi-cuenta/pedidos/p12")).toHaveLength(0);
+
+    unmount();
+    renderPagina();
+    expect(await screen.findByText("2850590940090418135201")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Recibimos tu pedido PED-000012" })).toBeInTheDocument();
+    expect(llamadasA(fetchMock, "GET", "/api/v1/mi-cuenta/pedidos/p12")).toHaveLength(1);
+  });
+
+  it("tocar el carrito del encabezado sale del pedido y muestra el carrito", async () => {
+    comoCliente();
+    servidorDeCliente([carritoDe([itemDeEjemplo()])], {
+      [RUTA_OPCIONES]: opcionesDePago(true),
+      "POST /api/v1/mi-cuenta/pedidos": () => json(pedidoPorTransferencia(), 201),
+    });
+    renderPagina();
+    await confirmar();
+    await screen.findByText("2850590940090418135201");
+
+    act(() => window.history.replaceState(null, "", "/tienda/carrito"));
+    expect(await screen.findByRole("heading", { name: "Tu carrito está vacío" })).toBeInTheDocument();
+  });
+
+  it("si no puede leer el pedido permite reintentar", async () => {
+    comoCliente();
+    replaceState(null, "", "/tienda/carrito?pedido=p12");
+    const respuestas = [json({}, 500), json(pedidoPorTransferencia())];
+    servidorDeCliente([carritoDe([])], { [RUTA_PEDIDO]: () => respuestas.shift()! });
+    renderPagina();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No pudimos cargar tu pedido. Verificá tu conexión e intentá de nuevo.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText("2850590940090418135201")).toBeInTheDocument();
+  });
+
+  it("un pedido que no existe o es de otra cuenta lleva a Mis compras", async () => {
+    comoCliente();
+    replaceState(null, "", "/tienda/carrito?pedido=p12");
+    servidorDeCliente([carritoDe([])], { [RUTA_PEDIDO]: () => problema(404, "pedido_inexistente") });
+    renderPagina();
+
+    expect(await screen.findByText("No encontramos ese pedido.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver mis compras" })).toHaveAttribute("href", "/mi-cuenta?pestana=compras");
+  });
+
+  it("sin sesión pide ingresar y vuelve al mismo pedido", async () => {
+    replaceState(null, "", "/tienda/carrito?pedido=p12");
+    stubServidor({});
+    renderPagina();
+
+    expect(await screen.findByText("Para ver tu pedido ingresá a tu cuenta.")).toBeInTheDocument();
+    const enlace = screen.getByRole("link", { name: "Ingresar" });
+    expect(new URL(enlace.getAttribute("href")!, "http://x").searchParams.get("volver")).toBe(
+      "/tienda/carrito?pedido=p12",
+    );
+  });
+
+  it("vencido no repite el botón de WhatsApp ni muestra la cuenta", async () => {
+    comoCliente();
+    replaceState(null, "", "/tienda/carrito?pedido=p12");
+    servidorDeCliente([carritoDe([])], {
+      [RUTA_PEDIDO]: () =>
+        json(
+          pedidoPorTransferencia({
+            estado: "cancelado",
+            canceladoPor: "vencimiento",
+            datosParaTransferir: null,
+            comprobantes: [comprobanteDeEjemplo({ estado: "rechazado", motivoRechazo: "No se ve el monto" })],
+            estadoDePago: "rechazado",
+          }),
+        ),
+    });
+    renderPagina();
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Pedido PED-000012" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "La reserva venció" })).toBeInTheDocument();
+    expect(screen.getByText("Rechazamos el comprobante anterior: No se ve el monto.")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /^Escribinos por WhatsApp/ })).toHaveLength(1);
+    expect(screen.queryByText("2850590940090418135201")).not.toBeInTheDocument();
   });
 });

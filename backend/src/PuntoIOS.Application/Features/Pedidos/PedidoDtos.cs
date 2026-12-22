@@ -1,4 +1,5 @@
 using PuntoIOS.Domain.Cuentas;
+using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Pedidos;
 
 namespace PuntoIOS.Application.Features.Pedidos;
@@ -62,13 +63,44 @@ public sealed record PedidoResumenDto(
     decimal Total,
     int CantidadDeUnidades,
     DateTimeOffset CreadoEn,
-    DateTimeOffset VenceEn)
+    DateTimeOffset VenceEn,
+    string FormaDePago,
+    string EstadoDePago)
 {
     public static PedidoResumenDto Desde(PedidoDeTienda p) =>
-        new(p.Id, p.Numero, p.Estado, p.Entrega, p.Total, p.CantidadDeUnidades, p.CreadoEn, p.VenceEn);
+        new(
+            p.Id,
+            p.Numero,
+            p.Estado,
+            p.Entrega,
+            p.Total,
+            p.CantidadDeUnidades,
+            p.CreadoEn,
+            p.VenceEn,
+            p.FormaDePago,
+            p.EstadoDePago);
 }
 
-/// <summary>Pedido completo para su dueño: el resumen más dirección, nota, ítems, fechas y la cancelación.</summary>
+/// <summary>Un comprobante del pedido, sin su ruta en el almacén ni quién lo revisó.</summary>
+public sealed record ComprobanteDto(
+    Guid Id,
+    string TipoContenido,
+    DateTimeOffset SubidoEn,
+    string Estado,
+    string? MotivoRechazo,
+    DateTimeOffset? RevisadoEn)
+{
+    public static ComprobanteDto Desde(ComprobanteDePago c) =>
+        new(c.Id, c.TipoContenido, c.SubidoEn, c.Estado, c.MotivoRechazo, c.RevisadoEn);
+}
+
+/// <summary>El archivo de un comprobante, abierto para leer, y su tipo de contenido.</summary>
+public sealed record ArchivoDeComprobante(Stream Contenido, string TipoContenido);
+
+/// <summary>
+/// Pedido completo para su dueño: el resumen más dirección, nota, ítems, fechas, la cancelación y el pago.
+/// <c>DatosParaTransferir</c>: solo si el local los tiene cargados y el pedido todavía admite un comprobante.
+/// </summary>
 public sealed record PedidoDto(
     Guid Id,
     string Numero,
@@ -85,9 +117,16 @@ public sealed record PedidoDto(
     DateTimeOffset? EntregadoEn,
     DateTimeOffset? CanceladoEn,
     string? CanceladoPor,
-    string? MotivoCancelacion)
+    string? MotivoCancelacion,
+    string FormaDePago,
+    string EstadoDePago,
+    string? MedioDePago,
+    DateTimeOffset? PagadoEn,
+    DateTimeOffset? DevueltoEn,
+    IReadOnlyList<ComprobanteDto> Comprobantes,
+    DatosParaTransferirDto? DatosParaTransferir)
 {
-    public static PedidoDto Desde(PedidoDeTienda p) =>
+    public static PedidoDto Desde(PedidoDeTienda p, DatosParaTransferir? delLocal, DateTimeOffset ahora) =>
         new(
             p.Id,
             p.Numero,
@@ -104,13 +143,30 @@ public sealed record PedidoDto(
             p.EntregadoEn,
             p.CanceladoEn,
             p.CanceladoPor,
-            p.MotivoCancelacion);
+            p.MotivoCancelacion,
+            p.FormaDePago,
+            p.EstadoDePago,
+            p.MedioDePago,
+            p.PagadoEn,
+            p.DevueltoEn,
+            p.Comprobantes.Select(ComprobanteDto.Desde).ToList(),
+            delLocal is not null && p.AdmiteComprobante(ahora) ? DatosParaTransferirDto.Desde(delLocal) : null);
 }
+
+/// <summary>Datos bancarios del local para cobrar por transferencia (todo null si no están cargados).</summary>
+public sealed record DatosParaTransferirDto(string? Alias, string? Cbu, string? Titular, string? Banco, string? Cuit)
+{
+    public static DatosParaTransferirDto Desde(DatosParaTransferir? datos) =>
+        new(datos?.Alias, datos?.Cbu, datos?.Titular, datos?.Banco, datos?.Cuit);
+}
+
+/// <summary>Formas de pago que se ofrecen al pedir y cuántas horas se guardan los productos de un pedido sin pagar.</summary>
+public sealed record OpcionesDePagoDto(bool TransferenciaDisponible, int HorasDeReserva);
 
 /// <summary>Cliente en la fila del panel: nombre y teléfono copiados al pedir.</summary>
 public sealed record ClienteDelPedidoResumenDto(string Nombre, string Telefono);
 
-/// <summary>Fila del listado del panel: el resumen más el cliente.</summary>
+/// <summary>Fila del listado del panel: el resumen más el cliente y el pago.</summary>
 public sealed record PedidoPanelResumenDto(
     Guid Id,
     string Numero,
@@ -120,7 +176,9 @@ public sealed record PedidoPanelResumenDto(
     int CantidadDeUnidades,
     DateTimeOffset CreadoEn,
     DateTimeOffset VenceEn,
-    ClienteDelPedidoResumenDto Cliente)
+    ClienteDelPedidoResumenDto Cliente,
+    string FormaDePago,
+    string EstadoDePago)
 {
     public static PedidoPanelResumenDto Desde(PedidoDeTienda p) =>
         new(
@@ -132,7 +190,9 @@ public sealed record PedidoPanelResumenDto(
             p.CantidadDeUnidades,
             p.CreadoEn,
             p.VenceEn,
-            new ClienteDelPedidoResumenDto(p.NombreCliente, p.TelefonoCliente));
+            new ClienteDelPedidoResumenDto(p.NombreCliente, p.TelefonoCliente),
+            p.FormaDePago,
+            p.EstadoDePago);
 }
 
 /// <summary>
@@ -148,7 +208,7 @@ public sealed record ClienteDelPedidoDto(
     string? Provincia,
     string? Email);
 
-/// <summary>Ficha del panel: el pedido completo más el cliente.</summary>
+/// <summary>Ficha del panel: el pedido completo más el cliente y el pago con sus comprobantes.</summary>
 public sealed record PedidoPanelDto(
     Guid Id,
     string Numero,
@@ -166,7 +226,13 @@ public sealed record PedidoPanelDto(
     DateTimeOffset? CanceladoEn,
     string? CanceladoPor,
     string? MotivoCancelacion,
-    ClienteDelPedidoDto Cliente)
+    ClienteDelPedidoDto Cliente,
+    string FormaDePago,
+    string EstadoDePago,
+    string? MedioDePago,
+    DateTimeOffset? PagadoEn,
+    DateTimeOffset? DevueltoEn,
+    IReadOnlyList<ComprobanteDto> Comprobantes)
 {
     public static PedidoPanelDto Desde(PedidoDeTienda p, CuentaCliente? cuenta) =>
         new(
@@ -193,5 +259,11 @@ public sealed record PedidoPanelDto(
                 p.TelefonoCliente,
                 p.LocalidadCliente,
                 p.ProvinciaCliente,
-                cuenta?.Email is { Length: > 0 } email ? email : null));
+                cuenta?.Email is { Length: > 0 } email ? email : null),
+            p.FormaDePago,
+            p.EstadoDePago,
+            p.MedioDePago,
+            p.PagadoEn,
+            p.DevueltoEn,
+            p.Comprobantes.Select(ComprobanteDto.Desde).ToList());
 }

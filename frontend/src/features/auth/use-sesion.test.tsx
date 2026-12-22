@@ -141,6 +141,9 @@ describe("useSesion", () => {
   it("acepta volver solo si es una ruta interna del panel", () => {
     expect(rutaInternaSegura("/clientes/abc?buscar=ana")).toBe("/clientes/abc?buscar=ana");
     expect(rutaInternaSegura("/panel")).toBe("/panel");
+    for (const ruta of ["/accesorios", "/caja", "/canjes/c1", "/configuracion-tienda", "/control", "/finanzas/gastos", "/mostrador", "/pedidos/p1"]) {
+      expect(rutaInternaSegura(ruta)).toBe(ruta);
+    }
     expect(rutaInternaSegura("//sitio.com")).toBeNull();
     expect(rutaInternaSegura("/ingresar")).toBeNull();
     expect(rutaInternaSegura("/\\sitio.com")).toBeNull();

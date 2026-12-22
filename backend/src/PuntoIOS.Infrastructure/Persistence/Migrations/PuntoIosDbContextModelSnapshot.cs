@@ -1678,6 +1678,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Codigo = "tienda.configurar",
+                            Descripcion = "Cargar los datos bancarios para cobrar los pedidos por transferencia"
+                        },
+                        new
+                        {
                             Codigo = "canjes.ver",
                             Descripcion = "Ver las solicitudes de canje"
                         },
@@ -2038,6 +2043,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "tienda.configurar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
                             PermisoCodigo = "canjes.ver"
                         },
                         new
@@ -2688,6 +2698,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "tienda.configurar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "canjes.ver"
                         },
                         new
@@ -2837,6 +2852,31 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(20)
                         .HasColumnName("porcentaje_sena_reserva");
+
+                    b.Property<string>("TransferenciaAlias")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("transferencia_alias");
+
+                    b.Property<string>("TransferenciaBanco")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("transferencia_banco");
+
+                    b.Property<string>("TransferenciaCbu")
+                        .HasMaxLength(22)
+                        .HasColumnType("character varying(22)")
+                        .HasColumnName("transferencia_cbu");
+
+                    b.Property<string>("TransferenciaCuit")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("transferencia_cuit");
+
+                    b.Property<string>("TransferenciaTitular")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("transferencia_titular");
 
                     b.HasKey("Id");
 
@@ -3067,6 +3107,14 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("cuenta_cliente_id");
 
+                    b.Property<DateTimeOffset?>("DevueltoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("devuelto_en");
+
+                    b.Property<Guid?>("DevueltoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("devuelto_por_usuario_id");
+
                     b.Property<string>("Direccion")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -3092,6 +3140,22 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("estado");
 
+                    b.Property<string>("EstadoDePago")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("sin_pagar")
+                        .HasColumnName("estado_de_pago");
+
+                    b.Property<string>("FormaDePago")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("whatsapp")
+                        .HasColumnName("forma_de_pago");
+
                     b.Property<Guid>("LocalId")
                         .HasColumnType("uuid")
                         .HasColumnName("local_id");
@@ -3100,6 +3164,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("localidad_cliente");
+
+                    b.Property<string>("MedioDePago")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("medio_de_pago");
 
                     b.Property<string>("MotivoCancelacion")
                         .HasMaxLength(200)
@@ -3122,6 +3191,14 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("numero");
+
+                    b.Property<DateTimeOffset?>("PagadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pagado_en");
+
+                    b.Property<Guid?>("PagoRegistradoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pago_registrado_por_usuario_id");
 
                     b.Property<DateTimeOffset?>("PreparadoEn")
                         .HasColumnType("timestamp with time zone")
@@ -3163,6 +3240,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CuentaClienteId", "CreadoEn");
 
+                    b.HasIndex("LocalId", "EstadoDePago");
+
                     b.HasIndex("LocalId", "Numero")
                         .IsUnique()
                         .HasDatabaseName("IX_pedidos_tienda_local_id_numero");
@@ -3174,6 +3253,12 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_pedidos_tienda_entrega", "entrega IN ('retiro', 'envio')");
 
                             t.HasCheckConstraint("CK_pedidos_tienda_estado", "estado IN ('pendiente', 'preparado', 'entregado', 'cancelado')");
+
+                            t.HasCheckConstraint("CK_pedidos_tienda_estado_de_pago", "estado_de_pago IN ('sin_pagar', 'informado', 'pagado', 'rechazado', 'a_devolver', 'devuelto')");
+
+                            t.HasCheckConstraint("CK_pedidos_tienda_forma_de_pago", "forma_de_pago IN ('whatsapp', 'transferencia')");
+
+                            t.HasCheckConstraint("CK_pedidos_tienda_medio_de_pago", "medio_de_pago IN ('transferencia', 'efectivo', 'otro')");
 
                             t.HasCheckConstraint("CK_pedidos_tienda_total", "total >= 0");
                         });
@@ -4169,6 +4254,46 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.OwnsMany("PuntoIOS.Domain.Pedidos.ComprobanteDePago", "Comprobantes", b1 =>
+                        {
+                            b1.Property<Guid>("PedidoDeTiendaId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<string>("Estado")
+                                .IsRequired();
+
+                            b1.Property<Guid>("Id");
+
+                            b1.Property<string>("MotivoRechazo");
+
+                            b1.Property<DateTimeOffset?>("RevisadoEn");
+
+                            b1.Property<Guid?>("RevisadoPorUsuarioId");
+
+                            b1.Property<string>("Ruta")
+                                .IsRequired();
+
+                            b1.Property<DateTimeOffset>("SubidoEn");
+
+                            b1.Property<long>("Tamano");
+
+                            b1.Property<string>("TipoContenido")
+                                .IsRequired();
+
+                            b1.HasKey("PedidoDeTiendaId", "__synthesizedOrdinal");
+
+                            b1.ToTable("pedidos_tienda");
+
+                            b1
+                                .ToJson("comprobantes")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PedidoDeTiendaId");
+                        });
+
                     b.OwnsMany("PuntoIOS.Domain.Pedidos.ItemDePedido", "Items", b1 =>
                         {
                             b1.Property<Guid>("PedidoDeTiendaId");
@@ -4205,6 +4330,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                             b1.WithOwner()
                                 .HasForeignKey("PedidoDeTiendaId");
                         });
+
+                    b.Navigation("Comprobantes");
 
                     b.Navigation("Items");
                 });

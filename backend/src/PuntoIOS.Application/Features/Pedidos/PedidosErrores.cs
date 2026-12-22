@@ -28,6 +28,46 @@ public static class PedidosErrores
     /// <summary>409 al entregar sin monto cobrado o sin método de pago (S31: entregar = cobrar).</summary>
     public const string CobroRequerido = "cobro_requerido";
 
+    /// <summary>400 al guardar los datos bancarios del local con alguno mal (con <c>campos</c>).</summary>
+    public const string DatosParaTransferirInvalidos = "datos_para_transferir_invalidos";
+
+    /// <summary>400 al crear un pedido con una forma de pago que no es <c>whatsapp</c> ni <c>transferencia</c>.</summary>
+    public const string FormaDePagoInvalida = "forma_de_pago_invalida";
+
+    /// <summary>409: el local no tiene cargados sus datos bancarios.</summary>
+    public const string TransferenciaNoDisponible = "transferencia_no_disponible";
+
+    public const string PedidoVencido = "pedido_vencido";
+    public const string PagoNoAdmiteComprobante = "pago_no_admite_comprobante";
+    public const string DemasiadosComprobantes = "demasiados_comprobantes";
+    public const string ComprobanteInvalido = "comprobante_invalido";
+    public const string ComprobanteMuyGrande = "comprobante_muy_grande";
+    public const string ComprobanteInexistente = "comprobante_inexistente";
+
+    /// <summary>409 cuando el cliente quiere cancelar un pedido con el pago informado o pagado.</summary>
+    public const string PagoEnCurso = "pago_en_curso";
+
+    /// <summary>409 al confirmar o rechazar sin un comprobante por revisar.</summary>
+    public const string PagoNoInformado = "pago_no_informado";
+
+    /// <summary>400 al confirmar o rechazar sin decir qué comprobante se revisó.</summary>
+    public const string ComprobanteRequerido = "comprobante_requerido";
+
+    /// <summary>409 al confirmar o rechazar un comprobante que ya no es el último: el cliente subió otro.</summary>
+    public const string ComprobanteDesactualizado = "comprobante_desactualizado";
+
+    /// <summary>409 al registrar a mano un pago que ya está pagado, a devolver o devuelto.</summary>
+    public const string PagoYaRegistrado = "pago_ya_registrado";
+
+    /// <summary>409 cuando el local quiere entregar, cancelar o registrar el pago con un comprobante sin revisar.</summary>
+    public const string PagoPorRevisar = "pago_por_revisar";
+
+    public const string SinDevolucionPendiente = "sin_devolucion_pendiente";
+    public const string MedioInvalido = "medio_invalido";
+
+    /// <summary>400: el filtro <c>pago</c> del listado no es un estado de pago.</summary>
+    public const string PagoInvalido = "pago_invalido";
+
     internal static Error Inexistente() =>
         new(TipoError.NoEncontrado, PedidoInexistente, "El pedido no existe.");
 
@@ -85,4 +125,78 @@ public static class PedidosErrores
             StockInsuficiente,
             $"No hay stock suficiente de {variante}: quedan {stockActual}.",
             new Dictionary<string, object?> { ["stockActual"] = stockActual });
+
+    internal static Error SinTransferencia() =>
+        new(
+            TipoError.Conflicto,
+            TransferenciaNoDisponible,
+            "Por ahora no tomamos transferencias desde la web. Elegí coordinar por WhatsApp.");
+
+    internal static Error Vencido() =>
+        new(TipoError.Conflicto, PedidoVencido, "La reserva de este pedido venció. Hacé el pedido de nuevo.");
+
+    internal static Error NoAdmiteComprobante() =>
+        new(
+            TipoError.Conflicto,
+            PagoNoAdmiteComprobante,
+            "Este pedido ya no admite comprobantes. Si necesitás algo, escribinos por WhatsApp.");
+
+    internal static Error MuchosComprobantes() =>
+        new(
+            TipoError.Conflicto,
+            DemasiadosComprobantes,
+            $"Ya subiste {PedidoDeTienda.MaximoComprobantes} comprobantes para este pedido. Escribinos por WhatsApp.");
+
+    internal static Error ComprobanteNoValido() =>
+        new(TipoError.Validacion, ComprobanteInvalido, "El comprobante tiene que ser una imagen (JPG, PNG o WebP) o un PDF.");
+
+    internal static Error ComprobanteGrande() =>
+        new(TipoError.Validacion, ComprobanteMuyGrande, "El comprobante puede pesar hasta 10 MB.");
+
+    internal static Error ComprobanteNoEncontrado() =>
+        new(TipoError.NoEncontrado, ComprobanteInexistente, "El comprobante no existe.");
+
+    internal static Error PagoYaInformado() =>
+        new(
+            TipoError.Conflicto,
+            PagoEnCurso,
+            "Ya nos informaste el pago: para cancelar el pedido escribinos por WhatsApp.");
+
+    internal static Error SinPagoInformado() =>
+        new(TipoError.Conflicto, PagoNoInformado, "No hay un comprobante para revisar.");
+
+    internal static Error FaltaComprobante() =>
+        new(TipoError.Validacion, ComprobanteRequerido, "Falta indicar qué comprobante revisaste.");
+
+    internal static Error ComprobanteViejo() =>
+        new(
+            TipoError.Conflicto,
+            ComprobanteDesactualizado,
+            "El cliente subió otro comprobante. Revisalo antes de seguir.");
+
+    internal static Error PagoRegistrado() =>
+        new(TipoError.Conflicto, PagoYaRegistrado, "El pago de este pedido ya está registrado.");
+
+    internal static Error PagoSinRevisar() =>
+        new(TipoError.Conflicto, PagoPorRevisar, "Revisá el comprobante antes: confirmá o rechazá el pago.");
+
+    internal static Error PagoDeUnCancelado() =>
+        new(TipoError.Conflicto, TransicionInvalida, "Este pedido está cancelado: no se puede registrar el pago.");
+
+    internal static Error SinDevolucion() =>
+        new(TipoError.Conflicto, SinDevolucionPendiente, "Este pedido no tiene una devolución pendiente.");
+
+    internal static Error MedioNoValido() =>
+        new(TipoError.Validacion, MedioInvalido, "Elegí el medio: transferencia, efectivo u otro.");
+
+    internal static Error FaltaMotivoDelRechazo() =>
+        new(TipoError.Validacion, MotivoRequerido, "Escribí el motivo del rechazo.");
+
+    /// <summary><c>campos</c>: los que no valen (<c>alias</c>, <c>cbu</c>, <c>titular</c>, <c>banco</c>, <c>cuit</c>).</summary>
+    internal static Error DatosParaTransferir(IReadOnlyList<string> campos) =>
+        new(
+            TipoError.Validacion,
+            DatosParaTransferirInvalidos,
+            "Revisá los datos marcados.",
+            new Dictionary<string, object?> { ["campos"] = campos });
 }

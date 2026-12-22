@@ -73,6 +73,7 @@ using PuntoIOS.Application.Features.Pedidos.Carrito;
 using PuntoIOS.Application.Features.Pedidos.CrearPedido;
 using PuntoIOS.Application.Features.Pedidos.MisPedidos;
 using PuntoIOS.Application.Features.Pedidos.Panel;
+using PuntoIOS.Application.Features.Pedidos.Transferencias;
 using PuntoIOS.Application.Features.Pedidos.Vencimiento;
 using PuntoIOS.Application.Features.Portal;
 using PuntoIOS.Application.Features.Portal.ConsultarPortal;
@@ -306,10 +307,20 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ListarMisPedidosHandler>();
         services.AddScoped<ObtenerMiPedidoHandler>();
         services.AddScoped<CancelarMiPedidoHandler>();
+        services.AddScoped<InformarPagoHandler>();
+        services.AddScoped<ObtenerMiComprobanteHandler>();
         services.AddScoped<ListarPedidosHandler>();
         services.AddScoped<ObtenerPedidoHandler>();
         services.AddScoped<CambiarEstadoPedidoHandler>();
+        services.AddScoped<ConfirmarPagoHandler>();
+        services.AddScoped<RechazarComprobanteHandler>();
+        services.AddScoped<RegistrarPagoHandler>();
+        services.AddScoped<RegistrarDevolucionHandler>();
+        services.AddScoped<ObtenerComprobanteDePedidoHandler>();
         services.AddScoped<VencerPedidosHandler>();
+        services.AddScoped<ObtenerDatosParaTransferirHandler>();
+        services.AddScoped<CambiarDatosParaTransferirHandler>();
+        services.AddScoped<ObtenerOpcionesDePagoHandler>();
 
         // Plan canje: pedir la cotización, "Mis canjes", el panel y la lista pública de modelos. Las opciones (sección "Canjes") y el límite por IP
         // los registra AddPlanCanje.

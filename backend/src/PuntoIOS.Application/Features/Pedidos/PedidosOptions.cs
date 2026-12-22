@@ -10,7 +10,7 @@ public sealed class PedidosOptions
 {
     public const string Seccion = "Pedidos";
 
-    /// <summary>Cuántas horas dura la reserva de un pedido pendiente (por defecto, 48). Un valor menor a 1 se trata como 1.</summary>
+    /// <summary>Cuántas horas dura la reserva de un pedido pendiente (por defecto, 12). Un valor menor a 1 se trata como 1.</summary>
     public int HorasDeReserva { get; set; } = PedidoDeTienda.HorasDeReservaPorDefecto;
 
     /// <summary>Registra el vigilante de pedidos vencidos. Las pruebas de integración lo desactivan.</summary>

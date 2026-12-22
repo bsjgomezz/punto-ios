@@ -21,13 +21,14 @@ public static class FiltrosDeEstadoDePedido
     public const string Activos = "activos";
 }
 
-public sealed record ListarPedidosQuery(string? Estado, string? Buscar, PageRequest Pagina);
+public sealed record ListarPedidosQuery(string? Estado, string? Buscar, PageRequest Pagina, string? Pago = null);
 
 /// <summary>
 /// Pedidos del panel (<c>GET /pedidos</c>): pendientes primero (el que vence antes primero), después preparados y después
 /// el resto, del más nuevo al más viejo. <c>estado</c>: vacío = todos; <c>activos</c> = pendiente y preparado; o
 /// <c>pendiente</c>, <c>preparado</c>, <c>entregado</c>, <c>cancelado</c>; otro valor → 400 <c>estado_invalido</c>.
-/// <c>q</c>: número, nombre o teléfono, sin distinguir tildes.
+/// <c>pago</c>: vacío = todos o un estado de pago (otro valor → 400 <c>pago_invalido</c>); <c>sin_pagar</c> lista solo lo que
+/// falta cobrar, sin los entregados ni los cancelados. <c>q</c>: número, nombre o teléfono, sin distinguir tildes.
 /// </summary>
 public sealed class ListarPedidosHandler(IPedidoRepositorio pedidos)
 {
@@ -55,8 +56,30 @@ public sealed class ListarPedidosHandler(IPedidoRepositorio pedidos)
                 "El estado no existe: activos, pendiente, preparado, entregado o cancelado.");
         }
 
+        string[]? estadosDePago = null;
+        if (!string.IsNullOrWhiteSpace(consulta.Pago))
+        {
+            var pago = consulta.Pago.Trim();
+            if (!EstadosDePago.Catalogo.ContainsKey(pago))
+            {
+                return Resultado<PagedResult<PedidoPanelResumenDto>>.Falla(
+                    TipoError.Validacion,
+                    PedidosErrores.PagoInvalido,
+                    "El estado del pago no existe: sin_pagar, informado, pagado, rechazado, a_devolver o devuelto.");
+            }
+
+            estadosDePago = [pago];
+
+            // Los entregados antes de que existiera el estado de pago quedaron sin_pagar aunque se cobraron al entregar, y un
+            // cancelado sin pagar ya no se cobra: "sin pagar" es solo lo que falta cobrar.
+            if (pago == EstadosDePago.SinPagar)
+            {
+                estados = (estados ?? EstadosDePedido.Catalogo.Keys).Where(EstadosDePedido.EsActivo).ToArray();
+            }
+        }
+
         var texto = string.IsNullOrWhiteSpace(consulta.Buscar) ? null : consulta.Buscar.Trim();
-        var resultado = await pedidos.ListarAsync(new FiltroDePedidos(estados, texto), consulta.Pagina, ct);
+        var resultado = await pedidos.ListarAsync(new FiltroDePedidos(estados, texto, estadosDePago), consulta.Pagina, ct);
         return Resultado<PagedResult<PedidoPanelResumenDto>>.Ok(new PagedResult<PedidoPanelResumenDto>(
             resultado.Items.Select(PedidoPanelResumenDto.Desde).ToList(),
             resultado.Page,
@@ -94,7 +117,9 @@ public sealed record CambiarEstadoPedidoCommand(Guid PedidoId, string? Estado, s
 /// momento (costo de lo vendido del resumen financiero). Entregar exige el cobro (S31): <c>MontoCobrado</c> y <c>MetodoPago</c>; si
 /// falta alguno, 409 <c>cobro_requerido</c>; monto no positivo o con más de 2 decimales, 400 <c>monto_invalido</c>; método
 /// que no existe, 400 <c>metodo_pago_invalido</c>. El cobro queda como ingreso "Pedido web" en el libro de dinero, en la
-/// cuenta que el mapa asigna al método. Cancelar libera la reserva. Todo queda auditado en <c>pedido</c> (y cada
+/// cuenta que el mapa asigna al método, y si el pago no estaba registrado el pedido queda pagado con ese medio. Cancelar
+/// libera la reserva y deja a devolver uno pagado. Con un comprobante sin revisar no se entrega ni se cancela: 409
+/// <c>pago_por_revisar</c>. Todo queda auditado en <c>pedido</c> (y cada
 /// venta, en el <c>producto</c>).
 /// </summary>
 public sealed class CambiarEstadoPedidoHandler(
@@ -180,13 +205,18 @@ public sealed class CambiarEstadoPedidoHandler(
             return Resultado<PedidoDeTienda>.Falla(PedidosErrores.Transicion(pedido.Estado, estado));
         }
 
+        if (estado is EstadosDePedido.Entregado or EstadosDePedido.Cancelado && pedido.EstadoDePago == EstadosDePago.Informado)
+        {
+            return Resultado<PedidoDeTienda>.Falla(PedidosErrores.PagoSinRevisar());
+        }
+
         var ahora = reloj.GetUtcNow();
-        var anterior = pedido.Estado;
+        var (anterior, pagoAnterior) = (pedido.Estado, pedido.EstadoDePago);
         switch (estado)
         {
             case EstadosDePedido.Preparado:
                 pedido.Preparar(usuarioId, ahora);
-                auditoria.Agregar(ReservasDePedido.Auditar(pedido, AccionesAuditadas.Preparado, anterior, usuarioId, ahora));
+                auditoria.Agregar(ReservasDePedido.Auditar(pedido, AccionesAuditadas.Preparado, anterior, pagoAnterior, usuarioId, ahora));
                 break;
 
             case EstadosDePedido.Entregado:
@@ -195,7 +225,7 @@ public sealed class CambiarEstadoPedidoHandler(
                     return Resultado<PedidoDeTienda>.Falla(error);
                 }
 
-                auditoria.Agregar(ReservasDePedido.Auditar(pedido, AccionesAuditadas.Entregado, anterior, usuarioId, ahora));
+                auditoria.Agregar(ReservasDePedido.Auditar(pedido, AccionesAuditadas.Entregado, anterior, pagoAnterior, usuarioId, ahora));
                 break;
 
             default:
@@ -289,11 +319,13 @@ public sealed class CambiarEstadoPedidoHandler(
             return errorMovimiento;
         }
 
-        // Copia del costo de cada variante al descontar el stock (costo promedio del inventario): costo de lo vendido.
+        // Copia del costo de cada variante al descontar el stock (costo promedio del inventario): costo de lo vendido. El
+        // método del cobro deja pagado el pedido si todavía no lo estaba.
         pedido.Entregar(
             usuarioId,
             ahora,
-            pedido.Items.ToDictionary(i => i.VarianteId, i => variantes[i.VarianteId].Variante.Costo));
+            pedido.Items.ToDictionary(i => i.VarianteId, i => variantes[i.VarianteId].Variante.Costo),
+            metodoPago);
         return null;
     }
 }

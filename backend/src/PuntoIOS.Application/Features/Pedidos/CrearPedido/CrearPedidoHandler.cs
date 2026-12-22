@@ -13,15 +13,18 @@ namespace PuntoIOS.Application.Features.Pedidos.CrearPedido;
 /// <summary>
 /// Pedido nuevo desde el carrito. <c>Entrega</c>: retiro o envio. <c>Direccion</c>: obligatoria con envío (5 a 200).
 /// <c>Nota</c>: opcional (hasta 500). <c>TotalVisto</c>: el total que vio el cliente, para detectar cambios de precio.
+/// <c>FormaDePago</c>: whatsapp o transferencia (null o vacío = whatsapp).
 /// </summary>
-public sealed record CrearPedidoCommand(string Uid, string? Entrega, string? Direccion, string? Nota, decimal? TotalVisto);
+public sealed record CrearPedidoCommand(
+    string Uid, string? Entrega, string? Direccion, string? Nota, decimal? TotalVisto, string? FormaDePago = null);
 
 /// <summary>
 /// La cuenta de cliente pasa su carrito a pedido (<c>POST /mi-cuenta/pedidos</c>). Todo corre en una transacción con la
 /// cuenta bloqueada y las variantes del carrito bloqueadas <c>FOR UPDATE</c> ordenadas por id. En orden: 404
 /// <c>cuenta_inexistente</c>; 400 <c>entrega_invalida</c> / <c>direccion_invalida</c> / <c>nota_invalida</c> /
-/// <c>total_invalido</c>; 409 <c>perfil_incompleto</c> (con <c>campos</c>), <c>carrito_vacio</c>,
-/// <c>demasiados_pedidos</c> (3 activos), <c>sin_stock_suficiente</c> (con <c>items</c>) y <c>precios_cambiaron</c>. Si todo
+/// <c>total_invalido</c> / <c>forma_de_pago_invalida</c>; 409 <c>transferencia_no_disponible</c> (el local no cargó sus
+/// datos bancarios), <c>perfil_incompleto</c> (con <c>campos</c>), <c>carrito_vacio</c>, <c>demasiados_pedidos</c> (3
+/// activos), <c>sin_stock_suficiente</c> (con <c>items</c>) y <c>precios_cambiaron</c>. Si todo
 /// está bien reserva el stock, crea el pedido pendiente (vence a las <see cref="PedidosOptions.HorasDeReserva"/> horas),
 /// vacía el carrito, lo audita (<c>creado</c>) y avisa a quienes tienen pedidos.gestionar.
 /// </summary>
@@ -67,13 +70,28 @@ public sealed class CrearPedidoHandler(
             return Falla(TipoError.Validacion, PedidosErrores.TotalInvalido, "Falta el total del carrito.");
         }
 
+        var formaDePago = string.IsNullOrWhiteSpace(comando.FormaDePago) ? FormasDePago.Whatsapp : comando.FormaDePago.Trim();
+        if (!FormasDePago.Catalogo.ContainsKey(formaDePago))
+        {
+            return Falla(
+                TipoError.Validacion,
+                PedidosErrores.FormaDePagoInvalida,
+                "Elegí cómo pagás: coordinando por WhatsApp o por transferencia.");
+        }
+
         var cuentaId = cuenta.Id;
         return await pedidos.EjecutarEnTransaccionAsync(
-            token => CrearAsync(cuentaId, entrega, comando.Direccion, comando.Nota, totalVisto, token), ct);
+            token => CrearAsync(cuentaId, entrega, comando.Direccion, comando.Nota, totalVisto, formaDePago, token), ct);
     }
 
     private async Task<Resultado<PedidoDto>> CrearAsync(
-        Guid cuentaId, string entrega, string? direccion, string? nota, decimal totalVisto, CancellationToken ct)
+        Guid cuentaId,
+        string entrega,
+        string? direccion,
+        string? nota,
+        decimal totalVisto,
+        string formaDePago,
+        CancellationToken ct)
     {
         await pedidos.BloquearCuentaAsync(cuentaId, ct);
 
@@ -82,6 +100,12 @@ public sealed class CrearPedidoHandler(
         if (cuenta is null)
         {
             return Resultado<PedidoDto>.Falla(CuentaDelCliente.ErrorCuentaInexistente);
+        }
+
+        var datosDelLocal = (await pedidos.ObtenerLocalAsync(local.LocalId, ct))?.DatosParaTransferir;
+        if (formaDePago == FormasDePago.Transferencia && datosDelLocal is null)
+        {
+            return Resultado<PedidoDto>.Falla(PedidosErrores.SinTransferencia());
         }
 
         var faltan = PedidoDeTienda.CamposFaltantesDelPerfil(cuenta);
@@ -149,7 +173,16 @@ public sealed class CrearPedidoHandler(
         var ahora = reloj.GetUtcNow();
         var numero = await pedidos.ReservarNumeroAsync(ct);
         var pedido = PedidoDeTienda.Crear(
-            local.LocalId, numero, cuenta, entrega, direccion, nota, items, ahora, Math.Max(1, opciones.HorasDeReserva));
+            local.LocalId,
+            numero,
+            cuenta,
+            entrega,
+            direccion,
+            nota,
+            items,
+            ahora,
+            Math.Max(1, opciones.HorasDeReserva),
+            formaDePago);
         pedidos.Agregar(pedido);
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId,
@@ -168,7 +201,7 @@ public sealed class CrearPedidoHandler(
         await notificador.PedidoCreadoAsync(pedido, ahora, ct);
         await pedidos.GuardarCambiosAsync(ct);
 
-        return Resultado<PedidoDto>.Ok(PedidoDto.Desde(pedido));
+        return Resultado<PedidoDto>.Ok(PedidoDto.Desde(pedido, datosDelLocal, ahora));
     }
 
     private static Resultado<PedidoDto> Falla(TipoError tipo, string codigo, string mensaje) =>

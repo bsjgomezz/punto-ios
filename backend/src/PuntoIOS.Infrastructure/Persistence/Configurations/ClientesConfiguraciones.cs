@@ -28,6 +28,17 @@ internal sealed class LocalConfiguration : IEntityTypeConfiguration<Local>
         builder.Property(l => l.HorasDeReserva).HasColumnName("horas_de_reserva")
             .HasDefaultValue(Local.HorasDeReservaPorDefecto);
 
+        // Datos bancarios para cobrar por transferencia: vacíos hasta que el dueño los carga desde el panel.
+        builder.Property(l => l.TransferenciaAlias).HasColumnName("transferencia_alias")
+            .HasMaxLength(DatosParaTransferir.LargoMaximoAlias);
+        builder.Property(l => l.TransferenciaCbu).HasColumnName("transferencia_cbu").HasMaxLength(DatosParaTransferir.LargoCbu);
+        builder.Property(l => l.TransferenciaTitular).HasColumnName("transferencia_titular")
+            .HasMaxLength(DatosParaTransferir.LargoMaximoTitular);
+        builder.Property(l => l.TransferenciaBanco).HasColumnName("transferencia_banco")
+            .HasMaxLength(DatosParaTransferir.LargoMaximoBanco);
+        builder.Property(l => l.TransferenciaCuit).HasColumnName("transferencia_cuit").HasMaxLength(DatosParaTransferir.LargoCuit);
+        builder.Ignore(l => l.DatosParaTransferir);
+
         builder.HasData(new Local(LocalesDeSistema.PrincipalId, LocalesDeSistema.PrincipalNombre));
     }
 }

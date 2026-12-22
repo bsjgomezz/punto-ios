@@ -45,6 +45,14 @@ const RUTAS_DEL_PANEL = [
   "/repuestos",
   "/compras",
   "/proveedores",
+  "/accesorios",
+  "/caja",
+  "/canjes",
+  "/configuracion-tienda",
+  "/control",
+  "/finanzas",
+  "/mostrador",
+  "/pedidos",
 ];
 
 function esSesion(valor: unknown): valor is Sesion {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { BackLink } from "@/components/back-link";
 import { CampoMonto } from "@/components/campo-monto";
 import { montoParaCampo, parsearMonto } from "@/features/accesorios/monto";
@@ -10,26 +10,48 @@ import { useMe } from "@/features/auth/use-me";
 import { numeroWhatsapp } from "@/features/clientes/seguimiento";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
 import { METODOS_DE_PAGO, formatearMonto } from "@/features/reparaciones/api";
+import type { ComprobanteDto } from "@/features/tienda/carrito/api";
+import { faltaPagar } from "@/features/tienda/carrito/pago";
+import { VistaDeComprobante } from "@/features/tienda/carrito/vista-de-comprobante";
 import { ApiError } from "@/lib/api/client";
 import { linkDeWhatsApp } from "@/lib/whatsapp";
 import {
+  MEDIOS_DE_PAGO,
   MOTIVO,
   cambiarEstadoDePedido,
+  confirmarPago,
+  metodoDeCobroSugerido,
   nombreDeCanceladoPor,
   nombreDeEntrega,
   nombreDeEstadoPedido,
+  nombreDeMedioDePago,
+  obtenerComprobanteDePedido,
   obtenerPedido,
+  rechazarComprobante,
+  registrarDevolucion,
+  registrarPago,
   transicionesDePedido,
   type DatosDeCambio,
   type EstadoDestino,
   type PedidoPanel,
 } from "./api";
+import { ChipDePago } from "./pedidos-page";
 import { Marca } from "@/components/marca";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 type Datos = { kind: "listo"; pedido: PedidoPanel } | { kind: "noEncontrado" } | { kind: "sinPermiso" } | { kind: "error" };
 
 type Confirmando = "entregado" | "cancelado" | null;
+
+/** Diálogo de pago abierto. `comprobanteId`: el que estaba en pantalla al abrirlo; al confirmar se manda ese, sin releerlo. */
+type DialogoAbierto = { tipo: "confirmar" | "rechazar"; comprobanteId: string } | { tipo: "registrar" | "devolver" };
+
+/** Lo que se manda al confirmar un diálogo de pago. */
+type AccionDePago =
+  | { tipo: "confirmar"; comprobanteId: string }
+  | { tipo: "rechazar"; comprobanteId: string; motivo: string }
+  | { tipo: "registrar"; medio: string }
+  | { tipo: "devolver" };
 
 const formatoFecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" });
 
@@ -61,6 +83,7 @@ function mensajeDeError(error: unknown): string {
   if (codigo === "cobro_requerido") return "Para entregar el pedido anotá el monto cobrado y el método de pago.";
   if (codigo === "monto_invalido") return "El monto cobrado tiene que ser mayor a cero, con hasta 2 decimales.";
   if (codigo === "metodo_pago_invalido") return "Elegí un método de pago de la lista.";
+  if (codigo === "pago_por_revisar") return "Revisá el comprobante antes: confirmá o rechazá el pago.";
   if (error instanceof ApiError && error.problem?.title) return error.problem.title;
   return "No se pudo cambiar el estado. Intentá de nuevo.";
 }
@@ -68,7 +91,69 @@ function mensajeDeError(error: unknown): string {
 /** Errores que se corrigen dentro del diálogo abierto (motivo o cobro): el diálogo no se cierra. */
 const ERRORES_DEL_DIALOGO = new Set(["motivo_requerido", "motivo_invalido", "cobro_requerido", "monto_invalido", "metodo_pago_invalido"]);
 
-/** Ficha de un pedido de la tienda: cliente, entrega, ítems, total, fechas y las acciones según el estado. */
+const MENSAJES_DE_PAGO: Record<AccionDePago["tipo"], string> = {
+  confirmar: "Pago confirmado.",
+  rechazar: "Comprobante rechazado: el cliente puede subir otro.",
+  registrar: "Pago registrado.",
+  devolver: "Devolución registrada.",
+};
+
+const MENSAJE_RECHAZO_CON_RESERVA_VENCIDA = "Comprobante rechazado. Como la reserva ya venció, el pedido se cancela.";
+
+const MENSAJE_MOTIVO_DEL_RECHAZO = `Escribí el motivo del rechazo (entre ${MOTIVO.min} y ${MOTIVO.max} caracteres).`;
+const MENSAJE_MEDIO = "Elegí el medio: transferencia, efectivo u otro.";
+
+/** Como `ERRORES_DEL_DIALOGO`, en los diálogos de pago. */
+const ERRORES_DEL_DIALOGO_DE_PAGO: Record<string, string> = {
+  motivo_requerido: MENSAJE_MOTIVO_DEL_RECHAZO,
+  motivo_invalido: MENSAJE_MOTIVO_DEL_RECHAZO,
+  medio_invalido: MENSAJE_MEDIO,
+};
+
+/** El pedido cambió desde que se cargó la ficha: además del aviso, se vuelve a leer. */
+const ERRORES_DE_FICHA_VIEJA = new Set([
+  "transicion_invalida",
+  "pago_por_revisar",
+  "pago_no_informado",
+  "comprobante_desactualizado",
+  "pago_ya_registrado",
+  "sin_devolucion_pendiente",
+]);
+
+function mensajeDeErrorDePago(error: unknown): string {
+  if (error instanceof ApiError && error.status === 403) return "Tu rol no permite gestionar los pagos de los pedidos.";
+  if (error instanceof ApiError && error.problem?.title) return error.problem.title;
+  return "No se pudo guardar el cambio del pago. Intentá de nuevo.";
+}
+
+function enviarAccionDePago(token: string, id: string, accion: AccionDePago): Promise<PedidoPanel> {
+  if (accion.tipo === "confirmar") return confirmarPago(token, id, accion.comprobanteId);
+  if (accion.tipo === "rechazar") return rechazarComprobante(token, id, accion.comprobanteId, accion.motivo);
+  if (accion.tipo === "registrar") return registrarPago(token, id, accion.medio);
+  return registrarDevolucion(token, id);
+}
+
+/** Rechazar no renueva el plazo: si ya pasó, el vigilante de vencidos cancela el pedido. Un preparado no vence. */
+function plazoCumplido(pedido: Pick<PedidoPanel, "estado" | "venceEn">): boolean {
+  return pedido.estado === "pendiente" && Date.now() >= Date.parse(pedido.venceEn);
+}
+
+/** `plazoCumplido`, al día aunque el plazo se cumpla con el diálogo abierto. */
+function usePlazoCumplido(pedido: Pick<PedidoPanel, "estado" | "venceEn">): boolean {
+  const { estado, venceEn } = pedido;
+  const [cumplido, setCumplido] = useState(() => plazoCumplido(pedido));
+  useEffect(() => {
+    const revisar = () => setCumplido(plazoCumplido({ estado, venceEn }));
+    const reloj = window.setTimeout(revisar, Math.max(0, Date.parse(venceEn) - Date.now()));
+    return () => window.clearTimeout(reloj);
+  }, [estado, venceEn]);
+  return cumplido;
+}
+
+/** "por transferencia" solo si se pagó así: un pago en efectivo se devuelve de otra forma. */
+const porTransferencia = (pedido: PedidoPanel) => (pedido.medioDePago === "transferencia" ? " por transferencia" : "");
+
+/** Ficha de un pedido de la tienda: cliente, entrega, ítems, total, pago, fechas y las acciones según el estado. */
 export function PedidoDetalle({ id }: { id: string }) {
   const { user } = useAuth();
   const me = useMe();
@@ -88,6 +173,10 @@ export function PedidoDetalle({ id }: { id: string }) {
   const [montoTexto, setMontoTexto] = useState("");
   const [metodo, setMetodo] = useState("");
   const [errorCobro, setErrorCobro] = useState<string | null>(null);
+  const [dialogoDePago, setDialogoDePago] = useState<DialogoAbierto | null>(null);
+  const [errorDePago, setErrorDePago] = useState<string | null>(null);
+  /** Se está volviendo a leer la ficha: mientras tanto no se decide sobre lo que se ve. */
+  const [recargando, setRecargando] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -96,9 +185,13 @@ export function PedidoDetalle({ id }: { id: string }) {
     user
       .getIdToken()
       .then((t) => obtenerPedido(t, id, controller.signal))
-      .then((pedido) => setDatos({ kind: "listo", pedido }))
+      .then((pedido) => {
+        setDatos({ kind: "listo", pedido });
+        setRecargando(false);
+      })
       .catch((e: unknown) => {
         if (controller.signal.aborted) return;
+        setRecargando(false);
         if (e instanceof ApiError && e.status === 404) setDatos({ kind: "noEncontrado" });
         else if (e instanceof ApiError && e.status === 403) setDatos({ kind: "sinPermiso" });
         else setDatos({ kind: "error" });
@@ -107,20 +200,35 @@ export function PedidoDetalle({ id }: { id: string }) {
     return () => controller.abort();
   }, [user, id, recarga]);
 
-  const recargar = () => setRecarga((n) => n + 1);
+  function recargar() {
+    setRecargando(true);
+    setRecarga((n) => n + 1);
+  }
 
-  function abrir(destino: EstadoDestino) {
+  /** Deja la ficha que devolvió el backend; si no vino completa, la vuelve a leer. */
+  function actualizar(pedido: PedidoPanel | undefined) {
+    if (pedido && Array.isArray(pedido.items) && pedido.cliente) setDatos({ kind: "listo", pedido });
+    else recargar();
+  }
+
+  function limpiarAvisos() {
     setMensaje(null);
     setError(null);
+    setErrorDePago(null);
+  }
+
+  function abrir(destino: EstadoDestino) {
+    limpiarAvisos();
     if (destino === "preparado") {
       void cambiar("preparado");
       return;
     }
     setMotivo("");
     setErrorMotivo(null);
-    // El cobro arranca con el total del pedido y sin método elegido.
-    setMontoTexto(datos?.kind === "listo" ? montoParaCampo(datos.pedido.total) : "");
-    setMetodo("");
+    // El cobro arranca con el total del pedido y, si ya está pagado, con el método de ese pago; si no, sin elegir.
+    const actual = datos?.kind === "listo" ? datos.pedido : null;
+    setMontoTexto(actual ? montoParaCampo(actual.total) : "");
+    setMetodo(actual?.estadoDePago === "pagado" ? metodoDeCobroSugerido(actual.medioDePago) : "");
     setErrorCobro(null);
     setConfirmando(destino);
   }
@@ -132,8 +240,7 @@ export function PedidoDetalle({ id }: { id: string }) {
       const pedido = await cambiarEstadoDePedido(await user.getIdToken(), id, destino, extra);
       setConfirmando(null);
       setMensaje(MENSAJES_OK[destino]);
-      if (pedido && Array.isArray(pedido.items) && pedido.cliente) setDatos({ kind: "listo", pedido });
-      else recargar();
+      actualizar(pedido);
     } catch (e) {
       const codigo = e instanceof ApiError ? e.problem?.codigo : undefined;
       if (codigo && ERRORES_DEL_DIALOGO.has(codigo)) {
@@ -143,11 +250,40 @@ export function PedidoDetalle({ id }: { id: string }) {
       } else {
         setConfirmando(null);
         setError(mensajeDeError(e));
-        if (codigo === "transicion_invalida") recargar();
+        if (codigo && ERRORES_DE_FICHA_VIEJA.has(codigo)) recargar();
       }
     } finally {
       setEnviando(false);
     }
+  }
+
+  function abrirDialogoDePago(dialogo: DialogoAbierto) {
+    limpiarAvisos();
+    setDialogoDePago(dialogo);
+  }
+
+  /** Devuelve el error para corregir en el diálogo, que sigue abierto, o `null` si salió bien o el error va en la sección. */
+  async function cambiarPago(accion: AccionDePago): Promise<string | null> {
+    if (!user) return null;
+    setEnviando(true);
+    try {
+      const pedido = await enviarAccionDePago(await user.getIdToken(), id, accion);
+      setDialogoDePago(null);
+      const rechazado = accion.tipo === "rechazar" ? (pedido ?? (datos?.kind === "listo" ? datos.pedido : null)) : null;
+      setMensaje(
+        rechazado && plazoCumplido(rechazado) ? MENSAJE_RECHAZO_CON_RESERVA_VENCIDA : MENSAJES_DE_PAGO[accion.tipo],
+      );
+      actualizar(pedido);
+    } catch (e) {
+      const codigo = e instanceof ApiError ? e.problem?.codigo : undefined;
+      if (codigo && ERRORES_DEL_DIALOGO_DE_PAGO[codigo]) return ERRORES_DEL_DIALOGO_DE_PAGO[codigo];
+      setDialogoDePago(null);
+      setErrorDePago(mensajeDeErrorDePago(e));
+      if (codigo && ERRORES_DE_FICHA_VIEJA.has(codigo)) recargar();
+    } finally {
+      setEnviando(false);
+    }
+    return null;
   }
 
   function confirmarCancelacion() {
@@ -327,6 +463,19 @@ export function PedidoDetalle({ id }: { id: string }) {
             </div>
           </section>
 
+          <SeccionDePago
+            pedido={pedido}
+            puedeGestionar={puedeGestionar}
+            bloqueado={enviando || recargando || confirmando !== null || dialogoDePago !== null || !puedeGuardar}
+            titulo={tituloSinConexion(puedeGuardar)}
+            error={errorDePago}
+            dialogo={dialogoDePago}
+            enviando={enviando}
+            onAbrir={abrirDialogoDePago}
+            onVolver={() => setDialogoDePago(null)}
+            onEnviar={cambiarPago}
+          />
+
           <section aria-label="Fechas" className="client-form">
             <h2 className="client-form-title">Fechas</h2>
             <dl className="detail-list">
@@ -334,7 +483,7 @@ export function PedidoDetalle({ id }: { id: string }) {
                 <dt>Creado</dt>
                 <dd>{fecha(pedido.creadoEn)}</dd>
               </div>
-              {pedido.estado === "pendiente" && (
+              {pedido.estado === "pendiente" && faltaPagar(pedido) && (
                 <div>
                   <dt>Reserva hasta</dt>
                   <dd>{fecha(pedido.venceEn)}</dd>
@@ -377,7 +526,7 @@ export function PedidoDetalle({ id }: { id: string }) {
                       key={destino}
                       type="button"
                       className={destino === "cancelado" ? "btn btn-quiet" : "btn"}
-                      disabled={enviando || !puedeGuardar}
+                      disabled={enviando || recargando || dialogoDePago !== null || !puedeGuardar}
                       title={tituloSinConexion(puedeGuardar)}
                       onClick={() => abrir(destino)}
                     >
@@ -444,6 +593,12 @@ export function PedidoDetalle({ id }: { id: string }) {
                   onVolver={() => setConfirmando(null)}
                 >
                   <p>Se libera el stock reservado y no se puede deshacer.</p>
+                  {pedido.estadoDePago === "pagado" && (
+                    <p>
+                      El pago no se devuelve solo: devolvelo{porTransferencia(pedido)} y después tocá &quot;Marqué la
+                      devolución&quot;.
+                    </p>
+                  )}
                   <div className="field">
                     <label htmlFor={idMotivo}>Motivo</label>
                     <textarea
@@ -472,5 +627,309 @@ export function PedidoDetalle({ id }: { id: string }) {
         </>
       )}
     </main>
+  );
+}
+
+function textoDeComprobante(comprobante: ComprobanteDto): string {
+  if (comprobante.estado === "aceptado") return "Aceptado";
+  if (comprobante.estado === "pendiente") return "En revisión";
+  const motivo = comprobante.motivoRechazo?.trim();
+  return motivo ? `Rechazado: ${motivo}` : "Rechazado";
+}
+
+/** El pago del pedido y sus comprobantes, el más nuevo primero, con las acciones según el estado del pago. */
+function SeccionDePago({
+  pedido,
+  puedeGestionar,
+  bloqueado,
+  titulo,
+  error,
+  dialogo,
+  enviando,
+  onAbrir,
+  onVolver,
+  onEnviar,
+}: {
+  pedido: PedidoPanel;
+  puedeGestionar: boolean;
+  /** No se puede abrir un diálogo: hay otro abierto, algo en curso o no hay conexión. */
+  bloqueado: boolean;
+  titulo: string | undefined;
+  error: string | null;
+  dialogo: DialogoAbierto | null;
+  enviando: boolean;
+  onAbrir: (dialogo: DialogoAbierto) => void;
+  onVolver: () => void;
+  onEnviar: (accion: AccionDePago) => Promise<string | null>;
+}) {
+  // Entregar es cobrar: los pedidos entregados antes de que se guardara el pago figuran `sin_pagar`, pero se cobraron.
+  const estado = pedido.estado === "entregado" && pedido.estadoDePago === "sin_pagar" ? "pagado" : pedido.estadoDePago;
+  const porRevisar = estado === "informado" ? pedido.comprobantes.at(-1) : undefined;
+  const puedeRegistrar = puedeGestionar && faltaPagar(pedido) && transicionesDePedido(pedido.estado).length > 0;
+  const comprobantes = [...pedido.comprobantes].reverse();
+  /** Comprobante sobre el que se está decidiendo: el diálogo va debajo de ese, aunque mientras tanto llegue otro. */
+  const revisando = dialogo && "comprobanteId" in dialogo ? dialogo.comprobanteId : null;
+  const abierto = dialogo && (
+    <DialogoDePago pedido={pedido} dialogo={dialogo} enviando={enviando} onEnviar={onEnviar} onVolver={onVolver} />
+  );
+
+  const boton = (texto: string, destino: DialogoAbierto, secundario = false) => (
+    <button
+      type="button"
+      className={secundario ? "btn btn-quiet cj-boton" : "btn cj-boton"}
+      disabled={bloqueado}
+      title={titulo}
+      onClick={() => onAbrir(destino)}
+    >
+      {texto}
+    </button>
+  );
+
+  return (
+    <section aria-label="Pago" className="client-form">
+      <h2 className="client-form-title">Pago</h2>
+      <dl className="detail-list">
+        <div>
+          <dt>Forma de pago</dt>
+          <dd>{pedido.formaDePago === "transferencia" ? "Transferencia" : "Coordinar por WhatsApp"}</dd>
+        </div>
+        <div>
+          <dt>Estado del pago</dt>
+          <dd>{estado === "sin_pagar" ? "Sin pagar" : <ChipDePago estado={estado} />}</dd>
+        </div>
+        {pedido.medioDePago && (
+          <div>
+            <dt>Medio</dt>
+            <dd>{nombreDeMedioDePago(pedido.medioDePago)}</dd>
+          </div>
+        )}
+        {pedido.pagadoEn && (
+          <div>
+            <dt>Pagado</dt>
+            <dd>{fecha(pedido.pagadoEn)}</dd>
+          </div>
+        )}
+        {pedido.devueltoEn && (
+          <div>
+            <dt>Devuelto</dt>
+            <dd>{fecha(pedido.devueltoEn)}</dd>
+          </div>
+        )}
+        {/* Quién y cuánto, pegado al comprobante: es lo que se compara con el banco. */}
+        {porRevisar && (
+          <div>
+            <dt>Cliente</dt>
+            <dd>{pedido.cliente.nombre}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Monto</dt>
+          <dd>
+            <strong>{formatearMonto(pedido.total)}</strong>
+          </dd>
+        </div>
+      </dl>
+
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {comprobantes.length > 0 && (
+        <>
+          <h3 className="ficha-subtitulo">Comprobantes</h3>
+          <ul className="history-list" aria-label="Comprobantes">
+            {comprobantes.map((c) => (
+              <ComprobanteDePedido key={c.id} pedidoId={pedido.id} comprobante={c}>
+                {puedeGestionar && c === porRevisar && !revisando && (
+                  <div className="form-actions" style={{ marginTop: "0.9rem" }}>
+                    {boton("Confirmar pago", { tipo: "confirmar", comprobanteId: c.id })}
+                    {boton("Rechazar comprobante", { tipo: "rechazar", comprobanteId: c.id }, true)}
+                  </div>
+                )}
+                {c.id === revisando && abierto}
+              </ComprobanteDePedido>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {puedeRegistrar && dialogo?.tipo !== "registrar" && (
+        <div className="form-actions">{boton("Marcar como pagado", { tipo: "registrar" })}</div>
+      )}
+      {puedeGestionar && estado === "a_devolver" && (
+        <>
+          <p className="dup-warning" role="note">
+            Devolvé el pago{porTransferencia(pedido)} y después tocá &quot;Marqué la devolución&quot;.
+          </p>
+          {dialogo?.tipo !== "devolver" && (
+            <div className="form-actions">{boton("Marqué la devolución", { tipo: "devolver" })}</div>
+          )}
+        </>
+      )}
+      {!revisando && abierto}
+    </section>
+  );
+}
+
+/** Fecha, estado (con el motivo del rechazo) y archivo de un comprobante; `children`: sus acciones. */
+function ComprobanteDePedido({
+  pedidoId,
+  comprobante,
+  children,
+}: {
+  pedidoId: string;
+  comprobante: ComprobanteDto;
+  children?: ReactNode;
+}) {
+  const { user } = useAuth();
+  const { id } = comprobante;
+  const cargar = useCallback(
+    async (signal: AbortSignal) => {
+      if (!user) throw new Error("Sin sesión");
+      return obtenerComprobanteDePedido(await user.getIdToken(), pedidoId, id, signal);
+    },
+    [user, pedidoId, id],
+  );
+  return (
+    <li className="history-item">
+      <p className="history-head">
+        <span>{fecha(comprobante.subidoEn)}</span>
+        <span className="client-meta texto-largo"> · {textoDeComprobante(comprobante)}</span>
+      </p>
+      <VistaDeComprobante comprobante={comprobante} cargar={cargar} />
+      {children}
+    </li>
+  );
+}
+
+/** El diálogo de cada acción sobre el pago. Se monta al abrirlo, así que el motivo y el medio arrancan vacíos. */
+function DialogoDePago({
+  pedido,
+  dialogo,
+  enviando,
+  onEnviar,
+  onVolver,
+}: {
+  pedido: PedidoPanel;
+  dialogo: DialogoAbierto;
+  enviando: boolean;
+  onEnviar: (accion: AccionDePago) => Promise<string | null>;
+  onVolver: () => void;
+}) {
+  const idMotivo = useId();
+  const idMedio = useId();
+  const [motivo, setMotivo] = useState("");
+  const [medio, setMedio] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const reservaVencida = usePlazoCumplido(pedido);
+
+  async function enviar(accion: AccionDePago) {
+    setError(null);
+    setError(await onEnviar(accion));
+  }
+
+  const aviso = error && (
+    <p className="form-error" role="alert">
+      {error}
+    </p>
+  );
+  const comunes = { ocupado: enviando, textoOcupado: "Guardando…", onVolver };
+
+  if (dialogo.tipo === "confirmar") {
+    return (
+      <DialogoConfirmacion
+        {...comunes}
+        titulo={`¿Confirmás el pago de ${formatearMonto(pedido.total)}?`}
+        textoConfirmar="Sí, confirmar el pago"
+        onConfirmar={() => void enviar({ tipo: "confirmar", comprobanteId: dialogo.comprobanteId })}
+      >
+        <p>Revisá que la transferencia esté acreditada en la cuenta.</p>
+      </DialogoConfirmacion>
+    );
+  }
+
+  if (dialogo.tipo === "rechazar") {
+    return (
+      <DialogoConfirmacion
+        {...comunes}
+        titulo="¿Rechazar el comprobante?"
+        textoConfirmar="Sí, rechazar el comprobante"
+        onConfirmar={() => {
+          const texto = motivo.trim();
+          if (texto.length < MOTIVO.min || texto.length > MOTIVO.max) setError(MENSAJE_MOTIVO_DEL_RECHAZO);
+          else void enviar({ tipo: "rechazar", comprobanteId: dialogo.comprobanteId, motivo: texto });
+        }}
+      >
+        <p>El cliente va a ver el motivo.</p>
+        {reservaVencida && (
+          <p>La reserva ya venció: si lo rechazás, el pedido se cancela y los productos se liberan.</p>
+        )}
+        <div className="field">
+          <label htmlFor={idMotivo}>Motivo</label>
+          <textarea
+            id={idMotivo}
+            value={motivo}
+            maxLength={MOTIVO.max}
+            required
+            disabled={enviando}
+            aria-invalid={error ? true : undefined}
+            onChange={(e) => {
+              setError(null);
+              setMotivo(e.target.value);
+            }}
+          />
+        </div>
+        {aviso}
+      </DialogoConfirmacion>
+    );
+  }
+
+  if (dialogo.tipo === "registrar") {
+    return (
+      <DialogoConfirmacion
+        {...comunes}
+        titulo={`¿Marcar como pagado el pedido ${pedido.numero}?`}
+        textoConfirmar="Marcar pagado"
+        onConfirmar={() => {
+          if (!medio) setError(MENSAJE_MEDIO);
+          else void enviar({ tipo: "registrar", medio });
+        }}
+      >
+        <div className="field">
+          <label htmlFor={idMedio}>Medio</label>
+          <select
+            id={idMedio}
+            style={{ minHeight: "2.75rem" }}
+            value={medio}
+            required
+            disabled={enviando}
+            aria-invalid={error ? true : undefined}
+            onChange={(e) => {
+              setError(null);
+              setMedio(e.target.value);
+            }}
+          >
+            <option value="">Elegí el medio</option>
+            {MEDIOS_DE_PAGO.map((m) => (
+              <option key={m.codigo} value={m.codigo}>
+                {m.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
+        {aviso}
+      </DialogoConfirmacion>
+    );
+  }
+
+  return (
+    <DialogoConfirmacion
+      {...comunes}
+      titulo="¿Ya devolviste el pago?"
+      textoConfirmar="Sí, ya lo devolví"
+      onConfirmar={() => void enviar({ tipo: "devolver" })}
+    />
   );
 }

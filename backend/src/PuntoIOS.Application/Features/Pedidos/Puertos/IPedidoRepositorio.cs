@@ -1,5 +1,6 @@
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Pedidos;
 
 namespace PuntoIOS.Application.Features.Pedidos.Puertos;
@@ -18,9 +19,11 @@ public sealed record VarianteEnVenta(VarianteDeProducto Variante, Producto Produ
 
 /// <summary>
 /// Filtros del listado del panel. <c>Estados</c>: solo esos códigos (null = todos). <c>Texto</c>: cada palabra tiene que
-/// aparecer (sin distinguir mayúsculas ni tildes) en el número, el nombre o el teléfono del cliente.
+/// aparecer (sin distinguir mayúsculas ni tildes) en el número, el nombre o el teléfono del cliente. <c>EstadosDePago</c>:
+/// solo esos códigos (null = todos).
 /// </summary>
-public sealed record FiltroDePedidos(IReadOnlyCollection<string>? Estados, string? Texto);
+public sealed record FiltroDePedidos(
+    IReadOnlyCollection<string>? Estados, string? Texto, IReadOnlyCollection<string>? EstadosDePago = null);
 
 /// <summary>
 /// Puerto de persistencia de los pedidos de la tienda y del carrito de las cuentas de cliente (S23.10). Los pedidos y las
@@ -45,6 +48,9 @@ public interface IPedidoRepositorio
     /// <summary>Próximo número de la secuencia de pedidos (no se reutiliza aunque la operación falle).</summary>
     Task<long> ReservarNumeroAsync(CancellationToken ct);
 
+    /// <summary>El local, seguido (para leer o editar sus datos para transferir); null si no existe.</summary>
+    Task<Local?> ObtenerLocalAsync(Guid localId, CancellationToken ct);
+
     void Agregar(PedidoDeTienda pedido);
 
     /// <summary>Movimiento de stock (la venta de un pedido entregado).</summary>
@@ -67,7 +73,10 @@ public interface IPedidoRepositorio
     /// </summary>
     Task<PagedResult<PedidoDeTienda>> ListarAsync(FiltroDePedidos filtro, PageRequest pagina, CancellationToken ct);
 
-    /// <summary>Ids de hasta <paramref name="maximo"/> pedidos pendientes con la reserva vencida, el más viejo primero.</summary>
+    /// <summary>
+    /// Ids de hasta <paramref name="maximo"/> pedidos pendientes con la reserva vencida y el pago sin pagar o rechazado, el
+    /// más viejo primero.
+    /// </summary>
     Task<IReadOnlyList<Guid>> ListarVencidosAsync(DateTimeOffset ahora, int maximo, CancellationToken ct);
 
     /// <summary>

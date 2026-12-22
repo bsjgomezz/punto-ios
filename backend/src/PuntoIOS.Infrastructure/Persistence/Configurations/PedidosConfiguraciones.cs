@@ -10,7 +10,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Configurations;
 
 /// <summary>
 /// Pedidos de la tienda (S23.10), por local, con filtro global. Los ítems son una copia que no cambia: se guardan como
-/// JSON en la misma fila (como los ítems del presupuesto).
+/// JSON en la misma fila (como los ítems del presupuesto), igual que los comprobantes de pago, en el orden en que se subieron.
 /// </summary>
 internal sealed class PedidoDeTiendaConfiguration : IEntityTypeConfiguration<PedidoDeTienda>
 {
@@ -28,6 +28,12 @@ internal sealed class PedidoDeTiendaConfiguration : IEntityTypeConfiguration<Ped
             t.HasCheckConstraint(
                 "CK_pedidos_tienda_estado", "estado IN ('pendiente', 'preparado', 'entregado', 'cancelado')");
             t.HasCheckConstraint("CK_pedidos_tienda_entrega", "entrega IN ('retiro', 'envio')");
+            t.HasCheckConstraint("CK_pedidos_tienda_forma_de_pago", "forma_de_pago IN ('whatsapp', 'transferencia')");
+            t.HasCheckConstraint(
+                "CK_pedidos_tienda_estado_de_pago",
+                "estado_de_pago IN ('sin_pagar', 'informado', 'pagado', 'rechazado', 'a_devolver', 'devuelto')");
+            t.HasCheckConstraint(
+                "CK_pedidos_tienda_medio_de_pago", "medio_de_pago IN ('transferencia', 'efectivo', 'otro')");
         });
         builder.HasKey(p => p.Id);
         builder.Property(p => p.Id).HasColumnName("id").ValueGeneratedNever();
@@ -62,12 +68,26 @@ internal sealed class PedidoDeTiendaConfiguration : IEntityTypeConfiguration<Ped
         builder.Property(p => p.CanceladoPorUsuarioId).HasColumnName("cancelado_por_usuario_id");
         builder.Property(p => p.MotivoCancelacion).HasColumnName("motivo_cancelacion")
             .HasMaxLength(PedidoDeTienda.LargoMaximoMotivo);
+
+        // Pago por transferencia. Los valores por defecto completan los pedidos que ya existían.
+        builder.Property(p => p.FormaDePago).HasColumnName("forma_de_pago").HasMaxLength(20).IsRequired()
+            .HasDefaultValue(FormasDePago.Whatsapp);
+        builder.Property(p => p.EstadoDePago).HasColumnName("estado_de_pago").HasMaxLength(20).IsRequired()
+            .HasDefaultValue(EstadosDePago.SinPagar);
+        builder.Property(p => p.MedioDePago).HasColumnName("medio_de_pago").HasMaxLength(20);
+        builder.Property(p => p.PagadoEn).HasColumnName("pagado_en");
+        builder.Property(p => p.PagoRegistradoPorUsuarioId).HasColumnName("pago_registrado_por_usuario_id");
+        builder.Property(p => p.DevueltoEn).HasColumnName("devuelto_en");
+        builder.Property(p => p.DevueltoPorUsuarioId).HasColumnName("devuelto_por_usuario_id");
+        builder.Ignore(p => p.PagoEnCurso);
         builder.Ignore(p => p.EstaActivo);
         builder.Ignore(p => p.CantidadDeUnidades);
         builder.OwnsMany(p => p.Items, items => items.ToJson("items"));
+        builder.OwnsMany(p => p.Comprobantes, comprobantes => comprobantes.ToJson("comprobantes"));
 
         builder.HasIndex(p => new { p.LocalId, p.Numero }).IsUnique().HasDatabaseName(IndiceNumero);
         builder.HasIndex(p => new { p.LocalId, p.Estado, p.VenceEn });
+        builder.HasIndex(p => new { p.LocalId, p.EstadoDePago });
         builder.HasIndex(p => new { p.CuentaClienteId, p.CreadoEn });
         builder.HasOne<Local>().WithMany().HasForeignKey(p => p.LocalId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CuentaCliente>().WithMany().HasForeignKey(p => p.CuentaClienteId).OnDelete(DeleteBehavior.Restrict);

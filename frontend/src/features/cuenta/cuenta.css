@@ -9,6 +9,118 @@
   padding-block: 2.5rem 4rem;
 }
 
+/*
+ * ---------- Legibilidad sobre el fondo de cintas ----------
+ * El mismo criterio que el titular del catálogo (catalogo.css): las cintas se dejan brillar y el contraste se resuelve
+ * en el texto. Cada bloque de texto suelto lleva un velo oscuro propio, ajustado a su ancho y que se disuelve hacia
+ * afuera, más una sombra difusa. Lo que ya va en tarjetas o botones con fondo no lo necesita. El velo es más firme que
+ * el del titular porque acá el texto es chico y las cintas le pasan por cualquier parte: tiene que dar 4,5:1 sobre el
+ * tramo más brillante.
+ */
+.cuenta-principal {
+  --cuenta-velo: rgb(7 6 13 / 0.76);
+  text-shadow:
+    0 0 3px rgb(0 0 0 / 0.6),
+    0 1px 14px rgb(0 0 0 / 0.75);
+}
+
+/* Donde hay texto violeta (la foto, el asterisco de los campos, el chip del estado) hace falta un velo más firme. */
+.cuenta-foto-acciones,
+.cuenta-compra-cabecera,
+.cuenta-panel .field > label {
+  --cuenta-velo: rgb(7 6 13 / 0.88);
+}
+
+/* La sombra se hereda: en lo que tiene su propio fondo (tarjetas, botones, campos) no va. */
+.cuenta-principal
+  :is(
+    .btn,
+    .cat-whatsapp,
+    .estado-chip,
+    .cuenta-compras-lista,
+    .cuenta-compra-items,
+    .cat-grupo,
+    .cuenta-portal .history,
+    input,
+    select,
+    textarea
+  ) {
+  text-shadow: none;
+}
+
+.cuenta-identidad-texto,
+.cuenta-foto-acciones,
+.cuenta-vacio,
+.cuenta-seccion-titulo,
+.cuenta-texto,
+.cuenta-nota,
+.cuenta-enlace-discreto,
+.cuenta-compra-cabecera,
+.cuenta-compra-descripcion,
+.cuenta-compra-datos,
+.cuenta-panel .field > label,
+.cuenta-panel .cat-campo > label,
+.cuenta-panel .cat-campo > .cat-campo-hint,
+.cuenta-panel .car-confirmacion-subtitulo,
+.cuenta-panel .car-confirmacion-pasos p:not(.sr-only) {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.cuenta-identidad-texto::before,
+.cuenta-foto-acciones::before,
+.cuenta-vacio::before,
+.cuenta-seccion-titulo::before,
+.cuenta-texto::before,
+.cuenta-nota::before,
+.cuenta-enlace-discreto::before,
+.cuenta-compra-cabecera::before,
+.cuenta-compra-descripcion::before,
+.cuenta-compra-datos::before,
+.cuenta-panel .field > label::before,
+.cuenta-panel .cat-campo > label::before,
+.cuenta-panel .cat-campo > .cat-campo-hint::before,
+.cuenta-panel .car-confirmacion-subtitulo::before,
+.cuenta-panel .car-confirmacion-pasos p:not(.sr-only)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -0.25rem -0.4rem;
+  border-radius: 0.5rem;
+  background: var(--cuenta-velo);
+  box-shadow: 0 0 1.1rem 0.45rem var(--cuenta-velo);
+  pointer-events: none;
+}
+
+/* Los avisos y los botones secundarios son translúcidos: el velo va justo debajo, con su misma forma. */
+.cuenta-aviso,
+.cuenta-principal .btn-quiet,
+.cuenta-principal .form-error,
+.cuenta-principal .cj-aviso,
+.cuenta-principal .portal-dialogo {
+  position: relative;
+}
+
+.cuenta-aviso::before,
+.cuenta-principal .btn-quiet::before,
+.cuenta-principal .form-error::before,
+.cuenta-principal .cj-aviso::before,
+.cuenta-principal .portal-dialogo::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--cuenta-velo);
+  pointer-events: none;
+}
+
+/* Un botón desactivado no tiene fondo propio. */
+.cuenta-principal .btn:disabled {
+  background: var(--cuenta-velo);
+}
+
 /* ---------- Cabecera de identidad ---------- */
 .cuenta-identidad {
   display: grid;
@@ -31,7 +143,9 @@
   height: 96px;
   overflow: hidden;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--violet-strong) 30%, transparent);
+  background:
+    linear-gradient(rgb(124 77 255 / 0.3), rgb(124 77 255 / 0.3)),
+    var(--cuenta-velo);
   /* El mismo halo que la marca: una lámpara violeta sobre el banco. */
   box-shadow:
     0 0 0 1px rgb(201 181 255 / 0.25),
@@ -159,6 +273,10 @@
   gap: 0.25rem;
   overflow-x: auto;
   border-bottom: 1px solid var(--line);
+  /* Velo propio y no ::before: la barra se desliza en el celular y lo recortaría. */
+  border-radius: 0.5rem 0.5rem 0 0;
+  background: var(--cuenta-velo);
+  box-shadow: 0 0 1.1rem 0.45rem var(--cuenta-velo);
   scrollbar-width: none;
 }
 

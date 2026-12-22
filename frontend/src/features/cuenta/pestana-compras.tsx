@@ -1,17 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { BotonWhatsApp } from "@/features/catalogo/boton-whatsapp";
 import { formatearPrecio } from "@/features/catalogo/equipo";
+import { formatearMonto } from "@/features/reparaciones/api";
 import {
   cancelarMiPedido,
   codigoDelError,
   listarMisPedidos,
+  obtenerComprobante,
   obtenerMiPedido,
+  type ComprobanteDto,
   type PedidoDto,
   type PedidoResumenDto,
 } from "@/features/tienda/carrito/api";
+import {
+  faltaPagar,
+  fechaHoraDeArgentina,
+  horasDeReserva,
+  necesitaWhatsApp,
+  textoDeHoras,
+} from "@/features/tienda/carrito/pago";
+import { PagoPorTransferencia } from "@/features/tienda/carrito/pago-por-transferencia";
+import { VistaDeComprobante } from "@/features/tienda/carrito/vista-de-comprobante";
 import { linkDeWhatsApp } from "@/lib/whatsapp";
 import { DialogoConfirmacion } from "./dialogo-confirmacion";
 
@@ -30,14 +42,54 @@ export function textoDeEntrega(entrega: string): string {
   return entrega === "envio" ? "Envío" : "Retiro en el local";
 }
 
+const NOMBRE_DE_ESTADO_DE_PAGO: Record<string, string> = {
+  informado: "Pago informado",
+  pagado: "Pagado",
+  rechazado: "Comprobante rechazado",
+  a_devolver: "Te lo devolvemos",
+  devuelto: "Devuelto",
+};
+
+/** El texto del chip del pago; null si no hay nada que destacar (`sin_pagar`). */
+export function textoDeEstadoDePago(estado: string): string | null {
+  return NOMBRE_DE_ESTADO_DE_PAGO[estado] ?? null;
+}
+
+/**
+ * El estado del pago en el detalle. Entregar es cobrar: los pedidos entregados antes de que se guardara el pago figuran
+ * `sin_pagar`, pero se cobraron.
+ */
+function descripcionDelPago(pedido: Pick<PedidoDto, "estado" | "estadoDePago">): string {
+  return textoDeEstadoDePago(pedido.estadoDePago) ?? (pedido.estado === "entregado" ? "Pagado" : "Sin pagar");
+}
+
+function textoDeDevolucion(pedido: Pick<PedidoDto, "estadoDePago" | "medioDePago" | "devueltoEn">): string | null {
+  if (pedido.estadoDePago === "a_devolver") {
+    const medio = pedido.medioDePago === "transferencia" ? " por transferencia" : "";
+    return `Cancelamos el pedido: te devolvemos lo que pagaste${medio}.`;
+  }
+  if (pedido.estadoDePago !== "devuelto") return null;
+  const cuando = fecha(pedido.devueltoEn);
+  return cuando ? `Te devolvimos el pago el ${cuando}.` : "Te devolvimos el pago.";
+}
+
+function textoDeComprobante(comprobante: ComprobanteDto): string {
+  if (comprobante.estado === "aceptado") return "Aceptado";
+  if (comprobante.estado === "pendiente") return "En revisión";
+  const motivo = comprobante.motivoRechazo?.trim();
+  return motivo ? `Rechazado: ${motivo}` : "Rechazado";
+}
+
+const PAGO_EN_CURSO = "Ya nos informaste el pago: para cancelar el pedido escribinos por WhatsApp.";
+
 /** La línea que explica el estado al cliente (S23.10). */
 export function descripcionDeEstado(
-  pedido: Pick<PedidoDto, "estado" | "entrega" | "canceladoPor" | "motivoCancelacion">,
+  pedido: Pick<PedidoDto, "estado" | "entrega" | "canceladoPor" | "motivoCancelacion" | "creadoEn" | "venceEn">,
 ): string | null {
   if (pedido.estado === "pendiente") return "Recibimos tu pedido";
   if (pedido.estado === "preparado") return pedido.entrega === "envio" ? "Listo para enviar" : "Listo para retirar";
   if (pedido.estado === "cancelado") {
-    if (pedido.canceladoPor === "vencimiento") return "Venció la reserva de 48 horas";
+    if (pedido.canceladoPor === "vencimiento") return `Venció la reserva de ${textoDeHoras(horasDeReserva(pedido))}`;
     if (pedido.motivoCancelacion?.trim()) return `Motivo: ${pedido.motivoCancelacion.trim()}`;
     return pedido.canceladoPor === "cliente" ? "Lo cancelaste vos" : null;
   }
@@ -45,13 +97,13 @@ export function descripcionDeEstado(
 }
 
 const formatoFecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium" });
-const formatoFechaHora = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" });
 
 function fecha(iso: string | null, conHora = false): string | null {
   if (!iso) return null;
   const valor = new Date(iso);
   if (Number.isNaN(valor.getTime())) return null;
-  return (conHora ? formatoFechaHora : formatoFecha).format(valor);
+  // Con hora va en la de Argentina, como el plazo para pagar: los dos se leen juntos.
+  return conHora ? fechaHoraDeArgentina(iso) : formatoFecha.format(valor);
 }
 
 function textoDeUnidades(cantidad: number): string {
@@ -62,6 +114,16 @@ function ChipDeEstado({ estado }: { estado: string }) {
   return (
     <span className="estado-chip pedido-estado" data-estado={estado}>
       {textoDeEstadoDePedido(estado)}
+    </span>
+  );
+}
+
+function ChipDePago({ estado }: { estado: string }) {
+  const texto = textoDeEstadoDePago(estado);
+  if (!texto) return null;
+  return (
+    <span className="estado-chip pago-estado" data-estado={estado}>
+      {texto}
     </span>
   );
 }
@@ -125,11 +187,23 @@ export function PestanaCompras({ obtenerToken }: { obtenerToken: () => Promise<s
     }
   }
 
-  /** El detalle cambió (p. ej. se canceló): la fila de la lista se actualiza sin volver a pedirla. */
+  /** El detalle cambió (se canceló, se informó el pago o se volvió a leer): la fila de la lista se actualiza sin volver a pedirla. */
   function actualizarResumen(pedido: PedidoDto) {
     setLista((previa) =>
       previa.tipo === "listo"
-        ? { ...previa, pedidos: previa.pedidos.map((p) => (p.id === pedido.id ? { ...p, estado: pedido.estado } : p)) }
+        ? {
+            ...previa,
+            pedidos: previa.pedidos.map((p) =>
+              p.id === pedido.id
+                ? {
+                    ...p,
+                    estado: pedido.estado,
+                    formaDePago: pedido.formaDePago,
+                    estadoDePago: pedido.estadoDePago,
+                  }
+                : p,
+            ),
+          }
         : previa,
     );
   }
@@ -211,7 +285,11 @@ export function PestanaCompras({ obtenerToken }: { obtenerToken: () => Promise<s
                 <span className="cuenta-compra-numero">{pedido.numero}</span>
                 <span className="cuenta-compra-fecha">{fecha(pedido.creadoEn)}</span>
               </span>
-              <ChipDeEstado estado={pedido.estado} />
+              {/* Uno debajo del otro: en el celular no entran los dos al lado del número. */}
+              <span style={{ display: "grid", justifyItems: "end", gap: "0.35rem" }}>
+                <ChipDeEstado estado={pedido.estado} />
+                <ChipDePago estado={pedido.estadoDePago} />
+              </span>
               <span className="cuenta-compra-entrega">
                 {textoDeEntrega(pedido.entrega)} · {textoDeUnidades(pedido.cantidadDeUnidades)}
               </span>
@@ -236,6 +314,31 @@ export function PestanaCompras({ obtenerToken }: { obtenerToken: () => Promise<s
   );
 }
 
+function ComprobanteDelPedido({
+  pedidoId,
+  comprobante,
+  obtenerToken,
+}: {
+  pedidoId: string;
+  comprobante: ComprobanteDto;
+  obtenerToken: () => Promise<string>;
+}) {
+  const { id } = comprobante;
+  const cargar = useCallback(
+    async (signal: AbortSignal) => obtenerComprobante(await obtenerToken(), pedidoId, id, signal),
+    [obtenerToken, pedidoId, id],
+  );
+  return (
+    <li className="cuenta-compra-item" style={{ gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center" }}>
+      <span className="cuenta-compra-item-nombre">
+        {fecha(comprobante.subidoEn, true)}
+        <span className="cuenta-compra-item-variante">{textoDeComprobante(comprobante)}</span>
+      </span>
+      <VistaDeComprobante comprobante={comprobante} cargar={cargar} />
+    </li>
+  );
+}
+
 type EstadoDetalle = { tipo: "cargando" } | { tipo: "error"; noExiste: boolean } | { tipo: "listo"; pedido: PedidoDto };
 
 function DetalleDeCompra({
@@ -255,8 +358,16 @@ function DetalleDeCompra({
   const [cancelando, setCancelando] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** Pedido coordinado por WhatsApp: el cliente eligió pagarlo por transferencia. */
+  const [quiereTransferir, setQuiereTransferir] = useState(false);
   const titulo = useRef<HTMLHeadingElement>(null);
+  const pantallaDePago = useRef<HTMLDivElement>(null);
   const idMotivo = useId();
+  const idPago = useId();
+  const onCambioRef = useRef(onCambio);
+  useEffect(() => {
+    onCambioRef.current = onCambio;
+  }, [onCambio]);
 
   useEffect(() => {
     const control = new AbortController();
@@ -264,7 +375,9 @@ function DetalleDeCompra({
       .then((token) => obtenerMiPedido(token, id, control.signal))
       .then(
         (pedido) => {
-          if (!control.signal.aborted) setEstado({ tipo: "listo", pedido });
+          if (control.signal.aborted) return;
+          setEstado({ tipo: "listo", pedido });
+          onCambioRef.current(pedido);
         },
         (e: unknown) => {
           if (!control.signal.aborted) {
@@ -280,19 +393,32 @@ function DetalleDeCompra({
     if (listo) titulo.current?.focus();
   }, [listo]);
 
+  // Al desplegar los datos desaparece el botón que se tocó: el foco pasa al título de la pantalla de pago.
+  useEffect(() => {
+    if (quiereTransferir) pantallaDePago.current?.querySelector<HTMLElement>("h2")?.focus();
+  }, [quiereTransferir]);
+
+  function actualizar(pedido: PedidoDto) {
+    setEstado({ tipo: "listo", pedido });
+    onCambio(pedido);
+  }
+
   async function cancelar() {
     if (estado.tipo !== "listo" || cancelando) return;
     setCancelando(true);
     setError(null);
     try {
       const pedido = await cancelarMiPedido(await obtenerToken(), estado.pedido.id, motivo.trim() || null);
-      setEstado({ tipo: "listo", pedido });
-      onCambio(pedido);
+      actualizar(pedido);
       setConfirmando(false);
       setMotivo("");
     } catch (e) {
       setConfirmando(false);
-      if (codigoDelError(e) === "transicion_invalida") {
+      const codigo = codigoDelError(e);
+      if (codigo === "pago_en_curso") {
+        setError(PAGO_EN_CURSO);
+        setIntento((n) => n + 1);
+      } else if (codigo === "transicion_invalida") {
         setError("Este pedido ya no se puede cancelar desde acá. Si necesitás cambiar algo, escribinos por WhatsApp.");
         setIntento((n) => n + 1);
       } else {
@@ -304,7 +430,7 @@ function DetalleDeCompra({
   }
 
   const volver = (
-    <button type="button" className="btn btn-quiet btn-small cuenta-compra-volver" onClick={onVolver}>
+    <button type="button" className="btn btn-quiet btn-small cj-boton cuenta-compra-volver" onClick={onVolver}>
       Volver a mis compras
     </button>
   );
@@ -349,10 +475,23 @@ function DetalleDeCompra({
 
   const { pedido } = estado;
   const descripcion = descripcionDeEstado(pedido);
-  const whatsapp = linkDeWhatsApp(`Hola, te escribo por el pedido ${pedido.numero}.`);
+  const devolucion = textoDeDevolucion(pedido);
+  const porTransferencia = pedido.formaDePago === "transferencia";
+  const pagoEnCurso = pedido.estadoDePago === "informado" || pedido.estadoDePago === "pagado";
+  // La pantalla de pago sigue a la vista con el comprobante en revisión, y si venció o el local quitó sus datos.
+  const muestraPago =
+    pedido.estado !== "entregado" &&
+    (porTransferencia || quiereTransferir) &&
+    (pedido.estadoDePago === "informado" || Boolean(pedido.datosParaTransferir) || necesitaWhatsApp(pedido));
+  // Cuando no se puede transferir, esa pantalla ya ofrece WhatsApp: no se repite abajo.
+  const whatsapp =
+    muestraPago && necesitaWhatsApp(pedido)
+      ? null
+      : linkDeWhatsApp(`Hola, te escribo por el pedido ${pedido.numero}.`);
+  const explicaPagoEnCurso = pedido.estado === "pendiente" && pagoEnCurso;
   const fechas: [string, string | null][] = [
     ["Hecho", fecha(pedido.creadoEn, true)],
-    ["Reserva hasta", pedido.estado === "pendiente" ? fecha(pedido.venceEn, true) : null],
+    ["Reserva hasta", pedido.estado === "pendiente" && faltaPagar(pedido) ? fecha(pedido.venceEn, true) : null],
     ["Preparado", fecha(pedido.preparadoEn, true)],
     ["Entregado", fecha(pedido.entregadoEn, true)],
     ["Cancelado", fecha(pedido.canceladoEn, true)],
@@ -384,7 +523,9 @@ function DetalleDeCompra({
         ))}
         <li className="cuenta-compra-item cuenta-compra-item-total">
           <span>Total</span>
-          <span className="cuenta-compra-item-subtotal">{formatearPrecio(pedido.total)}</span>
+          <span className="cuenta-compra-item-subtotal">
+            {porTransferencia || muestraPago ? formatearMonto(pedido.total) : formatearPrecio(pedido.total)}
+          </span>
         </li>
       </ul>
 
@@ -412,7 +553,54 @@ function DetalleDeCompra({
           ))}
       </dl>
 
-      {error && (
+      <section className="cuenta-compra-detalle" style={{ marginTop: "1.75rem" }} aria-labelledby={idPago}>
+        <h3 id={idPago} className="cuenta-seccion-titulo">
+          Pago
+        </h3>
+        <dl className="cuenta-compra-datos">
+          <div>
+            <dt>Forma de pago</dt>
+            <dd>{porTransferencia ? "Transferencia" : "A coordinar por WhatsApp"}</dd>
+          </div>
+          <div>
+            <dt>Estado del pago</dt>
+            <dd>{descripcionDelPago(pedido)}</dd>
+          </div>
+        </dl>
+        {devolucion && <p className="cuenta-compra-descripcion">{devolucion}</p>}
+        {pedido.comprobantes.length > 0 && (
+          <ul className="cuenta-compra-items" aria-label="Comprobantes">
+            {pedido.comprobantes.map((comprobante) => (
+              <ComprobanteDelPedido
+                key={comprobante.id}
+                pedidoId={pedido.id}
+                comprobante={comprobante}
+                obtenerToken={obtenerToken}
+              />
+            ))}
+          </ul>
+        )}
+        {muestraPago ? (
+          <div ref={pantallaDePago} style={{ marginTop: "1.25rem" }}>
+            <PagoPorTransferencia pedido={pedido} obtenerToken={obtenerToken} onPedido={actualizar} />
+          </div>
+        ) : (
+          pedido.datosParaTransferir && (
+            <div className="cuenta-compra-acciones">
+              <button type="button" className="btn btn-quiet cj-boton" onClick={() => setQuiereTransferir(true)}>
+                Pagar por transferencia
+              </button>
+            </div>
+          )
+        )}
+      </section>
+
+      {explicaPagoEnCurso && (
+        <p className="cuenta-compra-descripcion" style={{ marginTop: "1.5rem" }}>
+          {PAGO_EN_CURSO}
+        </p>
+      )}
+      {error && !(explicaPagoEnCurso && error === PAGO_EN_CURSO) && (
         <p className="form-error" role="alert">
           {error}
         </p>
@@ -446,10 +634,11 @@ function DetalleDeCompra({
               href={whatsapp}
               texto="Escribinos por WhatsApp"
               etiqueta={`Escribinos por WhatsApp por el pedido ${pedido.numero}`}
+              grande
             />
           )}
-          {pedido.estado === "pendiente" && (
-            <button type="button" className="btn btn-quiet" onClick={() => setConfirmando(true)}>
+          {pedido.estado === "pendiente" && !pagoEnCurso && (
+            <button type="button" className="btn btn-quiet cj-boton" onClick={() => setConfirmando(true)}>
               Cancelar pedido
             </button>
           )}

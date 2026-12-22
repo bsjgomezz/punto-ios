@@ -33,9 +33,9 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(esperados.Order(StringComparer.Ordinal), roles.Select(r => r.Nombre).Order(StringComparer.Ordinal));
         Assert.All(roles, r => Assert.True(r.EsDeSistema));
         Assert.Equal(Permisos.Catalogo.Count, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
-        Assert.Equal(50, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
+        Assert.Equal(51, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
         Assert.Equal(Permisos.Catalogo.Count - 1, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
-        Assert.Equal(49, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
+        Assert.Equal(50, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
 
         // Admin2: todo el catálogo excepto la gestión de roles (S23.7).
         var todos = Permisos.Catalogo.Keys.Order(StringComparer.Ordinal).ToList();
@@ -45,16 +45,16 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.DoesNotContain(Permisos.RolesGestionar, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos);
 
         // Gestión: todo el catálogo menos la administración de usuarios y roles y los retiros personales (F11: solo el
-        // Administrador y Admin2 cargan retiros).
+        // Administrador y Admin2 cargan retiros) y los datos bancarios de la tienda (tienda.configurar).
         var gestion = roles.Single(r => r.Id == RolesDeSistema.GestionId);
         Assert.Equal(
             todos.Except(new[]
             {
                 Permisos.UsuariosVer, Permisos.UsuariosGestionar, Permisos.RolesVer, Permisos.RolesGestionar,
-                Permisos.FinanzasRetiros,
+                Permisos.FinanzasRetiros, Permisos.TiendaConfigurar,
             }),
             gestion.Permisos);
-        Assert.Equal(Permisos.Catalogo.Count - 5, gestion.Permisos.Count);
+        Assert.Equal(Permisos.Catalogo.Count - 6, gestion.Permisos.Count);
         Assert.Equal(45, gestion.Permisos.Count);
         Assert.Contains(Permisos.FinanzasVer, gestion.Permisos);
         Assert.Contains(Permisos.FinanzasGastos, gestion.Permisos);

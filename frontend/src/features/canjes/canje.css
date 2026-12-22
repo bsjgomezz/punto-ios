@@ -80,6 +80,12 @@
   font-size: clamp(0.95rem, 4.4vw, 1.1rem);
 }
 
+/* Un texto largo ("Coordinar la entrega por WhatsApp") pasa a dos renglones en el celular en vez de salirse del botón. */
+.cj-destino .cj-acciones .cat-whatsapp {
+  text-align: center;
+  white-space: normal;
+}
+
 .cj-destino .cj-acciones svg {
   flex-shrink: 0;
 }
@@ -315,9 +321,10 @@
   min-height: 2.75rem;
 }
 
-/* En el celular el WhatsApp de la ficha pasa a la barra de abajo; el acceso al canje se queda en su lugar. */
+/* En el celular agregar y el WhatsApp de la ficha pasan a la barra de abajo; el acceso al canje se queda en su lugar. */
 @media (max-width: 55.98rem) {
-  .cat-detalle-cta:has(.cj-ficha-canje) .cat-whatsapp {
+  .cat-detalle-cta .tie-agregar,
+  .cat-detalle-cta .cat-whatsapp {
     display: none;
   }
 }

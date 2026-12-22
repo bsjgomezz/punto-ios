@@ -7,6 +7,7 @@ import { DetalleEquipoPublico } from "@/features/catalogo/detalle-equipo-publico
 import { EncabezadoPublico } from "@/features/catalogo/encabezado-publico";
 import { formatearPrecio, nombreCompleto, textoDeBateria } from "@/features/catalogo/equipo";
 import { PiePublico } from "@/features/catalogo/pie-publico";
+import { CarritoProvider } from "@/features/tienda/carrito/carrito-provider";
 import { API_BASE_URL } from "@/lib/api/config";
 import "@/features/catalogo/catalogo.css";
 
@@ -83,24 +84,26 @@ async function Detalle({ params }: PageProps<"/equipos/[id]">) {
   return <DetalleEquipoPublico id={id} />;
 }
 
-/** Ficha pública de un equipo para compartir (S23). */
+/** Ficha pública de un equipo para compartir (S23). Se agrega al carrito de la tienda. */
 export default function EquipoPage(props: PageProps<"/equipos/[id]">) {
   return (
-    <div className="cat-pagina">
-      <EncabezadoPublico />
-      <main className="cat-principal">
-        <BackLink href="/">Volver al catálogo</BackLink>
-        <Suspense
-          fallback={
-            <p className="cat-aviso" role="status">
-              Cargando el equipo…
-            </p>
-          }
-        >
-          <Detalle {...props} />
-        </Suspense>
-      </main>
-      <PiePublico />
-    </div>
+    <CarritoProvider>
+      <div className="cat-pagina">
+        <EncabezadoPublico />
+        <main className="cat-principal">
+          <BackLink href="/">Volver al catálogo</BackLink>
+          <Suspense
+            fallback={
+              <p className="cat-aviso" role="status">
+                Cargando el equipo…
+              </p>
+            }
+          >
+            <Detalle {...props} />
+          </Suspense>
+        </main>
+        <PiePublico />
+      </div>
+    </CarritoProvider>
   );
 }

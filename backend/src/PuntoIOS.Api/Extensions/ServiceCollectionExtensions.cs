@@ -309,6 +309,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CancelarMiPedidoHandler>();
         services.AddScoped<InformarPagoHandler>();
         services.AddScoped<ObtenerMiComprobanteHandler>();
+        services.AddScoped<ObtenerFotoDeMiCelularHandler>();
         services.AddScoped<ListarPedidosHandler>();
         services.AddScoped<ObtenerPedidoHandler>();
         services.AddScoped<CambiarEstadoPedidoHandler>();
@@ -317,6 +318,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<RegistrarPagoHandler>();
         services.AddScoped<RegistrarDevolucionHandler>();
         services.AddScoped<ObtenerComprobanteDePedidoHandler>();
+        services.AddScoped<ObtenerFotoDeCelularDePedidoHandler>();
         services.AddScoped<VencerPedidosHandler>();
         services.AddScoped<ObtenerDatosParaTransferirHandler>();
         services.AddScoped<CambiarDatosParaTransferirHandler>();

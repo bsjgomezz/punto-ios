@@ -16,8 +16,8 @@ public sealed record FiltroDeCompras(Guid? ProveedorId, DateOnly? Desde, DateOnl
 /// <summary>
 /// Puerto de persistencia de las compras a proveedores (S29b). Las compras, variantes y productos son del local actual
 /// (filtro global). Comparte la unidad de trabajo con los demás repositorios (proveedores, auditoría, notificaciones). Los
-/// bloqueos son <c>SELECT … FOR UPDATE</c> dentro de <see cref="EjecutarEnTransaccionAsync{T}"/>, con orden fijo:
-/// primero la compra (al anular), después las variantes ordenadas por id.
+/// bloqueos van dentro de <see cref="EjecutarEnTransaccionAsync{T}"/>, con orden fijo: primero la compra (al anular),
+/// después las variantes ordenadas por id.
 /// </summary>
 public interface ICompraRepositorio
 {
@@ -46,8 +46,9 @@ public interface ICompraRepositorio
     Task BloquearCompraAsync(Guid compraId, CancellationToken ct);
 
     /// <summary>
-    /// <c>SELECT … FOR UPDATE</c> sobre cada variante, SIEMPRE ordenadas por id (dentro de la transacción): dos compras (o
-    /// una compra y un pedido) con las mismas variantes nunca se bloquean cruzadas.
+    /// <c>SELECT … FOR NO KEY UPDATE</c> sobre cada variante, SIEMPRE ordenadas por id (dentro de la transacción): dos
+    /// compras (o una compra y un pedido) con las mismas variantes nunca se bloquean cruzadas, y guardarlas en un carrito no
+    /// espera ni se traba.
     /// </summary>
     Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct);
 

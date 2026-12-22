@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { AvisoDeAgregado, BotonAgregarEquipo, useAgregarEquipo } from "./agregar-equipo";
 import type { EquipoPublico } from "./api";
 import { urlDeFoto } from "./api";
 import { BotonWhatsApp } from "./boton-whatsapp";
@@ -16,8 +19,8 @@ import { DatoDeBateria, EscalaDeEstado } from "./indicadores";
 export const FOTOS_SIN_DEMORA = 6;
 
 /**
- * Tarjeta del catálogo. Toda la tarjeta lleva a la ficha (el link del nombre se estira sobre ella), y el botón de WhatsApp
- * es un link aparte, encima, para no anidar links. Un reservado muestra la etiqueta y el precio, sin botón de contacto.
+ * Tarjeta del catálogo. Toda la tarjeta lleva a la ficha (el link del nombre se estira sobre ella); "Agregar al carrito" y
+ * el botón de WhatsApp van aparte, encima, para no anidar links. Un reservado muestra la etiqueta y el precio, sin botones.
  * `retrasoBateriaMs`: retraso de la animación del glifo de batería, o null para mostrarlo ya lleno.
  */
 export function TarjetaEquipo({
@@ -33,6 +36,7 @@ export function TarjetaEquipo({
   const portada = equipo.fotoIds[0];
   const completo = nombreCompleto(equipo);
   const whatsapp = reservado ? null : linkDeWhatsApp(equipo);
+  const compra = useAgregarEquipo(equipo);
 
   return (
     <article className="cat-tarjeta" data-estado={equipo.estado}>
@@ -69,10 +73,12 @@ export function TarjetaEquipo({
           <p className="cat-precio">
             {equipo.precioVenta === null ? "Consultá el precio" : formatearPrecio(equipo.precioVenta)}
           </p>
+          <BotonAgregarEquipo equipo={equipo} estado={compra} />
           {whatsapp && (
             <BotonWhatsApp href={whatsapp} texto="Consultar" etiqueta={`Consultar por WhatsApp por ${completo}`} />
           )}
         </div>
+        <AvisoDeAgregado estado={compra} />
         {reservado && <p className="cat-nota-reservado">Reservado — consultá por otros equipos</p>}
       </div>
     </article>
@@ -91,6 +97,7 @@ export function TarjetaEsqueleto() {
         <span className="cat-esqueleto-linea" data-ancho="40" data-solo-angosta="" />
         <div className="cat-tarjeta-pie">
           <span className="cat-esqueleto-linea" data-ancho="55" data-alto="precio" />
+          <span className="cat-esqueleto-linea" data-alto="boton" />
           <span className="cat-esqueleto-linea" data-alto="boton" />
         </div>
       </div>

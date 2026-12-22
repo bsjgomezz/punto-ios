@@ -1,16 +1,54 @@
 using PuntoIOS.Application.Features.Auditoria.Puertos;
+using PuntoIOS.Application.Features.Celulares.Reservas;
 using PuntoIOS.Application.Features.Pedidos.Puertos;
 using PuntoIOS.Domain.Auditoria;
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Pedidos;
 
 namespace PuntoIOS.Application.Features.Pedidos;
 
 /// <summary>
-/// Pasos comunes de los casos de uso que cambian un pedido ya bloqueado: bloquear sus variantes (siempre ordenadas por
-/// id), liberar la reserva, cancelar y auditar. Nada de esto guarda: lo hace el caso de uso al final.
+/// Pasos comunes de los casos de uso que cambian lo que reserva un pedido: bloquear sus celulares y después sus variantes
+/// (siempre en ese orden y cada grupo por id), reservar y liberar, cancelar y auditar. Nada de esto guarda: lo hace el caso
+/// de uso al final.
 /// </summary>
 internal static class ReservasDePedido
 {
+    /// <summary>
+    /// Bloquea los celulares (ordenados por id) y los lee ya bloqueados: antes del bloqueo otro pedido, una reserva o una
+    /// venta a mano los puede cambiar. Siempre antes que las variantes.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, CelularEnTienda>> BloquearCelularesAsync(
+        IPedidoRepositorio pedidos, IReadOnlyCollection<Guid> celularIds, CancellationToken ct)
+    {
+        await pedidos.BloquearCelularesAsync(celularIds, ct);
+        return await pedidos.ObtenerCelularesAsync(celularIds, ct);
+    }
+
+    /// <summary>
+    /// Reserva los celulares a nombre del pedido (el caso de uso ya los bloqueó y vio que se venden) y lo audita en cada
+    /// uno: <c>reservado</c>, con el número del pedido y el precio congelado.
+    /// </summary>
+    public static void ReservarCelulares(
+        IAuditoriaRepositorio auditoria,
+        PedidoDeTienda pedido,
+        IReadOnlyDictionary<Guid, CelularEnTienda> celulares,
+        DateTimeOffset ahora)
+    {
+        foreach (var copia in pedido.Celulares)
+        {
+            var celular = celulares[copia.CelularId].Celular;
+            var anterior = celular.Estado;
+            celular.ReservarParaPedido(pedido.Id);
+            auditoria.Agregar(AuditoriaDeReservas.Registrar(celular, AccionesAuditadas.Reservado, null, ahora,
+            [
+                new CambioDeCampo("pedido", null, pedido.Numero),
+                new CambioDeCampo("precio_acordado", null, CelularEnVenta.FormatearMonto(copia.Precio)),
+                new CambioDeCampo("estado", anterior, celular.Estado),
+            ]));
+        }
+    }
+
     /// <summary>Bloquea las variantes de los ítems (ordenadas por id) y las lee ya bloqueadas.</summary>
     public static async Task<IReadOnlyDictionary<Guid, VarianteEnVenta>> BloquearVariantesAsync(
         IPedidoRepositorio pedidos, PedidoDeTienda pedido, CancellationToken ct)
@@ -42,8 +80,39 @@ internal static class ReservasDePedido
     }
 
     /// <summary>
-    /// Cancela un pedido ya bloqueado (el caso de uso validó la transición y el motivo): bloquea sus variantes, libera la
-    /// reserva, lo cancela y lo audita con <paramref name="accion"/> (<c>cancelado</c> o <c>vencido</c>).
+    /// Libera los celulares que siguen reservados por este pedido: vuelven a la tienda, o quedan ocultos si lo canceló el
+    /// local (puede haber algo que revisar antes de volver a publicarlos). Uno que ya es de otro pedido no se toca. Se audita
+    /// en cada celular con las mismas acciones que una reserva con seña: de ahí sale que la venta se cayó.
+    /// </summary>
+    private static void LiberarCelulares(
+        IAuditoriaRepositorio auditoria,
+        PedidoDeTienda pedido,
+        IReadOnlyDictionary<Guid, CelularEnTienda> celulares,
+        string origen,
+        Guid? usuarioId,
+        DateTimeOffset ahora)
+    {
+        var accion = origen == OrigenesDeCancelacion.Vencimiento
+            ? AccionesAuditadas.ReservaVencida
+            : AccionesAuditadas.ReservaCancelada;
+        foreach (var celular in celulares.Values.Select(c => c.Celular))
+        {
+            var anterior = celular.Estado;
+            if (celular.LiberarDePedido(pedido.Id, volverALaTienda: origen != OrigenesDeCancelacion.Local))
+            {
+                auditoria.Agregar(AuditoriaDeReservas.Registrar(celular, accion, usuarioId, ahora,
+                [
+                    new CambioDeCampo("pedido", null, pedido.Numero),
+                    new CambioDeCampo("estado", anterior, celular.Estado),
+                ]));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Cancela un pedido ya bloqueado (el caso de uso validó la transición y el motivo): bloquea sus celulares y después sus
+    /// variantes, libera lo reservado, lo cancela y lo audita con <paramref name="accion"/> (<c>cancelado</c> o
+    /// <c>vencido</c>).
     /// </summary>
     public static async Task CancelarAsync(
         IPedidoRepositorio pedidos,
@@ -57,7 +126,9 @@ internal static class ReservasDePedido
         CancellationToken ct)
     {
         var (anterior, pagoAnterior) = (pedido.Estado, pedido.EstadoDePago);
+        var celulares = await BloquearCelularesAsync(pedidos, pedido.Celulares.Select(c => c.CelularId).ToList(), ct);
         var variantes = await BloquearVariantesAsync(pedidos, pedido, ct);
+        LiberarCelulares(auditoria, pedido, celulares, origen, usuarioId, ahora);
         Liberar(pedido, variantes);
         if (origen == OrigenesDeCancelacion.Vencimiento)
         {

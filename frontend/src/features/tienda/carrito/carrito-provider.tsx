@@ -13,12 +13,18 @@ import {
 import { useAuth } from "@/features/auth/auth-provider";
 import { useSesion, type EstadoSesion } from "@/features/auth/use-sesion";
 import {
+  agregarCelular as agregarCelularLocal,
   agregarLinea,
+  descontarCelulares,
   descontarLineas,
   fijarCantidad,
+  leerCelulares,
+  leerCelularesEnServidor,
   leerLineas,
   leerLineasEnServidor,
   MAX_CANTIDAD,
+  MAX_LINEAS,
+  quitarCelular as quitarCelularLocal,
   suscribir,
 } from "./almacen-local";
 import {
@@ -45,12 +51,17 @@ export type ValorCarrito = {
   sesion: EstadoSesion["estado"];
   recargarSesion: () => void;
   modo: ModoCarrito;
-  /** Unidades en el carrito, o null si todavía no se sabe (carrito de la cuenta cargando). */
+  /** Unidades en el carrito (cada iPhone es una), o null si todavía no se sabe (carrito de la cuenta cargando). */
   unidades: number | null;
   detalle: EstadoDetalle;
   agregar: (varianteId: string, cantidad: number, tope?: number) => Promise<ResultadoAgregarAlCarrito>;
   /** Cantidad 0 = quitar. Si el servidor falla, rechaza con un Error con el mensaje para mostrar. */
   cambiarCantidad: (varianteId: string, cantidad: number) => Promise<void>;
+  /** Suma un iPhone: siempre una unidad, repetirlo no cambia nada. */
+  agregarCelular: (celularId: string) => Promise<ResultadoAgregarAlCarrito>;
+  /** Si el servidor falla, rechaza con un Error con el mensaje para mostrar. */
+  quitarCelular: (celularId: string) => Promise<void>;
+  tieneCelular: (celularId: string) => boolean;
   recargar: () => Promise<void>;
   /** El pedido se creó: el servidor ya vació el carrito de la cuenta. */
   vaciarTrasPedido: () => void;
@@ -59,6 +70,8 @@ export type ValorCarrito = {
 
 export const MENSAJE_CARRITO_LLENO = "Tu carrito ya tiene 20 productos distintos. Quitá alguno para sumar otro.";
 export const MENSAJE_ERROR_CARRITO = "No pudimos actualizar el carrito. Verificá tu conexión e intentá de nuevo.";
+export const MENSAJE_IPHONE_NO_DISPONIBLE = "Este iPhone ya no está disponible: se vendió o se reservó recién.";
+const MENSAJE_ERROR_AL_AGREGAR = "No pudimos agregarlo al carrito. Verificá tu conexión e intentá de nuevo.";
 
 const CarritoContext = createContext<ValorCarrito | null>(null);
 
@@ -66,8 +79,20 @@ const CarritoContext = createContext<ValorCarrito | null>(null);
 
 const cargasEnCurso = new Map<string, Promise<CarritoDto>>();
 
+const estaLleno = (carrito: CarritoDto) => carrito.items.length + carrito.celulares.length >= MAX_LINEAS;
+
 /**
- * Trae el carrito de la cuenta. Si el navegador tiene un carrito, lo fusiona (`POST /carrito/fusionar`) y descuenta del
+ * Saca del navegador lo que ya está en la cuenta. Queda ahí, para la próxima fusión, lo que no entró porque la cuenta
+ * llegó a 20 líneas y los iPhones que la respuesta no trae (una API todavía sin actualizar los ignora).
+ */
+function descontarFusionado(carrito: CarritoDto, lineas: LineaCarrito[], celulares: string[]) {
+  const enLaCuenta = new Set(carrito.items.map((item) => item.varianteId));
+  descontarLineas(estaLleno(carrito) ? lineas.filter((l) => enLaCuenta.has(l.varianteId)) : lineas);
+  descontarCelulares(celulares.filter((id) => carrito.celulares.some((c) => c.celularId === id)));
+}
+
+/**
+ * Trae el carrito de la cuenta. Si el navegador tiene un carrito (accesorios o iPhones), lo fusiona (`POST /carrito/fusionar`) y descuenta del
  * navegador lo fusionado; si no, `GET /carrito`. Mientras una carga está en curso para la misma cuenta, otra llamada
  * recibe la misma promesa: un segundo montaje (StrictMode, remontar el proveedor) nunca manda la fusión dos veces. Lo
  * fusionado se descuenta del navegador dentro de la misma promesa, así que una carga posterior ya no lo encuentra.
@@ -77,10 +102,11 @@ export function cargarCarritoDeLaCuenta(clave: string, obtenerToken: () => Promi
   if (enCurso) return enCurso;
   const promesa = (async () => {
     const token = await obtenerToken();
-    const locales = leerLineas();
-    if (locales.length === 0) return obtenerCarrito(token);
-    const carrito = await fusionarCarrito(token, locales);
-    descontarLineas(locales);
+    const lineas = leerLineas();
+    const celulares = leerCelulares();
+    if (lineas.length === 0 && celulares.length === 0) return obtenerCarrito(token);
+    const carrito = await fusionarCarrito(token, lineas, celulares);
+    descontarFusionado(carrito, lineas, celulares);
     return carrito;
   })().finally(() => cargasEnCurso.delete(clave));
   cargasEnCurso.set(clave, promesa);
@@ -91,8 +117,11 @@ export function cargarCarritoDeLaCuenta(clave: string, obtenerToken: () => Promi
 
 const BLOQUEANTES = new Set(["sin_stock", "no_disponible"]);
 
-/** El carrito con las cantidades que eligió la persona, mientras el servidor confirma (precios del último conocido). */
-export function proyectarCarrito(carrito: CarritoDto, lineas: LineaCarrito[]): CarritoDto {
+/**
+ * El carrito con las cantidades y los iPhones que eligió la persona, mientras el servidor confirma (precios del último
+ * conocido).
+ */
+export function proyectarCarrito(carrito: CarritoDto, lineas: LineaCarrito[], celulares: string[]): CarritoDto {
   const cantidades = new Map(lineas.map((l) => [l.varianteId, l.cantidad]));
   const items = carrito.items
     .filter((item) => cantidades.has(item.varianteId))
@@ -101,15 +130,28 @@ export function proyectarCarrito(carrito: CarritoDto, lineas: LineaCarrito[]): C
       const cantidad = item.cantidadMaxima > 0 ? Math.min(pedida, item.cantidadMaxima) : pedida;
       return { ...item, cantidad, subtotal: item.precio * cantidad };
     });
-  const total = items.reduce((suma, item) => (BLOQUEANTES.has(item.problema ?? "") ? suma : suma + item.subtotal), 0);
-  return { items, total, hayProblemas: items.some((item) => item.problema !== null) };
+  const iphones = carrito.celulares.filter((c) => celulares.includes(c.celularId));
+  const total =
+    items.reduce((suma, item) => (BLOQUEANTES.has(item.problema ?? "") ? suma : suma + item.subtotal), 0) +
+    iphones.reduce((suma, c) => (c.problema === null ? suma + c.precio : suma), 0);
+  const hayProblemas = [...items, ...iphones].some((fila) => fila.problema !== null);
+  return { items, total, hayProblemas, celulares: iphones };
 }
 
-function lineasDe(carrito: CarritoDto): LineaCarrito[] {
-  return carrito.items.map(({ varianteId, cantidad }) => ({ varianteId, cantidad }));
+/** Lo que tiene que quedar en la cuenta. */
+type Deseado = { lineas: LineaCarrito[]; celulares: string[] };
+
+const NADA: Deseado = { lineas: [], celulares: [] };
+
+function deseadoDe(carrito: CarritoDto): Deseado {
+  return {
+    lineas: carrito.items.map(({ varianteId, cantidad }) => ({ varianteId, cantidad })),
+    celulares: carrito.celulares.map((c) => c.celularId),
+  };
 }
 
-const sumarUnidades = (lineas: { cantidad: number }[]) => lineas.reduce((suma, l) => suma + l.cantidad, 0);
+const sumarUnidades = (lineas: { cantidad: number }[], celulares: unknown[]) =>
+  lineas.reduce((suma, l) => suma + l.cantidad, celulares.length);
 
 // ---------- Proveedor ----------
 
@@ -136,14 +178,16 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
 
   // ----- Navegador -----
   const lineasLocales = useSyncExternalStore(suscribir, leerLineas, leerLineasEnServidor);
+  const celularesLocales = useSyncExternalStore(suscribir, leerCelulares, leerCelularesEnServidor);
+  const localVacio = lineasLocales.length === 0 && celularesLocales.length === 0;
   const [intentoLocal, setIntentoLocal] = useState(0);
-  const claveLocal = `${JSON.stringify(lineasLocales)}|${intentoLocal}`;
+  const claveLocal = `${JSON.stringify([lineasLocales, celularesLocales])}|${intentoLocal}`;
   const [local, setLocal] = useState<EstadoLocal>({ clave: "", error: false, carrito: null });
 
   useEffect(() => {
-    if (modo !== "local" || lineasLocales.length === 0) return;
+    if (modo !== "local" || localVacio) return;
     const control = new AbortController();
-    consultarCarritoPublico(lineasLocales, control.signal).then(
+    consultarCarritoPublico(lineasLocales, celularesLocales, control.signal).then(
       (carrito) => {
         if (!control.signal.aborted) setLocal({ clave: claveLocal, error: false, carrito });
       },
@@ -152,7 +196,7 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
       },
     );
     return () => control.abort();
-  }, [modo, lineasLocales, claveLocal]);
+  }, [modo, localVacio, lineasLocales, celularesLocales, claveLocal]);
 
   // ----- Cuenta de cliente -----
   const [servidor, setServidor] = useState<EstadoServidor>({
@@ -163,14 +207,14 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
     error: false,
   });
   const secuencia = useRef(0);
-  /** Últimas líneas pedidas para la cuenta (incluye cambios que el servidor todavía no confirmó). */
-  const lineasDeseadas = useRef<LineaCarrito[]>([]);
+  /** Lo último pedido para la cuenta (incluye cambios que el servidor todavía no confirmó); null antes de leerla. */
+  const deseado = useRef<Deseado | null>(null);
   const cola = useRef<Promise<unknown>>(Promise.resolve());
 
   const aplicar = useCallback((cuenta: string, numero: number, carrito: CarritoDto) => {
     setServidor((previo) => {
       if (previo.uid === cuenta && numero < previo.esperando) return previo;
-      lineasDeseadas.current = lineasDe(carrito);
+      deseado.current = deseadoDe(carrito);
       return {
         uid: cuenta,
         aplicado: numero,
@@ -228,14 +272,44 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
       setServidor((previo) => ({ ...previo, esperando: Math.max(previo.esperando, numero) }));
       try {
         const token = await obtenerToken();
-        aplicar(uid, numero, await fusionarCarrito(token, [{ varianteId, cantidad: Math.min(cantidad, tope) }]));
+        aplicar(uid, numero, await fusionarCarrito(token, [{ varianteId, cantidad: Math.min(cantidad, tope) }], []));
         return { ok: true };
       } catch {
         setServidor((previo) => (previo.esperando === numero ? { ...previo, esperando: previo.aplicado } : previo));
-        return { ok: false, mensaje: "No pudimos agregarlo al carrito. Verificá tu conexión e intentá de nuevo." };
+        return { ok: false, mensaje: MENSAJE_ERROR_AL_AGREGAR };
       }
     },
     [modo, uid, obtenerToken, aplicar],
+  );
+
+  /** De a un cambio por vez: el PUT reemplaza todo el carrito, así que el orden importa. */
+  const encolar = useCallback(
+    (pedir: (token: string) => Promise<CarritoDto>): Promise<CarritoDto> => {
+      const envio = cola.current.then(async () => pedir(await obtenerToken()));
+      cola.current = envio.catch(() => undefined);
+      return envio;
+    },
+    [obtenerToken],
+  );
+
+  /** Muestra el cambio enseguida y lo manda; si falla, relee el carrito y rechaza con el mensaje para mostrar. */
+  const reemplazar = useCallback(
+    async (cuenta: string, nuevo: Deseado, pedir: (token: string) => Promise<CarritoDto>) => {
+      deseado.current = nuevo;
+      const numero = ++secuencia.current;
+      setServidor((previo) => ({
+        ...previo,
+        esperando: numero,
+        carrito: previo.carrito ? proyectarCarrito(previo.carrito, nuevo.lineas, nuevo.celulares) : previo.carrito,
+      }));
+      try {
+        aplicar(cuenta, numero, await encolar(pedir));
+      } catch {
+        await recargar();
+        throw new Error(MENSAJE_ERROR_CARRITO);
+      }
+    },
+    [aplicar, encolar, recargar],
   );
 
   const cambiarCantidad = useCallback(
@@ -244,37 +318,68 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
         fijarCantidad(varianteId, cantidad);
         return;
       }
-      const lineas = lineasDeseadas.current
+      const { lineas: previas, celulares } = deseado.current ?? NADA;
+      const lineas = previas
         .map((l) => (l.varianteId === varianteId ? { varianteId, cantidad } : l))
         .filter((l) => l.cantidad > 0);
-      lineasDeseadas.current = lineas;
+      // Cantidad 0 = quitar (contrato del PUT).
+      const cuerpo = lineas.some((l) => l.varianteId === varianteId) ? lineas : [...lineas, { varianteId, cantidad: 0 }];
+      // Sin iPhones a la vista no se manda la lista: así no se borra uno agregado desde otro dispositivo.
+      await reemplazar(uid, { lineas, celulares }, (token) =>
+        reemplazarCarrito(token, cuerpo, celulares.length > 0 ? celulares : undefined),
+      );
+    },
+    [modo, uid, reemplazar],
+  );
+
+  const agregarCelular = useCallback(
+    async (celularId: string): Promise<ResultadoAgregarAlCarrito> => {
+      if (modo !== "servidor" || !uid) {
+        return agregarCelularLocal(celularId).ok ? { ok: true } : { ok: false, mensaje: MENSAJE_CARRITO_LLENO };
+      }
+      const previo = deseado.current;
+      // Un cambio de cantidad que salga mientras tanto ya lo lleva en su PUT.
+      const sumado = previo !== null && !previo.celulares.includes(celularId);
+      if (sumado) deseado.current = { ...previo, celulares: [...previo.celulares, celularId] };
       const numero = ++secuencia.current;
-      setServidor((previo) => ({
-        ...previo,
-        esperando: numero,
-        carrito: previo.carrito ? proyectarCarrito(previo.carrito, lineas) : previo.carrito,
-      }));
-      // De a un cambio por vez: el PUT reemplaza todo el carrito, así que el orden importa.
-      const envio = cola.current.then(async () => {
-        const token = await obtenerToken();
-        // Cantidad 0 = quitar (contrato del PUT).
-        const cuerpo = lineas.some((l) => l.varianteId === varianteId) ? lineas : [...lineas, { varianteId, cantidad: 0 }];
-        return reemplazarCarrito(token, cuerpo);
-      });
-      cola.current = envio.catch(() => undefined);
+      setServidor((previo) => ({ ...previo, esperando: Math.max(previo.esperando, numero) }));
       try {
-        aplicar(uid, numero, await envio);
+        const carrito = await encolar((token) => fusionarCarrito(token, [], [celularId]));
+        aplicar(uid, numero, carrito);
+        const enLaCuenta = carrito.celulares.find((c) => c.celularId === celularId);
+        if (!enLaCuenta && estaLleno(carrito)) return { ok: false, mensaje: MENSAJE_CARRITO_LLENO };
+        if (!enLaCuenta) return { ok: false, mensaje: MENSAJE_IPHONE_NO_DISPONIBLE };
+        descontarCelulares([celularId]);
+        return enLaCuenta.problema === null ? { ok: true } : { ok: false, mensaje: MENSAJE_IPHONE_NO_DISPONIBLE };
       } catch {
-        await recargar();
-        throw new Error(MENSAJE_ERROR_CARRITO);
+        if (sumado && deseado.current) {
+          const { lineas, celulares } = deseado.current;
+          deseado.current = { lineas, celulares: celulares.filter((id) => id !== celularId) };
+        }
+        setServidor((previo) => (previo.esperando === numero ? { ...previo, esperando: previo.aplicado } : previo));
+        return { ok: false, mensaje: MENSAJE_ERROR_AL_AGREGAR };
       }
     },
-    [modo, uid, obtenerToken, aplicar, recargar],
+    [modo, uid, aplicar, encolar],
+  );
+
+  const quitarCelular = useCallback(
+    async (celularId: string) => {
+      // También con cuenta: si había quedado uno sin fusionar, no vuelve solo.
+      quitarCelularLocal(celularId);
+      if (modo !== "servidor" || !uid) return;
+      // Sin haber leído la cuenta no hay qué reemplazar: un PUT vaciaría los accesorios.
+      const { lineas, celulares } = deseado.current ?? NADA;
+      if (!celulares.includes(celularId)) return;
+      const quedan = celulares.filter((id) => id !== celularId);
+      await reemplazar(uid, { lineas, celulares: quedan }, (token) => reemplazarCarrito(token, lineas, quedan));
+    },
+    [modo, uid, reemplazar],
   );
 
   const vaciarTrasPedido = useCallback(() => {
     if (!uid) return;
-    lineasDeseadas.current = [];
+    deseado.current = NADA;
     const numero = ++secuencia.current;
     setServidor({ uid, aplicado: numero, esperando: numero, carrito: CARRITO_VACIO, error: false });
   }, [uid]);
@@ -284,17 +389,17 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
   let unidades: number | null;
   if (modo === "cargando") {
     detalle = { tipo: "cargando" };
-    unidades = sumarUnidades(lineasLocales);
+    unidades = sumarUnidades(lineasLocales, celularesLocales);
   } else if (modo === "local") {
-    unidades = sumarUnidades(lineasLocales);
-    if (lineasLocales.length === 0) detalle = { tipo: "listo", carrito: CARRITO_VACIO, actualizando: false };
+    unidades = sumarUnidades(lineasLocales, celularesLocales);
+    if (localVacio) detalle = { tipo: "listo", carrito: CARRITO_VACIO, actualizando: false };
     else if (local.clave === claveLocal && local.carrito && !local.error) {
       detalle = { tipo: "listo", carrito: local.carrito, actualizando: false };
     } else if (local.clave === claveLocal && local.error && !local.carrito) detalle = { tipo: "error" };
     else if (local.carrito) {
       detalle = {
         tipo: "listo",
-        carrito: proyectarCarrito(local.carrito, lineasLocales),
+        carrito: proyectarCarrito(local.carrito, lineasLocales, celularesLocales),
         actualizando: local.clave !== claveLocal,
       };
     } else detalle = { tipo: "cargando" };
@@ -303,8 +408,13 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
     unidades = null;
   } else {
     detalle = { tipo: "listo", carrito: servidor.carrito, actualizando: servidor.esperando > servidor.aplicado };
-    unidades = sumarUnidades(servidor.carrito.items);
+    unidades = sumarUnidades(servidor.carrito.items, servidor.carrito.celulares);
   }
+
+  const tieneCelular = (celularId: string) =>
+    modo === "servidor"
+      ? servidor.uid === uid && (servidor.carrito?.celulares.some((c) => c.celularId === celularId) ?? false)
+      : celularesLocales.includes(celularId);
 
   const valor: ValorCarrito = {
     sesion,
@@ -314,6 +424,9 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
     detalle,
     agregar,
     cambiarCantidad,
+    agregarCelular,
+    quitarCelular,
+    tieneCelular,
     recargar,
     vaciarTrasPedido,
     obtenerToken,
@@ -334,7 +447,9 @@ export function useCarritoOpcional(): ValorCarrito | null {
   return useContext(CarritoContext);
 }
 
-/** Unidades del carrito del navegador, para el encabezado fuera de /tienda (sin proveedor). */
+/** Unidades del carrito del navegador (con los iPhones), para el encabezado fuera de /tienda (sin proveedor). */
 export function useUnidadesLocales(): number {
-  return sumarUnidades(useSyncExternalStore(suscribir, leerLineas, leerLineasEnServidor));
+  const lineas = useSyncExternalStore(suscribir, leerLineas, leerLineasEnServidor);
+  const celulares = useSyncExternalStore(suscribir, leerCelulares, leerCelularesEnServidor);
+  return sumarUnidades(lineas, celulares);
 }

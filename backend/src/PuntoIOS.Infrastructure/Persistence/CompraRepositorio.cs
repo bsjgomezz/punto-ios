@@ -8,9 +8,11 @@ using PuntoIOS.Infrastructure.Persistence.Configurations;
 namespace PuntoIOS.Infrastructure.Persistence;
 
 /// <summary>
-/// Compras a proveedores (S29b). Compras, variantes y productos pasan por el filtro global por local. Los bloqueos son
-/// <c>SELECT … FOR UPDATE</c> dentro de la transacción de <see cref="EjecutarEnTransaccionAsync{T}"/>, con orden fijo:
-/// la compra primero (al anular), después las variantes ordenadas por id (el mismo orden que los pedidos).
+/// Compras a proveedores (S29b). Compras, variantes y productos pasan por el filtro global por local. Los bloqueos van
+/// dentro de la transacción de <see cref="EjecutarEnTransaccionAsync{T}"/>, con orden fijo: la compra primero (al anular,
+/// <c>SELECT … FOR UPDATE</c>), después las variantes ordenadas por id (el mismo orden que los pedidos),
+/// <c>FOR NO KEY UPDATE</c>: así no se traban con quien las guarda en su carrito (ver <see cref="PedidoRepositorio"/>).
+/// Alcanza porque una compra no borra variantes ni les cambia la clave.
 /// </summary>
 internal sealed class CompraRepositorio(PuntoIosDbContext db) : ICompraRepositorio
 {
@@ -103,7 +105,7 @@ internal sealed class CompraRepositorio(PuntoIosDbContext db) : ICompraRepositor
     {
         foreach (var id in varianteIds.Distinct().Order())
         {
-            await db.Database.ExecuteSqlAsync($"SELECT id FROM variantes_producto WHERE id = {id} FOR UPDATE", ct);
+            await db.Database.ExecuteSqlAsync($"SELECT id FROM variantes_producto WHERE id = {id} FOR NO KEY UPDATE", ct);
         }
     }
 

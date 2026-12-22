@@ -192,6 +192,21 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
         return caidos.ToHashSet();
     }
 
+    public async Task<IReadOnlyDictionary<Guid, string>> ObtenerNumerosDePedidoAsync(
+        IEnumerable<Guid> pedidoIds, CancellationToken ct)
+    {
+        var ids = pedidoIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        return await db.PedidosTienda
+            .Where(p => ids.Contains(p.Id))
+            .Select(p => new { p.Id, p.Numero })
+            .ToDictionaryAsync(p => p.Id, p => p.Numero, ct);
+    }
+
     public Task<VentaDeCelular?> ObtenerVentaAsync(Guid celularId, CancellationToken ct) =>
         db.VentasCelular.FirstOrDefaultAsync(v => v.CelularId == celularId, ct);
 

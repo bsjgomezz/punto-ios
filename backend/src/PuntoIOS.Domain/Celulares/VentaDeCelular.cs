@@ -3,11 +3,12 @@ using PuntoIOS.Domain.Reparaciones;
 namespace PuntoIOS.Domain.Celulares;
 
 /// <summary>
-/// Venta de un celular (Fase 9, S26), por local y una sola por celular. Directa (celular disponible) o desde su reserva
-/// activa (celular reservado; la reserva queda convertida). La seña de la reserva se aplica como parte del pago y NO se
-/// vuelve a contar como ingreso: lo nuevo que entra es el <see cref="Saldo"/>. La garantía, el costo y la ganancia quedan
-/// copiados al vender (snapshot): un cambio posterior en los costos o en el catálogo de garantías no altera la venta.
-/// Montos en pesos.
+/// Venta de un celular (Fase 9, S26), por local y una sola por celular. Directa (celular disponible), desde su reserva
+/// activa (celular reservado; la reserva queda convertida) o al entregar el pedido de la tienda que lo reservó
+/// (<see cref="PedidoId"/>): esa no se cuenta aparte, el ingreso es el del pedido. La seña de la
+/// reserva se aplica como parte del pago y NO se vuelve a contar como ingreso: lo nuevo que entra es el
+/// <see cref="Saldo"/>. La garantía, el costo y la ganancia quedan copiados al vender (snapshot): un cambio posterior en
+/// los costos o en el catálogo de garantías no altera la venta. Montos en pesos.
 /// </summary>
 public sealed class VentaDeCelular
 {
@@ -26,6 +27,12 @@ public sealed class VentaDeCelular
 
     /// <summary>La reserva que se convirtió en esta venta (null en una venta directa).</summary>
     public Guid? ReservaId { get; private set; }
+
+    /// <summary>
+    /// El pedido de la tienda que lo vendió, o null en una venta a mano. Con pedido, la plata ya está en el movimiento del
+    /// pedido: la venta no escribe en el libro.
+    /// </summary>
+    public Guid? PedidoId { get; private set; }
 
     public decimal PrecioFinal { get; private set; }
 
@@ -113,14 +120,79 @@ public sealed class VentaDeCelular
             throw new ArgumentException("La garantía elegida no existe.", nameof(garantia));
         }
 
+        var venta = Armar(
+            celular, reserva?.ClienteId ?? clienteId, precioFinal, sena, metodoPagoSaldo, garantia, costoTotal, usuarioId, ahora);
+        venta.ReservaId = reserva?.Id;
+        reserva?.Convertir(ahora);
+        celular.MarcarVendido();
+        return venta;
+    }
+
+    /// <summary>
+    /// Vende el celular al entregar el pedido de la tienda que lo tiene reservado: sin seña (el saldo es todo el precio) y
+    /// con la garantía, el costo y la ganancia copiados como en <see cref="Vender"/>. El celular pasa a vendido.
+    /// <paramref name="precioFinal"/>: el precio congelado en el pedido. Lanza <see cref="InvalidOperationException"/> si
+    /// el celular no está reservado por ese pedido y <see cref="ArgumentException"/> si el precio, el método de pago o la
+    /// garantía no son válidos.
+    /// </summary>
+    public static VentaDeCelular VenderPorPedido(
+        CelularEnVenta celular,
+        Guid pedidoId,
+        Guid? clienteId,
+        decimal precioFinal,
+        string metodoPago,
+        string garantia,
+        decimal? costoTotal,
+        Guid? usuarioId,
+        DateTimeOffset ahora)
+    {
+        ArgumentNullException.ThrowIfNull(celular);
+        if (celular.Estado != EstadosDeCelular.Reservado || celular.ReservadoPorPedidoId != pedidoId)
+        {
+            throw new InvalidOperationException("El celular tiene que estar reservado por ese pedido.");
+        }
+
+        if (!PrecioFinalEsValido(precioFinal))
+        {
+            throw new ArgumentException("El precio final tiene que ser mayor a cero y admite hasta 2 decimales.", nameof(precioFinal));
+        }
+
+        if (!ReservaDeCelular.MetodoDePagoEsValido(metodoPago))
+        {
+            throw new ArgumentException("El método de pago no existe.", nameof(metodoPago));
+        }
+
+        if (!GarantiaEsValida(garantia))
+        {
+            throw new ArgumentException("La garantía elegida no existe.", nameof(garantia));
+        }
+
+        var venta = Armar(celular, clienteId, precioFinal, 0m, metodoPago, garantia, costoTotal, usuarioId, ahora);
+        venta.PedidoId = pedidoId;
+        celular.MarcarVendido();
+        return venta;
+    }
+
+    /// <summary>La venta con sus copias (saldo, garantía, costo y ganancia); los datos ya vienen validados.</summary>
+    private static VentaDeCelular Armar(
+        CelularEnVenta celular,
+        Guid? clienteId,
+        decimal precioFinal,
+        decimal sena,
+        string? metodoPagoSaldo,
+        string garantia,
+        decimal? costoTotal,
+        Guid? usuarioId,
+        DateTimeOffset ahora)
+    {
+        var saldo = precioFinal - sena;
         var dias = OpcionesDeGarantia.Duraciones[garantia];
-        var venta = new VentaDeCelular
+        return new VentaDeCelular
         {
             Id = Guid.CreateVersion7(),
             LocalId = celular.LocalId,
             CelularId = celular.Id,
-            ClienteId = reserva?.ClienteId ?? clienteId,
-            ReservaId = reserva?.Id,
+            ClienteId = clienteId,
             PrecioFinal = precioFinal,
             SenaAplicada = sena,
             Saldo = saldo,
@@ -133,9 +205,5 @@ public sealed class VentaDeCelular
             VendidaEn = ahora,
             VendidaPorUsuarioId = usuarioId,
         };
-
-        reserva?.Convertir(ahora);
-        celular.MarcarVendido();
-        return venta;
     }
 }

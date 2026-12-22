@@ -1,5 +1,6 @@
 using System.Globalization;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Cuentas;
 
 namespace PuntoIOS.Domain.Pedidos;
@@ -78,9 +79,10 @@ public sealed record ComprobanteDePago(
 }
 
 /// <summary>
-/// Pedido de la tienda de accesorios (S23.10), por local. Lo hace una cuenta de cliente con su carrito; el pago se
-/// coordina por WhatsApp o se hace por transferencia (el cliente sube el comprobante y el local lo revisa). Al crearlo se reserva el stock de cada variante; entregarlo registra
-/// las ventas; cancelarlo (el cliente, el local o el vencimiento de la reserva) libera lo reservado. Los datos del cliente
+/// Pedido de la tienda (S23.10), por local: accesorios (<see cref="Items"/>), iPhones (<see cref="Celulares"/>) o los dos.
+/// Lo hace una cuenta de cliente con su carrito; el pago se coordina por WhatsApp o se hace por transferencia (el cliente
+/// sube el comprobante y el local lo revisa). Al crearlo se reserva el stock de cada variante y cada celular; entregarlo
+/// registra las ventas; cancelarlo (el cliente, el local o el vencimiento de la reserva) libera lo reservado. Los datos del cliente
 /// y los precios son una copia del momento en que se pidió.
 /// <para>
 /// Estados: pendiente → preparado → entregado; pendiente → entregado (venta directa); pendiente/preparado → cancelado
@@ -95,8 +97,13 @@ public sealed class PedidoDeTienda
 {
     public const string PrefijoNumero = "PED-";
     public const int LargoMaximoNumero = 20;
+
+    /// <summary>Líneas de un pedido como mínimo, sumando accesorios y celulares.</summary>
     public const int MinimoItems = 1;
+
+    /// <summary>Líneas de un pedido como máximo, sumando accesorios y celulares.</summary>
     public const int MaximoItems = 20;
+
     public const int CantidadMinimaPorItem = 1;
     public const int CantidadMaximaPorItem = 10;
     public const int LargoMinimoDireccion = 5;
@@ -113,6 +120,9 @@ public sealed class PedidoDeTienda
 
     /// <summary>Pedidos activos (pendientes o preparados) que puede tener una cuenta a la vez.</summary>
     public const int MaximoActivosPorCuenta = 3;
+
+    /// <summary>Celulares reservados sin pagar que puede tener una cuenta a la vez, sumando todos sus pedidos activos.</summary>
+    public const int MaximoCelularesSinPagarPorCuenta = 2;
 
     /// <summary>Horas de reserva por defecto (configurable en <c>Pedidos:HorasDeReserva</c>).</summary>
     public const int HorasDeReservaPorDefecto = 12;
@@ -167,10 +177,14 @@ public sealed class PedidoDeTienda
     /// <summary>Código de <see cref="EstadosDePedido"/>.</summary>
     public string Estado { get; private set; } = EstadosDePedido.Pendiente;
 
-    /// <summary>Suma de los subtotales, en pesos.</summary>
+    /// <summary>Suma de los subtotales de los accesorios y los precios de los celulares, en pesos.</summary>
     public decimal Total { get; private set; }
 
+    /// <summary>Los accesorios; puede estar vacío si el pedido lleva algún celular.</summary>
     public List<ItemDePedido> Items { get; private set; } = [];
+
+    /// <summary>Los celulares, una unidad cada uno; vacío si el pedido es solo de accesorios.</summary>
+    public List<CelularDePedido> Celulares { get; private set; } = [];
 
     /// <summary>Número, nombre y teléfono (también solo sus dígitos) en minúsculas y sin tildes, para buscar en el panel.</summary>
     public string TextoBusqueda { get; private set; } = string.Empty;
@@ -223,7 +237,7 @@ public sealed class PedidoDeTienda
 
     public bool EstaActivo => EstadosDePedido.EsActivo(Estado);
 
-    public int CantidadDeUnidades => Items.Sum(i => i.Cantidad);
+    public int CantidadDeUnidades => Items.Sum(i => i.Cantidad) + Celulares.Count;
 
     /// <summary>"PED-000012" a partir del número de la secuencia.</summary>
     public static string NumeroGenerado(long numero) =>
@@ -287,9 +301,10 @@ public sealed class PedidoDeTienda
     }
 
     /// <summary>
-    /// Crea el pedido pendiente con la copia del perfil de la cuenta y de los ítems (el caso de uso ya reservó el stock).
-    /// Lanza <see cref="ArgumentException"/> si algún dato no es válido (perfil incompleto, entrega, dirección, nota, forma de
-    /// pago o ítems: de 1 a 20, sin repetir variante, cantidades de 1 a 10, precios positivos y subtotales coherentes).
+    /// Crea el pedido pendiente con la copia del perfil de la cuenta y de los ítems (el caso de uso reserva el stock y
+    /// los celulares). Lanza <see cref="ArgumentException"/> si algún dato no es válido (perfil incompleto, entrega, dirección, nota, forma de
+    /// pago o líneas: de 1 a 20 entre ítems y celulares, sin repetir variante ni celular, cantidades de 1 a 10, precios
+    /// positivos y subtotales coherentes).
     /// </summary>
     public static PedidoDeTienda Crear(
         Guid localId,
@@ -301,7 +316,8 @@ public sealed class PedidoDeTienda
         IReadOnlyList<ItemDePedido> items,
         DateTimeOffset ahora,
         int horasDeReserva,
-        string formaDePago = FormasDePago.Whatsapp)
+        string formaDePago = FormasDePago.Whatsapp,
+        IReadOnlyList<CelularDePedido>? celulares = null)
     {
         ArgumentNullException.ThrowIfNull(cuenta);
         ArgumentNullException.ThrowIfNull(items);
@@ -337,8 +353,15 @@ public sealed class PedidoDeTienda
             throw new ArgumentException("La forma de pago no existe.", nameof(formaDePago));
         }
 
+        celulares ??= [];
+        if (items.Count + celulares.Count is < MinimoItems or > MaximoItems)
+        {
+            throw new ArgumentException($"Un pedido lleva de {MinimoItems} a {MaximoItems} ítems.", nameof(items));
+        }
+
         ValidarItems(items);
-        var total = items.Sum(i => i.Subtotal);
+        ValidarCelulares(celulares);
+        var total = items.Sum(i => i.Subtotal) + celulares.Sum(c => c.Precio);
         if (total > TotalMaximo)
         {
             throw new ArgumentException("El total del pedido es demasiado grande.", nameof(items));
@@ -368,6 +391,7 @@ public sealed class PedidoDeTienda
             Estado = EstadosDePedido.Pendiente,
             Total = total,
             Items = items.ToList(),
+            Celulares = celulares.ToList(),
             CreadoEn = ahora,
             VenceEn = ahora.AddHours(horasDeReserva),
             FormaDePago = formaDePago,
@@ -626,11 +650,6 @@ public sealed class PedidoDeTienda
 
     private static void ValidarItems(IReadOnlyList<ItemDePedido> items)
     {
-        if (items.Count is < MinimoItems or > MaximoItems)
-        {
-            throw new ArgumentException($"Un pedido lleva de {MinimoItems} a {MaximoItems} ítems.", nameof(items));
-        }
-
         if (items.Select(i => i.VarianteId).Distinct().Count() != items.Count)
         {
             throw new ArgumentException("Un pedido no puede repetir una variante.", nameof(items));
@@ -653,6 +672,19 @@ public sealed class PedidoDeTienda
             {
                 throw new ArgumentException("Cada ítem lleva el nombre del producto y de la variante.", nameof(items));
             }
+        }
+    }
+
+    private static void ValidarCelulares(IReadOnlyList<CelularDePedido> celulares)
+    {
+        if (celulares.Select(c => c.CelularId).Distinct().Count() != celulares.Count)
+        {
+            throw new ArgumentException("Un pedido no puede repetir un celular.", nameof(celulares));
+        }
+
+        if (celulares.Any(c => !CelularEnVenta.PrecioEsValido(c.Precio)))
+        {
+            throw new ArgumentException("El precio de un celular no es válido.", nameof(celulares));
         }
     }
 

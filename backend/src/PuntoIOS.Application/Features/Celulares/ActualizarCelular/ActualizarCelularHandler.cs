@@ -17,10 +17,11 @@ public sealed record ActualizarCelularCommand(Guid CelularId, DatosCelularPedido
 
 /// <summary>
 /// Edita la ficha (reemplazo total de los datos) y registra qué cambió; el IMEI queda enmascarado en el historial. Solo en
-/// borrador, disponible u oculto: vendido, reservado o archivado responden 409 <c>celular_no_editable</c>. Incluye el precio
-/// de venta, que no se puede borrar si está publicado (409 <c>precio_obligatorio</c>). El costo de compra NO es parte de la
-/// ficha: se cambia con su propio caso de uso (<see cref="Costos.CambiarCostoCompraHandler"/>), así quien edita sin el
-/// permiso de costos nunca lo pisa. Corre con el celular bloqueado, así no se cruza con un cambio de estado simultáneo.
+/// borrador, disponible u oculto: vendido, reservado o archivado responden 409 <c>celular_no_editable</c> (y 409
+/// <c>reservado_por_pedido</c> si lo reservó un pedido de la tienda). Incluye el precio de venta,
+/// que no se puede borrar si está publicado (409 <c>precio_obligatorio</c>). El costo de compra NO es parte de la ficha: se
+/// cambia con su propio caso de uso (<see cref="Costos.CambiarCostoCompraHandler"/>), así quien edita sin el permiso de
+/// costos nunca lo pisa. Corre con el celular bloqueado, así no se cruza con un cambio de estado simultáneo.
 /// </summary>
 public sealed class ActualizarCelularHandler(
     ICelularRepositorio celulares,
@@ -38,6 +39,11 @@ public sealed class ActualizarCelularHandler(
         if (celular is null)
         {
             return Resultado<CelularDto>.Falla(CelularValidacion.Inexistente());
+        }
+
+        if (await ReservadoPorPedido.ErrorAsync(celulares, celular, ct) is { } reservadoPorPedido)
+        {
+            return Resultado<CelularDto>.Falla(reservadoPorPedido);
         }
 
         if (!celular.EsEditable)

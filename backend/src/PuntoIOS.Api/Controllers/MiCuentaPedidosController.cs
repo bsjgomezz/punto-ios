@@ -18,8 +18,11 @@ namespace PuntoIOS.Api.Controllers;
 /// <summary>Una variante del carrito y su cantidad (en el <c>PUT</c>, 0 = quitar).</summary>
 public sealed record ItemDeCarritoRequest(Guid? VarianteId, int? Cantidad);
 
-/// <summary>Carrito: hasta 20 variantes (lo que sobra se descarta), cantidades de 1 a 10 (se recortan).</summary>
-public sealed record CarritoRequest(List<ItemDeCarritoRequest>? Items)
+/// <summary>
+/// Carrito: hasta 20 líneas entre variantes y celulares (lo que sobra se descarta), cantidades de 1 a 10 (se recortan).
+/// <c>Celulares</c>: ids de celulares en venta; sin mandarlo, los guardados en la cuenta no se tocan.
+/// </summary>
+public sealed record CarritoRequest(List<ItemDeCarritoRequest>? Items, List<Guid>? Celulares = null)
 {
     public IReadOnlyList<ItemDeCarritoPedido> ADominio() =>
         (Items ?? []).Where(i => i is not null).Select(i => new ItemDeCarritoPedido(i.VarianteId, i.Cantidad)).ToList();
@@ -28,14 +31,16 @@ public sealed record CarritoRequest(List<ItemDeCarritoRequest>? Items)
 /// <summary>
 /// Pedido nuevo desde el carrito. <c>Entrega</c>: retiro o envio. <c>Direccion</c>: obligatoria con envío (5 a 200).
 /// <c>Nota</c>: opcional (hasta 500). <c>TotalVisto</c>: el total del carrito que vio el cliente, en pesos.
-/// <c>FormaDePago</c>: whatsapp (por defecto) o transferencia.
+/// <c>FormaDePago</c>: whatsapp (por defecto) o transferencia. <c>CelularesVistos</c>: los ids de los celulares que mostraba
+/// la pantalla al confirmar; tienen que ser los del carrito guardado.
 /// </summary>
 public sealed record CrearPedidoRequest(
     string? Entrega,
     string? Direccion = null,
     string? Nota = null,
     decimal? TotalVisto = null,
-    string? FormaDePago = null);
+    string? FormaDePago = null,
+    List<Guid>? CelularesVistos = null);
 
 /// <summary>Motivo opcional de la cancelación (hasta 200 caracteres).</summary>
 public sealed record CancelarPedidoRequest(string? Motivo = null);
@@ -59,7 +64,8 @@ public sealed class MiCuentaPedidosController(
     CancelarMiPedidoHandler cancelarPedido,
     ObtenerOpcionesDePagoHandler obtenerOpcionesDePago,
     InformarPagoHandler informarPago,
-    ObtenerMiComprobanteHandler obtenerComprobante)
+    ObtenerMiComprobanteHandler obtenerComprobante,
+    ObtenerFotoDeMiCelularHandler obtenerFotoDeCelular)
     : ControllerBase
 {
     /// <summary>
@@ -81,7 +87,10 @@ public sealed class MiCuentaPedidosController(
         return Responder(await obtenerCarrito.HandleAsync(uid, ct));
     }
 
-    /// <summary>Reemplaza todo el carrito (cantidad 0 = quitar). Ignora las variantes que no existen.</summary>
+    /// <summary>
+    /// Reemplaza todo el carrito (cantidad 0 = quitar). Ignora las variantes que no existen. <c>celulares</c>: sin mandarlo no
+    /// los toca; vacío los quita.
+    /// </summary>
     [HttpPut("carrito")]
     [EncabezadosDelPortal]
     public async Task<ActionResult<CarritoDto>> ReemplazarCarrito(CarritoRequest? request, CancellationToken ct)
@@ -91,10 +100,13 @@ public sealed class MiCuentaPedidosController(
             return Unauthorized();
         }
 
-        return Responder(await reemplazarCarrito.HandleAsync(uid, request?.ADominio(), ct));
+        return Responder(await reemplazarCarrito.HandleAsync(uid, request?.ADominio(), request?.Celulares, ct));
     }
 
-    /// <summary>Suma el carrito del navegador al guardado (al iniciar sesión), con los topes de 10 por variante y 20 variantes.</summary>
+    /// <summary>
+    /// Suma el carrito del navegador al guardado (al iniciar sesión), con los topes de 10 por variante y 20 líneas. Los
+    /// celulares se unen.
+    /// </summary>
     [HttpPost("carrito/fusionar")]
     [EncabezadosDelPortal]
     public async Task<ActionResult<CarritoDto>> FusionarCarrito(CarritoRequest? request, CancellationToken ct)
@@ -104,7 +116,7 @@ public sealed class MiCuentaPedidosController(
             return Unauthorized();
         }
 
-        return Responder(await fusionarCarrito.HandleAsync(uid, request?.ADominio(), ct));
+        return Responder(await fusionarCarrito.HandleAsync(uid, request?.ADominio(), request?.Celulares, ct));
     }
 
     /// <summary>Cómo se puede pagar un pedido: la transferencia, solo si el local cargó sus datos bancarios.</summary>
@@ -147,7 +159,9 @@ public sealed class MiCuentaPedidosController(
     /// Pasa el carrito a pedido: 201 con el pedido. 400 <c>entrega_invalida</c> / <c>direccion_invalida</c> /
     /// <c>nota_invalida</c> / <c>total_invalido</c> / <c>forma_de_pago_invalida</c>; 409
     /// <c>transferencia_no_disponible</c>, <c>perfil_incompleto</c> (con <c>campos</c>), <c>carrito_vacio</c>,
-    /// <c>demasiados_pedidos</c>, <c>sin_stock_suficiente</c> (con <c>items</c>) o <c>precios_cambiaron</c>.
+    /// <c>demasiados_pedidos</c>, <c>carrito_desactualizado</c>, <c>demasiados_celulares</c> (con <c>maximo</c>),
+    /// <c>celulares_no_disponibles</c> (con <c>celulares</c>), <c>sin_stock_suficiente</c> (con <c>items</c>) o
+    /// <c>precios_cambiaron</c>.
     /// </summary>
     [HttpPost("pedidos")]
     [EnableRateLimiting(LimitesDePedidos.Creacion)]
@@ -161,7 +175,13 @@ public sealed class MiCuentaPedidosController(
 
         var resultado = await crearPedido.HandleAsync(
             new CrearPedidoCommand(
-                uid, request?.Entrega, request?.Direccion, request?.Nota, request?.TotalVisto, request?.FormaDePago),
+                uid,
+                request?.Entrega,
+                request?.Direccion,
+                request?.Nota,
+                request?.TotalVisto,
+                request?.FormaDePago,
+                request?.CelularesVistos),
             ct);
         return resultado.EsExitoso
             ? CreatedAtAction(nameof(Pedido), new { id = resultado.Valor!.Id }, resultado.Valor)
@@ -208,6 +228,29 @@ public sealed class MiCuentaPedidosController(
         }
 
         var resultado = await obtenerComprobante.HandleAsync(uid, id, comprobanteId, ct);
+        if (!resultado.EsExitoso)
+        {
+            return resultado.Error!.ToProblem();
+        }
+
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.CacheControl = "private, max-age=3600";
+        return File(resultado.Valor!.Contenido, resultado.Valor.TipoContenido);
+    }
+
+    /// <summary>
+    /// La foto de un celular del pedido, también si el equipo ya no está en la tienda. 404 <c>foto_inexistente</c> uniforme,
+    /// también si el pedido es ajeno.
+    /// </summary>
+    [HttpGet("pedidos/{id:guid}/celulares/{celularId:guid}/foto")]
+    public async Task<IActionResult> FotoDeCelular(Guid id, Guid celularId, CancellationToken ct)
+    {
+        if (Uid() is not { } uid)
+        {
+            return Unauthorized();
+        }
+
+        var resultado = await obtenerFotoDeCelular.HandleAsync(uid, id, celularId, ct);
         if (!resultado.EsExitoso)
         {
             return resultado.Error!.ToProblem();

@@ -1,5 +1,5 @@
 import type { Pagina } from "@/features/clientes/api";
-import type { ComprobanteDto, EstadoDePago, FormaDePago } from "@/features/tienda/carrito/api";
+import type { CelularDePedidoDto, ComprobanteDto, EstadoDePago, FormaDePago } from "@/features/tienda/carrito/api";
 import { apiGet, apiGetBlob, apiPost } from "@/lib/api/client";
 
 /** Estados de un pedido de la tienda: pendiente → preparado → entregado; pendiente → entregado; activos → cancelado. */
@@ -100,6 +100,8 @@ export type PedidoPanelResumen = {
   cliente: { nombre: string; telefono: string };
   formaDePago: FormaDePago;
   estadoDePago: EstadoDePago;
+  /** Las funciones de este módulo siempre lo completan (`[]` si la API todavía no lo manda). */
+  celulares: CelularDePedidoDto[];
 };
 
 export type ClienteDePedido = {
@@ -134,30 +136,43 @@ export type FiltrosPedidos = { estado: string; pago: string; q: string; page: nu
 const BASE = "/api/v1/pedidos";
 const ruta = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
 
+/** La página se puede publicar antes que la API: una respuesta sin `celulares` es una sin iPhones. */
+const conCelulares = <T extends PedidoPanel | PedidoPanelResumen>(pedido: T): T =>
+  pedido && { ...pedido, celulares: pedido.celulares ?? [] };
+
 /** Activos primero (pendientes por vencimiento, luego preparados) y el resto por fecha, el más nuevo primero. */
-export function listarPedidos(token: string, filtros: FiltrosPedidos, signal?: AbortSignal): Promise<Pagina<PedidoPanelResumen>> {
+export async function listarPedidos(
+  token: string,
+  filtros: FiltrosPedidos,
+  signal?: AbortSignal,
+): Promise<Pagina<PedidoPanelResumen>> {
   const params = new URLSearchParams();
   if (filtros.estado) params.set("estado", filtros.estado);
   if (filtros.pago) params.set("pago", filtros.pago);
   if (filtros.q.trim()) params.set("q", filtros.q.trim());
   params.set("page", String(filtros.page));
-  return apiGet<Pagina<PedidoPanelResumen>>(`${BASE}?${params}`, token, signal);
+  const pagina = await apiGet<Pagina<PedidoPanelResumen>>(`${BASE}?${params}`, token, signal);
+  return { ...pagina, items: pagina.items.map((pedido) => conCelulares(pedido)) };
 }
 
 export function obtenerPedido(token: string, id: string, signal?: AbortSignal): Promise<PedidoPanel> {
-  return apiGet<PedidoPanel>(ruta(id), token, signal);
+  return apiGet<PedidoPanel>(ruta(id), token, signal).then(conCelulares);
 }
 
 /** Cobro que se anota al entregar (S31): monto mayor a cero y código de método de pago. */
 export type CobroDePedido = { montoCobrado: number; metodoPago: string };
 
-/** Lo que acompaña al cambio de estado: el motivo al cancelar o el cobro al entregar. */
-export type DatosDeCambio = { motivo?: string; cobro?: CobroDePedido };
+/** Garantía (código de `OPCIONES_DE_GARANTIA`) con la que se entrega un iPhone del pedido. */
+export type GarantiaDeCelular = { celularId: string; garantia: string };
+
+/** Lo que acompaña al cambio de estado: el motivo al cancelar; el cobro y la garantía de cada iPhone al entregar. */
+export type DatosDeCambio = { motivo?: string; cobro?: CobroDePedido; garantias?: GarantiaDeCelular[] };
 
 /**
- * 409 `transicion_invalida`, `stock_insuficiente`, `cobro_requerido` (entregar sin monto o método) o `pago_por_revisar`
- * (entregar o cancelar con un comprobante sin revisar); 400 `motivo_requerido` si cancela sin motivo, `monto_invalido` o
- * `metodo_pago_invalido` si el cobro no sirve.
+ * 409 `transicion_invalida`, `stock_insuficiente`, `cobro_requerido` (entregar sin monto o método), `garantia_requerida`
+ * (falta la de algún iPhone), `celular_no_reservado` o `pago_por_revisar` (entregar o cancelar con un comprobante sin
+ * revisar); 400 `motivo_requerido` si cancela sin motivo, `monto_invalido` o `metodo_pago_invalido` si el cobro no sirve, o
+ * `garantia_invalida`.
  */
 export function cambiarEstadoDePedido(token: string, id: string, estado: EstadoDestino, datos: DatosDeCambio = {}): Promise<PedidoPanel> {
   const cuerpo: Record<string, unknown> = { estado };
@@ -166,7 +181,8 @@ export function cambiarEstadoDePedido(token: string, id: string, estado: EstadoD
     cuerpo.montoCobrado = datos.cobro.montoCobrado;
     cuerpo.metodoPago = datos.cobro.metodoPago;
   }
-  return apiPost<PedidoPanel>(`${ruta(id)}/estado`, token, cuerpo);
+  if (datos.garantias) cuerpo.garantias = datos.garantias;
+  return apiPost<PedidoPanel>(`${ruta(id)}/estado`, token, cuerpo).then(conCelulares);
 }
 
 /**
@@ -174,22 +190,22 @@ export function cambiarEstadoDePedido(token: string, id: string, estado: EstadoD
  * `comprobante_desactualizado` (el cliente subió otro: no cambia nada).
  */
 export function confirmarPago(token: string, id: string, comprobanteId: string): Promise<PedidoPanel> {
-  return apiPost<PedidoPanel>(`${ruta(id)}/pago/confirmar`, token, { comprobanteId });
+  return apiPost<PedidoPanel>(`${ruta(id)}/pago/confirmar`, token, { comprobanteId }).then(conCelulares);
 }
 
 /** Rechaza el comprobante revisado; el cliente ve el motivo. 400 `motivo_requerido` / `motivo_invalido`; 409 como al confirmar. */
 export function rechazarComprobante(token: string, id: string, comprobanteId: string, motivo: string): Promise<PedidoPanel> {
-  return apiPost<PedidoPanel>(`${ruta(id)}/pago/rechazar`, token, { comprobanteId, motivo });
+  return apiPost<PedidoPanel>(`${ruta(id)}/pago/rechazar`, token, { comprobanteId, motivo }).then(conCelulares);
 }
 
 /** Registra un pago sin comprobante. 400 `medio_invalido`; 409 `pago_ya_registrado`, `pago_por_revisar` o `transicion_invalida`. */
 export function registrarPago(token: string, id: string, medio: string): Promise<PedidoPanel> {
-  return apiPost<PedidoPanel>(`${ruta(id)}/pago/registrar`, token, { medio });
+  return apiPost<PedidoPanel>(`${ruta(id)}/pago/registrar`, token, { medio }).then(conCelulares);
 }
 
 /** Anota que ya se devolvió el pago de un pedido cancelado. 409 `sin_devolucion_pendiente`. */
 export function registrarDevolucion(token: string, id: string): Promise<PedidoPanel> {
-  return apiPost<PedidoPanel>(`${ruta(id)}/pago/devolucion`, token, {});
+  return apiPost<PedidoPanel>(`${ruta(id)}/pago/devolucion`, token, {}).then(conCelulares);
 }
 
 export function obtenerComprobanteDePedido(
@@ -199,6 +215,16 @@ export function obtenerComprobanteDePedido(
   signal?: AbortSignal,
 ): Promise<Blob> {
   return apiGetBlob(`${ruta(id)}/comprobantes/${encodeURIComponent(comprobanteId)}`, token, signal);
+}
+
+/** Foto de un iPhone del pedido (también si ya se vendió o se ocultó). 404 `foto_inexistente`. */
+export function obtenerFotoDeCelularDePedido(
+  token: string,
+  id: string,
+  celularId: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  return apiGetBlob(`${ruta(id)}/celulares/${encodeURIComponent(celularId)}/foto`, token, signal);
 }
 
 /** "vence en 5 h", "vence en menos de 1 h" o "venció" para un pendiente; `ahora` en ms. */

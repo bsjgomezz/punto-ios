@@ -2,11 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { API_BASE_URL } from "@/lib/api/config";
 import {
   FILTROS_DE_PAGO,
+  cambiarEstadoDePedido,
   confirmarPago,
   listarPedidos,
   metodoDeCobroSugerido,
   nombreDeEstadoPedido,
   obtenerComprobanteDePedido,
+  obtenerFotoDeCelularDePedido,
+  obtenerPedido,
   rechazarComprobante,
   registrarDevolucion,
   registrarPago,
@@ -53,35 +56,85 @@ describe("nombreDeEstadoPedido", () => {
   });
 });
 
-describe("pagos", () => {
-  function stubFetch() {
-    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
-      void url;
-      void init;
-      return Promise.resolve(new Response("{}"));
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    return fetchMock;
-  }
+function stubFetch(respuesta: unknown = {}) {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    void url;
+    void init;
+    return Promise.resolve(new Response(JSON.stringify(respuesta)));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
 
-  /** Método, ruta y cuerpo del único pedido que se hizo. */
-  function unica(fetchMock: ReturnType<typeof stubFetch>) {
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0];
-    const cuerpo: unknown = init?.body === undefined ? undefined : JSON.parse(String(init.body));
-    return [init?.method ?? "GET", url.replace(API_BASE_URL, ""), cuerpo];
-  }
+/** Método, ruta y cuerpo del único pedido que se hizo. */
+function unica(fetchMock: ReturnType<typeof stubFetch>) {
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const [url, init] = fetchMock.mock.calls[0];
+  const cuerpo: unknown = init?.body === undefined ? undefined : JSON.parse(String(init.body));
+  return [init?.method ?? "GET", url.replace(API_BASE_URL, ""), cuerpo];
+}
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("iPhones del pedido", () => {
+  const iphone = {
+    celularId: "c1",
+    marca: "Apple",
+    modelo: "iPhone 13",
+    almacenamiento: "128 GB",
+    color: "Azul",
+    tieneFoto: true,
+    precio: 850000,
+  };
+
+  it("entregar manda las garantías solo si las hay", async () => {
+    const cobro = { montoCobrado: 875000, metodoPago: "efectivo" };
+    const con = stubFetch();
+    await cambiarEstadoDePedido("t", "o1", "entregado", { cobro, garantias: [{ celularId: "c1", garantia: "30_dias" }] });
+    expect(unica(con)).toEqual([
+      "POST",
+      "/api/v1/pedidos/o1/estado",
+      { estado: "entregado", ...cobro, garantias: [{ celularId: "c1", garantia: "30_dias" }] },
+    ]);
+
+    const sin = stubFetch();
+    await cambiarEstadoDePedido("t", "o1", "entregado", { cobro });
+    expect(unica(sin)[2]).toStrictEqual({ estado: "entregado", ...cobro });
   });
 
+  it("descarga la foto de un iPhone del pedido", async () => {
+    const fetchMock = stubFetch();
+    await obtenerFotoDeCelularDePedido("t", "o1", "c1");
+    expect(unica(fetchMock)).toEqual(["GET", "/api/v1/pedidos/o1/celulares/c1/foto", undefined]);
+  });
+
+  it("una respuesta sin celulares (una API anterior) es un pedido sin iPhones", async () => {
+    const filtros = { estado: "activos", pago: "", q: "", page: 1 };
+    stubFetch({ items: [{ id: "o1" }, { id: "o2", celulares: [iphone] }] });
+    expect((await listarPedidos("t", filtros)).items.map((p) => p.celulares)).toEqual([[], [iphone]]);
+
+    stubFetch({ id: "o1" });
+    expect((await obtenerPedido("t", "o1")).celulares).toEqual([]);
+    expect((await cambiarEstadoDePedido("t", "o1", "preparado")).celulares).toEqual([]);
+    expect((await confirmarPago("t", "o1", "c2")).celulares).toEqual([]);
+    expect((await rechazarComprobante("t", "o1", "c2", "No se ve")).celulares).toEqual([]);
+    expect((await registrarPago("t", "o1", "efectivo")).celulares).toEqual([]);
+    expect((await registrarDevolucion("t", "o1")).celulares).toEqual([]);
+
+    stubFetch({ id: "o1", celulares: [iphone] });
+    expect((await obtenerPedido("t", "o1")).celulares).toEqual([iphone]);
+  });
+});
+
+describe("pagos", () => {
   it("listarPedidos manda pago solo si se eligió uno", async () => {
-    const sinPago = stubFetch();
+    const sinPago = stubFetch({ items: [] });
     await listarPedidos("t", { estado: "activos", pago: "", q: "", page: 1 });
     expect(unica(sinPago)).toEqual(["GET", "/api/v1/pedidos?estado=activos&page=1", undefined]);
 
-    const conPago = stubFetch();
+    const conPago = stubFetch({ items: [] });
     await listarPedidos("t", { estado: "", pago: "informado", q: "", page: 2 });
     expect(unica(conPago)).toEqual(["GET", "/api/v1/pedidos?pago=informado&page=2", undefined]);
   });

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Locales;
+using PuntoIOS.Domain.Pedidos;
 
 namespace PuntoIOS.Infrastructure.Persistence.Configurations;
 
@@ -11,7 +12,9 @@ internal sealed class CelularEnVentaConfiguration : IEntityTypeConfiguration<Cel
 {
     public void Configure(EntityTypeBuilder<CelularEnVenta> builder)
     {
-        builder.ToTable("celulares_en_venta");
+        // Solo un celular reservado puede estar a nombre de un pedido de la tienda.
+        builder.ToTable("celulares_en_venta", t => t.HasCheckConstraint(
+            "CK_celulares_en_venta_reservado_por_pedido", "reservado_por_pedido_id IS NULL OR estado = 'reservado'"));
         builder.HasKey(c => c.Id);
         builder.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(c => c.LocalId).HasColumnName("local_id");
@@ -31,9 +34,11 @@ internal sealed class CelularEnVentaConfiguration : IEntityTypeConfiguration<Cel
         builder.Property(c => c.PrecioVenta).HasColumnName("precio_venta").HasPrecision(12, 2);
         builder.Property(c => c.CostoCompra).HasColumnName("costo_compra").HasPrecision(12, 2);
         builder.Property(c => c.Estado).HasColumnName("estado").HasMaxLength(20).IsRequired();
+        builder.Property(c => c.ReservadoPorPedidoId).HasColumnName("reservado_por_pedido_id");
         builder.Property(c => c.CreadoPorUsuarioId).HasColumnName("creado_por_usuario_id");
         builder.Property(c => c.CreadoEn).HasColumnName("creado_en");
         builder.Ignore(c => c.ImeiEnmascarado);
+        builder.Ignore(c => c.NombreComercial);
         builder.Ignore(c => c.EsEditable);
         builder.Ignore(c => c.AdmiteCambiosDeCostos);
 
@@ -43,8 +48,10 @@ internal sealed class CelularEnVentaConfiguration : IEntityTypeConfiguration<Cel
             .IsUnique()
             .HasFilter("estado <> 'archivado'");
         builder.HasIndex(c => new { c.LocalId, c.Estado, c.CreadoEn });
+        builder.HasIndex(c => c.ReservadoPorPedidoId);
 
         builder.HasOne<Local>().WithMany().HasForeignKey(c => c.LocalId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<PedidoDeTienda>().WithMany().HasForeignKey(c => c.ReservadoPorPedidoId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -168,6 +175,9 @@ internal sealed class VentaDeCelularConfiguration : IEntityTypeConfiguration<Ven
             t.HasCheckConstraint("CK_ventas_celular_precio_final", "precio_final > 0");
             t.HasCheckConstraint("CK_ventas_celular_saldo", "saldo >= 0 AND saldo = precio_final - sena_aplicada");
             t.HasCheckConstraint("CK_ventas_celular_sena_aplicada", "sena_aplicada >= 0");
+
+            // Una venta sale de una reserva con seña o de un pedido de la tienda, nunca de los dos.
+            t.HasCheckConstraint("CK_ventas_celular_un_origen", "pedido_id IS NULL OR reserva_id IS NULL");
         });
         builder.HasKey(v => v.Id);
         builder.Property(v => v.Id).HasColumnName("id").ValueGeneratedNever();
@@ -175,6 +185,7 @@ internal sealed class VentaDeCelularConfiguration : IEntityTypeConfiguration<Ven
         builder.Property(v => v.CelularId).HasColumnName("celular_id");
         builder.Property(v => v.ClienteId).HasColumnName("cliente_id");
         builder.Property(v => v.ReservaId).HasColumnName("reserva_id");
+        builder.Property(v => v.PedidoId).HasColumnName("pedido_id");
         builder.Property(v => v.PrecioFinal).HasColumnName("precio_final").HasPrecision(12, 2);
         builder.Property(v => v.SenaAplicada).HasColumnName("sena_aplicada").HasPrecision(12, 2);
         builder.Property(v => v.Saldo).HasColumnName("saldo").HasPrecision(12, 2);
@@ -193,10 +204,12 @@ internal sealed class VentaDeCelularConfiguration : IEntityTypeConfiguration<Ven
         builder.HasIndex(v => new { v.LocalId, v.VendidaEn });
         builder.HasIndex(v => v.ReservaId).IsUnique().HasFilter("reserva_id IS NOT NULL");
         builder.HasIndex(v => v.ClienteId);
+        builder.HasIndex(v => v.PedidoId);
 
         builder.HasOne<Local>().WithMany().HasForeignKey(v => v.LocalId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CelularEnVenta>().WithMany().HasForeignKey(v => v.CelularId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Cliente>().WithMany().HasForeignKey(v => v.ClienteId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ReservaDeCelular>().WithMany().HasForeignKey(v => v.ReservaId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<PedidoDeTienda>().WithMany().HasForeignKey(v => v.PedidoId).OnDelete(DeleteBehavior.Restrict);
     }
 }

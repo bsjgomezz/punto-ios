@@ -1,5 +1,6 @@
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Pedidos;
 
@@ -18,6 +19,18 @@ public sealed record VarianteEnVenta(VarianteDeProducto Variante, Producto Produ
 }
 
 /// <summary>
+/// Un celular con su portada (su primera foto sin quitar, o null), para el carrito y el pedido. <see cref="SeVende"/>: está
+/// disponible y tiene precio. <see cref="SePuedeNombrar"/>: estuvo en la tienda, así que se le puede decir al cliente cuál
+/// es aunque ya no se venda (un borrador o un archivado, no).
+/// </summary>
+public sealed record CelularEnTienda(CelularEnVenta Celular, Guid? PortadaFotoId)
+{
+    public bool SeVende => Celular.Estado == EstadosDeCelular.Disponible && Celular.PrecioVenta is not null;
+
+    public bool SePuedeNombrar => Celular.Estado is not (EstadosDeCelular.Borrador or EstadosDeCelular.Archivado);
+}
+
+/// <summary>
 /// Filtros del listado del panel. <c>Estados</c>: solo esos códigos (null = todos). <c>Texto</c>: cada palabra tiene que
 /// aparecer (sin distinguir mayúsculas ni tildes) en el número, el nombre o el teléfono del cliente. <c>EstadosDePago</c>:
 /// solo esos códigos (null = todos).
@@ -26,9 +39,10 @@ public sealed record FiltroDePedidos(
     IReadOnlyCollection<string>? Estados, string? Texto, IReadOnlyCollection<string>? EstadosDePago = null);
 
 /// <summary>
-/// Puerto de persistencia de los pedidos de la tienda y del carrito de las cuentas de cliente (S23.10). Los pedidos y las
-/// variantes son del local actual (filtro global); el carrito es de la cuenta. Comparte la unidad de trabajo con los demás
-/// repositorios (auditoría, notificaciones).
+/// Puerto de persistencia de los pedidos de la tienda y del carrito de las cuentas de cliente (S23.10). Los pedidos, las
+/// variantes y los celulares son del local actual (filtro global); el carrito es de la cuenta. Comparte la unidad de
+/// trabajo con los demás repositorios (auditoría, notificaciones). Orden fijo de los bloqueos: cuenta, pedido, celulares
+/// (por id) y variantes (por id).
 /// </summary>
 public interface IPedidoRepositorio
 {
@@ -39,11 +53,36 @@ public interface IPedidoRepositorio
 
     void QuitarDelCarrito(ItemDeCarrito item);
 
+    /// <summary>Celulares del carrito de la cuenta, en el orden en que se agregaron.</summary>
+    Task<IReadOnlyList<CelularDeCarrito>> ListarCelularesDelCarritoAsync(Guid cuentaClienteId, CancellationToken ct);
+
+    void AgregarAlCarrito(CelularDeCarrito celular);
+
+    void QuitarDelCarrito(CelularDeCarrito celular);
+
     /// <summary>
     /// Las variantes del local que existen entre las indicadas (activas o no), con su producto y su portada, en una sola
     /// vuelta. Las inexistentes no figuran. Quedan seguidas: con la fila bloqueada se pueden reservar o mover.
     /// </summary>
     Task<IReadOnlyDictionary<Guid, VarianteEnVenta>> ObtenerVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct);
+
+    /// <summary>
+    /// Los celulares del local que existen entre los indicados (en cualquier estado), con su portada. Los inexistentes no
+    /// figuran. Quedan seguidos: para reservarlos o venderlos hay que leerlos después de <see cref="BloquearCelularesAsync"/>.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, CelularEnTienda>> ObtenerCelularesAsync(IEnumerable<Guid> celularIds, CancellationToken ct);
+
+    /// <summary>
+    /// Celulares reservados por pedidos activos de la cuenta con el pago sin confirmar (también si está informado). No
+    /// cuenta los del carrito.
+    /// </summary>
+    Task<int> ContarCelularesSinPagarAsync(Guid cuentaClienteId, CancellationToken ct);
+
+    /// <summary>
+    /// La foto del celular, también si ya la quitaron de la ficha: el archivo no se borra y el pedido guarda la portada que
+    /// tenía al comprar. Null si no existe o es de otro celular.
+    /// </summary>
+    Task<FotoCelular?> ObtenerFotoDeCelularAsync(Guid celularId, Guid fotoId, CancellationToken ct);
 
     /// <summary>Próximo número de la secuencia de pedidos (no se reutiliza aunque la operación falle).</summary>
     Task<long> ReservarNumeroAsync(CancellationToken ct);
@@ -91,12 +130,19 @@ public interface IPedidoRepositorio
     /// </summary>
     Task BloquearCuentaAsync(Guid cuentaClienteId, CancellationToken ct);
 
-    /// <summary><c>SELECT … FOR UPDATE</c> sobre el pedido (dentro de la transacción). Orden fijo: pedido, después variantes.</summary>
+    /// <summary><c>SELECT … FOR UPDATE</c> sobre el pedido (dentro de la transacción). Orden fijo: pedido, celulares, variantes.</summary>
     Task BloquearPedidoAsync(Guid pedidoId, CancellationToken ct);
 
     /// <summary>
-    /// <c>SELECT … FOR UPDATE</c> sobre cada variante, SIEMPRE ordenadas por id (dentro de la transacción): dos pedidos con
-    /// las mismas variantes nunca se bloquean cruzados.
+    /// <c>SELECT … FOR NO KEY UPDATE</c> sobre cada celular, SIEMPRE ordenados por id (dentro de la transacción) y antes
+    /// que las variantes: dos pedidos con los mismos celulares nunca se bloquean cruzados, y guardarlos en un carrito no
+    /// espera ni se traba con un pedido.
+    /// </summary>
+    Task BloquearCelularesAsync(IEnumerable<Guid> celularIds, CancellationToken ct);
+
+    /// <summary>
+    /// <c>SELECT … FOR NO KEY UPDATE</c> sobre cada variante, SIEMPRE ordenadas por id (dentro de la transacción): dos
+    /// pedidos con las mismas variantes nunca se bloquean cruzados, y guardarlas en un carrito no espera ni se traba.
     /// </summary>
     Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct);
 

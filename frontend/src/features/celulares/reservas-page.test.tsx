@@ -166,6 +166,34 @@ describe("ReservasPage", () => {
     );
   });
 
+  it("la lista de ventas dice de qué pedido salió", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const pedido = { id: "p12", numero: "PED-000012" };
+    const cliente = { id: "cl1", nombre: "Ana Pérez", telefono: "3498 123456" };
+    stubApi(VER, (url) =>
+      url.includes("/ventas?")
+        ? json(
+            pagina([
+              { ...venta, pedido },
+              { ...venta, id: "v2", modelo: "iPhone 14", cliente, pedido },
+              { ...venta, id: "v3", modelo: "iPhone 15", pedido: null },
+            ]),
+          )
+        : undefined,
+    );
+    render(<ReservasPage />);
+    await screen.findByText("1 reserva activa");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Ventas" }));
+    const sinFicha = await screen.findByRole("link", { name: /iPhone 12/ });
+    expect(sinFicha).toHaveTextContent("Pedido PED-000012 · ");
+    expect(sinFicha).not.toHaveTextContent("Consumidor final");
+    const conFicha = screen.getByRole("link", { name: /iPhone 14/ });
+    expect(conFicha).toHaveTextContent("Ana Pérez · ");
+    expect(conFicha).not.toHaveTextContent("PED-000012");
+    expect(screen.getByRole("link", { name: /iPhone 15/ })).toHaveTextContent("Consumidor final · ");
+  });
+
   it("sin ver_costos las ventas no muestran ganancia ni aparece la tarjeta de ajustes", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     stubApi(["celulares.ver", "celulares.vender"]);

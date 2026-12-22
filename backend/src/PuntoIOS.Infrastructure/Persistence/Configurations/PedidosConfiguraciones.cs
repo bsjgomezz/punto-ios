@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Cuentas;
 using PuntoIOS.Domain.Locales;
@@ -11,6 +12,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Configurations;
 /// <summary>
 /// Pedidos de la tienda (S23.10), por local, con filtro global. Los ítems son una copia que no cambia: se guardan como
 /// JSON en la misma fila (como los ítems del presupuesto), igual que los comprobantes de pago, en el orden en que se subieron.
+/// Los celulares van en su propia columna JSON, aparte de los ítems; una fila en null se lee como lista vacía.
 /// </summary>
 internal sealed class PedidoDeTiendaConfiguration : IEntityTypeConfiguration<PedidoDeTienda>
 {
@@ -84,6 +86,7 @@ internal sealed class PedidoDeTiendaConfiguration : IEntityTypeConfiguration<Ped
         builder.Ignore(p => p.CantidadDeUnidades);
         builder.OwnsMany(p => p.Items, items => items.ToJson("items"));
         builder.OwnsMany(p => p.Comprobantes, comprobantes => comprobantes.ToJson("comprobantes"));
+        builder.OwnsMany(p => p.Celulares, celulares => celulares.ToJson("celulares"));
 
         builder.HasIndex(p => new { p.LocalId, p.Numero }).IsUnique().HasDatabaseName(IndiceNumero);
         builder.HasIndex(p => new { p.LocalId, p.Estado, p.VenceEn });
@@ -117,5 +120,28 @@ internal sealed class ItemDeCarritoConfiguration : IEntityTypeConfiguration<Item
         builder.HasIndex(i => new { i.CuentaClienteId, i.VarianteId }).IsUnique().HasDatabaseName(IndiceCuentaVariante);
         builder.HasOne<CuentaCliente>().WithMany().HasForeignKey(i => i.CuentaClienteId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<VarianteDeProducto>().WithMany().HasForeignKey(i => i.VarianteId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+/// <summary>
+/// Celulares en el carrito de las cuentas de cliente: una fila por cuenta y celular (índice único), sin cantidad. Igual que
+/// <see cref="ItemDeCarrito"/>, es de la cuenta (sin local ni filtro global) y no reserva nada.
+/// </summary>
+internal sealed class CelularDeCarritoConfiguration : IEntityTypeConfiguration<CelularDeCarrito>
+{
+    public const string IndiceCuentaCelular = "IX_celulares_carrito_cuenta_cliente_id_celular_id";
+
+    public void Configure(EntityTypeBuilder<CelularDeCarrito> builder)
+    {
+        builder.ToTable("celulares_carrito");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(c => c.CuentaClienteId).HasColumnName("cuenta_cliente_id");
+        builder.Property(c => c.CelularId).HasColumnName("celular_id");
+        builder.Property(c => c.AgregadoEn).HasColumnName("agregado_en");
+
+        builder.HasIndex(c => new { c.CuentaClienteId, c.CelularId }).IsUnique().HasDatabaseName(IndiceCuentaCelular);
+        builder.HasOne<CuentaCliente>().WithMany().HasForeignKey(c => c.CuentaClienteId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<CelularEnVenta>().WithMany().HasForeignKey(c => c.CelularId).OnDelete(DeleteBehavior.Restrict);
     }
 }

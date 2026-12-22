@@ -83,9 +83,9 @@ public sealed record ReservarCelularCommand(
 /// de dos reservas simultáneas del mismo equipo, la segunda lo ve reservado y recibe 409 <c>celular_no_disponible</c>
 /// (además, la base admite una sola reserva activa por celular). 400 <c>cliente_requerido</c>, <c>sena_invalida</c> (monto
 /// mayor a cero y hasta el precio, método de pago válido), <c>vencimiento_invalido</c> (futuro y hasta 30 días),
-/// <c>nota_invalida</c>; 404 <c>celular_inexistente</c> o <c>cliente_inexistente</c>; 409 <c>celular_no_disponible</c>,
-/// <c>sin_precio</c> o <c>ficha_anulada</c>. El celular pasa a reservado con el precio copiado; queda auditado
-/// (<c>reservado</c>) y devuelve la ficha.
+/// <c>nota_invalida</c>; 404 <c>celular_inexistente</c> o <c>cliente_inexistente</c>; 409 <c>reservado_por_pedido</c> (lo
+/// reservó un pedido de la tienda), <c>celular_no_disponible</c>, <c>sin_precio</c> o <c>ficha_anulada</c>. El celular pasa
+/// a reservado con el precio copiado; queda auditado (<c>reservado</c>) y devuelve la ficha.
 /// </summary>
 public sealed class ReservarCelularHandler(
     ICelularRepositorio celulares,
@@ -131,6 +131,11 @@ public sealed class ReservarCelularHandler(
         if (celular is null)
         {
             return Resultado<CelularDto>.Falla(CelularValidacion.Inexistente());
+        }
+
+        if (await ReservadoPorPedido.ErrorAsync(celulares, celular, ct) is { } reservadoPorPedido)
+        {
+            return Resultado<CelularDto>.Falla(reservadoPorPedido);
         }
 
         if (celular.Estado != EstadosDeCelular.Disponible)

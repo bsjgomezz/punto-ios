@@ -8,9 +8,10 @@ using PuntoIOS.Infrastructure.Persistence.Configurations;
 namespace PuntoIOS.Infrastructure.Persistence;
 
 /// <summary>
-/// Ventas de mostrador (S30b). Ventas, variantes y productos pasan por el filtro global por local. Los bloqueos son
-/// <c>SELECT … FOR UPDATE</c> dentro de la transacción, con orden fijo: la venta primero (al anular), después las variantes
-/// ordenadas por id (el mismo orden que compras y pedidos).
+/// Ventas de mostrador (S30b). Ventas, variantes y productos pasan por el filtro global por local. Los bloqueos van dentro
+/// de la transacción, con orden fijo: la venta primero (al anular, <c>SELECT … FOR UPDATE</c>), después las variantes
+/// ordenadas por id (el mismo orden que compras y pedidos), <c>FOR NO KEY UPDATE</c>: así no se traban con quien las guarda
+/// en su carrito (ver <see cref="PedidoRepositorio"/>). Alcanza porque una venta no borra variantes ni les cambia la clave.
 /// </summary>
 internal sealed class VentaDeMostradorRepositorio(PuntoIosDbContext db) : IVentaDeMostradorRepositorio
 {
@@ -137,7 +138,7 @@ internal sealed class VentaDeMostradorRepositorio(PuntoIosDbContext db) : IVenta
     {
         foreach (var id in varianteIds.Distinct().Order())
         {
-            await db.Database.ExecuteSqlAsync($"SELECT id FROM variantes_producto WHERE id = {id} FOR UPDATE", ct);
+            await db.Database.ExecuteSqlAsync($"SELECT id FROM variantes_producto WHERE id = {id} FOR NO KEY UPDATE", ct);
         }
     }
 

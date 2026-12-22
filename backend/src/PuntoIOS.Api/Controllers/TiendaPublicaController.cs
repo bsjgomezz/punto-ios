@@ -77,13 +77,14 @@ public sealed class TiendaPublicaController(
 
     /// <summary>
     /// Carrito del navegador (S23.10): no guarda nada, devuelve los precios y los problemas actuales de cada variante
-    /// (hasta 20; cantidades de 1 a 10). Las que no existen vuelven como <c>no_disponible</c>. Sin caché.
+    /// (cantidades de 1 a 10) y de cada celular, hasta 20 líneas en total. Lo que no existe vuelve como
+    /// <c>no_disponible</c>. Sin caché.
     /// </summary>
     [HttpPost("carrito")]
     [EnableRateLimiting(LimitesDelCatalogoPublico.Consultas)]
     public async Task<ActionResult<CarritoDto>> Carrito(CarritoRequest? request, CancellationToken ct)
     {
-        var resultado = await carrito.HandleAsync(request?.ADominio(), ct);
+        var resultado = await carrito.HandleAsync(request?.ADominio(), request?.Celulares, ct);
         Response.Headers.CacheControl = "no-store";
         return Ok(resultado);
     }

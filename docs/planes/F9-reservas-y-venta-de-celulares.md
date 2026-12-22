@@ -126,3 +126,8 @@ de reservas y ajustes, permisos.
 
 ## Fuera de alcance
 Reserva desde la web, seña online, comprobante imprimible, finanzas (Fase 11 va a leer `ventas_celular` y las señas).
+
+---
+
+Desde el 2026-12-22 el cliente también compra un iPhone desde la tienda, con un pedido (sin seña), y ese equipo se entrega
+o se libera desde el pedido: ver `docs/superpowers/plans/2026-12-22-compra-de-iphones.md`.

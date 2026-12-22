@@ -19,7 +19,8 @@ public sealed record FotoCelularDto(Guid Id, DateTimeOffset CreadoEn)
 /// celulares.ver_costos. Es una vista interna: el catálogo público (S23) tiene su propio DTO. Fase 9: <c>ReservaActiva</c>
 /// (null si no hay), <c>Venta</c> (null si no se vendió) y <c>Reservas</c> (historial corto: las últimas 5, de la más nueva
 /// a la más vieja, incluida la activa). <c>VentaCaida</c>: está oculto porque se canceló o venció su última reserva y
-/// todavía no se volvió a publicar (falso si el local lo ocultó a propósito).
+/// todavía no se volvió a publicar (falso si el local lo ocultó a propósito). <c>ReservadoPorPedido</c>: el pedido de la
+/// tienda que lo tiene reservado (null si no está reservado o si la reserva es con seña).
 /// </summary>
 public sealed record CelularDto(
     Guid Id,
@@ -43,7 +44,8 @@ public sealed record CelularDto(
     ReservaDto? ReservaActiva,
     VentaDto? Venta,
     IReadOnlyList<ReservaDto> Reservas,
-    bool VentaCaida)
+    bool VentaCaida,
+    PedidoDelCelularDto? ReservadoPorPedido)
 {
     /// <param name="costos">Solo para quien tiene celulares.ver_costos; si no, null.</param>
     public static CelularDto Desde(
@@ -53,7 +55,8 @@ public sealed record CelularDto(
         ReservaDto? reservaActiva = null,
         VentaDto? venta = null,
         IReadOnlyList<ReservaDto>? reservas = null,
-        bool ventaCaida = false) =>
+        bool ventaCaida = false,
+        PedidoDelCelularDto? reservadoPorPedido = null) =>
         new(
             c.Id,
             c.Marca,
@@ -76,7 +79,8 @@ public sealed record CelularDto(
             reservaActiva,
             venta,
             reservas ?? [],
-            ventaCaida);
+            ventaCaida,
+            reservadoPorPedido);
 }
 
 public sealed record GastoReacondicionamientoDto(Guid Id, string Concepto, decimal Monto, DateTimeOffset CreadoEn)
@@ -116,7 +120,8 @@ public sealed record CostosCelularDto(
 
 /// <summary>
 /// Arma la ficha completa: los costos (y el costo y la ganancia de la venta) solo si quien consulta tiene el permiso
-/// celulares.ver_costos; la reserva activa, la venta y las últimas reservas (Fase 9) siempre.
+/// celulares.ver_costos; la reserva activa, la venta, las últimas reservas (Fase 9) y el pedido de la tienda que lo
+/// reservó o lo vendió, siempre.
 /// </summary>
 internal static class FichaDeCelular
 {
@@ -147,6 +152,10 @@ internal static class FichaDeCelular
             clienteIds.Add(clienteDeLaVenta);
         }
 
+        // El pedido que lo tiene reservado o el que lo vendió: nunca los dos a la vez.
+        var numerosDePedido = (celular.ReservadoPorPedidoId ?? venta?.PedidoId) is { } pedidoId
+            ? await celulares.ObtenerNumerosDePedidoAsync([pedidoId], ct)
+            : new Dictionary<Guid, string>();
         var clientes = clienteIds.Count == 0
             ? new Dictionary<Guid, ClienteDeCelular>()
             : await celulares.ObtenerClientesAsync(clienteIds, ct);
@@ -159,9 +168,10 @@ internal static class FichaDeCelular
             fotos,
             costos,
             activa is null ? null : reservasDto.First(r => r.Id == activa.Id),
-            venta is null ? null : VentaDto.Desde(venta, clientes, verCostos),
+            venta is null ? null : VentaDto.Desde(venta, clientes, numerosDePedido, verCostos),
             reservasDto,
-            ventaCaida);
+            ventaCaida,
+            PedidoDelCelularDto.Desde(celular.ReservadoPorPedidoId, numerosDePedido));
     }
 }
 

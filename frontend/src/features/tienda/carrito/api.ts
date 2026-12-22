@@ -22,14 +22,31 @@ export type ItemCarritoDto = {
   problema: ProblemaDeItem | null;
 };
 
-export type CarritoDto = {
-  items: ItemCarritoDto[];
-  /** Solo ítems sin problema o con `cantidad_reducida` (ya ajustada). */
-  total: number;
-  hayProblemas: boolean;
+/** Un iPhone del carrito (siempre una unidad). */
+export type CelularDeCarritoDto = {
+  celularId: string;
+  /** Marca, modelo y almacenamiento vienen vacíos si el equipo ya no se puede nombrar (archivado o inexistente). */
+  marca: string;
+  modelo: string;
+  almacenamiento: string;
+  color: string | null;
+  fotoId: string | null;
+  /** 0 con `no_disponible`. */
+  precio: number;
+  /** `no_disponible`: se vendió, se reservó o se sacó de la tienda. */
+  problema: "no_disponible" | null;
 };
 
-export const CARRITO_VACIO: CarritoDto = { items: [], total: 0, hayProblemas: false };
+export type CarritoDto = {
+  items: ItemCarritoDto[];
+  /** Solo ítems sin problema o con `cantidad_reducida` (ya ajustada) e iPhones disponibles. */
+  total: number;
+  /** De los accesorios o de los iPhones. */
+  hayProblemas: boolean;
+  celulares: CelularDeCarritoDto[];
+};
+
+export const CARRITO_VACIO: CarritoDto = { items: [], total: 0, hayProblemas: false, celulares: [] };
 
 export type EstadoPedido = "pendiente" | "preparado" | "entregado" | "cancelado";
 export type Entrega = "retiro" | "envio";
@@ -57,6 +74,17 @@ export type DatosParaTransferirDto = {
 
 export type OpcionesDePago = { transferenciaDisponible: boolean; horasDeReserva: number };
 
+/** Un iPhone del pedido: la copia de sus datos y su precio del momento en que se pidió. */
+export type CelularDePedidoDto = {
+  celularId: string;
+  marca: string;
+  modelo: string;
+  almacenamiento: string;
+  color: string | null;
+  tieneFoto: boolean;
+  precio: number;
+};
+
 export type PedidoResumenDto = {
   id: string;
   numero: string;
@@ -68,6 +96,8 @@ export type PedidoResumenDto = {
   venceEn: string;
   formaDePago: FormaDePago;
   estadoDePago: EstadoDePago;
+  /** Las funciones de este módulo siempre lo completan (`[]` si la API todavía no lo manda). */
+  celulares?: CelularDePedidoDto[];
 };
 
 export type ItemDePedidoDto = {
@@ -111,35 +141,60 @@ export type DatosDelPedido = {
   nota: string | null;
   totalVisto: number;
   formaDePago: FormaDePago;
+  /**
+   * Los iPhones que mostraba la pantalla al confirmar (`[]` si no había). Si no son los del carrito de la cuenta, 409
+   * `carrito_desactualizado`.
+   */
+  celularesVistos: string[];
 };
 
 const MI_CUENTA = "/api/v1/mi-cuenta";
 
+/** La página se puede publicar antes que la API: una respuesta sin `celulares` es una sin iPhones. */
+function conCelulares<C, T extends { celulares?: C[] }>(respuesta: T): T & { celulares: C[] } {
+  return { ...respuesta, celulares: respuesta.celulares ?? [] };
+}
+
 /** Carrito del navegador con precios y problemas actuales. No guarda nada en el servidor. */
-export function consultarCarritoPublico(lineas: LineaCarrito[], signal?: AbortSignal): Promise<CarritoDto> {
-  return apiPostPublico<CarritoDto>(`${RUTA_TIENDA}/carrito`, { items: lineas }, signal);
+export async function consultarCarritoPublico(
+  lineas: LineaCarrito[],
+  celulares: string[],
+  signal?: AbortSignal,
+): Promise<CarritoDto> {
+  return conCelulares(await apiPostPublico<CarritoDto>(`${RUTA_TIENDA}/carrito`, { items: lineas, celulares }, signal));
 }
 
-export function obtenerCarrito(token: string, signal?: AbortSignal): Promise<CarritoDto> {
-  return apiGet<CarritoDto>(`${MI_CUENTA}/carrito`, token, signal);
+export async function obtenerCarrito(token: string, signal?: AbortSignal): Promise<CarritoDto> {
+  return conCelulares(await apiGet<CarritoDto>(`${MI_CUENTA}/carrito`, token, signal));
 }
 
-/** Reemplaza todo el carrito de la cuenta (cantidad 0 = quitar). */
-export function reemplazarCarrito(token: string, lineas: LineaCarrito[]): Promise<CarritoDto> {
-  return apiPut<CarritoDto>(`${MI_CUENTA}/carrito`, token, { items: lineas });
+/**
+ * Reemplaza todo el carrito de la cuenta (cantidad 0 = quitar). `celulares`: `[]` los quita todos; `undefined` no toca
+ * los que estén guardados.
+ */
+export async function reemplazarCarrito(
+  token: string,
+  lineas: LineaCarrito[],
+  celulares: string[] | undefined,
+): Promise<CarritoDto> {
+  return conCelulares(await apiPut<CarritoDto>(`${MI_CUENTA}/carrito`, token, { items: lineas, celulares }));
 }
 
-/** Suma las líneas a lo que ya hay en la cuenta, con los topes. También sirve para "Agregar al carrito". */
-export function fusionarCarrito(token: string, lineas: LineaCarrito[]): Promise<CarritoDto> {
-  return apiPost<CarritoDto>(`${MI_CUENTA}/carrito/fusionar`, token, { items: lineas });
+/**
+ * Suma las líneas a lo que ya hay en la cuenta, con los topes, y une los iPhones. También sirve para "Agregar al carrito".
+ */
+export async function fusionarCarrito(token: string, lineas: LineaCarrito[], celulares: string[]): Promise<CarritoDto> {
+  return conCelulares(await apiPost<CarritoDto>(`${MI_CUENTA}/carrito/fusionar`, token, { items: lineas, celulares }));
 }
 
-export function listarMisPedidos(token: string, page: number, signal?: AbortSignal): Promise<PaginaDePedidos> {
-  return apiGet<PaginaDePedidos>(`${MI_CUENTA}/pedidos?${new URLSearchParams({ page: String(page) })}`, token, signal);
+export async function listarMisPedidos(token: string, page: number, signal?: AbortSignal): Promise<PaginaDePedidos> {
+  const consulta = new URLSearchParams({ page: String(page) });
+  const pagina = await apiGet<PaginaDePedidos>(`${MI_CUENTA}/pedidos?${consulta}`, token, signal);
+  return { ...pagina, items: pagina.items.map((pedido) => conCelulares(pedido)) };
 }
 
-export function obtenerMiPedido(token: string, id: string, signal?: AbortSignal): Promise<PedidoDto> {
-  return apiGet<PedidoDto>(`${MI_CUENTA}/pedidos/${encodeURIComponent(id)}`, token, signal);
+export async function obtenerMiPedido(token: string, id: string, signal?: AbortSignal): Promise<PedidoDto> {
+  return conCelulares(await apiGet<PedidoDto>(`${MI_CUENTA}/pedidos/${encodeURIComponent(id)}`, token, signal));
 }
 
 /** Cómo se puede pagar un pedido y cuántas horas se reserva el stock. */
@@ -147,22 +202,24 @@ export function obtenerOpcionesDePago(token: string, signal?: AbortSignal): Prom
   return apiGet<OpcionesDePago>(`${MI_CUENTA}/opciones-de-pago`, token, signal);
 }
 
-export function crearPedido(token: string, datos: DatosDelPedido): Promise<PedidoDto> {
-  return apiPost<PedidoDto>(`${MI_CUENTA}/pedidos`, token, datos);
+export async function crearPedido(token: string, datos: DatosDelPedido): Promise<PedidoDto> {
+  return conCelulares(await apiPost<PedidoDto>(`${MI_CUENTA}/pedidos`, token, datos));
 }
 
-export function cancelarMiPedido(token: string, id: string, motivo: string | null): Promise<PedidoDto> {
-  return apiPost<PedidoDto>(`${MI_CUENTA}/pedidos/${encodeURIComponent(id)}/cancelar`, token, motivo ? { motivo } : {});
+export async function cancelarMiPedido(token: string, id: string, motivo: string | null): Promise<PedidoDto> {
+  const ruta = `${MI_CUENTA}/pedidos/${encodeURIComponent(id)}/cancelar`;
+  return conCelulares(await apiPost<PedidoDto>(ruta, token, motivo ? { motivo } : {}));
 }
 
 /**
  * Sube el comprobante de la transferencia y el pago queda informado. 400 `comprobante_invalido` / `comprobante_muy_grande`;
  * 409 `transferencia_no_disponible`, `pedido_vencido`, `demasiados_comprobantes` o `pago_no_admite_comprobante`.
  */
-export function subirComprobante(token: string, pedidoId: string, archivo: File): Promise<PedidoDto> {
+export async function subirComprobante(token: string, pedidoId: string, archivo: File): Promise<PedidoDto> {
   const form = new FormData();
   form.append("archivo", archivo);
-  return apiPostForm<PedidoDto>(`${MI_CUENTA}/pedidos/${encodeURIComponent(pedidoId)}/comprobante`, token, form);
+  const ruta = `${MI_CUENTA}/pedidos/${encodeURIComponent(pedidoId)}/comprobante`;
+  return conCelulares(await apiPostForm<PedidoDto>(ruta, token, form));
 }
 
 export function obtenerComprobante(
@@ -173,6 +230,20 @@ export function obtenerComprobante(
 ): Promise<Blob> {
   return apiGetBlob(
     `${MI_CUENTA}/pedidos/${encodeURIComponent(pedidoId)}/comprobantes/${encodeURIComponent(comprobanteId)}`,
+    token,
+    signal,
+  );
+}
+
+/** Foto de un iPhone de un pedido propio (también si ya se vendió o se ocultó). 404 `foto_inexistente`. */
+export function obtenerFotoDeMiCelular(
+  token: string,
+  pedidoId: string,
+  celularId: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  return apiGetBlob(
+    `${MI_CUENTA}/pedidos/${encodeURIComponent(pedidoId)}/celulares/${encodeURIComponent(celularId)}/foto`,
     token,
     signal,
   );

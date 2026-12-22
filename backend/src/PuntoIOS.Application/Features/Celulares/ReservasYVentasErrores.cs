@@ -26,6 +26,7 @@ public static class ReservasYVentasErrores
     public const string NotaInvalida = "nota_invalida";
     public const string UsarReserva = "usar_reserva";
     public const string UsarVenta = "usar_venta";
+    public const string ReservadoPorPedido = "reservado_por_pedido";
     public const string PorcentajeSenaInvalido = "porcentaje_sena_invalido";
     public const string HorasDeReservaInvalidas = "horas_de_reserva_invalidas";
     public const string EstadoInvalido = "estado_invalido";
@@ -36,6 +37,14 @@ public static class ReservasYVentasErrores
             TipoError.Conflicto,
             CelularNoDisponible,
             $"El celular está \"{CelularValidacion.NombreDeEstado(estado)}\": no se puede reservar ni vender.");
+
+    /// <summary>Lo reservó un pedido de la tienda: a mano no se toca. Lleva <c>pedidoId</c> y <c>pedidoNumero</c>.</summary>
+    internal static Error DeUnPedido(PedidoDelCelularDto pedido) =>
+        new(
+            TipoError.Conflicto,
+            ReservadoPorPedido,
+            $"Está reservado por el pedido {pedido.Numero}: entregalo o cancelalo desde ese pedido.",
+            new Dictionary<string, object?> { ["pedidoId"] = pedido.Id, ["pedidoNumero"] = pedido.Numero });
 
     internal static Error Precio() =>
         new(TipoError.Conflicto, SinPrecio, "Cargá el precio de venta del celular antes de reservarlo o venderlo.");

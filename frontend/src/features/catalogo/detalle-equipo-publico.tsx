@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/client";
+import { AvisoDeAgregado, BotonAgregarEquipo, ErrorEnLaBarra, useAgregarEquipo } from "./agregar-equipo";
 import { obtenerEquipo, type EquipoPublico } from "./api";
 import { BotonWhatsApp } from "./boton-whatsapp";
 import { detalleCorto, esDeApple, formatearPrecio, linkDeWhatsApp, nombreCompleto, nombreDelEquipo } from "./equipo";
@@ -17,7 +18,7 @@ type Estado =
   | { tipo: "error" }
   | { tipo: "listo"; equipo: EquipoPublico };
 
-/** Ficha pública de un equipo, para compartir: fotos, especificaciones, batería, detalles, precio y contacto. */
+/** Ficha pública de un equipo, para compartir: fotos, especificaciones, batería, detalles, precio, compra y contacto. */
 export function DetalleEquipoPublico({ id }: { id: string }) {
   const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
   const [intento, setIntento] = useState(0);
@@ -84,6 +85,8 @@ function FichaPublica({ equipo }: { equipo: EquipoPublico }) {
   // Plan canje: un iPhone a la venta se puede pagar en parte con el iPhone usado del cliente.
   const ofreceCanje = !reservado && esDeApple(equipo.marca);
   const precio = equipo.precioVenta === null ? "Consultá el precio" : formatearPrecio(equipo.precioVenta);
+  const compra = useAgregarEquipo(equipo);
+  const etiquetaWhatsApp = `Consultar por WhatsApp por ${completo}`;
 
   return (
     <article className="cat-detalle" data-estado={equipo.estado}>
@@ -100,15 +103,11 @@ function FichaPublica({ equipo }: { equipo: EquipoPublico }) {
         {reservado ? (
           <p className="cat-nota-reservado">Este equipo está reservado. Consultá por otros equipos del catálogo.</p>
         ) : (
-          (whatsapp || ofreceCanje) && (
-            <div className="cat-detalle-cta">
+          (compra.visible || whatsapp || ofreceCanje) && (
+            <div className={compra.visible ? "cat-detalle-cta tie-cta" : "cat-detalle-cta"}>
+              <BotonAgregarEquipo equipo={equipo} estado={compra} grande />
               {whatsapp && (
-                <BotonWhatsApp
-                  href={whatsapp}
-                  texto="Consultar por WhatsApp"
-                  etiqueta={`Consultar por WhatsApp por ${completo}`}
-                  grande
-                />
+                <BotonWhatsApp href={whatsapp} texto="Consultar por WhatsApp" etiqueta={etiquetaWhatsApp} grande />
               )}
               {ofreceCanje && (
                 <Link href={`/plan-canje?equipo=${encodeURIComponent(equipo.id)}`} className="btn btn-quiet cj-ficha-canje">
@@ -118,6 +117,7 @@ function FichaPublica({ equipo }: { equipo: EquipoPublico }) {
             </div>
           )
         )}
+        <AvisoDeAgregado estado={compra} enFicha />
 
         <section className="cat-seccion" aria-labelledby="cat-titulo-specs">
           <h2 id="cat-titulo-specs" className="cat-grupo-titulo">
@@ -160,10 +160,22 @@ function FichaPublica({ equipo }: { equipo: EquipoPublico }) {
         )}
       </div>
 
-      {whatsapp && (
+      {(compra.visible || whatsapp) && (
         <div className="cat-barra-movil">
+          {compra.visible && <ErrorEnLaBarra estado={compra} />}
           <p className="cat-barra-precio">{precio}</p>
-          <BotonWhatsApp href={whatsapp} texto="Consultar por WhatsApp" etiqueta={`Consultar por WhatsApp por ${completo}`} />
+          {compra.visible ? (
+            <div className="tie-barra-acciones">
+              <BotonAgregarEquipo equipo={equipo} estado={compra} />
+              {whatsapp && (
+                <span className="tie-barra-whatsapp">
+                  <BotonWhatsApp href={whatsapp} texto="" etiqueta={etiquetaWhatsApp} />
+                </span>
+              )}
+            </div>
+          ) : (
+            whatsapp && <BotonWhatsApp href={whatsapp} texto="Consultar por WhatsApp" etiqueta={etiquetaWhatsApp} />
+          )}
         </div>
       )}
     </article>

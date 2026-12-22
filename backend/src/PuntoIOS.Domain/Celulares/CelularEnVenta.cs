@@ -88,11 +88,32 @@ public sealed class CelularEnVenta
     /// <summary>Código de <see cref="EstadosDeCelular"/>. Toda ficha nace en borrador.</summary>
     public string Estado { get; private set; } = EstadosDeCelular.Borrador;
 
+    /// <summary>
+    /// El pedido de la tienda que lo tiene reservado, o null si no está reservado o lo está por una reserva con seña
+    /// (<see cref="ReservaDeCelular"/>). Uno solo por celular.
+    /// </summary>
+    public Guid? ReservadoPorPedidoId { get; private set; }
+
     public Guid? CreadoPorUsuarioId { get; private set; }
 
     public DateTimeOffset CreadoEn { get; private set; }
 
     public string ImeiEnmascarado => Dispositivo.Enmascarar(Imei);
+
+    /// <summary>
+    /// "iPhone 13 128 GB Azul". La marca se omite si es Apple o si el modelo ya empieza con ella; si no, va adelante
+    /// ("Samsung Galaxy S23 256 GB"). Misma regla que <c>nombreCompleto</c> del frontend.
+    /// </summary>
+    public string NombreComercial
+    {
+        get
+        {
+            var omitirMarca = Marca.Equals("Apple", StringComparison.OrdinalIgnoreCase)
+                || Modelo.StartsWith(Marca, StringComparison.OrdinalIgnoreCase);
+            var nombre = omitirMarca ? Modelo : $"{Marca} {Modelo}";
+            return Color is null ? $"{nombre} {Almacenamiento}" : $"{nombre} {Almacenamiento} {Color}";
+        }
+    }
 
     public bool EsEditable => EstadosDeCelular.EsEditable(Estado);
 
@@ -269,8 +290,8 @@ public sealed class CelularEnVenta
     }
 
     /// <summary>
-    /// Transición del sistema (Fase 9): disponible con precio → reservado. Solo la usa <see cref="ReservaDeCelular"/> al
-    /// reservar; a mano no se puede (<see cref="MaquinaDeEstadosDeCelular"/>).
+    /// Transición del sistema (Fase 9): disponible con precio → reservado. La usan <see cref="ReservaDeCelular"/> al
+    /// reservar con seña y <see cref="ReservarParaPedido"/>; a mano no se puede (<see cref="MaquinaDeEstadosDeCelular"/>).
     /// </summary>
     internal void MarcarReservado()
     {
@@ -296,6 +317,34 @@ public sealed class CelularEnVenta
         Estado = EstadosDeCelular.Oculto;
     }
 
+    /// <summary>
+    /// Un pedido de la tienda lo reserva a su nombre, sin seña: disponible con precio → reservado. Lanza
+    /// <see cref="InvalidOperationException"/> si no está disponible o no tiene precio.
+    /// </summary>
+    public void ReservarParaPedido(Guid pedidoId)
+    {
+        MarcarReservado();
+        ReservadoPorPedidoId = pedidoId;
+    }
+
+    /// <summary>
+    /// Se cayó el pedido: si el celular está reservado por ese pedido, vuelve a disponible
+    /// (<paramref name="volverALaTienda"/>) o queda oculto para volver a publicarlo, y devuelve <c>true</c>. En cualquier
+    /// otro caso (lo reservó otro pedido, tiene una reserva con seña, ya se liberó o se vendió) no toca nada y devuelve
+    /// <c>false</c>.
+    /// </summary>
+    public bool LiberarDePedido(Guid pedidoId, bool volverALaTienda)
+    {
+        if (Estado != EstadosDeCelular.Reservado || ReservadoPorPedidoId != pedidoId)
+        {
+            return false;
+        }
+
+        Estado = volverALaTienda ? EstadosDeCelular.Disponible : EstadosDeCelular.Oculto;
+        ReservadoPorPedidoId = null;
+        return true;
+    }
+
     /// <summary>Transición del sistema (Fase 9): disponible o reservado → vendido. Solo la usa <see cref="VentaDeCelular"/>.</summary>
     internal void MarcarVendido()
     {
@@ -305,6 +354,7 @@ public sealed class CelularEnVenta
         }
 
         Estado = EstadosDeCelular.Vendido;
+        ReservadoPorPedidoId = null;
     }
 
     /// <summary>Se puede agregar una foto más: la ficha es editable y no llegó al máximo.</summary>

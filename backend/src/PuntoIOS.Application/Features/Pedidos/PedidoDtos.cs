@@ -35,10 +35,29 @@ public sealed record ItemDeCarritoDto(
     string? Problema);
 
 /// <summary>
-/// Carrito con precios y problemas actuales. <c>Total</c>: solo los ítems sin problema o con la cantidad reducida (ya
-/// ajustada).
+/// Un celular del carrito (una unidad). <c>Problema</c>: null o <c>no_disponible</c> (reservado, vendido, oculto o sin
+/// precio), con precio 0 y sin sumar al total. <c>FotoId</c>: la portada, solo si la foto pública se puede ver. Un borrador,
+/// uno archivado o uno inexistente vuelven con los textos vacíos. Nunca lleva IMEI, costo, gastos ni ganancia.
 /// </summary>
-public sealed record CarritoDto(IReadOnlyList<ItemDeCarritoDto> Items, decimal Total, bool HayProblemas);
+public sealed record CelularDeCarritoDto(
+    Guid CelularId,
+    string Marca,
+    string Modelo,
+    string Almacenamiento,
+    string? Color,
+    Guid? FotoId,
+    decimal Precio,
+    string? Problema);
+
+/// <summary>
+/// Carrito con precios y problemas actuales, de accesorios (<c>Items</c>) y celulares. <c>Total</c>: solo lo que no tiene
+/// problema o quedó con la cantidad reducida (ya ajustada).
+/// </summary>
+public sealed record CarritoDto(
+    IReadOnlyList<ItemDeCarritoDto> Items,
+    decimal Total,
+    bool HayProblemas,
+    IReadOnlyList<CelularDeCarritoDto> Celulares);
 
 /// <summary>Ítem del pedido: la copia de nombres y precio del momento en que se pidió.</summary>
 public sealed record ItemDePedidoDto(
@@ -54,6 +73,23 @@ public sealed record ItemDePedidoDto(
         new(i.VarianteId, i.ProductoId, i.ProductoNombre, i.VarianteNombre, i.PrecioUnitario, i.Cantidad, i.Subtotal);
 }
 
+/// <summary>
+/// Celular del pedido (una unidad): la copia del equipo y del precio del momento en que se pidió. <c>TieneFoto</c>: la foto
+/// se pide por el pedido, así se ve aunque el equipo ya no esté en la tienda. Nunca lleva IMEI, costo, gastos ni ganancia.
+/// </summary>
+public sealed record CelularDePedidoDto(
+    Guid CelularId,
+    string Marca,
+    string Modelo,
+    string Almacenamiento,
+    string? Color,
+    bool TieneFoto,
+    decimal Precio)
+{
+    public static CelularDePedidoDto Desde(CelularDePedido c) =>
+        new(c.CelularId, c.Marca, c.Modelo, c.Almacenamiento, c.Color, c.FotoId is not null, c.Precio);
+}
+
 /// <summary>Fila de "Mis compras" (el más nuevo primero).</summary>
 public sealed record PedidoResumenDto(
     Guid Id,
@@ -65,7 +101,8 @@ public sealed record PedidoResumenDto(
     DateTimeOffset CreadoEn,
     DateTimeOffset VenceEn,
     string FormaDePago,
-    string EstadoDePago)
+    string EstadoDePago,
+    IReadOnlyList<CelularDePedidoDto> Celulares)
 {
     public static PedidoResumenDto Desde(PedidoDeTienda p) =>
         new(
@@ -78,7 +115,8 @@ public sealed record PedidoResumenDto(
             p.CreadoEn,
             p.VenceEn,
             p.FormaDePago,
-            p.EstadoDePago);
+            p.EstadoDePago,
+            p.Celulares.Select(CelularDePedidoDto.Desde).ToList());
 }
 
 /// <summary>Un comprobante del pedido, sin su ruta en el almacén ni quién lo revisó.</summary>
@@ -98,7 +136,7 @@ public sealed record ComprobanteDto(
 public sealed record ArchivoDeComprobante(Stream Contenido, string TipoContenido);
 
 /// <summary>
-/// Pedido completo para su dueño: el resumen más dirección, nota, ítems, fechas, la cancelación y el pago.
+/// Pedido completo para su dueño: el resumen más dirección, nota, ítems, celulares, fechas, la cancelación y el pago.
 /// <c>DatosParaTransferir</c>: solo si el local los tiene cargados y el pedido todavía admite un comprobante.
 /// </summary>
 public sealed record PedidoDto(
@@ -124,7 +162,8 @@ public sealed record PedidoDto(
     DateTimeOffset? PagadoEn,
     DateTimeOffset? DevueltoEn,
     IReadOnlyList<ComprobanteDto> Comprobantes,
-    DatosParaTransferirDto? DatosParaTransferir)
+    DatosParaTransferirDto? DatosParaTransferir,
+    IReadOnlyList<CelularDePedidoDto> Celulares)
 {
     public static PedidoDto Desde(PedidoDeTienda p, DatosParaTransferir? delLocal, DateTimeOffset ahora) =>
         new(
@@ -150,7 +189,8 @@ public sealed record PedidoDto(
             p.PagadoEn,
             p.DevueltoEn,
             p.Comprobantes.Select(ComprobanteDto.Desde).ToList(),
-            delLocal is not null && p.AdmiteComprobante(ahora) ? DatosParaTransferirDto.Desde(delLocal) : null);
+            delLocal is not null && p.AdmiteComprobante(ahora) ? DatosParaTransferirDto.Desde(delLocal) : null,
+            p.Celulares.Select(CelularDePedidoDto.Desde).ToList());
 }
 
 /// <summary>Datos bancarios del local para cobrar por transferencia (todo null si no están cargados).</summary>
@@ -178,7 +218,8 @@ public sealed record PedidoPanelResumenDto(
     DateTimeOffset VenceEn,
     ClienteDelPedidoResumenDto Cliente,
     string FormaDePago,
-    string EstadoDePago)
+    string EstadoDePago,
+    IReadOnlyList<CelularDePedidoDto> Celulares)
 {
     public static PedidoPanelResumenDto Desde(PedidoDeTienda p) =>
         new(
@@ -192,7 +233,8 @@ public sealed record PedidoPanelResumenDto(
             p.VenceEn,
             new ClienteDelPedidoResumenDto(p.NombreCliente, p.TelefonoCliente),
             p.FormaDePago,
-            p.EstadoDePago);
+            p.EstadoDePago,
+            p.Celulares.Select(CelularDePedidoDto.Desde).ToList());
 }
 
 /// <summary>
@@ -232,7 +274,8 @@ public sealed record PedidoPanelDto(
     string? MedioDePago,
     DateTimeOffset? PagadoEn,
     DateTimeOffset? DevueltoEn,
-    IReadOnlyList<ComprobanteDto> Comprobantes)
+    IReadOnlyList<ComprobanteDto> Comprobantes,
+    IReadOnlyList<CelularDePedidoDto> Celulares)
 {
     public static PedidoPanelDto Desde(PedidoDeTienda p, CuentaCliente? cuenta) =>
         new(
@@ -265,5 +308,6 @@ public sealed record PedidoPanelDto(
             p.MedioDePago,
             p.PagadoEn,
             p.DevueltoEn,
-            p.Comprobantes.Select(ComprobanteDto.Desde).ToList());
+            p.Comprobantes.Select(ComprobanteDto.Desde).ToList(),
+            p.Celulares.Select(CelularDePedidoDto.Desde).ToList());
 }

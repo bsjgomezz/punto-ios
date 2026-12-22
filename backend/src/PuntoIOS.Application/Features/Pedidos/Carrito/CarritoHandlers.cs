@@ -2,6 +2,7 @@ using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.MiCuenta;
 using PuntoIOS.Application.Features.Pedidos.Puertos;
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Pedidos;
 
 namespace PuntoIOS.Application.Features.Pedidos.Carrito;
@@ -45,13 +46,21 @@ internal static class ArmadorDeCarrito
         return orden.Take(ItemDeCarrito.MaximoItems).Select(id => new LineaDeCarrito(id, cantidades[id])).ToList();
     }
 
+    /// <summary>Descarta los ids de celulares vacíos y los repetidos, y se queda con los primeros 20.</summary>
+    public static List<Guid> NormalizarCelulares(IReadOnlyList<Guid>? celulares) =>
+        (celulares ?? []).Where(id => id != Guid.Empty).Distinct().Take(ItemDeCarrito.MaximoItems).ToList();
+
     /// <summary><c>min(Disponible, 10)</c> si la variante se vende; 0 si no existe, no se vende o no queda nada.</summary>
     public static int CantidadMaxima(VarianteEnVenta? variante) =>
         variante is { SeVende: true }
             ? Math.Clamp(variante.Variante.Disponible, 0, ItemDeCarrito.CantidadMaxima)
             : 0;
 
-    public static CarritoDto Armar(IEnumerable<LineaDeCarrito> lineas, IReadOnlyDictionary<Guid, VarianteEnVenta> variantes)
+    public static CarritoDto Armar(
+        IEnumerable<LineaDeCarrito> lineas,
+        IReadOnlyDictionary<Guid, VarianteEnVenta> variantes,
+        IEnumerable<Guid> celularIds,
+        IReadOnlyDictionary<Guid, CelularEnTienda> celulares)
     {
         var items = new List<ItemDeCarritoDto>();
         foreach (var linea in lineas)
@@ -99,8 +108,41 @@ internal static class ArmadorDeCarrito
                 cantidad < linea.Cantidad ? ProblemasDeCarrito.CantidadReducida : null));
         }
 
-        return new CarritoDto(items, items.Sum(i => i.Subtotal), items.Any(i => i.Problema is not null));
+        var iphones = celularIds.Select(id => ArmarCelular(id, celulares.GetValueOrDefault(id))).ToList();
+        return new CarritoDto(
+            items,
+            items.Sum(i => i.Subtotal) + iphones.Sum(c => c.Precio),
+            items.Any(i => i.Problema is not null) || iphones.Any(c => c.Problema is not null),
+            iphones);
     }
+
+    /// <summary>
+    /// El celular con su precio si se vende. Si no, <c>no_disponible</c> con precio 0: con sus datos si estuvo en la tienda,
+    /// o en blanco si es un borrador, está archivado o no existe.
+    /// </summary>
+    private static CelularDeCarritoDto ArmarCelular(Guid celularId, CelularEnTienda? enTienda)
+    {
+        if (enTienda is not { SePuedeNombrar: true })
+        {
+            return new CelularDeCarritoDto(
+                celularId, string.Empty, string.Empty, string.Empty, null, null, 0m, ProblemasDeCarrito.NoDisponible);
+        }
+
+        var celular = enTienda.Celular;
+        return new CelularDeCarritoDto(
+            celular.Id,
+            celular.Marca,
+            celular.Modelo,
+            celular.Almacenamiento,
+            celular.Color,
+            EstadosDeCelular.EsVisibleEnCatalogo(celular.Estado) ? enTienda.PortadaFotoId : null,
+            enTienda.SeVende ? celular.PrecioVenta!.Value : 0m,
+            enTienda.SeVende ? null : ProblemasDeCarrito.NoDisponible);
+    }
+
+    /// <summary>El celular estuvo en la tienda: solo esos se agregan al carrito.</summary>
+    public static bool SePuedeNombrar(IReadOnlyDictionary<Guid, CelularEnTienda> celulares, Guid celularId) =>
+        celulares.TryGetValue(celularId, out var enTienda) && enTienda.SePuedeNombrar;
 
     /// <summary>La variante existe y su producto es de la tienda (no un repuesto): solo esas se guardan en el carrito.</summary>
     public static bool EsDeTienda(IReadOnlyDictionary<Guid, VarianteEnVenta> variantes, Guid varianteId) =>
@@ -112,15 +154,19 @@ internal static class ArmadorDeCarrito
 
 /// <summary>
 /// Carrito del navegador (sin sesión, <c>POST /publico/accesorios/carrito</c>): no guarda nada, solo devuelve los precios
-/// y los problemas actuales. Las variantes que no existen vuelven como <c>no_disponible</c> (para poder quitarlas).
+/// y los problemas actuales. Las variantes y los celulares que no existen vuelven como <c>no_disponible</c> (para poder
+/// quitarlos). Hasta 20 líneas en total, primero las variantes.
 /// </summary>
 public sealed class ConsultarCarritoPublicoHandler(IPedidoRepositorio pedidos)
 {
-    public async Task<CarritoDto> HandleAsync(IReadOnlyList<ItemDeCarritoPedido>? items, CancellationToken ct)
+    public async Task<CarritoDto> HandleAsync(
+        IReadOnlyList<ItemDeCarritoPedido>? items, IReadOnlyList<Guid>? celulares, CancellationToken ct)
     {
         var lineas = ArmadorDeCarrito.Normalizar(items);
+        var celularIds = ArmadorDeCarrito.NormalizarCelulares(celulares).Take(ItemDeCarrito.MaximoItems - lineas.Count).ToList();
         var variantes = await pedidos.ObtenerVariantesAsync(lineas.Select(l => l.VarianteId), ct);
-        return ArmadorDeCarrito.Armar(lineas, variantes);
+        var enTienda = await pedidos.ObtenerCelularesAsync(celularIds, ct);
+        return ArmadorDeCarrito.Armar(lineas, variantes, celularIds, enTienda);
     }
 }
 
@@ -137,18 +183,25 @@ public sealed class ObtenerCarritoHandler(ICuentaClienteRepositorio cuentas, IPe
 
         var items = await pedidos.ListarCarritoAsync(cuenta.Id, ct);
         var variantes = await pedidos.ObtenerVariantesAsync(items.Select(i => i.VarianteId), ct);
-        return Resultado<CarritoDto>.Ok(ArmadorDeCarrito.Armar(ArmadorDeCarrito.Lineas(items), variantes));
+        var celularIds = (await pedidos.ListarCelularesDelCarritoAsync(cuenta.Id, ct)).Select(c => c.CelularId).ToList();
+        var celulares = await pedidos.ObtenerCelularesAsync(celularIds, ct);
+        return Resultado<CarritoDto>.Ok(
+            ArmadorDeCarrito.Armar(ArmadorDeCarrito.Lineas(items), variantes, celularIds, celulares));
     }
 }
 
 /// <summary>
 /// Reemplaza todo el carrito de la cuenta (<c>PUT /mi-cuenta/carrito</c>; cantidad 0 = quitar). Ignora las variantes que
-/// no existen y las de repuestos, y recorta las cantidades a 1–10 y a 20 ítems, sin fallar. Corre con la cuenta bloqueada.
+/// no existen y las de repuestos, y recorta las cantidades a 1–10 y a 20 líneas, sin fallar. Corre con la cuenta bloqueada.
+/// <para>
+/// Celulares: null = no los toca (una página de antes no los conoce) y las variantes se reparten el lugar que dejan,
+/// primero las que ya estaban; vacío = los quita. Solo se agregan los que se pueden nombrar, después de las variantes.
+/// </para>
 /// </summary>
 public sealed class ReemplazarCarritoHandler(ICuentaClienteRepositorio cuentas, IPedidoRepositorio pedidos, TimeProvider reloj)
 {
     public async Task<Resultado<CarritoDto>> HandleAsync(
-        string uid, IReadOnlyList<ItemDeCarritoPedido>? items, CancellationToken ct)
+        string uid, IReadOnlyList<ItemDeCarritoPedido>? items, IReadOnlyList<Guid>? celulares, CancellationToken ct)
     {
         var cuenta = await cuentas.ObtenerPorFirebaseUidAsync(uid, ct);
         if (cuenta is null)
@@ -158,12 +211,21 @@ public sealed class ReemplazarCarritoHandler(ICuentaClienteRepositorio cuentas, 
 
         var cuentaId = cuenta.Id;
         var deseadas = ArmadorDeCarrito.Normalizar(items);
+        var celularesDeseados = ArmadorDeCarrito.NormalizarCelulares(celulares);
         return Resultado<CarritoDto>.Ok(await pedidos.EjecutarEnTransaccionAsync(async token =>
         {
             await pedidos.BloquearCuentaAsync(cuentaId, token);
             var variantes = await pedidos.ObtenerVariantesAsync(deseadas.Select(l => l.VarianteId), token);
-            var validas = deseadas.Where(l => ArmadorDeCarrito.EsDeTienda(variantes, l.VarianteId)).ToDictionary(l => l.VarianteId, l => l.Cantidad);
             var actuales = await pedidos.ListarCarritoAsync(cuentaId, token);
+            var celularesActuales = await pedidos.ListarCelularesDelCarritoAsync(cuentaId, token);
+
+            var yaEstaban = actuales.Select(i => i.VarianteId).ToHashSet();
+            var lugar = ItemDeCarrito.MaximoItems - (celulares is null ? celularesActuales.Count : 0);
+            var validas = deseadas
+                .Where(l => ArmadorDeCarrito.EsDeTienda(variantes, l.VarianteId))
+                .OrderBy(l => yaEstaban.Contains(l.VarianteId) ? 0 : 1)
+                .Take(lugar)
+                .ToDictionary(l => l.VarianteId, l => l.Cantidad);
 
             var final = new List<LineaDeCarrito>();
             foreach (var item in actuales)
@@ -187,21 +249,65 @@ public sealed class ReemplazarCarritoHandler(ICuentaClienteRepositorio cuentas, 
                 final.Add(linea);
             }
 
+            var enTienda = await pedidos.ObtenerCelularesAsync(
+                celularesActuales.Select(c => c.CelularId).Concat(celularesDeseados), token);
+            var celularIds = celulares is null
+                ? celularesActuales.Select(c => c.CelularId).ToList()
+                : ReemplazarCelulares(
+                    cuentaId, celularesActuales, celularesDeseados, enTienda, ItemDeCarrito.MaximoItems - final.Count, ahora);
+
             await pedidos.GuardarCambiosAsync(token);
-            return ArmadorDeCarrito.Armar(final, variantes);
+            return ArmadorDeCarrito.Armar(final, variantes, celularIds, enTienda);
         }, ct));
+    }
+
+    /// <summary>Deja los pedidos que entran en <paramref name="lugar"/>: primero los que ya estaban y después los nuevos.</summary>
+    private List<Guid> ReemplazarCelulares(
+        Guid cuentaId,
+        IReadOnlyList<CelularDeCarrito> actuales,
+        List<Guid> deseados,
+        IReadOnlyDictionary<Guid, CelularEnTienda> enTienda,
+        int lugar,
+        DateTimeOffset ahora)
+    {
+        var final = new List<Guid>();
+        foreach (var celular in actuales)
+        {
+            if (final.Count < lugar && deseados.Contains(celular.CelularId))
+            {
+                final.Add(celular.CelularId);
+            }
+            else
+            {
+                pedidos.QuitarDelCarrito(celular);
+            }
+        }
+
+        var yaEstaban = actuales.Select(c => c.CelularId).ToHashSet();
+        var nuevos = deseados
+            .Where(id => !yaEstaban.Contains(id) && ArmadorDeCarrito.SePuedeNombrar(enTienda, id))
+            .Take(lugar - final.Count)
+            .ToList();
+        foreach (var id in nuevos)
+        {
+            pedidos.AgregarAlCarrito(CelularDeCarrito.Crear(cuentaId, id, ahora.AddTicks(10 * final.Count)));
+            final.Add(id);
+        }
+
+        return final;
     }
 }
 
 /// <summary>
 /// Suma el carrito del navegador al de la cuenta (<c>POST /mi-cuenta/carrito/fusionar</c>, al iniciar sesión): las
 /// cantidades de una misma variante se suman con el tope de 10 y las variantes nuevas se agregan al final mientras no pase
-/// de 20. Ignora las variantes que no existen y las de repuestos. Corre con la cuenta bloqueada.
+/// de 20 líneas. Ignora las variantes que no existen y las de repuestos. Los celulares se unen: los guardados quedan y los
+/// nuevos que se pueden nombrar entran después de las variantes, si hay lugar. Corre con la cuenta bloqueada.
 /// </summary>
 public sealed class FusionarCarritoHandler(ICuentaClienteRepositorio cuentas, IPedidoRepositorio pedidos, TimeProvider reloj)
 {
     public async Task<Resultado<CarritoDto>> HandleAsync(
-        string uid, IReadOnlyList<ItemDeCarritoPedido>? items, CancellationToken ct)
+        string uid, IReadOnlyList<ItemDeCarritoPedido>? items, IReadOnlyList<Guid>? celulares, CancellationToken ct)
     {
         var cuenta = await cuentas.ObtenerPorFirebaseUidAsync(uid, ct);
         if (cuenta is null)
@@ -211,6 +317,7 @@ public sealed class FusionarCarritoHandler(ICuentaClienteRepositorio cuentas, IP
 
         var cuentaId = cuenta.Id;
         var entrantes = ArmadorDeCarrito.Normalizar(items);
+        var celularesEntrantes = ArmadorDeCarrito.NormalizarCelulares(celulares);
         return Resultado<CarritoDto>.Ok(await pedidos.EjecutarEnTransaccionAsync(async token =>
         {
             await pedidos.BloquearCuentaAsync(cuentaId, token);
@@ -218,8 +325,11 @@ public sealed class FusionarCarritoHandler(ICuentaClienteRepositorio cuentas, IP
             var variantes = await pedidos.ObtenerVariantesAsync(
                 actuales.Select(i => i.VarianteId).Concat(entrantes.Select(l => l.VarianteId)), token);
 
+            var celularIds = (await pedidos.ListarCelularesDelCarritoAsync(cuentaId, token)).Select(c => c.CelularId).ToList();
+            var enTienda = await pedidos.ObtenerCelularesAsync(celularIds.Concat(celularesEntrantes), token);
+
             var porVariante = actuales.ToDictionary(i => i.VarianteId);
-            var cantidadDeItems = actuales.Count;
+            var cantidadDeLineas = actuales.Count + celularIds.Count;
             var ahora = reloj.GetUtcNow();
             var nuevos = new List<LineaDeCarrito>();
             foreach (var linea in entrantes.Where(l => ArmadorDeCarrito.EsDeTienda(variantes, l.VarianteId)))
@@ -228,16 +338,26 @@ public sealed class FusionarCarritoHandler(ICuentaClienteRepositorio cuentas, IP
                 {
                     existente.CambiarCantidad(ItemDeCarrito.Recortar(existente.Cantidad + linea.Cantidad));
                 }
-                else if (cantidadDeItems < ItemDeCarrito.MaximoItems)
+                else if (cantidadDeLineas < ItemDeCarrito.MaximoItems)
                 {
                     pedidos.AgregarAlCarrito(ItemDeCarrito.Crear(cuentaId, linea.VarianteId, linea.Cantidad, ahora.AddTicks(10 * nuevos.Count)));
                     nuevos.Add(linea);
-                    cantidadDeItems++;
+                    cantidadDeLineas++;
                 }
             }
 
+            var celularesNuevos = celularesEntrantes
+                .Where(id => !celularIds.Contains(id) && ArmadorDeCarrito.SePuedeNombrar(enTienda, id))
+                .Take(ItemDeCarrito.MaximoItems - cantidadDeLineas)
+                .ToList();
+            foreach (var id in celularesNuevos)
+            {
+                pedidos.AgregarAlCarrito(CelularDeCarrito.Crear(cuentaId, id, ahora.AddTicks(10 * celularIds.Count)));
+                celularIds.Add(id);
+            }
+
             await pedidos.GuardarCambiosAsync(token);
-            return ArmadorDeCarrito.Armar(ArmadorDeCarrito.Lineas(actuales).Concat(nuevos), variantes);
+            return ArmadorDeCarrito.Armar(ArmadorDeCarrito.Lineas(actuales).Concat(nuevos), variantes, celularIds, enTienda);
         }, ct));
     }
 }

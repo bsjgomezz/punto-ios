@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Pedidos.Puertos;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Pedidos;
 using PuntoIOS.Infrastructure.Persistence.Configurations;
@@ -9,10 +10,13 @@ using PuntoIOS.Infrastructure.Persistence.Configurations;
 namespace PuntoIOS.Infrastructure.Persistence;
 
 /// <summary>
-/// Pedidos de la tienda y carrito de las cuentas de cliente (S23.10). Pedidos, variantes, productos y fotos pasan por el
-/// filtro global por local; el carrito es de la cuenta. Los bloqueos son <c>SELECT … FOR UPDATE</c> dentro de la
-/// transacción de <see cref="EjecutarEnTransaccionAsync{T}"/>, con orden fijo: cuenta o pedido primero, después las
-/// variantes ordenadas por id.
+/// Pedidos de la tienda y carrito de las cuentas de cliente (S23.10). Pedidos, variantes, productos, celulares y fotos
+/// pasan por el filtro global por local; el carrito es de la cuenta. Los bloqueos van dentro de la transacción de
+/// <see cref="EjecutarEnTransaccionAsync{T}"/>, con orden fijo: cuenta, pedido, celulares (por id) y variantes (por id). La
+/// cuenta y el pedido, <c>SELECT … FOR UPDATE</c>; los celulares y las variantes, <c>FOR NO KEY UPDATE</c>: se excluyen
+/// igual entre sí y con cualquier <c>FOR UPDATE</c> o cambio de la fila, pero no con el <c>FOR KEY SHARE</c> que toma la
+/// clave foránea al guardar un carrito (en cualquier orden), que si no se trababa con un pedido. Alcanza porque esas filas
+/// no se borran ni cambian de clave.
 /// </summary>
 internal sealed class PedidoRepositorio(PuntoIosDbContext db) : IPedidoRepositorio
 {
@@ -25,6 +29,16 @@ internal sealed class PedidoRepositorio(PuntoIosDbContext db) : IPedidoRepositor
     public void AgregarAlCarrito(ItemDeCarrito item) => db.ItemsCarrito.Add(item);
 
     public void QuitarDelCarrito(ItemDeCarrito item) => db.ItemsCarrito.Remove(item);
+
+    public async Task<IReadOnlyList<CelularDeCarrito>> ListarCelularesDelCarritoAsync(Guid cuentaClienteId, CancellationToken ct) =>
+        await db.CelularesCarrito
+            .Where(c => c.CuentaClienteId == cuentaClienteId)
+            .OrderBy(c => c.AgregadoEn).ThenBy(c => c.Id)
+            .ToListAsync(ct);
+
+    public void AgregarAlCarrito(CelularDeCarrito celular) => db.CelularesCarrito.Add(celular);
+
+    public void QuitarDelCarrito(CelularDeCarrito celular) => db.CelularesCarrito.Remove(celular);
 
     public async Task<IReadOnlyDictionary<Guid, VarianteEnVenta>> ObtenerVariantesAsync(
         IEnumerable<Guid> varianteIds, CancellationToken ct)
@@ -63,6 +77,40 @@ internal sealed class PedidoRepositorio(PuntoIosDbContext db) : IPedidoRepositor
 
         return resultado;
     }
+
+    public async Task<IReadOnlyDictionary<Guid, CelularEnTienda>> ObtenerCelularesAsync(
+        IEnumerable<Guid> celularIds, CancellationToken ct)
+    {
+        var ids = celularIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, CelularEnTienda>();
+        }
+
+        var celulares = await db.CelularesEnVenta.Where(c => ids.Contains(c.Id)).ToListAsync(ct);
+
+        // A lo sumo 6 fotos por celular y 20 celulares: se traen los ids y la portada se elige en memoria.
+        var fotos = await db.FotosCelular
+            .Where(f => ids.Contains(f.CelularId) && f.EliminadaEn == null)
+            .OrderBy(f => f.Orden).ThenBy(f => f.CreadoEn).ThenBy(f => f.Id)
+            .Select(f => new { f.CelularId, f.Id })
+            .ToListAsync(ct);
+        var portadas = fotos.GroupBy(f => f.CelularId).ToDictionary(g => g.Key, g => g.First().Id);
+
+        return celulares.ToDictionary(
+            c => c.Id, c => new CelularEnTienda(c, portadas.TryGetValue(c.Id, out var fotoId) ? fotoId : null));
+    }
+
+    public Task<int> ContarCelularesSinPagarAsync(Guid cuentaClienteId, CancellationToken ct) =>
+        db.CelularesEnVenta.CountAsync(
+            c => db.PedidosTienda.Any(p => p.Id == c.ReservadoPorPedidoId
+                && p.CuentaClienteId == cuentaClienteId
+                && (p.Estado == EstadosDePedido.Pendiente || p.Estado == EstadosDePedido.Preparado)
+                && p.EstadoDePago != EstadosDePago.Pagado),
+            ct);
+
+    public Task<FotoCelular?> ObtenerFotoDeCelularAsync(Guid celularId, Guid fotoId, CancellationToken ct) =>
+        db.FotosCelular.AsNoTracking().FirstOrDefaultAsync(f => f.CelularId == celularId && f.Id == fotoId, ct);
 
     public Task<long> ReservarNumeroAsync(CancellationToken ct) =>
         db.Database.SqlQueryRaw<long>(
@@ -168,11 +216,20 @@ internal sealed class PedidoRepositorio(PuntoIosDbContext db) : IPedidoRepositor
         db.Database.ExecuteSqlAsync($"SELECT id FROM pedidos_tienda WHERE id = {pedidoId} FOR UPDATE", ct);
 
     /// <summary>De a una fila y siempre en el mismo orden (por id): dos transacciones nunca se esperan cruzadas.</summary>
+    public async Task BloquearCelularesAsync(IEnumerable<Guid> celularIds, CancellationToken ct)
+    {
+        foreach (var id in celularIds.Distinct().Order())
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT id FROM celulares_en_venta WHERE id = {id} FOR NO KEY UPDATE", ct);
+        }
+    }
+
+    /// <summary>De a una fila y siempre en el mismo orden (por id): dos transacciones nunca se esperan cruzadas.</summary>
     public async Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct)
     {
         foreach (var id in varianteIds.Distinct().Order())
         {
-            await db.Database.ExecuteSqlAsync($"SELECT id FROM variantes_producto WHERE id = {id} FOR UPDATE", ct);
+            await db.Database.ExecuteSqlAsync($"SELECT id FROM variantes_producto WHERE id = {id} FOR NO KEY UPDATE", ct);
         }
     }
 

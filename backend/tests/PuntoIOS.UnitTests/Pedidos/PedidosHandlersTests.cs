@@ -103,7 +103,8 @@ public class PedidosHandlersTests
             new NotificadorDeStockBajo(_notificaciones, _destinatarios),
             new UsuarioConPermisos(Gestor, Permisos.PedidosVer, Permisos.PedidosGestionar),
             _reloj,
-            new RegistradorDeMovimientosDeDinero(_finanzas, new LocalFijo(LocalId)));
+            new RegistradorDeMovimientosDeDinero(_finanzas, new LocalFijo(LocalId)),
+            new CelularRepoEnMemoria());
 
     private Task<Resultado<PedidoDto>> CrearAsync(
         decimal? totalVisto, string? entrega = TiposDeEntrega.Retiro, string? direccion = null, string uid = Uid) =>
@@ -414,6 +415,7 @@ public class PedidosHandlersTests
         var resultado = await fusionar.HandleAsync(
             Uid,
             [new(a.Id, 5), new(b.Id, 3), new(Guid.NewGuid(), 1), new(b.Id, 1), new(null, 2), new(a.Id, 0)],
+            null,
             default);
 
         Assert.True(resultado.EsExitoso);
@@ -429,7 +431,7 @@ public class PedidosHandlersTests
             AlCarrito(variante, 1);
         }
 
-        await fusionar.HandleAsync(Uid, [new(a.Id, 1), new(b.Id, 1)], default);
+        await fusionar.HandleAsync(Uid, [new(a.Id, 1), new(b.Id, 1)], null, default);
         Assert.Equal(20, _pedidos.Carrito.Count);
         Assert.Contains(_pedidos.Carrito, i => i.VarianteId == a.Id);
         Assert.DoesNotContain(_pedidos.Carrito, i => i.VarianteId == b.Id);
@@ -445,13 +447,13 @@ public class PedidosHandlersTests
         AlCarrito(b, 2);
 
         var resultado = await new ReemplazarCarritoHandler(_cuentas, _pedidos, _reloj).HandleAsync(
-            Uid, [new(a.Id, 0), new(b.Id, 15), new(c.Id, 1), new(Guid.NewGuid(), 3)], default);
+            Uid, [new(a.Id, 0), new(b.Id, 15), new(c.Id, 1), new(Guid.NewGuid(), 3)], null, default);
 
         Assert.True(resultado.EsExitoso);
         Assert.Equal([(b.Id, 10), (c.Id, 1)], _pedidos.Carrito.Select(i => (i.VarianteId, i.Cantidad)));
         Assert.Equal(2, resultado.Valor!.Items.Count);
         AssertError(
-            await new ReemplazarCarritoHandler(_cuentas, _pedidos, _reloj).HandleAsync("uid-otro", [], default),
+            await new ReemplazarCarritoHandler(_cuentas, _pedidos, _reloj).HandleAsync("uid-otro", [], null, default),
             TipoError.NoEncontrado,
             "cuenta_inexistente");
     }
@@ -468,7 +470,7 @@ public class PedidosHandlersTests
         var inexistente = Guid.NewGuid();
 
         var carrito = await new ConsultarCarritoPublicoHandler(_pedidos).HandleAsync(
-            [new(normal.Id, 2), new(poca.Id, 5), new(agotada.Id, 1), new(oculta.Id, 1), new(inexistente, 1)], default);
+            [new(normal.Id, 2), new(poca.Id, 5), new(agotada.Id, 1), new(oculta.Id, 1), new(inexistente, 1)], null, default);
 
         Assert.True(carrito.HayProblemas);
         Assert.Equal(
@@ -485,7 +487,7 @@ public class PedidosHandlersTests
         Assert.Equal("Funda Oculta", carrito.Items[3].ProductoNombre);
         Assert.NotNull(carrito.Items[0].FotoId);
 
-        var sinProblemas = await new ConsultarCarritoPublicoHandler(_pedidos).HandleAsync([new(normal.Id, 1)], default);
+        var sinProblemas = await new ConsultarCarritoPublicoHandler(_pedidos).HandleAsync([new(normal.Id, 1)], null, default);
         Assert.False(sinProblemas.HayProblemas);
         Assert.Equal(1_000m, sinProblemas.Total);
     }

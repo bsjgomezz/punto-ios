@@ -6,6 +6,9 @@ namespace PuntoIOS.Application.Features.Pedidos;
 /// <summary>Una variante del carrito que no alcanza: lo que queda disponible (0 si ya no se vende).</summary>
 public sealed record ItemSinStockDto(Guid VarianteId, int Disponible);
 
+/// <summary>Un celular del carrito que ya no se puede comprar, con el nombre para decirle al cliente cuál es.</summary>
+public sealed record CelularNoDisponibleDto(Guid CelularId, string Nombre);
+
 /// <summary>Errores del carrito y de los pedidos de la tienda (S23.10). El código viaja en <c>codigo</c> del ProblemDetails.</summary>
 public static class PedidosErrores
 {
@@ -13,6 +16,16 @@ public static class PedidosErrores
     public const string PerfilIncompleto = "perfil_incompleto";
     public const string CarritoVacio = "carrito_vacio";
     public const string DemasiadosPedidos = "demasiados_pedidos";
+
+    /// <summary>409 al pedir con celulares en el carrito que no son exactamente los que mostraba la pantalla.</summary>
+    public const string CarritoDesactualizado = "carrito_desactualizado";
+
+    /// <summary>409: con los del carrito superaría los celulares reservados sin pagar que admite una cuenta.</summary>
+    public const string DemasiadosCelulares = "demasiados_celulares";
+
+    /// <summary>409: algún celular del carrito ya no se vende (lo reservó o compró otro, se ocultó).</summary>
+    public const string CelularesNoDisponibles = "celulares_no_disponibles";
+
     public const string SinStockSuficiente = "sin_stock_suficiente";
     public const string PreciosCambiaron = "precios_cambiaron";
     public const string TransicionInvalida = "transicion_invalida";
@@ -27,6 +40,12 @@ public static class PedidosErrores
 
     /// <summary>409 al entregar sin monto cobrado o sin método de pago (S31: entregar = cobrar).</summary>
     public const string CobroRequerido = "cobro_requerido";
+
+    /// <summary>409 al entregar un pedido con celulares sin elegir la garantía de cada uno.</summary>
+    public const string GarantiaRequerida = "garantia_requerida";
+
+    /// <summary>409 al entregar: un celular del pedido ya no está reservado a su nombre.</summary>
+    public const string CelularNoReservado = "celular_no_reservado";
 
     /// <summary>400 al guardar los datos bancarios del local con alguno mal (con <c>campos</c>).</summary>
     public const string DatosParaTransferirInvalidos = "datos_para_transferir_invalidos";
@@ -88,6 +107,40 @@ public static class PedidosErrores
             DemasiadosPedidos,
             $"Ya tenés {PedidoDeTienda.MaximoActivosPorCuenta} pedidos en curso. Esperá a retirarlos o cancelá alguno.");
 
+    internal static Error CarritoCambiado() =>
+        new(
+            TipoError.Conflicto,
+            CarritoDesactualizado,
+            "Tu carrito cambió. Actualizá la página, revisalo y confirmá de nuevo.");
+
+    /// <summary><c>maximo</c>: los celulares reservados sin pagar que admite una cuenta.</summary>
+    internal static Error MuchosCelulares() =>
+        new(
+            TipoError.Conflicto,
+            DemasiadosCelulares,
+            $"Podés tener hasta {PedidoDeTienda.MaximoCelularesSinPagarPorCuenta} iPhones reservados sin pagar. Sacá uno del carrito, o esperá a que confirmemos el pago del que ya pediste.",
+            new Dictionary<string, object?> { ["maximo"] = PedidoDeTienda.MaximoCelularesSinPagarPorCuenta });
+
+    /// <summary>
+    /// <c>celulares</c>: cada uno que ya no se vende, con su nombre. Uno que no se puede nombrar (nunca se publicó o está
+    /// archivado) no dice cuál es, como en el carrito.
+    /// </summary>
+    internal static Error SinCelulares(IReadOnlyList<(Guid CelularId, string? Nombre)> celulares)
+    {
+        var lista = celulares.Select(c => new CelularNoDisponibleDto(c.CelularId, c.Nombre ?? "un equipo de tu carrito")).ToList();
+        var mensaje = celulares switch
+        {
+            [{ Nombre: { } nombre }] => $"El {nombre} ya no está disponible. Sacalo del carrito para seguir.",
+            [_] => "Un equipo de tu carrito ya no está disponible. Sacalo del carrito para seguir.",
+            _ => $"Ya no están disponibles: {string.Join(", ", lista.SkipLast(1).Select(c => c.Nombre))} y {lista[^1].Nombre}. Sacalos del carrito para seguir.",
+        };
+        return new(
+            TipoError.Conflicto,
+            CelularesNoDisponibles,
+            mensaje,
+            new Dictionary<string, object?> { ["celulares"] = lista });
+    }
+
     /// <summary><c>items</c>: cada variante que no alcanza con lo que queda disponible.</summary>
     internal static Error SinStock(IReadOnlyList<ItemSinStockDto> items) =>
         new(
@@ -125,6 +178,20 @@ public static class PedidosErrores
             StockInsuficiente,
             $"No hay stock suficiente de {variante}: quedan {stockActual}.",
             new Dictionary<string, object?> { ["stockActual"] = stockActual });
+
+    /// <summary>
+    /// <c>celulares</c>: los ids de los que no tienen garantía elegida. Un panel de antes no la pide y muestra este texto:
+    /// por eso dice qué hacer.
+    /// </summary>
+    internal static Error FaltaGarantia(IReadOnlyList<Guid> celulares) =>
+        new(
+            TipoError.Conflicto,
+            GarantiaRequerida,
+            "Elegí la garantía de cada iPhone para entregar el pedido. Si no ves la opción, actualizá la página.",
+            new Dictionary<string, object?> { ["celulares"] = celulares });
+
+    internal static Error SinReserva(string celular) =>
+        new(TipoError.Conflicto, CelularNoReservado, $"El {celular} ya no está reservado para este pedido. Revisá su ficha.");
 
     internal static Error SinTransferencia() =>
         new(

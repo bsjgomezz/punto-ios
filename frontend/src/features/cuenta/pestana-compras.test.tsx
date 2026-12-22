@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { API_BASE_URL } from "@/lib/api/config";
-import type { PedidoDto, PedidoResumenDto } from "@/features/tienda/carrito/api";
+import type { CelularDePedidoDto, PedidoDto, PedidoResumenDto } from "@/features/tienda/carrito/api";
 import { comprobanteDeEjemplo, datosDeEjemplo } from "@/features/tienda/carrito/ejemplos-carrito.test-utils";
 import { descripcionDeEstado, PestanaCompras, textoDeEstadoDePago } from "./pestana-compras";
 
@@ -394,6 +394,125 @@ describe("PestanaCompras: el pago", () => {
     expect(
       ["informado", "pagado", "rechazado", "a_devolver", "devuelto", "sin_pagar"].map(textoDeEstadoDePago),
     ).toEqual(["Pago informado", "Pagado", "Comprobante rechazado", "Te lo devolvemos", "Devuelto", null]);
+  });
+});
+
+describe("PestanaCompras: iPhones", () => {
+  const FOTO = "GET /api/v1/mi-cuenta/pedidos/p12/celulares/c1/foto";
+  const iphone = (cambios: Partial<CelularDePedidoDto> = {}): CelularDePedidoDto => ({
+    celularId: "c1",
+    marca: "Apple",
+    modelo: "iPhone 13",
+    almacenamiento: "128 GB",
+    color: "Azul",
+    tieneFoto: true,
+    precio: 850000,
+    ...cambios,
+  });
+  const fotosPedidas = (fetchMock: ReturnType<typeof stubServidor>) =>
+    fetchMock.mock.calls.filter(([url]) => url.includes("/celulares/"));
+
+  beforeEach(() => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:foto");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("la fila y el detalle muestran el iPhone con almacenamiento, color y foto", async () => {
+    const celulares = [iphone()];
+    const fetchMock = stubServidor({
+      "GET /api/v1/mi-cuenta/pedidos?page=1": () => pagina([resumen({ celulares, total: 900000, cantidadDeUnidades: 3 })]),
+      "GET /api/v1/mi-cuenta/pedidos/p12": () => json(pedido({ celulares, total: 900000, cantidadDeUnidades: 3 })),
+      [FOTO]: () => new Response("x"),
+    });
+    render(<PestanaCompras obtenerToken={obtenerToken} />);
+
+    const fila = await screen.findByRole("button", { name: /PED-000012/ });
+    expect(fila).toHaveTextContent("iPhone 13");
+    expect(fila).toHaveTextContent("128 GB · Azul");
+    await waitFor(() => expect(fila.querySelector("img")).toHaveAttribute("src", "blob:foto"));
+    // La fila es un botón: no puede llevar un enlace adentro.
+    expect(fila.querySelector("a")).toBeNull();
+    expect(fotosPedidas(fetchMock)[0][1]?.headers).toMatchObject({ Authorization: "Bearer token-ana" });
+
+    fireEvent.click(fila);
+    const items = within(await screen.findByRole("list", { name: "Productos" })).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(items[0]).toHaveTextContent("iPhone 13");
+    expect(items[0]).toHaveTextContent("128 GB · Azul");
+    expect(items[0]).toHaveTextContent(/1 × \$\s850\.000/);
+    expect(items[0].querySelector(".cuenta-compra-item-subtotal")).toHaveTextContent(/^\$\s850\.000$/);
+    expect(await within(items[0]).findByRole("link")).toHaveAttribute("href", "blob:foto");
+    expect(within(items[0]).getByRole("img", { name: "Foto de iPhone 13 128 GB Azul" })).toBeInTheDocument();
+    expect(items[1]).toHaveTextContent("Funda de silicona MagSafe");
+  });
+
+  it("un iPhone sin foto no la pide", async () => {
+    const fetchMock = await abrir(pedido({ celulares: [iphone({ tieneFoto: false, color: null })], items: [] }));
+
+    const [item] = within(screen.getByRole("list", { name: "Productos" })).getAllByRole("listitem");
+    expect(item).toHaveTextContent("128 GB");
+    expect(item).not.toHaveTextContent("·");
+    expect(item.querySelector(".foto-miniatura")).toHaveAttribute("aria-hidden", "true");
+    expect(fotosPedidas(fetchMock)).toHaveLength(0);
+  });
+
+  it("sin celulares en la respuesta (una API anterior) la fila y el detalle quedan como siempre", async () => {
+    const fetchMock = stubServidor({
+      "GET /api/v1/mi-cuenta/pedidos?page=1": () => pagina([resumen()]),
+      "GET /api/v1/mi-cuenta/pedidos/p12": () => json(pedido()),
+    });
+    render(<PestanaCompras obtenerToken={obtenerToken} />);
+
+    const fila = await screen.findByRole("button", { name: /PED-000012/ });
+    expect(fila.querySelector(".foto-miniatura")).toBeNull();
+    expect(fila.querySelectorAll(".cuenta-compra-entrega")).toHaveLength(1);
+    fireEvent.click(fila);
+    expect(within(await screen.findByRole("list", { name: "Productos" })).getAllByRole("listitem")).toHaveLength(2);
+    expect(fotosPedidas(fetchMock)).toHaveLength(0);
+  });
+});
+
+describe("PestanaCompras: coordinar la entrega", () => {
+  const COORDINAR = "Coordinar la entrega por WhatsApp del pedido PED-000012";
+
+  it("un pedido pagado solo con accesorios también ofrece coordinar la entrega", async () => {
+    await abrir(pedido({ estadoDePago: "pagado", entrega: "envio" }));
+
+    const boton = screen.getByRole("link", { name: COORDINAR });
+    expect(new URL(boton.getAttribute("href")!).searchParams.get("text")).toBe(
+      "Hola, ya está confirmado el pago de mi pedido PED-000012. Quiero coordinar el envío.",
+    );
+    // Va debajo del estado, antes de los productos.
+    const productos = screen.getByRole("list", { name: "Productos" });
+    expect(boton.compareDocumentPosition(productos) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("no repite el botón de WhatsApp", async () => {
+    await abrir(pedido({ estado: "preparado", estadoDePago: "pagado" }));
+
+    expect(screen.getAllByRole("link", { name: /WhatsApp/ })).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: /^Escribinos por WhatsApp/ })).not.toBeInTheDocument();
+  });
+
+  it("sin número de WhatsApp lo explica sin botón", async () => {
+    vi.stubEnv("NEXT_PUBLIC_WHATSAPP_NUMERO", "");
+    await abrir(pedido({ estadoDePago: "pagado" }));
+
+    expect(screen.getByText("Te escribimos para coordinar la entrega.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /WhatsApp/ })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["sin confirmar el pago", { estadoDePago: "informado" }],
+    ["entregado", { estado: "entregado", estadoDePago: "pagado" }],
+    ["cancelado", { estado: "cancelado", canceladoPor: "local", estadoDePago: "a_devolver" }],
+  ] as [string, Partial<PedidoDto>][])("%s: no aparece y queda el WhatsApp de siempre", async (_, cambios) => {
+    await abrir(pedido(cambios));
+
+    expect(screen.queryByText("Tu pago está confirmado")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /WhatsApp/ })).toHaveLength(1);
+    expect(screen.getByRole("link", { name: /^Escribinos por WhatsApp/ })).toBeInTheDocument();
   });
 });
 

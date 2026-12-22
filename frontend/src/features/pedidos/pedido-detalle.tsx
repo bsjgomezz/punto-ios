@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { BackLink } from "@/components/back-link";
 import { CampoMonto } from "@/components/campo-monto";
@@ -7,10 +8,12 @@ import { montoParaCampo, parsearMonto } from "@/features/accesorios/monto";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
+import { nombreCompleto } from "@/features/catalogo/equipo";
 import { numeroWhatsapp } from "@/features/clientes/seguimiento";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
-import { METODOS_DE_PAGO, formatearMonto } from "@/features/reparaciones/api";
+import { METODOS_DE_PAGO, OPCIONES_DE_GARANTIA, formatearMonto } from "@/features/reparaciones/api";
 import type { ComprobanteDto } from "@/features/tienda/carrito/api";
+import { CelularDePedido } from "@/features/tienda/carrito/celular-de-pedido";
 import { faltaPagar, fechaHoraDeArgentina, motivoDelRechazo } from "@/features/tienda/carrito/pago";
 import { VistaDeComprobante } from "@/features/tienda/carrito/vista-de-comprobante";
 import { ApiError } from "@/lib/api/client";
@@ -35,7 +38,7 @@ import {
   type EstadoDestino,
   type PedidoPanel,
 } from "./api";
-import { ChipDePago } from "./pedidos-page";
+import { ChipDePago, useFotosDePedido } from "./pedidos-page";
 import { Marca } from "@/components/marca";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
@@ -88,8 +91,18 @@ function mensajeDeError(error: unknown): string {
   return "No se pudo cambiar el estado. Intentá de nuevo.";
 }
 
-/** Errores que se corrigen dentro del diálogo abierto (motivo o cobro): el diálogo no se cierra. */
-const ERRORES_DEL_DIALOGO = new Set(["motivo_requerido", "motivo_invalido", "cobro_requerido", "monto_invalido", "metodo_pago_invalido"]);
+/** Errores que se corrigen dentro del diálogo abierto (motivo, cobro o garantías): el diálogo no se cierra. */
+const ERRORES_DEL_DIALOGO = new Set([
+  "motivo_requerido",
+  "motivo_invalido",
+  "cobro_requerido",
+  "monto_invalido",
+  "metodo_pago_invalido",
+  "garantia_requerida",
+  "garantia_invalida",
+]);
+
+const MENSAJE_GARANTIA = "Elegí la garantía de cada iPhone.";
 
 const MENSAJES_DE_PAGO: Record<AccionDePago["tipo"], string> = {
   confirmar: "Pago confirmado.",
@@ -111,6 +124,7 @@ const ERRORES_DEL_DIALOGO_DE_PAGO: Record<string, string> = {
 /** El pedido cambió desde que se cargó la ficha: además del aviso, se vuelve a leer. */
 const ERRORES_DE_FICHA_VIEJA = new Set([
   "transicion_invalida",
+  "celular_no_reservado",
   "pago_por_revisar",
   "pago_no_informado",
   "comprobante_desactualizado",
@@ -155,14 +169,27 @@ function linkParaAvisarElRechazo(pedido: PedidoPanel): string | null {
 /** "por transferencia" solo si se pagó así: un pago en efectivo se devuelve de otra forma. */
 const porTransferencia = (pedido: PedidoPanel) => (pedido.medioDePago === "transferencia" ? " por transferencia" : "");
 
+/** Número de cada iPhone (por `celularId`) entre los que se llaman igual en el pedido; los de nombre único no están. */
+function numerosDeIguales(celulares: PedidoPanel["celulares"]): Map<string, number> {
+  const numeros = new Map<string, number>();
+  for (const celular of celulares) {
+    const iguales = celulares.filter((c) => nombreCompleto(c) === nombreCompleto(celular));
+    if (iguales.length > 1) numeros.set(celular.celularId, iguales.indexOf(celular) + 1);
+  }
+  return numeros;
+}
+
 /** Ficha de un pedido de la tienda: cliente, entrega, ítems, total, pago, fechas y las acciones según el estado. */
 export function PedidoDetalle({ id }: { id: string }) {
   const { user } = useAuth();
   const me = useMe();
   const puedeGestionar = me.kind === "listo" && me.me.permisos.includes("pedidos.gestionar");
+  const puedeVerCelulares = me.kind === "listo" && me.me.permisos.includes("celulares.ver");
   const puedeGuardar = usePuedeGuardar();
   const idMotivo = useId();
   const idMonto = useId();
+  const idGarantia = useId();
+  const cargarFoto = useFotosDePedido(id);
 
   const [recarga, setRecarga] = useState(0);
   const [datos, setDatos] = useState<Datos | null>(null);
@@ -174,6 +201,9 @@ export function PedidoDetalle({ id }: { id: string }) {
   const [errorMotivo, setErrorMotivo] = useState<string | null>(null);
   const [montoTexto, setMontoTexto] = useState("");
   const [metodo, setMetodo] = useState("");
+  /** Garantía elegida para cada iPhone, por `celularId`; sin elegir, falta o está vacía. */
+  const [garantias, setGarantias] = useState<Record<string, string>>({});
+  /** Error del diálogo de entrega: el cobro o las garantías. */
   const [errorCobro, setErrorCobro] = useState<string | null>(null);
   const [dialogoDePago, setDialogoDePago] = useState<DialogoAbierto | null>(null);
   const [errorDePago, setErrorDePago] = useState<string | null>(null);
@@ -231,6 +261,7 @@ export function PedidoDetalle({ id }: { id: string }) {
     const actual = datos?.kind === "listo" ? datos.pedido : null;
     setMontoTexto(actual ? montoParaCampo(actual.total) : "");
     setMetodo(actual?.estadoDePago === "pagado" ? metodoDeCobroSugerido(actual.medioDePago) : "");
+    setGarantias({});
     setErrorCobro(null);
     setConfirmando(destino);
   }
@@ -246,7 +277,7 @@ export function PedidoDetalle({ id }: { id: string }) {
     } catch (e) {
       const codigo = e instanceof ApiError ? e.problem?.codigo : undefined;
       if (codigo && ERRORES_DEL_DIALOGO.has(codigo)) {
-        // El diálogo sigue abierto para corregir el motivo o el cobro.
+        // El diálogo sigue abierto para corregir el motivo, el cobro o las garantías.
         if (destino === "entregado") setErrorCobro(mensajeDeError(e));
         else setErrorMotivo(mensajeDeError(e));
       } else {
@@ -306,11 +337,23 @@ export function PedidoDetalle({ id }: { id: string }) {
       setErrorCobro("Elegí el método de pago.");
       return;
     }
+    if (celulares.some((c) => !garantias[c.celularId])) {
+      setErrorCobro(MENSAJE_GARANTIA);
+      return;
+    }
     setErrorCobro(null);
-    void cambiar("entregado", { cobro: { montoCobrado: monto, metodoPago: metodo } });
+    void cambiar("entregado", {
+      cobro: { montoCobrado: monto, metodoPago: metodo },
+      garantias:
+        celulares.length > 0
+          ? celulares.map(({ celularId }) => ({ celularId, garantia: garantias[celularId] }))
+          : undefined,
+    });
   }
 
   const pedido = datos?.kind === "listo" ? datos.pedido : null;
+  const celulares = pedido?.celulares ?? [];
+  const numeros = numerosDeIguales(celulares);
   const transiciones = pedido ? transicionesDePedido(pedido.estado) : [];
   const whatsapp = pedido
     ? linkDeWhatsApp(
@@ -437,6 +480,21 @@ export function PedidoDetalle({ id }: { id: string }) {
                   </tr>
                 </thead>
                 <tbody>
+                  {celulares.map((celular) => {
+                    const equipo = (
+                      <CelularDePedido celular={celular} cargarFoto={cargarFoto} numero={numeros.get(celular.celularId)} />
+                    );
+                    return (
+                      <tr key={celular.celularId}>
+                        <th scope="row" className="variante-nombre">
+                          {puedeVerCelulares ? <Link href={`/celulares/${celular.celularId}`}>{equipo}</Link> : equipo}
+                        </th>
+                        <td className="num">{formatearMonto(celular.precio)}</td>
+                        <td className="num">1</td>
+                        <td className="num">{formatearMonto(celular.precio)}</td>
+                      </tr>
+                    );
+                  })}
                   {pedido.items.map((item) => (
                     <tr key={item.varianteId}>
                       <th scope="row" className="variante-nombre">
@@ -544,7 +602,11 @@ export function PedidoDetalle({ id }: { id: string }) {
                   onConfirmar={confirmarEntrega}
                   onVolver={() => setConfirmando(null)}
                 >
-                  <p>Registra la venta, descuenta el stock y anota el cobro en la caja.</p>
+                  <p>
+                    {celulares.length > 0
+                      ? "Registra la venta, descuenta el stock, marca vendidos los iPhones y anota el cobro en la caja."
+                      : "Registra la venta, descuenta el stock y anota el cobro en la caja."}
+                  </p>
                   <CampoMonto
                     id={idMonto}
                     etiqueta="Monto cobrado"
@@ -576,6 +638,39 @@ export function PedidoDetalle({ id }: { id: string }) {
                       ))}
                     </div>
                   </fieldset>
+                  {celulares.map((celular) => {
+                    const { celularId } = celular;
+                    const elegida = garantias[celularId] ?? "";
+                    const numero = numeros.get(celularId);
+                    return (
+                      <div key={celularId} className="field">
+                        <label htmlFor={`${idGarantia}-${celularId}`}>
+                          Garantía de {nombreCompleto(celular)}
+                          {numero !== undefined && ` (${numero})`}
+                        </label>
+                        <select
+                          id={`${idGarantia}-${celularId}`}
+                          style={{ minHeight: "2.75rem" }}
+                          value={elegida}
+                          required
+                          disabled={enviando}
+                          aria-invalid={errorCobro === MENSAJE_GARANTIA && !elegida ? true : undefined}
+                          onChange={(e) => {
+                            const garantia = e.target.value;
+                            setErrorCobro(null);
+                            setGarantias((g) => ({ ...g, [celularId]: garantia }));
+                          }}
+                        >
+                          <option value="">Elegí la garantía</option>
+                          {OPCIONES_DE_GARANTIA.map((g) => (
+                            <option key={g.codigo} value={g.codigo}>
+                              {g.nombre}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
                   {errorCobro && (
                     <p className="form-error" role="alert">
                       {errorCobro}
@@ -593,6 +688,13 @@ export function PedidoDetalle({ id }: { id: string }) {
                   onVolver={() => setConfirmando(null)}
                 >
                   <p>Se libera el stock reservado y no se puede deshacer.</p>
+                  {celulares.length > 0 && (
+                    <p>
+                      {celulares.length === 1
+                        ? "El iPhone queda oculto, fuera de la tienda, hasta que lo vuelvas a publicar desde su ficha."
+                        : "Los iPhones quedan ocultos, fuera de la tienda, hasta que los vuelvas a publicar desde sus fichas."}
+                    </p>
+                  )}
                   {pedido.estadoDePago === "pagado" && (
                     <p>
                       El pago no se devuelve solo: devolvelo{porTransferencia(pedido)} y después tocá &quot;Marqué la

@@ -165,6 +165,7 @@ export function CelularDetalle({ id }: { id: string }) {
   const puedeVerImei = permisos.includes("celulares.ver_imei");
   const puedeVerCostos = permisos.includes("celulares.ver_costos");
   const puedeVender = permisos.includes("celulares.vender");
+  const puedeVerPedidos = permisos.includes("pedidos.ver");
 
   const [recarga, setRecarga] = useState(0);
   const [datos, setDatos] = useState<Datos | null>(null);
@@ -588,6 +589,7 @@ export function CelularDetalle({ id }: { id: string }) {
               ahora={datos.ahora}
               puedeVender={puedeVender}
               puedeVerCostos={puedeVerCostos}
+              puedeVerPedidos={puedeVerPedidos}
               onHecho={(texto) => {
                 setMensaje(texto);
                 recargar();

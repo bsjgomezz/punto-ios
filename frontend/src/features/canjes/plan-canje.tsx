@@ -149,7 +149,7 @@ function AvisoDeBloqueo({ motivo }: { motivo: Bloqueo }) {
   );
 }
 
-/** Confirmación: el número de la solicitud, dónde ver la oferta y el WhatsApp del local. El foco va al título. */
+/** Confirmación: el número de la solicitud, el acceso a Mis canjes para seguirla y el WhatsApp del local. El foco va al título. */
 function SolicitudRecibida({ canje }: { canje: Canje }) {
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -162,13 +162,18 @@ function SolicitudRecibida({ canje }: { canje: Canje }) {
       <h2 className="cat-aviso-titulo" ref={titulo} tabIndex={-1}>
         Recibimos tu solicitud <span className="cat-titular-numero">{canje.numero}</span>
       </h2>
-      <p>Te vamos a mandar una oferta. La vas a ver en Mi cuenta, en Canjes, y te avisamos por WhatsApp.</p>
-      <div className="cj-acciones">
-        <Link href="/mi-cuenta?pestana=canjes" className="btn cj-boton">
-          Ver mis canjes
-        </Link>
-        {whatsapp && <BotonWhatsApp href={whatsapp} texto="Escribinos por WhatsApp" grande />}
+      {/* Corto y destacado: muchos clientes no leen y después no saben dónde seguir su canje. */}
+      <div className="cj-destino">
+        <p className="cj-destino-titulo">Seguí tu canje desde Mis canjes</p>
+        <p>Ahí ves en qué estado está y la oferta que te mandemos, para aceptarla o rechazarla.</p>
+        <div className="cj-acciones">
+          <Link href="/mi-cuenta?pestana=canjes" className="btn cj-boton">
+            Ir a Mis canjes
+          </Link>
+          {whatsapp && <BotonWhatsApp href={whatsapp} texto="Escribinos por WhatsApp" grande />}
+        </div>
       </div>
+      <p>Para volver más tarde: entrá a Mi cuenta y tocá la pestaña Canjes.</p>
     </div>
   );
 }

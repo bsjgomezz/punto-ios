@@ -3,13 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Finanzas.Consultar;
 using PuntoIOS.Application.Features.Finanzas.Resumen;
+using PuntoIOS.Application.Features.Finanzas.Ventas;
 using PuntoIOS.Domain.Identidad;
 
 namespace PuntoIOS.Api.Controllers;
 
 /// <summary>
-/// Finanzas (S31, S33, S34): cuentas de dinero con su saldo, libro de movimientos, resumen de ganancias y exportación del
-/// libro a CSV. Solo lectura; exige finanzas.ver.
+/// Finanzas (S31, S33, S34): cuentas de dinero con su saldo, libro de movimientos, resumen de ganancias, exportación del
+/// libro a CSV y sección Ventas. Solo lectura; exige finanzas.ver.
 /// </summary>
 [ApiController]
 [Route("api/v1/finanzas")]
@@ -18,7 +19,9 @@ public sealed class FinanzasController(
     ListarCuentasHandler listarCuentas,
     ListarMovimientosDeDineroHandler listarMovimientos,
     ObtenerResumenFinancieroHandler obtenerResumen,
-    ExportarMovimientosHandler exportarMovimientos) : ControllerBase
+    ExportarMovimientosHandler exportarMovimientos,
+    ObtenerVentasDelPeriodoHandler obtenerVentasDelPeriodo,
+    ObtenerVentasDelDiaHandler obtenerVentasDelDia) : ControllerBase
 {
     /// <summary>Cuentas de dinero del local (Efectivo, Banco, Mercado Pago, etc.) con su saldo.</summary>
     [HttpGet("cuentas")]
@@ -59,6 +62,32 @@ public sealed class FinanzasController(
         [FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta, CancellationToken ct)
     {
         var resultado = await obtenerResumen.HandleAsync(new ObtenerResumenFinancieroQuery(desde, hasta), ct);
+        return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>
+    /// Sección Ventas: vendido, costo, ganancia y serie por día de lo vendido en el local (mostrador y celulares) y por la
+    /// web (pedidos entregados), sin reparaciones ni anuladas. Las ventas sin costo completo van aparte en <c>sinCosto</c>.
+    /// <c>canal</c>: todas (por defecto), locales o web. 400 <c>canal_invalido</c> y los mismos del rango del resumen.
+    /// </summary>
+    [HttpGet("ventas")]
+    public async Task<ActionResult<VentasDelPeriodoDto>> Ventas(
+        [FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta, [FromQuery] string? canal, CancellationToken ct)
+    {
+        var resultado = await obtenerVentasDelPeriodo.HandleAsync(new ObtenerVentasDelPeriodoQuery(desde, hasta, canal), ct);
+        return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>
+    /// Las ventas de un día (<c>fecha</c>, <c>yyyy-MM-dd</c> de Argentina, obligatoria) en orden de hora, con lo ganado antes
+    /// y después de cada una dentro del <c>canal</c> pedido. 400 <c>canal_invalido</c>, <c>rango_obligatorio</c> o
+    /// <c>rango_invalido</c>.
+    /// </summary>
+    [HttpGet("ventas/dia")]
+    public async Task<ActionResult<VentasDelDiaDto>> VentasDelDia(
+        [FromQuery] DateOnly? fecha, [FromQuery] string? canal, CancellationToken ct)
+    {
+        var resultado = await obtenerVentasDelDia.HandleAsync(new ObtenerVentasDelDiaQuery(fecha, canal), ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 

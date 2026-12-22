@@ -16,6 +16,7 @@ export type NombreModulo =
   | "caja"
   | "gastos"
   | "finanzas"
+  | "ventas"
   | "notificaciones"
   | "usuarios"
   | "roles";
@@ -105,6 +106,12 @@ const trazos: Record<NombreModulo, React.ReactNode> = {
       <path d="M3.5 3.5v17h17" />
       <path d="m7 15 3.5-4 3 2.5L19.5 7" />
       <path d="M15.5 7h4v4" />
+    </>
+  ),
+  ventas: (
+    <>
+      <path d="M12.7 3.5H19A1.5 1.5 0 0 1 20.5 5v6.3a2 2 0 0 1-.6 1.4l-7.2 7.2a2 2 0 0 1-2.8 0l-5.8-5.8a2 2 0 0 1 0-2.8l7.2-7.2a2 2 0 0 1 1.4-.6Z" />
+      <circle cx="16" cy="8" r="1.25" />
     </>
   ),
   notificaciones: (

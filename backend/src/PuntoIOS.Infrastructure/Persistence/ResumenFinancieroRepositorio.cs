@@ -1,6 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using PuntoIOS.Application.Features.Finanzas.Puertos;
+using PuntoIOS.Application.Features.Finanzas.Resumen;
+using PuntoIOS.Application.Features.Finanzas.Ventas;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Pedidos;
 
@@ -14,11 +17,7 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
 {
     public async Task<DatosDelResumen> ObtenerDatosAsync(DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct)
     {
-        var ventas = new List<VentaDelPeriodo>();
-        ventas.AddRange(await ReparacionesEntregadasAsync(desde, hasta, ct));
-        ventas.AddRange(await CelularesVendidosAsync(desde, hasta, ct));
-        ventas.AddRange(await VentasDeMostradorAsync(desde, hasta, ct));
-        ventas.AddRange(await PedidosWebEntregadosAsync(desde, hasta, ct));
+        var ventas = await ObtenerVentasAsync(desde, hasta, CalculadoraDeResumenFinanciero.Fuentes, conDetalle: false, ct);
 
         var movimientos = await db.MovimientosDeDinero.AsNoTracking()
             .Where(m => m.Fecha >= desde && m.Fecha < hasta)
@@ -41,6 +40,25 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
                 .ToListAsync(ct);
 
         return new DatosDelResumen(ventas, movimientos, anulados.ToHashSet());
+    }
+
+    public async Task<IReadOnlyList<VentaDelPeriodo>> ObtenerVentasAsync(
+        DateTimeOffset desde, DateTimeOffset hasta, IReadOnlyCollection<string> fuentes, bool conDetalle, CancellationToken ct)
+    {
+        var ventas = new List<VentaDelPeriodo>();
+        foreach (var fuente in fuentes)
+        {
+            ventas.AddRange(fuente switch
+            {
+                OrigenesDeMovimientoDeDinero.Reparacion => await ReparacionesEntregadasAsync(desde, hasta, ct),
+                OrigenesDeMovimientoDeDinero.VentaCelular => await CelularesVendidosAsync(desde, hasta, conDetalle, ct),
+                OrigenesDeMovimientoDeDinero.Mostrador => await VentasDeMostradorAsync(desde, hasta, conDetalle, ct),
+                OrigenesDeMovimientoDeDinero.PedidoWeb => await PedidosWebEntregadosAsync(desde, hasta, conDetalle, ct),
+                _ => throw new ArgumentException($"Fuente de venta desconocida: {fuente}.", nameof(fuentes)),
+            });
+        }
+
+        return ventas;
     }
 
     public async Task<IReadOnlyList<MovimientoDeDinero>> ListarMovimientosAsync(
@@ -95,26 +113,40 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
     /// que salieron de un pedido de la tienda se cuentan en el pedido, como su ingreso en el libro.
     /// </summary>
     private async Task<IEnumerable<VentaDelPeriodo>> CelularesVendidosAsync(
-        DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct)
+        DateTimeOffset desde, DateTimeOffset hasta, bool conDetalle, CancellationToken ct)
     {
         var vendidos = await db.VentasCelular.AsNoTracking()
             .Where(v => v.PedidoId == null && v.VendidaEn >= desde && v.VendidaEn < hasta)
-            .Select(v => new { v.VendidaEn, v.PrecioFinal, v.CostoTotalSnapshot })
+            .Select(v => new { v.Id, v.CelularId, v.VendidaEn, v.PrecioFinal, v.CostoTotalSnapshot })
             .ToListAsync(ct);
+        var nombres = conDetalle ? await NombresDeCelularesAsync(vendidos.Select(v => v.CelularId).ToList(), ct) : null;
         return vendidos.Select(v => new VentaDelPeriodo(
             OrigenesDeMovimientoDeDinero.VentaCelular,
             v.VendidaEn,
             v.PrecioFinal,
             false,
-            [new LineaDeCosto(1, v.CostoTotalSnapshot)]));
+            [new LineaDeCosto(1, v.CostoTotalSnapshot)])
+        {
+            Detalle = nombres is null ? null : new DetalleDeVenta(v.Id, null, nombres[v.CelularId], v.CelularId),
+        });
     }
+
+    /// <summary>Nombre comercial de cada celular, en una sola consulta y sin leer el IMEI.</summary>
+    private async Task<Dictionary<Guid, string>> NombresDeCelularesAsync(List<Guid> ids, CancellationToken ct) =>
+        ids.Count == 0
+            ? []
+            : (await db.CelularesEnVenta.AsNoTracking()
+                    .Where(c => ids.Contains(c.Id))
+                    .Select(c => new { c.Id, c.Marca, c.Modelo, c.Almacenamiento, c.Color })
+                    .ToListAsync(ct))
+                .ToDictionary(c => c.Id, c => CelularEnVenta.NombreComercialDe(c.Marca, c.Modelo, c.Almacenamiento, c.Color));
 
     /// <summary>
     /// Ventas de mostrador registradas en el período: venta = total; anulada si hoy está anulada. Costo = el costo unitario
     /// copiado en cada línea al vender (ADR-0002); una línea sin costo (null) va sin costo y el resumen lo advierte.
     /// </summary>
     private async Task<IEnumerable<VentaDelPeriodo>> VentasDeMostradorAsync(
-        DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct)
+        DateTimeOffset desde, DateTimeOffset hasta, bool conDetalle, CancellationToken ct)
     {
         var registradas = await db.VentasMostrador.AsNoTracking()
             .Where(v => v.RegistradaEn >= desde && v.RegistradaEn < hasta)
@@ -124,7 +156,12 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
             v.RegistradaEn,
             v.Total,
             v.EstaAnulada,
-            v.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario)).ToList()));
+            v.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario)).ToList())
+        {
+            Detalle = conDetalle
+                ? new DetalleDeVenta(v.Id, v.Numero, DescripcionDeVenta.De([], v.Items.Select(i => (i.ProductoNombre, i.Cantidad))), null)
+                : null,
+        });
     }
 
     /// <summary>
@@ -134,7 +171,7 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
     /// advierte).
     /// </summary>
     private async Task<IEnumerable<VentaDelPeriodo>> PedidosWebEntregadosAsync(
-        DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct)
+        DateTimeOffset desde, DateTimeOffset hasta, bool conDetalle, CancellationToken ct)
     {
         var entregados = await db.PedidosTienda.AsNoTracking()
             .Where(p => p.Estado == EstadosDePedido.Entregado && p.EntregadoEn >= desde && p.EntregadoEn < hasta)
@@ -160,6 +197,17 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
             p.EntregadoEn!.Value,
             cobros.TryGetValue(p.Id, out var cobrado) ? cobrado : p.Total,
             false,
-            p.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario)).Concat(celulares[p.Id]).ToList()));
+            p.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario)).Concat(celulares[p.Id]).ToList())
+        {
+            Detalle = conDetalle
+                ? new DetalleDeVenta(
+                    p.Id,
+                    p.Numero,
+                    DescripcionDeVenta.De(
+                        p.Celulares.Select(c => CelularEnVenta.NombreComercialDe(c.Marca, c.Modelo, c.Almacenamiento, c.Color)),
+                        p.Items.Select(i => (i.ProductoNombre, i.Cantidad))),
+                    null)
+                : null,
+        });
     }
 }

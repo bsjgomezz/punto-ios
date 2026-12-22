@@ -13,7 +13,18 @@ public sealed record LineaDeCosto(int Cantidad, decimal? CostoUnitario);
 /// repuestos del stock).
 /// </summary>
 public sealed record VentaDelPeriodo(
-    string Fuente, DateTimeOffset Fecha, decimal Monto, bool Anulada, IReadOnlyList<LineaDeCosto> Costos);
+    string Fuente, DateTimeOffset Fecha, decimal Monto, bool Anulada, IReadOnlyList<LineaDeCosto> Costos)
+{
+    /// <summary>Qué venta es y qué se vendió; null si no se pidió (el resumen y los totales no lo necesitan).</summary>
+    public DetalleDeVenta? Detalle { get; init; }
+}
+
+/// <summary>
+/// Datos para mostrar una venta en la lista del día. <paramref name="Id"/>: el de la venta de mostrador, la venta de celular
+/// o el pedido. <paramref name="Numero"/>: "V-000045" o "PED-000012", null en un celular. <paramref name="CelularId"/>: solo
+/// en la venta de un celular. Nunca lleva IMEI, número de serie ni datos del cliente.
+/// </summary>
+public sealed record DetalleDeVenta(Guid Id, string? Numero, string Descripcion, Guid? CelularId);
 
 /// <summary>
 /// Lo que el resumen necesita leer de la base para un período: las ventas de cada origen, los movimientos del libro del
@@ -29,6 +40,14 @@ public interface IResumenFinancieroRepositorio
 {
     /// <summary>Datos del resumen entre <paramref name="desde"/> (incluido) y <paramref name="hasta"/> (excluido), en UTC.</summary>
     Task<DatosDelResumen> ObtenerDatosAsync(DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct);
+
+    /// <summary>
+    /// Solo las ventas de esas <paramref name="fuentes"/> (las mismas del resumen: una sola definición de venta y costo) entre
+    /// <paramref name="desde"/> (incluido) y <paramref name="hasta"/> (excluido), en UTC, con las de mostrador anuladas
+    /// marcadas. <paramref name="conDetalle"/>: completa <see cref="VentaDelPeriodo.Detalle"/> (no vale para reparaciones).
+    /// </summary>
+    Task<IReadOnlyList<VentaDelPeriodo>> ObtenerVentasAsync(
+        DateTimeOffset desde, DateTimeOffset hasta, IReadOnlyCollection<string> fuentes, bool conDetalle, CancellationToken ct);
 
     /// <summary>Movimientos del libro del período (y de la cuenta, si se indica), del más viejo al más nuevo.</summary>
     Task<IReadOnlyList<MovimientoDeDinero>> ListarMovimientosAsync(

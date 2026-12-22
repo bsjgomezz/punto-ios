@@ -62,4 +62,7 @@ reacondicionamiento de celulares (entran al costo del celular al venderlo), tran
 - **Pendiente:** los repuestos "a comprar" de un presupuesto (sin variante del stock) no entran al costo de lo vendido; si
   se pagan como gasto (p. ej. "Insumos") ya restan en la neta. **Pendiente:** la seña retenida (el cliente no compró) queda
   como ingreso de dinero y no como venta.
+- **Sección Ventas (22 dic 2026).** Usa estas mismas ventas y costos, sin reparaciones, pero una venta con alguna línea sin
+  costo queda entera fuera del costo y de la ganancia (`sinCosto`). El resumen suma su monto y los costos que sí tiene
+  (regla 9): por eso, con costos faltantes, su ganancia bruta puede ser distinta.
 - Contrato del endpoint: SDD §9 ("Resumen y exportación").

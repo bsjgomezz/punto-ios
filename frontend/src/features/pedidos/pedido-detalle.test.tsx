@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
@@ -136,7 +136,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
@@ -605,7 +604,6 @@ describe("PedidoDetalle: pago", () => {
     fireEvent.click(screen.getByRole("button", { name: "Rechazar comprobante" }));
     const dialogo = screen.getByRole("dialog");
     expect(dialogo).toHaveTextContent("El cliente va a ver el motivo.");
-    expect(dialogo).not.toHaveTextContent("La reserva ya venció");
 
     fireEvent.change(within(dialogo).getByLabelText("Motivo"), { target: { value: " no " } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Sí, rechazar el comprobante" }));
@@ -615,70 +613,53 @@ describe("PedidoDetalle: pago", () => {
     fireEvent.change(within(dialogo).getByLabelText("Motivo"), { target: { value: "  No se ve el monto " } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Sí, rechazar el comprobante" }));
 
-    expect(await screen.findByText("Comprobante rechazado: el cliente puede subir otro.")).toBeInTheDocument();
+    expect(await screen.findByText(/^Comprobante rechazado: el cliente puede subir otro hasta el /)).toBeInTheDocument();
     expect(posts(fetchMock)[0][0]).toMatch(/\/pago\/rechazar$/);
     expect(cuerpo(posts(fetchMock)[0])).toEqual({ comprobanteId: "c1", motivo: "No se ve el monto" });
     expect(chipDePago("Comprobante rechazado")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Marcar como pagado" })).toBeInTheDocument();
   });
 
-  const AVISO_RESERVA_VENCIDA = "La reserva ya venció: si lo rechazás, el pedido se cancela y los productos se liberan.";
-  const RECHAZADO = "Comprobante rechazado: el cliente puede subir otro.";
-  const RECHAZADO_Y_VENCIDO = "Comprobante rechazado. Como la reserva ya venció, el pedido se cancela.";
-
   /** Rechaza el comprobante de `pedido`; el backend devuelve la ficha rechazada con `cambios`. */
-  async function abrirRechazo(pedido: PedidoPanel, cambios: Partial<PedidoPanel> = {}) {
+  async function rechazar(pedido: PedidoPanel, cambios: Partial<PedidoPanel> = {}) {
     const fetchMock = stubApi(GESTION, pedido, (url, init) =>
-      init?.method === "POST" ? json({ ...pedido, estadoDePago: "rechazado", ...cambios }) : undefined,
+      init?.method === "POST"
+        ? json({
+            ...pedido,
+            estadoDePago: "rechazado",
+            comprobantes: [comprobante("c1", { estado: "rechazado", motivoRechazo: "No se ve el monto." })],
+            ...cambios,
+          })
+        : undefined,
     );
     await cargar(fetchMock);
     fireEvent.click(screen.getByRole("button", { name: "Rechazar comprobante" }));
     const dialogo = screen.getByRole("dialog");
-    return {
-      dialogo,
-      rechazar: () => {
-        fireEvent.change(within(dialogo).getByLabelText("Motivo"), { target: { value: "No se ve el monto" } });
-        fireEvent.click(within(dialogo).getByRole("button", { name: "Sí, rechazar el comprobante" }));
-      },
-    };
+    const texto = dialogo.textContent;
+    fireEvent.change(within(dialogo).getByLabelText("Motivo"), { target: { value: "No se ve el monto." } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Sí, rechazar el comprobante" }));
+    return texto;
   }
 
-  it("rechazar con la reserva vencida avisa que el pedido se cancela", async () => {
-    const { dialogo, rechazar } = await abrirRechazo({ ...informado, venceEn: haceUnaHora() });
+  it("rechazar un pendiente avisa las 2 horas, dice hasta cuándo puede subir otro y ofrece avisarle por WhatsApp", async () => {
+    const texto = await rechazar({ ...informado, venceEn: haceUnaHora() }, { venceEn: "2026-12-22T17:30:00Z" });
 
-    expect(dialogo).toHaveTextContent(AVISO_RESERVA_VENCIDA);
-    rechazar();
-
-    expect(await screen.findByText(RECHAZADO_Y_VENCIDO)).toBeInTheDocument();
-    expect(screen.queryByText(RECHAZADO)).not.toBeInTheDocument();
+    expect(texto).toContain("Va a tener por lo menos 2 horas para subir otro.");
+    expect(
+      await screen.findByText("Comprobante rechazado: el cliente puede subir otro hasta el 22 de dic de 2026, 14:30."),
+    ).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Avisarle por WhatsApp" });
+    const mensaje = new URL(link.getAttribute("href")!).searchParams.get("text")!;
+    expect(mensaje).toContain("no pudimos confirmar el comprobante: No se ve el monto. Podés subir otro hasta el 22 de dic de 2026, 14:30");
   });
 
-  it("un pedido preparado no vence: rechazar conserva los textos aunque haya pasado el plazo", async () => {
-    const { dialogo, rechazar } = await abrirRechazo({ ...informado, estado: "preparado", venceEn: haceUnaHora() });
+  it("un pedido preparado no vence: rechazar no habla de plazos", async () => {
+    const texto = await rechazar({ ...informado, estado: "preparado", venceEn: haceUnaHora() });
 
-    expect(dialogo).not.toHaveTextContent("La reserva ya venció");
-    rechazar();
-
-    expect(await screen.findByText(RECHAZADO)).toBeInTheDocument();
-  });
-
-  it("si la reserva vence con el diálogo abierto, el aviso aparece y el mensaje lo dice", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { dialogo, rechazar } = await abrirRechazo({ ...informado, venceEn: enUnaHora() });
-    expect(dialogo).not.toHaveTextContent("La reserva ya venció");
-
-    await act(() => vi.advanceTimersByTimeAsync(UNA_HORA));
-    expect(dialogo).toHaveTextContent(AVISO_RESERVA_VENCIDA);
-    rechazar();
-
-    expect(await screen.findByText(RECHAZADO_Y_VENCIDO)).toBeInTheDocument();
-  });
-
-  it("si mientras tanto otro lo marcó preparado, el mensaje no dice que se cancela", async () => {
-    const { rechazar } = await abrirRechazo({ ...informado, venceEn: haceUnaHora() }, { estado: "preparado" });
-    rechazar();
-
-    expect(await screen.findByText(RECHAZADO)).toBeInTheDocument();
+    expect(texto).not.toContain("2 horas");
+    expect(await screen.findByText("Comprobante rechazado: el cliente puede subir otro.")).toBeInTheDocument();
+    const mensaje = new URL(screen.getByRole("link", { name: "Avisarle por WhatsApp" }).getAttribute("href")!).searchParams.get("text")!;
+    expect(mensaje).not.toContain("hasta el");
   });
 
   it.each(["motivo_requerido", "motivo_invalido"])("con 400 %s el diálogo del rechazo sigue abierto", async (codigo) => {

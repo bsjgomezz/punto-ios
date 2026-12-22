@@ -88,7 +88,7 @@ public sealed record ComprobanteDePago(
 /// </para>
 /// <para>
 /// El pago (<see cref="EstadosDePago"/>) va aparte del estado del pedido: con el pago informado o pagado un pendiente no
-/// vence, y rechazar un comprobante no renueva el plazo. Nada queda pagado sin que alguien del local lo confirme.
+/// vence, y rechazar un comprobante deja al menos <see cref="HorasParaSubirOtroComprobante"/> horas. Nada queda pagado sin que alguien del local lo confirme.
 /// </para>
 /// </summary>
 public sealed class PedidoDeTienda
@@ -116,6 +116,9 @@ public sealed class PedidoDeTienda
 
     /// <summary>Horas de reserva por defecto (configurable en <c>Pedidos:HorasDeReserva</c>).</summary>
     public const int HorasDeReservaPorDefecto = 12;
+
+    /// <summary>Horas que le quedan como mínimo al cliente para subir otro comprobante después de un rechazo.</summary>
+    public const int HorasParaSubirOtroComprobante = 2;
 
     public const long TamanoMaximoComprobanteBytes = 10 * 1024 * 1024;
 
@@ -419,8 +422,9 @@ public sealed class PedidoDeTienda
     }
 
     /// <summary>
-    /// El local rechazó el último comprobante (queda guardado con el motivo) y el cliente puede subir otro; el plazo sigue
-    /// siendo el original. Lanza <see cref="InvalidOperationException"/> si el pago no está informado y
+    /// El local rechazó el último comprobante (queda guardado con el motivo) y el cliente puede subir otro. Si a un
+    /// pendiente le quedan menos de <see cref="HorasParaSubirOtroComprobante"/> horas (o ya venció), el plazo se corre hasta
+    /// completarlas; si le quedan más, sigue el original. Lanza <see cref="InvalidOperationException"/> si el pago no está informado y
     /// <see cref="ArgumentException"/> si el motivo no tiene de 3 a 200 caracteres.
     /// </summary>
     public void RechazarComprobante(string? motivo, Guid? usuarioId, DateTimeOffset ahora)
@@ -434,6 +438,12 @@ public sealed class PedidoDeTienda
 
         RevisarUltimoComprobante(EstadosDeComprobante.Rechazado, NormalizarTexto(motivo), usuarioId, ahora);
         EstadoDePago = EstadosDePago.Rechazado;
+
+        var plazoMinimo = ahora.AddHours(HorasParaSubirOtroComprobante);
+        if (Estado == EstadosDePedido.Pendiente && VenceEn < plazoMinimo)
+        {
+            VenceEn = plazoMinimo;
+        }
     }
 
     /// <summary>

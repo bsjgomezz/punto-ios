@@ -103,7 +103,7 @@ public sealed class PedidosController(
     }
 
     /// <summary>
-    /// Rechaza el comprobante revisado; el cliente puede subir otro dentro del mismo plazo. 404 <c>pedido_inexistente</c>; 400
+    /// Rechaza el comprobante revisado; el cliente puede subir otro, con 2 horas como mínimo. 404 <c>pedido_inexistente</c>; 400
     /// <c>comprobante_requerido</c> / <c>motivo_requerido</c> / <c>motivo_invalido</c>; 409 <c>pago_no_informado</c> o
     /// <c>comprobante_desactualizado</c> (el cliente subió otro).
     /// </summary>

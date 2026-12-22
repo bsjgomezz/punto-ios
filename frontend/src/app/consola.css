@@ -462,6 +462,21 @@ main .detail-list:not(.history .detail-list, .client-form .detail-list, .tu-cuen
   padding-inline: 0;
 }
 
+/* Desde Ventas se entra en esta sección: que no quede debajo del encabezado fijo. */
+#costos,
+#costos > .client-form-title {
+  scroll-margin-top: 5rem;
+}
+
+/* Celular vendido sin costo: la cuenta y "Recalcular ganancia", con la confirmación. Área de toque de 44px. */
+.costos-recalcular .btn {
+  min-height: 2.75rem;
+}
+
+.costos-recalcular > .list-count {
+  margin: 0.6rem 0 0;
+}
+
 /* En el celular los datos van dato arriba, valor abajo: dos columnas angostas cortaban todo. */
 @media (max-width: 520px) {
   .detail-list > div {

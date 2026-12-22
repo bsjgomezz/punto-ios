@@ -492,6 +492,29 @@ describe("CelularDetalle", () => {
     expect(within(historial).getByText(pesos(470000.5))).toBeInTheDocument();
   });
 
+  it("el historial nombra la ganancia recalculada con sus montos", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(VER_COSTOS, { ...base, costos }, undefined, [
+      {
+        id: "h1",
+        accion: "ganancia_recalculada",
+        usuarioId: "u1",
+        usuario: "Laura",
+        fecha: "2026-12-22T13:00:00Z",
+        cambios: [
+          { campo: "costo_total", anterior: null, nuevo: "920000.50" },
+          { campo: "ganancia", anterior: null, nuevo: "-40000.50" },
+        ],
+      },
+    ]);
+    render(<CelularDetalle id="c1" />);
+
+    const historial = await screen.findByRole("region", { name: "Historial del celular" });
+    expect(within(historial).getByText("Ganancia recalculada")).toBeInTheDocument();
+    expect(historial).toHaveTextContent(`Costo total: vacío → ${pesos(920000.5)}`);
+    expect(historial).toHaveTextContent(`Ganancia: vacío → ${pesos(-40000.5)}`);
+  });
+
   describe("orden de las fotos", () => {
     const GESTIONAR = ["celulares.ver", "celulares.gestionar"];
 

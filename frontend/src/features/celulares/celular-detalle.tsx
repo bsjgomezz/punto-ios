@@ -60,6 +60,8 @@ const ETIQUETAS: Record<string, string> = {
   otros_accesorios: "Otros accesorios",
   precio_venta: "Precio de venta",
   costo_compra: "Costo de compra",
+  costo_total: "Costo total",
+  ganancia: "Ganancia",
 };
 
 const ACCIONES: Record<string, string> = {
@@ -72,6 +74,7 @@ const ACCIONES: Record<string, string> = {
   costo_compra_cambiado: "Costo de compra cambiado",
   gasto_agregado: "Gasto agregado",
   gasto_eliminado: "Gasto quitado",
+  ganancia_recalculada: "Ganancia recalculada",
   reservado: "Reservado",
   reserva_extendida: "Reserva extendida",
   reserva_cancelada: "Reserva cancelada",
@@ -82,7 +85,9 @@ const ACCIONES: Record<string, string> = {
 };
 
 /** Acciones con cambios campo por campo (anterior → nuevo) que se muestran en el historial. */
-const ACCIONES_CON_CAMBIOS = new Set(["editado", "costo_compra_cambiado"]);
+const ACCIONES_CON_CAMBIOS = new Set(["editado", "costo_compra_cambiado", "ganancia_recalculada"]);
+
+const CAMPOS_DE_MONTO = new Set(["precio_venta", "costo_compra", "costo_total", "ganancia"]);
 
 /** Montos del historial: vienen con punto decimal ("450000.00") y se muestran en pesos. */
 function montoDeHistorial(valor: string): string {
@@ -103,7 +108,7 @@ function valorDeCampo(campo: string, valor: string | null): string {
   if (campo === "estado_fisico") return nombreDeEstadoFisico(valor);
   if (campo === "salud_bateria") return `${valor} %`;
   if (campo === "accesorios") return valor.split(", ").map(nombreDeAccesorio).join(", ");
-  if (campo === "precio_venta" || campo === "costo_compra") return montoDeHistorial(valor);
+  if (CAMPOS_DE_MONTO.has(campo)) return montoDeHistorial(valor);
   return valor;
 }
 
@@ -717,8 +722,13 @@ export function CelularDetalle({ id }: { id: string }) {
               estado={celular.estado}
               precioVenta={celular.precioVenta}
               costos={celular.costos}
+              venta={celular.venta ?? null}
               puedeGestionar={puedeGestionar}
               onCambio={recargar}
+              onRecalculada={(actualizado) => {
+                setDatos((actual) => (actual?.kind === "listo" ? { ...actual, celular: actualizado } : actual));
+                recargar(); // queda en el historial
+              }}
             />
           )}
 

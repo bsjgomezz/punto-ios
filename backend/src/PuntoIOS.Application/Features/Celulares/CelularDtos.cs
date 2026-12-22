@@ -90,10 +90,11 @@ public sealed record GastoReacondicionamientoDto(Guid Id, string Concepto, decim
 
 /// <summary>
 /// Costos y rentabilidad estimada del celular, en pesos (solo con celulares.ver_costos). <c>Gastos</c>: del más viejo al más
-/// nuevo. <c>CostoTotal</c> = costo de compra (0 si falta) + total de gastos. <c>GananciaEstimada</c> = precio de venta −
-/// costo total (null si falta el precio o el costo de compra). <c>MargenSobreCosto</c>: ganancia sobre el costo total en %,
-/// con 1 decimal (null sin ganancia o con costo total 0). <c>Editables</c>: si se pueden cambiar el costo y los gastos (todo
-/// menos vendido y archivado). Los cálculos son del dominio (<see cref="RentabilidadDeCelular"/>).
+/// nuevo. <c>CostoTotal</c> = costo de compra (0 si falta) + total de gastos. <c>GananciaEstimada</c> = precio de venta (de un
+/// vendido, el precio final de su venta) − costo total (null si falta el precio o el costo de compra).
+/// <c>MargenSobreCosto</c>: ganancia sobre el costo total en %, con 1 decimal (null sin ganancia o con costo total 0).
+/// <c>Editables</c>: si se pueden cambiar el costo y los gastos (todo menos archivado y vendido, salvo que la venta todavía no
+/// tenga costo). Los cálculos son del dominio (<see cref="RentabilidadDeCelular"/>).
 /// </summary>
 public sealed record CostosCelularDto(
     decimal? CostoCompra,
@@ -104,9 +105,12 @@ public sealed record CostosCelularDto(
     decimal? MargenSobreCosto,
     bool Editables)
 {
-    public static CostosCelularDto Desde(CelularEnVenta c, IReadOnlyList<GastoReacondicionamiento> gastos)
+    /// <param name="venta">La venta del celular si está vendido; si no, null.</param>
+    public static CostosCelularDto Desde(
+        CelularEnVenta c, IReadOnlyList<GastoReacondicionamiento> gastos, VentaDeCelular? venta = null)
     {
-        var rentabilidad = RentabilidadDeCelular.Calcular(c.CostoCompra, gastos.Select(g => g.Monto), c.PrecioVenta);
+        var rentabilidad = RentabilidadDeCelular.Calcular(
+            c.CostoCompra, gastos.Select(g => g.Monto), venta?.PrecioFinal ?? c.PrecioVenta);
         return new CostosCelularDto(
             c.CostoCompra,
             gastos.Select(GastoReacondicionamientoDto.Desde).ToList(),
@@ -114,7 +118,7 @@ public sealed record CostosCelularDto(
             rentabilidad.CostoTotal,
             rentabilidad.GananciaEstimada,
             rentabilidad.MargenSobreCosto,
-            c.AdmiteCambiosDeCostos);
+            c.AdmiteCambiosDeCostosCon(venta));
     }
 }
 
@@ -131,6 +135,10 @@ internal static class FichaDeCelular
     public static bool PuedeVerCostos(ICurrentUserAccessor usuarioActual) =>
         usuarioActual.GetCurrentUser()?.Permisos?.Contains(Permisos.CelularesVerCostos) == true;
 
+    /// <summary>La venta de un celular vendido; null en cualquier otro estado.</summary>
+    public static async Task<VentaDeCelular?> VentaDeAsync(ICelularRepositorio celulares, CelularEnVenta celular, CancellationToken ct) =>
+        celular.Estado == EstadosDeCelular.Vendido ? await celulares.ObtenerVentaAsync(celular.Id, ct) : null;
+
     public static async Task<CelularDto> ArmarAsync(
         ICelularRepositorio celulares,
         CelularEnVenta celular,
@@ -139,13 +147,13 @@ internal static class FichaDeCelular
         CancellationToken ct)
     {
         var verCostos = PuedeVerCostos(usuarioActual);
+        var venta = await VentaDeAsync(celulares, celular, ct);
         var costos = verCostos
-            ? CostosCelularDto.Desde(celular, await celulares.ListarGastosAsync(celular.Id, ct))
+            ? CostosCelularDto.Desde(celular, await celulares.ListarGastosAsync(celular.Id, ct), venta)
             : null;
 
         // Hay a lo sumo una reserva activa y es siempre la más nueva: mientras está activa no se puede crear otra.
         var reservas = await celulares.ListarUltimasReservasAsync(celular.Id, ReservasEnLaFicha, ct);
-        var venta = celular.Estado == EstadosDeCelular.Vendido ? await celulares.ObtenerVentaAsync(celular.Id, ct) : null;
         var clienteIds = reservas.Select(r => r.ClienteId).ToList();
         if (venta?.ClienteId is { } clienteDeLaVenta)
         {

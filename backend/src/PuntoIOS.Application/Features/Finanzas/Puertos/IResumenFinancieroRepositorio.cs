@@ -24,7 +24,14 @@ public sealed record VentaDelPeriodo(
 /// o el pedido. <paramref name="Numero"/>: "V-000045" o "PED-000012", null en un celular. <paramref name="CelularId"/>: solo
 /// en la venta de un celular. Nunca lleva IMEI, número de serie ni datos del cliente.
 /// </summary>
-public sealed record DetalleDeVenta(Guid Id, string? Numero, string Descripcion, Guid? CelularId);
+public sealed record DetalleDeVenta(Guid Id, string? Numero, string Descripcion, Guid? CelularId)
+{
+    /// <summary>Los celulares de la venta que no tienen costo (vacío si no hay): el suyo o los del pedido.</summary>
+    public IReadOnlyList<CelularSinCosto> CelularesSinCosto { get; init; } = [];
+}
+
+/// <summary>Un celular vendido sin costo: el id de su ficha y el nombre comercial, sin IMEI ni montos.</summary>
+public sealed record CelularSinCosto(Guid Id, string Nombre);
 
 /// <summary>
 /// Lo que el resumen necesita leer de la base para un período: las ventas de cada origen, los movimientos del libro del

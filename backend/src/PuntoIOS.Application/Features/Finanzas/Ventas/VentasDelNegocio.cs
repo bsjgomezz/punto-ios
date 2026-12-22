@@ -81,7 +81,8 @@ public sealed record VentasDelPeriodoDto(
 /// Una venta del día. <c>Id</c>: el de la venta de mostrador, la venta de celular o el pedido, según <c>Fuente</c>
 /// (<c>mostrador</c>, <c>venta_celular</c>, <c>pedido_web</c>); <c>Canal</c>: <c>locales</c> o <c>web</c>; <c>CelularId</c>:
 /// solo en <c>venta_celular</c>. Con <c>CostoFaltante</c>, <c>Costo</c> y <c>Ganancia</c> son null y la venta no mueve el
-/// acumulado (<c>GananciaDespues</c> = <c>GananciaAntes</c>). Nunca lleva IMEI, número de serie ni datos del cliente.
+/// acumulado (<c>GananciaDespues</c> = <c>GananciaAntes</c>). <c>CelularesSinCosto</c>: los celulares de la venta a los que
+/// les falta el costo (vacío si no hay). Nunca lleva IMEI, número de serie ni datos del cliente.
 /// </summary>
 public sealed record VentaDelDiaDto(
     Guid Id,
@@ -96,7 +97,8 @@ public sealed record VentaDelDiaDto(
     bool CostoFaltante,
     decimal GananciaAntes,
     decimal GananciaDespues,
-    Guid? CelularId);
+    Guid? CelularId,
+    IReadOnlyList<CelularSinCosto> CelularesSinCosto);
 
 /// <summary>
 /// Las ventas de un día y un canal en orden de hora, con lo ganado antes y después de cada una dentro de ese canal
@@ -183,7 +185,8 @@ public static class CalculadoraDeVentas
                 costo is null,
                 antes,
                 acumulado,
-                detalle.CelularId));
+                detalle.CelularId,
+                detalle.CelularesSinCosto));
         }
 
         return new VentasDelDiaDto(fecha, canal, lista.Sum(v => v.Monto), acumulado, lista);

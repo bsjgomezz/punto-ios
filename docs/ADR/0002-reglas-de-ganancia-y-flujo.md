@@ -29,7 +29,7 @@ gasto (y además su costo al venderla) y restaría los retiros personales de la 
    sin anulados). Flujo por cuenta = ingresos y egresos reales del libro en el período; saldo actual = todo el historial.
 9. **No se inventan costos.** Si un ítem vendido no tiene costo registrado, no suma al costo de lo vendido: se cuenta y se
    devuelve una advertencia `costo_faltante` por fuente con la cantidad de ítems. La ganancia queda sobrestimada y el
-   resumen lo dice.
+   resumen lo dice. A la venta de un celular se le puede completar el costo después, **una sola vez** (ver Consecuencias).
 10. **Días de Argentina** (UTC−03:00, sin horario de verano): el período es de `desde` a `hasta` inclusive, hasta 366 días.
     Cada venta cae en el día de su fecha de reconocimiento; cada gasto, en el día de su fecha.
 
@@ -37,7 +37,7 @@ gasto (y además su costo al venderla) y restaría los retiros personales de la 
 | Fuente (`fuente`) | Se reconoce | Venta | Costo de lo vendido |
 |---|---|---|---|
 | Reparación (`reparacion`) | al entregar (`ordenes_reparacion.entregado_en`) | `monto_cobrado` (0 si no se cobró) | repuestos del stock consumidos al terminar: movimientos de stock `consumo_reparacion` con motivo "Orden N", cantidad × `costo_unitario` del movimiento (el costo promedio de la variante en ese momento). Sin costo en el movimiento → ítem sin costo |
-| Venta de celular (`venta_celular`) | al vender (`ventas_celular.vendida_en`), sin las que salieron de un pedido (`pedido_id`) | `precio_final` (incluye la seña aplicada) | `costo_total_snapshot` (compra + gastos de reacondicionamiento, copiado al vender). Null → ítem sin costo |
+| Venta de celular (`venta_celular`) | al vender (`ventas_celular.vendida_en`), sin las que salieron de un pedido (`pedido_id`) | `precio_final` (incluye la seña aplicada) | `costo_total_snapshot` (compra + gastos de reacondicionamiento, copiado al vender o completado después, una sola vez). Null → ítem sin costo |
 | Mostrador (`mostrador`) | al registrar (`ventas_mostrador.registrada_en`), sin las anuladas | `total` | cantidad × `CostoUnitario` de cada línea (copia del costo de la variante —el costo promedio del inventario, S29b— al registrar la venta). Línea sin costo (null) → ítem sin costo |
 | Pedido web (`pedido_web`) | al entregar (`pedidos_tienda.entregado_en`, estado entregado) | monto cobrado al entregar (ingreso `pedido_web` del libro); si se entregó antes de S31 y no tiene cobro, el `total` del pedido | cantidad × `CostoUnitario` de cada línea (copia del costo de la variante al **entregar**, que es cuando se descuenta el stock; un pedido pendiente o preparado no tiene costo), más el `costo_total_snapshot` de cada celular del pedido. Línea o celular sin costo (null) → ítem sin costo |
 
@@ -65,4 +65,11 @@ reacondicionamiento de celulares (entran al costo del celular al venderlo), tran
 - **Sección Ventas (22 dic 2026).** Usa estas mismas ventas y costos, sin reparaciones, pero una venta con alguna línea sin
   costo queda entera fuera del costo y de la ganancia (`sinCosto`). El resumen suma su monto y los costos que sí tiene
   (regla 9): por eso, con costos faltantes, su ganancia bruta puede ser distinta.
+- **Costo de un celular ya vendido (22 dic 2026).** Un celular vendido sin costo admite cargar su costo de compra y sus
+  gastos, y "Recalcular ganancia" los copia en su venta (a mano o de un pedido web) con la regla de siempre: compra +
+  gastos, null sin costo de compra. Se completa una sola vez: una venta que ya tiene costo, aunque sea cero, no cambia por
+  ningún camino, y sus costos quedan cerrados. Cargar el costo sin recalcular no cambia ningún número. El costo cuenta en el
+  día en que se vendió, así que el resumen de un período pasado puede cambiar, como al anular (regla 6). No escribe en el
+  libro ni toca la caja: la plata ya había entrado. Queda en la auditoría del celular (`ganancia_recalculada`) con el costo y
+  la ganancia, que se ven solo con `celulares.ver_costos`. Los accesorios vendidos sin costo quedan afuera.
 - Contrato del endpoint: SDD §9 ("Resumen y exportación").

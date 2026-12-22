@@ -8,7 +8,8 @@ namespace PuntoIOS.Domain.Celulares;
 /// (<see cref="PedidoId"/>): esa no se cuenta aparte, el ingreso es el del pedido. La seña de la
 /// reserva se aplica como parte del pago y NO se vuelve a contar como ingreso: lo nuevo que entra es el
 /// <see cref="Saldo"/>. La garantía, el costo y la ganancia quedan copiados al vender (snapshot): un cambio posterior en
-/// los costos o en el catálogo de garantías no altera la venta. Montos en pesos.
+/// los costos o en el catálogo de garantías no altera la venta. Si al vender no había costo, se completa después una sola
+/// vez (<see cref="CompletarCosto"/>). Montos en pesos.
 /// </summary>
 public sealed class VentaDeCelular
 {
@@ -54,7 +55,9 @@ public sealed class VentaDeCelular
     /// <summary>Último día de garantía (fecha de la venta + días), o null sin garantía. Como la entrega de reparaciones.</summary>
     public DateOnly? GarantiaVenceEn { get; private set; }
 
-    /// <summary>Costo de compra + gastos al vender; null si el costo de compra no estaba cargado. Sensible.</summary>
+    /// <summary>
+    /// Costo de compra + gastos al vender, o los que se completaron después; null mientras no haya costo de compra. Sensible.
+    /// </summary>
     public decimal? CostoTotalSnapshot { get; private set; }
 
     /// <summary>Precio final − costo total; null sin costo. Sensible.</summary>
@@ -171,6 +174,27 @@ public sealed class VentaDeCelular
         venta.PedidoId = pedidoId;
         celular.MarcarVendido();
         return venta;
+    }
+
+    /// <summary>
+    /// Completa el costo de una venta que quedó sin costo y calcula su ganancia. Una sola vez: lanza
+    /// <see cref="InvalidOperationException"/> si ya tiene costo (también si es cero) y <see cref="ArgumentException"/> si el
+    /// costo es negativo o tiene más de 2 decimales. No cambia el precio, la fecha ni lo cobrado.
+    /// </summary>
+    public void CompletarCosto(decimal costoTotal)
+    {
+        if (CostoTotalSnapshot is not null)
+        {
+            throw new InvalidOperationException("La venta ya tiene costo: no se cambia.");
+        }
+
+        if (costoTotal < 0 || decimal.Round(costoTotal, 2) != costoTotal)
+        {
+            throw new ArgumentException("El costo total no puede ser negativo y admite hasta 2 decimales.", nameof(costoTotal));
+        }
+
+        CostoTotalSnapshot = costoTotal;
+        GananciaSnapshot = PrecioFinal - costoTotal;
     }
 
     /// <summary>La venta con sus copias (saldo, garantía, costo y ganancia); los datos ya vienen validados.</summary>

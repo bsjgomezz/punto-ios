@@ -31,6 +31,10 @@ public static class ReservasYVentasErrores
     public const string HorasDeReservaInvalidas = "horas_de_reserva_invalidas";
     public const string EstadoInvalido = "estado_invalido";
     public const string RangoInvalido = "rango_invalido";
+    public const string SinVenta = "sin_venta";
+    public const string GananciaYaCalculada = "ganancia_ya_calculada";
+    public const string CostoSinCargar = "costo_sin_cargar";
+    public const string CostoCambio = "costo_cambio";
 
     internal static Error NoDisponible(string estado) =>
         new(
@@ -110,6 +114,20 @@ public static class ReservasYVentasErrores
 
     internal static Error Nota() =>
         new(TipoError.Validacion, NotaInvalida, $"La nota admite hasta {ReservaDeCelular.LargoMaximoNota} caracteres.");
+
+    internal static Error FaltaLaVenta() =>
+        new(TipoError.Conflicto, SinVenta, "El celular no está vendido: no hay una ganancia para recalcular.");
+
+    /// <summary>La venta ya tiene costo: queda fija.</summary>
+    internal static Error YaCalculada() =>
+        new(TipoError.Conflicto, GananciaYaCalculada, "La ganancia de esta venta ya está calculada: no se puede cambiar.");
+
+    internal static Error FaltaElCosto() =>
+        new(TipoError.Conflicto, CostoSinCargar, "Cargá el costo de compra antes de recalcular la ganancia.");
+
+    /// <summary>El costo ya no es el que vio la persona al confirmar.</summary>
+    internal static Error CostoDistinto() =>
+        new(TipoError.Conflicto, CostoCambio, "El costo cambió mientras tanto: revisá la cuenta y volvé a confirmar.");
 
     /// <summary>El cambio de estado manual no lleva a reservado ni saca de reservado: eso es con la reserva.</summary>
     internal static Error UsarLaReserva() =>

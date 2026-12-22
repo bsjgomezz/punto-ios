@@ -120,6 +120,14 @@ public sealed class CelularEnVenta
     /// <summary>Se pueden cambiar el costo de compra y los gastos (todo menos vendido y archivado).</summary>
     public bool AdmiteCambiosDeCostos => EstadosDeCelular.AdmiteCambiosDeCostos(Estado);
 
+    /// <summary>
+    /// Igual que <see cref="AdmiteCambiosDeCostos"/> y, además, vendido mientras <paramref name="venta"/> (la suya) no tenga
+    /// costo: se carga para completarla (<see cref="VentaDeCelular.CompletarCosto"/>). Un archivado, nunca.
+    /// </summary>
+    public bool AdmiteCambiosDeCostosCon(VentaDeCelular? venta) =>
+        AdmiteCambiosDeCostos
+        || (Estado == EstadosDeCelular.Vendido && venta is { CostoTotalSnapshot: null } && venta.CelularId == Id);
+
     public static CelularEnVenta Registrar(
         Guid localId, DatosDeCelular datos, string imei, Guid? creadoPorUsuarioId, DateTimeOffset ahora)
     {
@@ -212,11 +220,11 @@ public sealed class CelularEnVenta
 
     /// <summary>
     /// Cambia el costo de compra (null = sin cargar) y devuelve el cambio para el historial, o null si quedó igual. No se
-    /// puede en vendido ni archivado.
+    /// puede en archivado, ni en vendido salvo que su <paramref name="venta"/> no tenga costo.
     /// </summary>
-    public CambioDeCampo? CambiarCostoCompra(decimal? costo)
+    public CambioDeCampo? CambiarCostoCompra(decimal? costo, VentaDeCelular? venta = null)
     {
-        if (!AdmiteCambiosDeCostos)
+        if (!AdmiteCambiosDeCostosCon(venta))
         {
             throw new InvalidOperationException($"Un celular en estado \"{Estado}\" no admite cambios de costo.");
         }
@@ -236,10 +244,14 @@ public sealed class CelularEnVenta
         return cambio;
     }
 
-    /// <summary>Registra un gasto de reacondicionamiento de este celular. No se puede en vendido ni archivado.</summary>
-    public GastoReacondicionamiento RegistrarGasto(string concepto, decimal monto, Guid? usuarioId, DateTimeOffset ahora)
+    /// <summary>
+    /// Registra un gasto de reacondicionamiento de este celular. No se puede en archivado, ni en vendido salvo que su
+    /// <paramref name="venta"/> no tenga costo.
+    /// </summary>
+    public GastoReacondicionamiento RegistrarGasto(
+        string concepto, decimal monto, Guid? usuarioId, DateTimeOffset ahora, VentaDeCelular? venta = null)
     {
-        if (!AdmiteCambiosDeCostos)
+        if (!AdmiteCambiosDeCostosCon(venta))
         {
             throw new InvalidOperationException($"Un celular en estado \"{Estado}\" no admite cambios de gastos.");
         }

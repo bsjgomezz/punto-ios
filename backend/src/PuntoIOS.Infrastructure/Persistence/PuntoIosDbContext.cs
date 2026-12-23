@@ -5,6 +5,7 @@ using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Canjes;
 using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Clientes;
+using PuntoIOS.Domain.Comentarios;
 using PuntoIOS.Domain.Compras;
 using PuntoIOS.Domain.Cuentas;
 using PuntoIOS.Domain.Finanzas;
@@ -72,6 +73,8 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<SolicitudDeCanje> SolicitudesCanje => Set<SolicitudDeCanje>();
 
+    public DbSet<ComentarioDeCliente> ComentariosCliente => Set<ComentarioDeCliente>();
+
     public DbSet<ItemDeCarrito> ItemsCarrito => Set<ItemDeCarrito>();
 
     public DbSet<CelularDeCarrito> CelularesCarrito => Set<CelularDeCarrito>();
@@ -126,6 +129,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<FotoProducto>().HasQueryFilter(f => f.LocalId == LocalActualId);
         modelBuilder.Entity<PedidoDeTienda>().HasQueryFilter(p => p.LocalId == LocalActualId);
         modelBuilder.Entity<SolicitudDeCanje>().HasQueryFilter(s => s.LocalId == LocalActualId);
+        modelBuilder.Entity<ComentarioDeCliente>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<CompraAProveedor>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<VentaDeMostrador>().HasQueryFilter(v => v.LocalId == LocalActualId);
         modelBuilder.Entity<CuentaDeDinero>().HasQueryFilter(c => c.LocalId == LocalActualId);

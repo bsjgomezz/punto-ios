@@ -4,6 +4,7 @@ import { EncabezadoPublico } from "@/features/catalogo/encabezado-publico";
 import { PiePublico } from "@/features/catalogo/pie-publico";
 import { PortalSeguimiento } from "@/features/portal/portal-seguimiento";
 import "@/features/catalogo/catalogo.css";
+import "@/features/comentarios/comentarios.css";
 
 export const metadata: Metadata = {
   title: "Seguimiento · Punto iOS",

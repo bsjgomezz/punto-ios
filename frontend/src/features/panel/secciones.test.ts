@@ -50,7 +50,14 @@ const DE_ADENTRO: [ruta: string, permiso: string | null][] = [
   ["/control/movimientos", "control.ver"],
 ];
 
-const ESPERADAS = [...ACCESOS_DE_ANTES.filter(([ruta]) => ![...EN_LA_BARRA, ...REUNIDAS].includes(ruta)), ...DE_ADENTRO];
+/** Pantallas que se sumaron después de agrupar. */
+const NUEVAS: [ruta: string, permiso: string | null][] = [["/comentarios", "comentarios.gestionar"]];
+
+const ESPERADAS = [
+  ...ACCESOS_DE_ANTES.filter(([ruta]) => ![...EN_LA_BARRA, ...REUNIDAS].includes(ruta)),
+  ...DE_ADENTRO,
+  ...NUEVAS,
+];
 const todas = [...SECCIONES, AJUSTES];
 /** Lo que se abre desde las pestañas y desde los enlaces "Ver también" de una pantalla que sí es pestaña. */
 const alcanzables = (permisos: string[]) =>
@@ -84,7 +91,12 @@ describe("secciones del panel", () => {
       ["Clientes", ["Clientes /clientes"]],
     ]);
     expect(AJUSTES.nombre).toBe("Ajustes");
-    expect(AJUSTES.pestanas.map((p) => `${p.nombre} ${p.ruta}`)).toEqual(["Tienda /configuracion-tienda", "Usuarios /usuarios", "Roles /roles"]);
+    expect(AJUSTES.pestanas.map((p) => `${p.nombre} ${p.ruta}`)).toEqual([
+      "Tienda /configuracion-tienda",
+      "Comentarios /comentarios",
+      "Usuarios /usuarios",
+      "Roles /roles",
+    ]);
   });
 
   it("los 19 accesos de antes siguen estando, una sola vez y con el mismo permiso", () => {
@@ -146,6 +158,24 @@ describe("secciones del panel", () => {
     expect(seccionesPermitidas([]).map((s) => s.seccion.nombre)).toEqual(["Reparaciones", "Clientes"]);
     expect(seccionesPermitidas(["repuestos.ver"]).map((s) => s.seccion.nombre)).toEqual(["Reparaciones", "Repuestos y compras", "Clientes"]);
     expect(pestanasPermitidas(AJUSTES, ["roles.gestionar", "usuarios.gestionar"])).toEqual([]);
+  });
+
+  it("ningún rol pierde Ajustes por la pestaña Comentarios: a cada uno se le suma o queda igual", () => {
+    const deAntes = [
+      ["tienda.configurar", "/configuracion-tienda"],
+      ["usuarios.ver", "/usuarios"],
+      ["roles.ver", "/roles"],
+    ];
+    const rutas = (permisos: string[]) => pestanasPermitidas(AJUSTES, permisos).map((p) => p.ruta);
+    for (let i = 0; i < 2 ** deAntes.length; i++) {
+      const tiene = deAntes.filter((_, n) => i & (2 ** n));
+      const permisos = tiene.map(([permiso]) => permiso);
+      expect(rutas(permisos), permisos.join(" + ")).toEqual(tiene.map(([, ruta]) => ruta));
+      const conComentarios = rutas([...permisos, "comentarios.gestionar"]);
+      expect(conComentarios, `${permisos.join(" + ")} + comentarios`).toEqual(expect.arrayContaining(rutas(permisos)));
+      expect(conComentarios).toHaveLength(permisos.length + 1);
+      expect(conComentarios).toContain("/comentarios");
+    }
   });
 
   it("la pista nombra solo lo que el usuario puede ver adentro", () => {

@@ -49,6 +49,7 @@ const RUTAS_DEL_PANEL = [
   "/accesorios",
   "/caja",
   "/canjes",
+  "/comentarios",
   "/configuracion-tienda",
   "/control",
   "/finanzas",

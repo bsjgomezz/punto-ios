@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { API_BASE_URL } from "@/lib/api/config";
+import { misComentariosDeEjemplo } from "@/features/comentarios/ejemplos.test-utils";
 import type { CelularDePedidoDto, PedidoDto, PedidoResumenDto } from "@/features/tienda/carrito/api";
 import { comprobanteDeEjemplo, datosDeEjemplo } from "@/features/tienda/carrito/ejemplos-carrito.test-utils";
 import { descripcionDeEstado, PestanaCompras, textoDeEstadoDePago } from "./pestana-compras";
@@ -533,5 +534,81 @@ describe("descripcionDeEstado", () => {
     expect(
       descripcionDeEstado({ ...base, estado: "cancelado", canceladoPor: "local", motivoCancelacion: "Sin stock real" }),
     ).toBe("Motivo: Sin stock real");
+  });
+});
+
+describe("comentar una compra", () => {
+  const { paraComentar } = misComentariosDeEjemplo();
+  const [, pedidoComentable, ventaComentable] = paraComentar;
+  const entregado = resumen({ estado: "entregado" });
+  const RUTA = "/api/v1/mi-cuenta/comentarios";
+  const filaDelPedido = async () => (await screen.findByRole("button", { name: /PED-000012/ })).closest("li")!;
+
+  it("el pedido entregado se comenta en su fila; los del local van en su propio bloque", async () => {
+    const fetchMock = stubServidor({
+      "GET /api/v1/mi-cuenta/pedidos?page=1": () => pagina([entregado, resumen({ id: "p3", numero: "PED-000003" })]),
+      [`GET ${RUTA}`]: () => json(misComentariosDeEjemplo()),
+      [`POST ${RUTA}`]: () => json({ id: "c1", estrellas: 4 }, 201),
+    });
+    render(<PestanaCompras obtenerToken={obtenerToken} />);
+    const fila = within(await filaDelPedido());
+    fireEvent.click(await fila.findByRole("button", { name: /^Contanos cómo te fue/ }));
+    fireEvent.click(fila.getByRole("radio", { name: "4 de 5 estrellas" }));
+    fireEvent.change(fila.getByRole("textbox"), { target: { value: "Llegó rápido y bien." } });
+    fireEvent.click(fila.getByRole("button", { name: "Publicar" }));
+    expect(await fila.findByText("¡Gracias! Ya se ve en la página.")).toBeInTheDocument();
+    expect(fila.getByRole("button", { name: "Borrar tu comentario" })).toBeInTheDocument();
+    expect(JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body))).toEqual({
+      tipo: "pedido",
+      id: "p12",
+      estrellas: 4,
+      texto: "Llegó rápido y bien.",
+    });
+
+    const otra = screen.getByRole("button", { name: /PED-000003/ }).closest("li")!;
+    expect(within(otra).queryByRole("button", { name: /Contanos/ })).not.toBeInTheDocument();
+    const local = screen.getByRole("region", { name: "Compras en el local" });
+    expect(within(local).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(local).getByText("Cargador 20 W")).toBeInTheDocument();
+    // La reparación se comenta en Reparaciones.
+    expect(screen.queryByText(/iPhone X/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Otros pedidos" })).not.toBeInTheDocument();
+  });
+
+  it("sin pedidos en la web igual muestra las compras en el local", async () => {
+    stubServidor({
+      "GET /api/v1/mi-cuenta/pedidos?page=1": () => pagina([]),
+      [`GET ${RUTA}`]: () => json(misComentariosDeEjemplo({ paraComentar: [ventaComentable] })),
+    });
+    render(<PestanaCompras obtenerToken={obtenerToken} />);
+    expect(await screen.findByRole("region", { name: "Compras en el local" })).toBeInTheDocument();
+    expect(screen.getByText("Todavía no hiciste pedidos en la web.")).toBeInTheDocument();
+  });
+
+  it("un pedido que no está en la lista se comenta aparte, recién con todas las páginas a la vista", async () => {
+    stubServidor({
+      "GET /api/v1/mi-cuenta/pedidos?page=1": () => pagina([entregado], 1, 2),
+      "GET /api/v1/mi-cuenta/pedidos?page=2": () => pagina([resumen({ id: "p3", numero: "PED-000003" })], 2, 2),
+      [`GET ${RUTA}`]: () => json(misComentariosDeEjemplo({ paraComentar: [pedidoComentable, { ...pedidoComentable, id: "p99", titulo: "Vidrio templado" }] })),
+    });
+    render(<PestanaCompras obtenerToken={obtenerToken} />);
+    await within(await filaDelPedido()).findByRole("button", { name: /^Contanos cómo te fue/ });
+    expect(screen.queryByText("Vidrio templado")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver más" }));
+    const otros = await screen.findByRole("region", { name: "Otros pedidos" });
+    expect(within(otros).getByText("Vidrio templado")).toBeInTheDocument();
+  });
+
+  it("con el servidor anterior (404) la pestaña queda como estaba", async () => {
+    const fetchMock = stubServidor({
+      "GET /api/v1/mi-cuenta/pedidos?page=1": () => pagina([entregado]),
+      [`GET ${RUTA}`]: () => json({ title: "Not Found" }, 404),
+    });
+    render(<PestanaCompras obtenerToken={obtenerToken} />);
+    const fila = await filaDelPedido();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(within(fila).getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByText("Compras en el local")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

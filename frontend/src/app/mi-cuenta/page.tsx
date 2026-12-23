@@ -4,6 +4,7 @@ import { MiCuenta } from "@/features/cuenta/mi-cuenta";
 import "@/features/catalogo/catalogo.css";
 import "@/features/cuenta/cuenta.css";
 import "@/features/canjes/canje.css";
+import "@/features/comentarios/comentarios.css";
 
 export const metadata: Metadata = {
   title: "Mi cuenta — Punto iOS",

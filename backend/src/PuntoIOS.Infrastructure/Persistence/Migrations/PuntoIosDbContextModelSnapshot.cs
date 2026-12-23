@@ -1094,6 +1094,112 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.ToTable("dispositivos", (string)null);
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Comentarios.ComentarioDeCliente", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("BorradoPorElClienteEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("borrado_por_el_cliente_en");
+
+                    b.Property<Guid?>("ClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cliente_id");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<Guid?>("CuentaClienteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cuenta_cliente_id");
+
+                    b.Property<string>("Equipo")
+                        .HasMaxLength(151)
+                        .HasColumnType("character varying(151)")
+                        .HasColumnName("equipo");
+
+                    b.Property<int>("Estrellas")
+                        .HasColumnType("integer")
+                        .HasColumnName("estrellas");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("nombre");
+
+                    b.Property<string>("Numero")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("numero");
+
+                    b.Property<DateTimeOffset?>("QuitadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("quitado_en");
+
+                    b.Property<Guid?>("QuitadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quitado_por_usuario_id");
+
+                    b.Property<Guid>("ReferenciaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("referencia_id");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("texto");
+
+                    b.Property<string>("TextoBusqueda")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("texto_busqueda");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("tipo");
+
+                    b.Property<string>("Titulo")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("titulo");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClienteId", "CreadoEn");
+
+                    b.HasIndex("CuentaClienteId", "CreadoEn");
+
+                    b.HasIndex("LocalId", "CreadoEn");
+
+                    b.HasIndex("LocalId", "Tipo", "ReferenciaId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_comentarios_cliente_uno_por_compra")
+                        .HasFilter("borrado_por_el_cliente_en IS NULL");
+
+                    b.ToTable("comentarios_cliente", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_comentarios_cliente_equipo", "equipo IS NULL OR tipo = 'reparacion'");
+
+                            t.HasCheckConstraint("CK_comentarios_cliente_estrellas", "estrellas BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("CK_comentarios_cliente_tipo", "tipo IN ('reparacion', 'pedido', 'venta', 'celular')");
+
+                            t.HasCheckConstraint("CK_comentarios_cliente_una_baja", "borrado_por_el_cliente_en IS NULL OR quitado_en IS NULL");
+                        });
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Compras.CompraAProveedor", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1708,6 +1814,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Codigo = "comentarios.gestionar",
+                            Descripcion = "Ver los comentarios de los clientes y borrarlos"
+                        },
+                        new
+                        {
                             Codigo = "repuestos.ver",
                             Descripcion = "Ver los repuestos, su stock y sus movimientos (sin costos)"
                         },
@@ -2069,6 +2180,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
                             PermisoCodigo = "canjes.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "comentarios.gestionar"
                         },
                         new
                         {
@@ -2483,6 +2599,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "comentarios.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
                             PermisoCodigo = "repuestos.ver"
                         },
                         new
@@ -2724,6 +2845,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "canjes.gestionar"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "comentarios.gestionar"
                         },
                         new
                         {
@@ -4067,6 +4193,25 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ClienteId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Comentarios.ComentarioDeCliente", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Clientes.Cliente", null)
+                        .WithMany()
+                        .HasForeignKey("ClienteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PuntoIOS.Domain.Cuentas.CuentaCliente", null)
+                        .WithMany()
+                        .HasForeignKey("CuentaClienteId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PuntoIOS.Domain.Locales.Local", null)
                         .WithMany()

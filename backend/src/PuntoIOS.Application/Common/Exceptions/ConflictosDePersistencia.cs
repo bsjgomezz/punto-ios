@@ -41,3 +41,15 @@ public sealed class ConflictoDeSkuException : Exception
     {
     }
 }
+
+/// <summary>
+/// Violación del índice único de los comentarios de clientes: la compra ya tenía uno, o llegaron dos al mismo tiempo.
+/// Infrastructure traduce la violación de PostgreSQL a esta excepción.
+/// </summary>
+public sealed class ConflictoDeComentarioException : Exception
+{
+    public ConflictoDeComentarioException()
+        : base("Esa compra ya tiene un comentario.")
+    {
+    }
+}

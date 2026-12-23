@@ -109,6 +109,8 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         // (Recepción/Ventas, arriba, y los tres de administración, que reciben todo el catálogo).
         // Plan canje: canjes.ver y canjes.gestionar, Recepción/Ventas (arriba) y los tres de administración (reciben todo el
         // catálogo). Un rol "Gestión" creado a mano los recibe una sola vez por la migración PlanCanje.
+        // Comentarios de clientes (comentarios.gestionar): solo los tres de administración (reciben todo el catálogo). Los
+        // roles creados a mano que correspondan lo reciben una sola vez por la migración ComentariosDeClientes.
         // Reservas y ventas de celulares (Fase 9, celulares.vender): también los mismos roles que tienen accesorios.gestionar.
         // Repuestos, compras y control del taller (S29b): repuestos.*, compras.* y control.ver son de los tres de
         // administración (reciben todo el catálogo); el Técnico solo ve los repuestos (repuestos.ver, sin costos) y

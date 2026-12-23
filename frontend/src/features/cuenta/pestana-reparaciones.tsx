@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState, type FormEvent } from "react";
+import { useFuenteDeLaCuenta } from "@/features/comentarios/use-mis-comentarios";
 import { VistaPortal } from "@/features/portal/portal-seguimiento";
 import { DialogoConfirmacion } from "./dialogo-confirmacion";
 import {
@@ -92,6 +93,7 @@ function ReparacionesVinculadas({ perfil, obtenerToken, onPerfil, onSinVincular 
   const [desvinculando, setDesvinculando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const botonDesvincular = useRef<HTMLButtonElement>(null);
+  const fuenteDeComentarios = useFuenteDeLaCuenta(obtenerToken);
 
   const avisarSiSinVincular = useCallback(
     (e: unknown) => {
@@ -149,7 +151,12 @@ function ReparacionesVinculadas({ perfil, obtenerToken, onPerfil, onSinVincular 
         <p className="cuenta-nota cuenta-vinculada">Vinculada con la ficha de {perfil.clienteNombre}</p>
       ) : null}
       <div className="cuenta-portal">
-        <VistaPortal consultar={consultar} responder={responder} conSaludo={false} />
+        <VistaPortal
+          consultar={consultar}
+          responder={responder}
+          conSaludo={false}
+          fuenteDeComentarios={fuenteDeComentarios}
+        />
       </div>
       <div className="cuenta-desvincular">
         {confirmando ? (

@@ -102,6 +102,12 @@ public static class Permisos
     public const string CanjesGestionar = "canjes.gestionar";
 
     /// <summary>
+    /// Comentarios de los clientes en la web: verlos en el panel, borrarlos y volver a mostrarlos. Administrador, Admin2 y
+    /// Gestión.
+    /// </summary>
+    public const string ComentariosGestionar = "comentarios.gestionar";
+
+    /// <summary>
     /// Sección Repuestos del panel (S29b): ver los productos de tipo repuesto, su stock y sus movimientos, sin costos.
     /// Lo tienen los roles de administración (y el rol Gestión, por la migración) y el Técnico.
     /// </summary>
@@ -187,6 +193,7 @@ public static class Permisos
         [TiendaConfigurar] = "Cargar los datos bancarios para cobrar los pedidos por transferencia",
         [CanjesVer] = "Ver las solicitudes de canje",
         [CanjesGestionar] = "Cargar ofertas y cerrar solicitudes de canje",
+        [ComentariosGestionar] = "Ver los comentarios de los clientes y borrarlos",
         [RepuestosVer] = "Ver los repuestos, su stock y sus movimientos (sin costos)",
         [RepuestosVerCostos] = "Ver y cargar el costo de los repuestos",
         [RepuestosGestionar] = "Cargar y editar repuestos, sus variantes y fotos, y registrar sus movimientos de stock",
@@ -212,6 +219,7 @@ public static class Permisos
     public const string GrupoAccesorios = "Accesorios";
     public const string GrupoPedidos = "Pedidos";
     public const string GrupoCanjes = "Canjes";
+    public const string GrupoComentarios = "Comentarios";
     public const string GrupoRepuestos = "Repuestos";
     public const string GrupoCompras = "Compras y proveedores";
     public const string GrupoControl = "Control del taller";
@@ -229,6 +237,7 @@ public static class Permisos
         GrupoAccesorios,
         GrupoPedidos,
         GrupoCanjes,
+        GrupoComentarios,
         GrupoRepuestos,
         GrupoCompras,
         GrupoControl,
@@ -277,6 +286,7 @@ public static class Permisos
         [TiendaConfigurar] = GrupoPedidos,
         [CanjesVer] = GrupoCanjes,
         [CanjesGestionar] = GrupoCanjes,
+        [ComentariosGestionar] = GrupoComentarios,
         [RepuestosVer] = GrupoRepuestos,
         [RepuestosVerCostos] = GrupoRepuestos,
         [RepuestosGestionar] = GrupoRepuestos,

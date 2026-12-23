@@ -39,6 +39,7 @@ export const NOMBRES_DE_PERMISO: Record<string, string> = {
   "pedidos.ver": "Ver los pedidos de la tienda",
   "pedidos.gestionar": "Preparar, entregar y cancelar pedidos",
   "tienda.configurar": "Cargar los datos bancarios para cobrar los pedidos por transferencia",
+  "comentarios.gestionar": "Ver los comentarios de los clientes y borrarlos",
   "canjes.ver": "Ver las solicitudes de canje",
   "canjes.gestionar": "Cargar ofertas y cerrar solicitudes de canje",
   "finanzas.ver": "Ver las finanzas: cuentas, movimientos, gastos y ganancias",

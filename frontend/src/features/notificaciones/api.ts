@@ -10,6 +10,7 @@ export type TipoNotificacion =
   | "presupuesto_creado"
   | "estado_cambiado"
   | "equipo_recibido"
+  | "comentario_nuevo"
   | (string & {});
 
 export type Notificacion = {

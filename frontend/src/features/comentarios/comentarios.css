@@ -1,0 +1,432 @@
+/*
+ * Comentarios de clientes, con prefijo com-. Cada parte sigue el estilo de donde aparece: la página de inicio (dentro de
+ * .cat-pagina), las filas de Mi cuenta y del seguimiento, y la consola del local (Ajustes).
+ */
+
+/* Lo escribe cualquiera: una palabra larguísima corta donde haga falta y los renglones se respetan. */
+.com-texto,
+.com-voz p {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* ---------- Estrellas ---------- */
+.com-estrellas {
+  display: inline-flex;
+  flex: none;
+  gap: 1px;
+}
+
+.com-estrella {
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: transparent;
+  stroke: var(--muted);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.com-estrella[data-llena] {
+  fill: var(--violet);
+  stroke: var(--violet);
+}
+
+.com-elegir {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.com-elegir legend {
+  padding: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.com-elegir-pasos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* La primera estrella queda en línea con el texto aunque su zona de toque sea más grande. */
+  margin-left: -0.5rem;
+}
+
+/* 48 × 48 px para el dedo. El radio ocupa toda la zona, invisible: se toca y se enfoca él. */
+.com-elegir-paso {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.6rem;
+}
+
+.com-elegir-paso input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.com-elegir-paso .com-estrella {
+  width: 2rem;
+  height: 2rem;
+  stroke-width: 1.3;
+  transition:
+    fill 0.12s ease,
+    stroke 0.12s ease,
+    transform 0.12s ease;
+}
+
+.com-elegir-paso:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+/* Con mouse, se adelanta cuántas quedarían. */
+@media (hover: hover) {
+  .com-elegir-paso:hover .com-estrella,
+  .com-elegir-paso:has(~ .com-elegir-paso:hover) .com-estrella {
+    stroke: var(--violet);
+  }
+}
+
+.com-elegir-paso:active .com-estrella {
+  transform: scale(0.9);
+}
+
+.com-elegir-valor {
+  margin-left: 0.5rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-animaciones="off"] .com-elegir-paso:active .com-estrella {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .com-elegir-paso .com-estrella {
+    transition: none;
+  }
+
+  .com-elegir-paso:active .com-estrella {
+    transform: none;
+  }
+}
+
+/* ---------- El cliente: Mi cuenta y seguimiento ---------- */
+.com-comentar {
+  margin-top: 0.75rem;
+}
+
+/* En Mis compras la fila es un botón a todo el ancho: esto va debajo, con su mismo margen. */
+.cuenta-compras-lista .com-comentar {
+  margin-top: 0;
+  padding: 0 1rem 1rem;
+}
+
+.com-abrir,
+.com-form .btn,
+.com-comentar .portal-dialogo .btn {
+  min-height: 2.75rem;
+}
+
+.com-form {
+  display: grid;
+  gap: 1rem;
+  padding-top: 0.35rem;
+}
+
+.com-campo textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+.com-campo textarea[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+.com-error {
+  color: var(--bad);
+  font-size: 0.92rem;
+}
+
+.com-ayuda {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.com-contador {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.com-contador[data-pasado] {
+  color: var(--bad);
+}
+
+.com-nombre {
+  color: var(--muted);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.com-nombre strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.com-hecho {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+}
+
+.com-aviso {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.com-hecho[data-quitado] .com-aviso {
+  color: var(--text);
+}
+
+.com-hecho[data-quitado] .com-texto {
+  color: var(--muted);
+}
+
+.com-hecho[data-quitado] .com-estrella[data-llena] {
+  fill: var(--muted);
+  stroke: var(--muted);
+}
+
+.com-hecho .com-texto {
+  max-width: 62ch;
+}
+
+.com-borrar {
+  min-height: 2.75rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Compras y reparaciones sin fila propia. */
+.com-sueltas {
+  margin-top: 2.25rem;
+}
+
+.com-suelta {
+  padding-block: 0.8rem;
+}
+
+.com-suelta-titulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem 1rem;
+  overflow-wrap: anywhere;
+}
+
+.com-suelta-titulo time {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.cuenta-compras-lista .com-suelta {
+  padding: 0.85rem 0 0;
+}
+
+.cuenta-compras-lista .com-suelta-titulo {
+  padding: 0 1rem 0.6rem;
+}
+
+/* ---------- Página de inicio ----------
+ * Las palabras mandan: cada comentario es un renglón de la página, no una tarjeta, y lo corto se lee grande. El título
+ * acompaña al costado mientras se baja. La franja oscura asegura el contraste sobre las cintas del fondo: va de lado a
+ * lado sin ensanchar la página (border-image no cuenta para el desplazamiento) y se funde arriba y abajo.
+ */
+.com-inicio {
+  --com-aire: clamp(3.5rem, 7vw, 5.5rem);
+  position: relative;
+  display: grid;
+  gap: 2rem;
+  margin-top: clamp(2.5rem, 7vw, 5rem);
+  padding-block: var(--com-aire);
+}
+
+.com-inicio::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-image: linear-gradient(
+      rgb(9 7 16 / 0),
+      rgb(9 7 16 / 0.86) var(--com-aire),
+      rgb(9 7 16 / 0.86) calc(100% - var(--com-aire)),
+      rgb(9 7 16 / 0)
+    )
+    fill 0 / 0 / 0 100vmax;
+  pointer-events: none;
+}
+
+.cat-pagina:has(.com-inicio) .cat-pie {
+  margin-top: 1.5rem;
+}
+
+.com-inicio-titulo {
+  max-width: 11ch;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: clamp(2.1rem, 5vw, 3.5rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.com-inicio-bajada {
+  max-width: 34ch;
+  margin-top: 0.85rem;
+  color: var(--muted);
+}
+
+.com-inicio-cuerpo {
+  min-width: 0;
+}
+
+.com-voces > li + li {
+  margin-top: clamp(1.75rem, 4vw, 2.75rem);
+  padding-top: clamp(1.75rem, 4vw, 2.75rem);
+  border-top: 1px solid var(--line);
+}
+
+.com-voz p {
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  text-wrap: pretty;
+}
+
+.com-voz[data-largo="corto"] p {
+  font-size: clamp(1.6rem, 3.4vw, 2.5rem);
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -0.028em;
+}
+
+.com-voz[data-largo="medio"] p {
+  font-size: clamp(1.25rem, 2.1vw, 1.6rem);
+  font-weight: 550;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+.com-voz[data-largo="largo"] p {
+  max-width: 64ch;
+  font-size: clamp(1.06rem, 1.5vw, 1.18rem);
+  line-height: 1.55;
+}
+
+.com-voz figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-top: 1rem;
+  font-size: 0.95rem;
+}
+
+.com-firma {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.com-origen {
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.com-ver-mas {
+  min-height: 2.75rem;
+  margin-top: 2rem;
+}
+
+.com-inicio-error {
+  margin-top: 2rem;
+  color: var(--bad);
+}
+
+.com-inicio-error + .com-ver-mas {
+  margin-top: 0.75rem;
+}
+
+@media (min-width: 60rem) {
+  .com-inicio {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+    gap: 4rem;
+  }
+
+  .com-inicio-cabecera {
+    position: sticky;
+    top: 2.5rem;
+    align-self: start;
+  }
+}
+
+/* ---------- El local: Ajustes → Comentarios ---------- */
+.com-herramientas {
+  align-items: center;
+}
+
+.com-filas {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.com-filas[aria-busy="true"] {
+  opacity: 0.55;
+}
+
+.com-fila {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgb(23 19 36 / 0.7);
+}
+
+.com-fila-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.75rem;
+  min-width: 0;
+}
+
+.com-fila .com-texto {
+  max-width: 72ch;
+}
+
+.com-fila a {
+  color: var(--violet);
+}
+
+.com-fila .btn {
+  min-height: 2.75rem;
+}
+
+.com-fila > .form-actions {
+  margin-top: 0.35rem;
+}

@@ -57,6 +57,8 @@ describe("SessionBar", () => {
 
     it.each([
       [["tienda.configurar", "usuarios.ver", "roles.ver"], "/configuracion-tienda"],
+      [["tienda.configurar", "comentarios.gestionar", "usuarios.ver", "roles.ver"], "/configuracion-tienda"],
+      [["comentarios.gestionar"], "/comentarios"],
       [["usuarios.ver", "roles.ver"], "/usuarios"],
       [["roles.ver"], "/roles"],
     ])("con %j la ruedita abre %s", (permisos, ruta) => {

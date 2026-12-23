@@ -1,6 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ComentarioDe } from "@/features/comentarios/comentar";
+import { EntradaSuelta } from "@/features/comentarios/entrada-suelta";
+import {
+  useFuenteDelPortal,
+  useMisComentarios,
+  type ComentariosDelCliente,
+  type FuenteDeComentarios,
+} from "@/features/comentarios/use-mis-comentarios";
 import {
   AVISO_FECHA_ESTIMADA,
   formatearFecha,
@@ -475,7 +483,7 @@ function TarjetaActiva({
   );
 }
 
-function FilaHistorial({ reparacion }: { reparacion: ReparacionPortal }) {
+function FilaHistorial({ reparacion, mis }: { reparacion: ReparacionPortal; mis: ComentariosDelCliente | null }) {
   return (
     <li className="history-item">
       <p className="history-head portal-orden-head">
@@ -493,6 +501,7 @@ function FilaHistorial({ reparacion }: { reparacion: ReparacionPortal }) {
           </>
         ) : null}
       </p>
+      <ComentarioDe mis={mis} es={(e) => e.tipo === "reparacion" && e.numero === reparacion.numero} />
     </li>
   );
 }
@@ -502,14 +511,19 @@ function Contenido({
   respuestas,
   acciones,
   conSaludo,
+  mis,
 }: {
   datos: PortalData;
   respuestas: ReadonlyMap<number, EstadoRespuesta>;
   acciones: AccionesRespuesta;
   conSaludo: boolean;
+  mis: ComentariosDelCliente | null;
 }) {
   const activas = datos.reparaciones.filter((r) => r.activa);
   const cerradas = datos.reparaciones.filter((r) => !r.activa);
+  // Lo que se puede comentar y no está en el historial se muestra igual, abajo.
+  const sinFila =
+    mis?.entradas.filter((e) => e.tipo === "reparacion" && !cerradas.some((r) => r.numero === e.numero)) ?? [];
 
   return (
     <>
@@ -550,7 +564,20 @@ function Contenido({
           </h2>
           <ul className="history-list">
             {cerradas.map((r) => (
-              <FilaHistorial key={r.numero} reparacion={r} />
+              <FilaHistorial key={r.numero} reparacion={r} mis={mis} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {mis && sinFila.length > 0 ? (
+        <section className="history" aria-labelledby="portal-sin-fila">
+          <h2 id="portal-sin-fila" className="client-form-title">
+            Otras reparaciones
+          </h2>
+          <ul className="history-list">
+            {sinFila.map((entrada) => (
+              <EntradaSuelta key={entrada.clave} entrada={entrada} mis={mis} />
             ))}
           </ul>
         </section>
@@ -585,15 +612,23 @@ export type FuentePortal = {
 /**
  * Equipos y reparaciones del cliente con la respuesta al presupuesto. Lo usan el portal público (por código) y
  * "Mi cuenta" (con la sesión). Consulta una sola vez al montar: nada de reintentos automáticos ni polling.
- * `conSaludo` = false omite el título "Hola, …" (Mi cuenta ya tiene su propia cabecera).
+ * `conSaludo` = false omite el título "Hola, …" (Mi cuenta ya tiene su propia cabecera). Los comentarios se piden recién si
+ * hay algo entregado: en el portal cada consulta cuenta contra el límite.
  */
-export function VistaPortal({ consultar, responder, conSaludo = true }: FuentePortal & { conSaludo?: boolean }) {
+export function VistaPortal({
+  consultar,
+  responder,
+  conSaludo = true,
+  fuenteDeComentarios,
+}: FuentePortal & { conSaludo?: boolean; fuenteDeComentarios: FuenteDeComentarios }) {
   const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
   const [intento, setIntento] = useState(0);
   // Por número de orden: así el aviso de éxito o error sobrevive al reemplazo de los datos.
   const [respuestas, setRespuestas] = useState<ReadonlyMap<number, EstadoRespuesta>>(new Map());
   // Órdenes con un envío o una actualización en curso: evita el doble envío aunque el botón aún no se haya deshabilitado.
   const ocupadas = useRef(new Set<number>());
+  const hayEntregadas = estado.tipo === "listo" && estado.datos.reparaciones.some((r) => r.estado === "entregado");
+  const mis = useMisComentarios(hayEntregadas ? fuenteDeComentarios : null);
 
   useEffect(() => {
     const control = new AbortController();
@@ -685,7 +720,7 @@ export function VistaPortal({ consultar, responder, conSaludo = true }: FuentePo
       </>
     );
   }
-  return <Contenido datos={estado.datos} respuestas={respuestas} acciones={acciones} conSaludo={conSaludo} />;
+  return <Contenido datos={estado.datos} respuestas={respuestas} acciones={acciones} conSaludo={conSaludo} mis={mis} />;
 }
 
 /**
@@ -699,6 +734,7 @@ export function PortalSeguimiento({ codigo }: { codigo: string }) {
       responderPresupuestoPortal(codigoLimpio, numeroOrden, versionPresupuesto, aprobado),
     [codigoLimpio],
   );
+  const fuenteDeComentarios = useFuenteDelPortal(codigoLimpio);
 
   let cuerpo: ReactNode;
   if (!codigoLimpio) {
@@ -712,7 +748,7 @@ export function PortalSeguimiento({ codigo }: { codigo: string }) {
       </>
     );
   } else {
-    cuerpo = <VistaPortal consultar={consultar} responder={responder} />;
+    cuerpo = <VistaPortal consultar={consultar} responder={responder} fuenteDeComentarios={fuenteDeComentarios} />;
   }
 
   return (

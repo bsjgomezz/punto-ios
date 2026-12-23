@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { misComentariosDeEjemplo } from "@/features/comentarios/ejemplos.test-utils";
 import { AVISO_FECHA_ESTIMADA } from "@/features/reparaciones/api";
 import { formatearMontoPortal, type PortalData, type ReparacionPortal } from "./api";
 import { PortalSeguimiento } from "./portal-seguimiento";
@@ -64,6 +65,10 @@ function stubFetch(...respuestas: (() => Promise<Response>)[]) {
   return fetchMock;
 }
 
+/** Las consultas del portal; con algo entregado hay además una de comentarios. */
+const consultas = (fetchMock: ReturnType<typeof stubFetch>) =>
+  fetchMock.mock.calls.filter(([url]) => url.endsWith("/api/v1/portal/consulta"));
+
 const ok = (cuerpo: unknown) => () => Promise.resolve(json(cuerpo));
 
 /** Testing Library normaliza los espacios (Intl usa espacio duro entre "$" y el número). */
@@ -94,7 +99,7 @@ describe("PortalSeguimiento", () => {
     render(<PortalSeguimiento codigo="ABCD-EFGH" />);
     await screen.findByRole("heading", { level: 1 });
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(consultas(fetchMock)).toHaveLength(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toMatch(/\/api\/v1\/portal\/consulta$/);
     expect(new Headers(init?.headers).has("Authorization")).toBe(false);
@@ -227,7 +232,7 @@ describe("PortalSeguimiento", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
 
     expect(await screen.findByRole("heading", { level: 1, name: "Hola, Ana" })).toBeInTheDocument();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(consultas(fetchMock)).toHaveLength(2));
   });
 
   it("no consulta si el código está vacío", () => {
@@ -635,5 +640,72 @@ describe("PortalSeguimiento: S23.3 (plazo de retiro, devolución y WhatsApp)", (
 
     const tarjeta = await screen.findByRole("article", { name: "Orden 101" });
     expect(within(tarjeta).getByText(frase)).toBeInTheDocument();
+  });
+});
+
+describe("comentar una reparación desde el seguimiento", () => {
+  const CODIGO = "SECRETO-9";
+  const [deLaOrden77] = misComentariosDeEjemplo().paraComentar;
+
+  /** El portal con `portal` y los comentarios con `comentarios`. */
+  function stubServidor(comentarios: () => Response, portal: PortalData = datos) {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/v1/portal/consulta")) return json(portal);
+      if (url.endsWith("/api/v1/portal/comentarios/consulta")) return comentarios();
+      if (url.endsWith("/api/v1/portal/comentarios") && init?.method === "POST") return json({ id: "c1", estrellas: 5 }, 201);
+      return json({}, 500);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+  const filaDe = (orden: string) => screen.getByText(orden).closest("li")!;
+
+  it("la entregada ofrece comentar en su fila y publica con el código en el cuerpo, nunca en la dirección", async () => {
+    const fetchMock = stubServidor(() => json(misComentariosDeEjemplo({ paraComentar: [deLaOrden77] })));
+    render(<PortalSeguimiento codigo={CODIGO} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Contanos cómo te fue/ }));
+    const fila = within(filaDe("Orden 77"));
+    fireEvent.click(fila.getByRole("radio", { name: "5 de 5 estrellas" }));
+    fireEvent.change(fila.getByRole("textbox"), { target: { value: "Impecable, volvería a ir." } });
+    fireEvent.click(fila.getByRole("button", { name: "Publicar" }));
+
+    expect(await fila.findByText("¡Gracias! Ya se ve en la página.")).toBeInTheDocument();
+    expect(fila.queryByRole("button")).not.toBeInTheDocument();
+    const [url, init] = fetchMock.mock.lastCall!;
+    expect(url).toMatch(/\/api\/v1\/portal\/comentarios$/);
+    expect(JSON.parse(String(init?.body))).toEqual({
+      codigo: CODIGO,
+      id: "rep-77",
+      estrellas: 5,
+      texto: "Impecable, volvería a ir.",
+    });
+    expect(fetchMock.mock.calls.some(([direccion]) => direccion.includes(CODIGO))).toBe(false);
+    expect(document.body).not.toHaveTextContent("Otras reparaciones");
+  });
+
+  it("lo que no encuentra su fila va aparte, abajo", async () => {
+    stubServidor(() => json(misComentariosDeEjemplo({ paraComentar: [{ ...deLaOrden77, titulo: "iPhone SE", numero: 5 }] })));
+    render(<PortalSeguimiento codigo="APARTE-1" />);
+    const aparte = await screen.findByRole("region", { name: "Otras reparaciones" });
+    expect(within(aparte).getByText("iPhone SE")).toBeInTheDocument();
+    expect(within(aparte).getByRole("button", { name: /^Contanos cómo te fue/ })).toBeInTheDocument();
+    expect(within(filaDe("Orden 77")).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("con el servidor anterior (404) la pantalla queda como estaba", async () => {
+    const fetchMock = stubServidor(() => json({ title: "Not Found" }, 404));
+    render(<PortalSeguimiento codigo="ANTES-1" />);
+    await screen.findByRole("heading", { level: 1, name: "Hola, Ana" });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name: /Contanos/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("sin nada entregado no gasta una consulta del límite", async () => {
+    const fetchMock = stubServidor(() => json(misComentariosDeEjemplo()), { ...datos, reparaciones: [activa] });
+    render(<PortalSeguimiento codigo="SINNADA-1" />);
+    await screen.findByRole("heading", { level: 1, name: "Hola, Ana" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

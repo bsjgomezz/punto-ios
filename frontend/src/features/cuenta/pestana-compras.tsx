@@ -4,6 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { BotonWhatsApp } from "@/features/catalogo/boton-whatsapp";
 import { formatearPrecio } from "@/features/catalogo/equipo";
+import { ComentarioDe } from "@/features/comentarios/comentar";
+import { EntradaSuelta } from "@/features/comentarios/entrada-suelta";
+import {
+  useFuenteDeLaCuenta,
+  useMisComentarios,
+  type ComentariosDelCliente,
+  type Entrada,
+} from "@/features/comentarios/use-mis-comentarios";
 import { formatearMonto } from "@/features/reparaciones/api";
 import {
   cancelarMiPedido,
@@ -159,6 +167,35 @@ function CelularesDeLaFila({
   );
 }
 
+/** Compras sin fila en "Tus pedidos", con lo que se puede comentar de cada una. */
+function ComprasSueltas({
+  titulo,
+  mis,
+  es,
+}: {
+  titulo: string;
+  mis: ComentariosDelCliente | null;
+  es: (entrada: Entrada) => boolean;
+}) {
+  const id = useId();
+  const entradas = mis?.entradas.filter(es) ?? [];
+  if (!mis || entradas.length === 0) return null;
+  return (
+    <section className="cuenta-compras com-sueltas" aria-labelledby={id}>
+      <h2 id={id} className="cuenta-seccion-titulo">
+        {titulo}
+      </h2>
+      <ul className="cuenta-compras-lista">
+        {entradas.map((entrada) => (
+          <EntradaSuelta key={entrada.clave} entrada={entrada} mis={mis} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const esDelLocal = (entrada: Entrada) => entrada.tipo === "venta" || entrada.tipo === "celular";
+
 type EstadoLista =
   | { tipo: "cargando" }
   | { tipo: "error" }
@@ -172,6 +209,7 @@ export function PestanaCompras({ obtenerToken }: { obtenerToken: () => Promise<s
   const [errorMas, setErrorMas] = useState(false);
   const [abierto, setAbierto] = useState<string | null>(null);
   const [volverA, setVolverA] = useState<string | null>(null);
+  const mis = useMisComentarios(useFuenteDeLaCuenta(obtenerToken));
 
   useEffect(() => {
     const control = new AbortController();
@@ -283,19 +321,26 @@ export function PestanaCompras({ obtenerToken }: { obtenerToken: () => Promise<s
     );
   }
 
+  const comprasEnElLocal = <ComprasSueltas titulo="Compras en el local" mis={mis} es={esDelLocal} />;
+
   if (lista.pedidos.length === 0) {
     return (
-      <div className="cuenta-vacio">
-        <p className="cuenta-vacio-titulo">Todavía no hiciste compras.</p>
-        <p className="cuenta-texto">Cuando hagas un pedido en la tienda, lo vas a ver acá.</p>
-        <Link href="/tienda" className="cuenta-enlace">
-          Ver accesorios
-        </Link>
-      </div>
+      <>
+        <div className="cuenta-vacio">
+          <p className="cuenta-vacio-titulo">
+            {mis?.entradas.some(esDelLocal) ? "Todavía no hiciste pedidos en la web." : "Todavía no hiciste compras."}
+          </p>
+          <p className="cuenta-texto">Cuando hagas un pedido en la tienda, lo vas a ver acá.</p>
+          <Link href="/tienda" className="cuenta-enlace">
+            Ver accesorios
+          </Link>
+        </div>
+        {comprasEnElLocal}
+      </>
     );
   }
 
-  return (
+  const pedidos = (
     <section className="cuenta-compras" aria-labelledby="cuenta-compras-titulo">
       <h2 id="cuenta-compras-titulo" className="cuenta-seccion-titulo">
         Tus pedidos
@@ -329,6 +374,7 @@ export function PestanaCompras({ obtenerToken }: { obtenerToken: () => Promise<s
               </span>
               <span className="cuenta-compra-total">{formatearPrecio(pedido.total)}</span>
             </button>
+            <ComentarioDe mis={mis} es={(e) => e.tipo === "pedido" && e.id === pedido.id} />
           </li>
         ))}
       </ul>
@@ -345,6 +391,22 @@ export function PestanaCompras({ obtenerToken }: { obtenerToken: () => Promise<s
         </p>
       )}
     </section>
+  );
+  const faltanPaginas = lista.pagina < lista.totalPaginas;
+
+  return (
+    <>
+      {pedidos}
+      {/* Con todas las páginas a la vista, un pedido que no esté en la lista se puede comentar igual. */}
+      {!faltanPaginas && (
+        <ComprasSueltas
+          titulo="Otros pedidos"
+          mis={mis}
+          es={(e) => e.tipo === "pedido" && !lista.pedidos.some((p) => p.id === e.id)}
+        />
+      )}
+      {comprasEnElLocal}
+    </>
   );
 }
 

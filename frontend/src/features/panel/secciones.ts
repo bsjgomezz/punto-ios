@@ -86,6 +86,7 @@ export const AJUSTES = {
   icono: "ajustes",
   pestanas: [
     { nombre: "Tienda", ruta: "/configuracion-tienda", permiso: "tienda.configurar" },
+    { nombre: "Comentarios", ruta: "/comentarios", permiso: "comentarios.gestionar" },
     { nombre: "Usuarios", ruta: "/usuarios", permiso: "usuarios.ver" },
     { nombre: "Roles", ruta: "/roles", permiso: "roles.ver" },
   ],

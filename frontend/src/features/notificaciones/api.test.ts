@@ -82,6 +82,8 @@ describe("llamadas a la API de notificaciones", () => {
 describe("enlaceSeguro", () => {
   it("deja pasar rutas internas y manda lo demás a la lista", () => {
     expect(enlaceSeguro("/reparaciones/o1")).toBe("/reparaciones/o1");
+    // "Ana P. dejó un comentario" abre Ajustes → Comentarios.
+    expect(enlaceSeguro("/comentarios")).toBe("/comentarios");
     expect(enlaceSeguro("https://otro.com")).toBe("/notificaciones");
     expect(enlaceSeguro("//otro.com")).toBe("/notificaciones");
     expect(enlaceSeguro("javascript:alert(1)")).toBe("/notificaciones");

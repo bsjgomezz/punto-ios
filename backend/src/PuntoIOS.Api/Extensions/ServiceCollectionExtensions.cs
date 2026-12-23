@@ -40,6 +40,11 @@ using PuntoIOS.Application.Features.Clientes.CuentasWeb;
 using PuntoIOS.Application.Features.Clientes.HistorialCliente;
 using PuntoIOS.Application.Features.Clientes.ObtenerCliente;
 using PuntoIOS.Application.Features.Clientes.SeguimientoCliente;
+using PuntoIOS.Application.Features.Comentarios;
+using PuntoIOS.Application.Features.Comentarios.DesdeElPortal;
+using PuntoIOS.Application.Features.Comentarios.DesdeLaCuenta;
+using PuntoIOS.Application.Features.Comentarios.Panel;
+using PuntoIOS.Application.Features.Comentarios.Publicos;
 using PuntoIOS.Application.Features.Compras.AnularCompra;
 using PuntoIOS.Application.Features.Compras.ConsultarCompras;
 using PuntoIOS.Application.Features.Compras.RegistrarCompra;
@@ -347,6 +352,21 @@ public static class ServiceCollectionExtensions
         services.AddScoped<OfertarCanjeHandler>();
         services.AddScoped<CerrarCanjeHandler>();
         services.AddSingleton<ListarModelosDeIphoneHandler>();
+
+        // Comentarios de clientes: desde la cuenta, desde el seguimiento, en la página de inicio y en el panel. Usan los límites
+        // de "mi cuenta", del portal y del catálogo público.
+        services.AddScoped<NotificadorDeComentarios>();
+        services.AddScoped<ComentariosDeLaPersona>();
+        services.AddScoped<ComentaristaDeLaCuenta>();
+        services.AddScoped<ConsultarMisComentariosHandler>();
+        services.AddScoped<ComentarDesdeCuentaHandler>();
+        services.AddScoped<BorrarMiComentarioHandler>();
+        services.AddScoped<ComentaristaDelPortal>();
+        services.AddScoped<ConsultarComentariosPortalHandler>();
+        services.AddScoped<ComentarDesdePortalHandler>();
+        services.AddScoped<ListarComentariosPublicosHandler>();
+        services.AddScoped<ListarComentariosHandler>();
+        services.AddScoped<QuitarOMostrarComentarioHandler>();
 
         // Control del taller (S30c): tablero, consumos de repuestos e historial de stock.
         services.AddScoped<PuntoIOS.Application.Features.Control.Tablero.ObtenerTableroControlHandler>();

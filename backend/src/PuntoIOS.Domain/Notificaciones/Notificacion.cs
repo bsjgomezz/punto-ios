@@ -44,10 +44,14 @@ public static class TiposDeNotificacion
     /// <summary>El cliente aceptó o rechazó la oferta de canje.</summary>
     public const string CanjeRespondido = "canje_respondido";
 
+    /// <summary>Un cliente publicó un comentario en la web.</summary>
+    public const string ComentarioNuevo = "comentario_nuevo";
+
     public static readonly IReadOnlySet<string> Todos = new HashSet<string>(StringComparer.Ordinal)
     {
         PresupuestoRespondidoPortal, PresupuestoCreado, EstadoCambiado, EquipoRecibido, PedidoWeb, PlazoVencido, StockBajo,
         PedidoTienda, ReservaVencida, RepuestoFaltante, CanjeNuevo, CanjeRespondido, PagoInformado,
+        ComentarioNuevo,
     };
 }
 

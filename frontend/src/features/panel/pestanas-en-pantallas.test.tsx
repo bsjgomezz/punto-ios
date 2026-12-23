@@ -33,6 +33,7 @@ const PANTALLAS: Record<RutaDePestana, () => Promise<{ default: ComponentType }>
   "/finanzas/gastos": () => import("@/app/finanzas/gastos/page"),
   "/clientes": () => import("@/app/clientes/page"),
   "/configuracion-tienda": () => import("@/app/configuracion-tienda/page"),
+  "/comentarios": () => import("@/app/comentarios/page"),
   "/usuarios": () => import("@/app/usuarios/page"),
   "/roles": () => import("@/app/roles/page"),
 };

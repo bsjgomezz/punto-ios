@@ -50,6 +50,12 @@ public static class EntidadesAuditadas
     /// cancelación usan <see cref="AccionesAuditadas.Creado"/> y <see cref="AccionesAuditadas.Cancelado"/>.
     /// </summary>
     public const string Canje = "canje";
+
+    /// <summary>
+    /// Comentario de un cliente en la web: creado (sin usuario; cambios "canal" —cuenta o portal—, "compra" y "estrellas"),
+    /// borrado por el cliente, quitado por el local o vuelto a mostrar.
+    /// </summary>
+    public const string Comentario = "comentario";
 }
 
 public static class AccionesAuditadas
@@ -256,6 +262,15 @@ public static class AccionesAuditadas
 
     /// <summary>El local devolvió el dinero de un pedido pagado que canceló.</summary>
     public const string DevolucionRegistrada = "devolucion_registrada";
+
+    /// <summary>El cliente borró su propio comentario de la web.</summary>
+    public const string BorradoPorElCliente = "borrado_por_el_cliente";
+
+    /// <summary>El local quitó de la web el comentario de un cliente.</summary>
+    public const string ComentarioQuitado = "comentario_quitado";
+
+    /// <summary>El local volvió a mostrar un comentario que había quitado.</summary>
+    public const string ComentarioMostrado = "comentario_mostrado";
 }
 
 /// <summary>

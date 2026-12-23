@@ -155,9 +155,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it("hay un caso para cada dirección de 'Para hacer hoy' (la caja no lleva filtro) y de 'Ver también' de Vender", () => {
+it("hay un caso para cada dirección de 'Para hacer hoy' y de 'Ver también' de Vender", () => {
   const verTambien = Object.values(VER_TAMBIEN).flatMap((enlaces) => enlaces.map((e) => e.href));
-  const filtradas = [...HREFS_DE_PENDIENTES, ...verTambien].filter((href) => href !== "/caja" && !href.endsWith("?ver=todos"));
+  const filtradas = [...HREFS_DE_PENDIENTES, ...verTambien].filter((href) => !href.endsWith("?ver=todos"));
   expect(CASOS.map((c) => c.href).sort()).toEqual([...new Set(filtradas)].sort());
 });
 

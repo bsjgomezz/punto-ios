@@ -17,7 +17,7 @@ using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.CatalogoPublico;
 using PuntoIOS.Application.Features.Celulares;
 using PuntoIOS.Application.Features.Clientes;
-using PuntoIOS.Application.Features.Finanzas.Caja;
+using PuntoIOS.Application.Features.Finanzas.Efectivo;
 using PuntoIOS.Application.Features.Finanzas.Resumen;
 using PuntoIOS.Application.Features.Pedidos;
 using PuntoIOS.Application.Features.Pedidos.Puertos;
@@ -1423,22 +1423,21 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
     }
 
     [Fact]
-    public async Task Cobrar_en_efectivo_con_la_caja_abierta_suma_una_vez_a_lo_esperado()
+    public async Task Cobrar_en_efectivo_suma_una_vez_a_lo_que_tiene_que_haber()
     {
         using var api = await CrearApiAsync();
         var admin = api.ClienteAdministrador();
         var iphoneId = await PublicarIphoneAsync(admin);
         var ana = await CompradorAsync(api, "uid-ana", iphoneId);
         var pedido = await PedidoAsync(await PedirAsync(ana, 850_000m, [iphoneId]));
-        var abierta = await admin.PostAsJsonAsync("/api/v1/finanzas/caja/abrir", new AbrirCajaRequest(10_000m));
-        Assert.True(abierta.IsSuccessStatusCode, await abierta.Content.ReadAsStringAsync());
+        await AyudasFinanzas.ContarAsync(admin, 10_000m, 0m);
 
         await AssertEntregadoAsync(await EntregarAsync(admin, pedido.Id, 850_000m, "efectivo", (iphoneId, "30_dias")));
 
-        var caja = (await admin.GetFromJsonAsync<CajaActualDto>("/api/v1/finanzas/caja"))!;
-        Assert.Equal(860_000m, caja.Caja!.Esperado);
-        Assert.Equal(850_000m, Assert.Single(caja.Movimientos, m => m.Origen == "pedido_web").Monto);
-        Assert.DoesNotContain(caja.Movimientos, m => m.Origen == "venta_celular");
+        var efectivo = await AyudasFinanzas.EfectivoAsync(admin);
+        Assert.Equal((860_000m, 850_000m), (efectivo.TieneQueHaber, efectivo.Entro));
+        var cobro = Assert.Single(efectivo.Movimientos);
+        Assert.Equal(("pedido_web", 850_000m), (cobro.Origen, cobro.Monto));
     }
 
     /// <summary>Las dos esperan el mismo pedido, con otro monto y otra garantía: vale solo la primera.</summary>

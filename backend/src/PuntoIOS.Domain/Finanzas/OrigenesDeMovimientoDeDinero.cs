@@ -17,8 +17,11 @@ public static class OrigenesDeMovimientoDeDinero
     public const string Transferencia = "transferencia";
     public const string Cierre = "cierre";
 
+    /// <summary>El ajuste del primer conteo de efectivo: el punto de partida, no algo que sobró o faltó.</summary>
+    public const string EfectivoInicial = "efectivo_inicial";
+
     public static readonly IReadOnlyCollection<string> Todos =
-        [Reparacion, Sena, VentaCelular, Mostrador, PedidoWeb, Compra, Gasto, Retiro, Transferencia, Cierre];
+        [Reparacion, Sena, VentaCelular, Mostrador, PedidoWeb, Compra, Gasto, Retiro, Transferencia, Cierre, EfectivoInicial];
 
     public static bool EsValido(string? origen) => origen is not null && Todos.Contains(origen);
 }

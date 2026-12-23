@@ -81,7 +81,8 @@ public class MovimientoDeDineroTests
     {
         Assert.Equal(["ingreso", "egreso", "transferencia", "ajuste_cierre"], TiposDeMovimientoDeDinero.Todos);
         Assert.Equal(
-            ["reparacion", "sena", "venta_celular", "mostrador", "pedido_web", "compra", "gasto", "retiro", "transferencia", "cierre"],
+            ["reparacion", "sena", "venta_celular", "mostrador", "pedido_web", "compra", "gasto", "retiro", "transferencia", "cierre",
+             "efectivo_inicial"],
             OrigenesDeMovimientoDeDinero.Todos);
     }
 

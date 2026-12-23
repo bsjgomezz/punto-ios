@@ -48,12 +48,12 @@ public interface IFinanzasRepositorio
     Task<PagedResult<MovimientoDeDinero>> ListarMovimientosAsync(FiltroDeMovimientos filtro, PageRequest pagina, CancellationToken ct);
 
     /// <summary>
-    /// La caja diaria abierta del local cuya cuenta es <paramref name="cuentaId"/> (la de efectivo), o null. En la base la
-    /// fila de la caja queda bloqueada en modo compartido (<c>FOR SHARE</c>) hasta el fin de la transacción: el cierre
-    /// (<c>FOR UPDATE</c>) espera a que este movimiento se confirme y así lo cuenta, o lo ve llegar después de cerrar y el
-    /// movimiento queda sin caja.
+    /// Toma las filas de las cuentas en modo compartido (<c>FOR KEY SHARE</c>, el mismo de la clave foránea del movimiento),
+    /// siempre ordenadas por id y hasta el fin de la transacción, que es obligatoria. Va antes de agregar un movimiento y
+    /// después de los demás bloqueos (la caja siempre al final). Los movimientos no se esperan entre sí; contar la plata
+    /// (<see cref="IConteoDeEfectivoRepositorio.BloquearCuentaAsync"/>) espera a los que están en curso y frena a los nuevos.
     /// </summary>
-    Task<Guid?> ObtenerCajaAbiertaDeCuentaAsync(Guid cuentaId, CancellationToken ct);
+    Task CompartirCuentasAsync(IReadOnlyCollection<Guid> cuentaIds, CancellationToken ct);
 
     /// <summary>Bloquea en exclusiva (<c>FOR UPDATE</c>) el movimiento con esa clave, si existe en el local.</summary>
     Task BloquearMovimientoAsync(string origen, Guid origenId, string tipo, CancellationToken ct);

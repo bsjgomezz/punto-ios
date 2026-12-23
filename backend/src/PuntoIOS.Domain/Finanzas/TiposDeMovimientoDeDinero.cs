@@ -5,8 +5,9 @@
 /// ingreso y ajuste_cierre positivo suman a la cuenta; egreso y ajuste_cierre negativo restan.
 /// Una transferencia entre cuentas se registra como dos movimientos con el mismo OrigenId:
 /// egreso en la cuenta origen e ingreso en la cuenta destino (Origen = Transferencia).
-/// El ajuste del cierre de caja tampoco usa <see cref="AjusteCierre"/>: necesita dirección, así que se registra como
-/// ingreso (sobrante) o egreso (faltante) con Origen = Cierre y categoría "Ajuste de caja". <see cref="AjusteCierre"/> y
+/// El ajuste de un conteo de efectivo tampoco usa <see cref="AjusteCierre"/>: necesita dirección, así que se registra como
+/// ingreso (sobrante) o egreso (faltante) con Origen = Cierre y categoría "Ajuste de caja"
+/// (en el primer conteo, Origen = EfectivoInicial y categoría "Efectivo inicial"). <see cref="AjusteCierre"/> y
 /// <see cref="Transferencia"/> quedan en el CHECK de la base sin uso en filas.
 /// </summary>
 public static class TiposDeMovimientoDeDinero

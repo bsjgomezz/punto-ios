@@ -134,7 +134,7 @@ public static class Permisos
     /// <summary>Finanzas (S32): cargar retiros personales.</summary>
     public const string FinanzasRetiros = "finanzas.retiros";
 
-    /// <summary>Caja diaria (S31): abrir y cerrar la caja del día.</summary>
+    /// <summary>Efectivo (S31): ver lo que tiene que haber en el cajón y contar la plata.</summary>
     public const string CajaOperar = "caja.operar";
 
     /// <summary>Venta de mostrador (S30b): registrar ventas rápidas de accesorios y repuestos y ver las del local.</summary>
@@ -196,7 +196,7 @@ public static class Permisos
         [FinanzasVer] = "Ver finanzas: cuentas, movimientos, caja y reportes",
         [FinanzasGastos] = "Cargar gastos operativos (queda registrado)",
         [FinanzasRetiros] = "Cargar retiros personales (queda registrado)",
-        [CajaOperar] = "Abrir y cerrar la caja diaria del local",
+        [CajaOperar] = "Ver el efectivo del local y contar la plata",
         [VentasMostradorRegistrar] = "Registrar ventas de mostrador de accesorios y repuestos y ver las ventas del local",
         [VentasMostradorDescuento] = "Cobrar un ítem de una venta de mostrador por debajo de su precio de lista",
         [VentasMostradorAnular] = "Anular una venta de mostrador con motivo (devuelve el stock; queda registrado)",

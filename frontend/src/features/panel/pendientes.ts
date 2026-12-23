@@ -1,7 +1,7 @@
 import { apiGetConReintentos } from "@/lib/api/client";
 
 /** Cómo se dice cada pendiente (`uno`/`varios` van después de la cantidad) y qué pantalla lo muestra ya filtrado. */
-type Texto = { uno: string; varios: string; href: string } | { frase: string; href: string };
+type Texto = { uno: string; varios: string; href: string };
 
 /** Los `codigo` de `GET /api/v1/panel/pendientes`. Un Map: un código raro del servidor nunca encuentra nada heredado. */
 const TEXTOS = new Map<string, Texto>([
@@ -14,16 +14,17 @@ const TEXTOS = new Map<string, Texto>([
   ["celulares_sin_costo", { uno: "celular vendido sin costo cargado", varios: "celulares vendidos sin costo cargado", href: "/celulares?pendiente=costo" }],
   ["repuestos_por_reponer", { uno: "repuesto por reponer", varios: "repuestos por reponer", href: "/repuestos?stockBajo=true" }],
   ["accesorios_por_reponer", { uno: "accesorio por reponer", varios: "accesorios por reponer", href: "/accesorios?stockBajo=true" }],
-  ["caja_sin_cerrar", { frase: "La caja de un día anterior sigue abierta", href: "/caja" }],
 ]);
+
+/** Lo que mandaba un servidor anterior y ya no hay que hacer: no se muestra ni cuenta como algo que falta entender. */
+const RETIRADOS = new Set(["caja_sin_cerrar"]);
 
 /** Todas las direcciones que puede abrir "Para hacer hoy". */
 export const HREFS_DE_PENDIENTES = [...TEXTOS.values()].map((t) => t.href);
 
 export type Renglon = {
   codigo: string;
-  /** null si el texto se entiende sin cantidad. */
-  cantidad: number | null;
+  cantidad: number;
   texto: string;
   href: string;
 };
@@ -42,10 +43,9 @@ export function leerPendientes(respuesta: unknown): Pendientes {
   const renglones: Renglon[] = [];
   let hayDesconocidos = false;
   for (const { codigo, cantidad } of lista as { codigo: string; cantidad: number }[]) {
-    if (!(cantidad > 0)) continue;
+    if (!(cantidad > 0) || RETIRADOS.has(codigo)) continue;
     const texto = TEXTOS.get(codigo);
     if (!texto) hayDesconocidos = true;
-    else if ("frase" in texto) renglones.push({ codigo, cantidad: null, texto: texto.frase, href: texto.href });
     else renglones.push({ codigo, cantidad, texto: cantidad === 1 ? texto.uno : texto.varios, href: texto.href });
   }
   return { renglones, hayDesconocidos };

@@ -59,7 +59,7 @@ public static class DependencyInjection
         services.AddScoped<IVentaDeMostradorRepositorio, VentaDeMostradorRepositorio>();
         services.AddScoped<IFinanzasRepositorio, FinanzasRepositorio>();
         services.AddScoped<IResumenFinancieroRepositorio, ResumenFinancieroRepositorio>();
-        services.AddScoped<ICajaRepositorio, CajaRepositorio>();
+        services.AddScoped<IConteoDeEfectivoRepositorio, ConteoDeEfectivoRepositorio>();
         services.AddScoped<PuntoIOS.Application.Features.Control.Puertos.IControlRepositorio, ControlRepositorio>();
         services.AddScoped<ITiendaPublicaRepositorio, TiendaPublicaRepositorio>();
         services.AddScoped<IPedidoRepositorio, PedidoRepositorio>();

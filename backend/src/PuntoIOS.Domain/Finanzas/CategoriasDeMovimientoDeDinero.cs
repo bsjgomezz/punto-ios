@@ -18,8 +18,11 @@ public static class CategoriasDeMovimientoDeDinero
     /// <summary>Retiro por gasto personal (S32): categoría separada, nunca entra en los gastos operativos.</summary>
     public const string RetiroPersonal = "Retiro por gasto personal";
 
-    /// <summary>Sobrante o faltante del cierre de la caja diaria (origen <c>cierre</c>).</summary>
+    /// <summary>Lo que sobró o faltó al contar la plata (origen <c>cierre</c>).</summary>
     public const string AjusteDeCaja = "Ajuste de caja";
+
+    /// <summary>La diferencia del primer conteo de efectivo (origen <c>efectivo_inicial</c>).</summary>
+    public const string EfectivoInicial = "Efectivo inicial";
 
     /// <summary>Las dos patas (egreso e ingreso) de una transferencia entre cuentas (origen <c>transferencia</c>).</summary>
     public const string Transferencia = "Transferencia";

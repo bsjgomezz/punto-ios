@@ -19,7 +19,7 @@ namespace PuntoIOS.IntegrationTests;
 
 /// <summary>
 /// Cargar el costo de un celular ya vendido y recalcular su ganancia, contra PostgreSQL real: Ventas y el resumen cambian
-/// igual en el día de la venta, el libro y la caja no se mueven, y dos personas a la vez nunca dejan una cifra que nadie vio.
+/// igual en el día de la venta, el libro y el efectivo no se mueven, y dos personas a la vez nunca dejan una cifra que nadie vio.
 /// </summary>
 public class RecalcularGananciaEndpointTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
@@ -116,19 +116,19 @@ public class RecalcularGananciaEndpointTests(PostgresFixture postgres) : IClassF
         return (ventas.Costo, ventas.Ganancia, ventas.SinCosto.Cantidad, ventas.SinCosto.Monto);
     }
 
-    /// <summary>El libro, los saldos y la caja, tal como los ve quien abre Finanzas.</summary>
+    /// <summary>El libro, los saldos y el efectivo, tal como los ve quien abre Finanzas.</summary>
     private static async Task<string> PlataAsync(HttpClient http) => string.Join(
         '\n',
         await http.GetStringAsync($"{Finanzas}/movimientos?pageSize=100"),
         await http.GetStringAsync($"{Finanzas}/cuentas"),
-        await http.GetStringAsync($"{Finanzas}/caja"));
+        await http.GetStringAsync($"{Finanzas}/efectivo"));
 
     [Fact]
     public async Task A_mano_y_por_pedido_cambian_Ventas_y_el_resumen_en_su_dia_sin_tocar_la_plata()
     {
         using var api = await TestApi.CrearAsync(postgres, LimitesAltos);
         var admin = api.ClienteAdministrador();
-        await OkAsync(admin.PostAsJsonAsync($"{Finanzas}/caja/abrir", new AbrirCajaRequest(10_000m)));
+        await AyudasFinanzas.ContarAsync(admin, 10_000m, 0m);
         var aMano = await VendidoAManoAsync(api, admin, Imeis[0]);
         var (pedido, iphones) = await PedidoDeDosAsync(api, admin);
         await MoverAlDiaAsync(api);

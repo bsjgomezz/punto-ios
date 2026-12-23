@@ -27,6 +27,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
             modelBuilder.HasSequence("compras_numero_seq");
 
+            modelBuilder.HasSequence("movimientos_dinero_orden_seq");
+
             modelBuilder.HasSequence("ordenes_reparacion_numero_seq");
 
             modelBuilder.HasSequence("pedidos_numero_seq");
@@ -1269,89 +1271,74 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.ToTable("cuentas_cliente", (string)null);
                 });
 
-            modelBuilder.Entity("PuntoIOS.Domain.Finanzas.CajaDiaria", b =>
+            modelBuilder.Entity("PuntoIOS.Domain.Finanzas.ConteoDeEfectivo", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<DateTimeOffset>("AbiertaEn")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("abierta_en");
-
-                    b.Property<Guid?>("AbiertaPorUsuarioId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("abierta_por");
-
-                    b.Property<DateTimeOffset?>("CerradaEn")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("cerrada_en");
-
-                    b.Property<Guid?>("CerradaPorUsuarioId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("cerrada_por");
+                    b.Property<decimal>("Contado")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("contado");
 
                     b.Property<Guid>("CuentaId")
                         .HasColumnType("uuid")
                         .HasColumnName("cuenta_id");
 
-                    b.Property<decimal?>("Diferencia")
+                    b.Property<decimal>("Diferencia")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("diferencia");
 
-                    b.Property<decimal?>("EfectivoContado")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("efectivo_contado");
+                    b.Property<bool>("EsInicial")
+                        .HasColumnType("boolean")
+                        .HasColumnName("es_inicial");
 
-                    b.Property<decimal>("EfectivoInicial")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("numeric(18,2)")
-                        .HasColumnName("efectivo_inicial");
-
-                    b.Property<decimal?>("Esperado")
+                    b.Property<decimal>("Esperado")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("esperado");
 
-                    b.Property<string>("Estado")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("estado");
+                    b.Property<DateTimeOffset>("Fecha")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fecha");
 
                     b.Property<Guid>("LocalId")
                         .HasColumnType("uuid")
                         .HasColumnName("local_id");
 
-                    b.Property<string>("NotaCierre")
+                    b.Property<string>("Nota")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
-                        .HasColumnName("nota_cierre");
+                        .HasColumnName("nota");
+
+                    b.Property<long>("Orden")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("orden")
+                        .HasDefaultValueSql("nextval('movimientos_dinero_orden_seq')");
+
+                    b.Property<Guid?>("UsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usuario_id");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CuentaId");
-
-                    b.HasIndex("LocalId")
+                    b.HasIndex("CuentaId")
                         .IsUnique()
-                        .HasDatabaseName("IX_cajas_diarias_una_abierta_por_local")
-                        .HasFilter("estado = 'abierta'");
+                        .HasDatabaseName("IX_conteos_de_efectivo_un_inicial_por_cuenta")
+                        .HasFilter("es_inicial");
 
-                    b.HasIndex("LocalId", "AbiertaEn");
+                    b.HasIndex("CuentaId", "Orden");
 
-                    b.HasIndex("LocalId", "CerradaEn");
+                    b.HasIndex("LocalId", "Orden");
 
-                    b.ToTable("cajas_diarias", null, t =>
+                    b.ToTable("conteos_de_efectivo", null, t =>
                         {
-                            t.HasCheckConstraint("CK_cajas_diarias_cierre", "(estado = 'abierta' AND cerrada_en IS NULL AND efectivo_contado IS NULL AND esperado IS NULL AND diferencia IS NULL) OR (estado = 'cerrada' AND cerrada_en IS NOT NULL AND efectivo_contado IS NOT NULL AND esperado IS NOT NULL AND diferencia IS NOT NULL)");
+                            t.HasCheckConstraint("CK_conteos_de_efectivo_contado", "contado >= 0");
 
-                            t.HasCheckConstraint("CK_cajas_diarias_efectivo_contado", "efectivo_contado IS NULL OR efectivo_contado >= 0");
-
-                            t.HasCheckConstraint("CK_cajas_diarias_efectivo_inicial", "efectivo_inicial >= 0");
-
-                            t.HasCheckConstraint("CK_cajas_diarias_estado", "estado IN ('abierta','cerrada')");
+                            t.HasCheckConstraint("CK_conteos_de_efectivo_diferencia", "diferencia = contado - esperado");
                         });
                 });
 
@@ -1431,10 +1418,6 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<Guid?>("CajaId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("caja_id");
-
                     b.Property<string>("Categoria")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -1467,6 +1450,12 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("monto");
 
+                    b.Property<long>("Orden")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("orden")
+                        .HasDefaultValueSql("nextval('movimientos_dinero_orden_seq')");
+
                     b.Property<string>("Origen")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -1489,9 +1478,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CajaId");
-
-                    b.HasIndex("CuentaId");
+                    b.HasIndex("CuentaId", "Orden");
 
                     b.HasIndex("LocalId", "Fecha");
 
@@ -1505,7 +1492,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_movimientos_dinero_monto", "monto > 0");
 
-                            t.HasCheckConstraint("CK_movimientos_dinero_origen", "origen IN ('reparacion','sena','venta_celular','mostrador','pedido_web','compra','gasto','retiro','transferencia','cierre')");
+                            t.HasCheckConstraint("CK_movimientos_dinero_origen", "origen IN ('reparacion','sena','venta_celular','mostrador','pedido_web','compra','gasto','retiro','transferencia','cierre','efectivo_inicial')");
 
                             t.HasCheckConstraint("CK_movimientos_dinero_tipo", "tipo IN ('ingreso','egreso','transferencia','ajuste_cierre')");
                         });
@@ -1767,7 +1754,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             Codigo = "caja.operar",
-                            Descripcion = "Abrir y cerrar la caja diaria del local"
+                            Descripcion = "Ver el efectivo del local y contar la plata"
                         },
                         new
                         {
@@ -4148,7 +4135,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
-            modelBuilder.Entity("PuntoIOS.Domain.Finanzas.CajaDiaria", b =>
+            modelBuilder.Entity("PuntoIOS.Domain.Finanzas.ConteoDeEfectivo", b =>
                 {
                     b.HasOne("PuntoIOS.Domain.Finanzas.CuentaDeDinero", null)
                         .WithMany()
@@ -4189,11 +4176,6 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PuntoIOS.Domain.Finanzas.MovimientoDeDinero", b =>
                 {
-                    b.HasOne("PuntoIOS.Domain.Finanzas.CajaDiaria", null)
-                        .WithMany()
-                        .HasForeignKey("CajaId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("PuntoIOS.Domain.Finanzas.CuentaDeDinero", null)
                         .WithMany()
                         .HasForeignKey("CuentaId")

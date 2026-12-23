@@ -42,7 +42,6 @@ const gasto = (extra: Record<string, unknown> = {}) => ({
   nota: "Luz de noviembre",
   usuarioId: "us0",
   registradoEn: "2026-12-18T15:00:00Z",
-  cajaId: null,
   anulado: false,
   anuladoEn: null,
   anuladoPorUsuarioId: null,

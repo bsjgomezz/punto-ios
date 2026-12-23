@@ -53,7 +53,6 @@ public class PanelPendientesEndpointTests(PostgresFixture postgres) : IClassFixt
         ("celulares_sin_costo", 1, [Permisos.CelularesGestionar, Permisos.CelularesVerCostos]),
         ("repuestos_por_reponer", 1, [Permisos.RepuestosGestionar]),
         ("accesorios_por_reponer", 1, [Permisos.AccesoriosStock]),
-        ("caja_sin_cerrar", 1, [Permisos.CajaOperar]),
     ];
 
     private Task<TestApi> CrearApiAsync() => TestApi.CrearAsync(postgres, LimitesAltos);
@@ -208,16 +207,6 @@ public class PanelPendientesEndpointTests(PostgresFixture postgres) : IClassFixt
         await OkAsync(admin.PostAsJsonAsync($"{Accesorios}/{archivado}/estado", new CambiarEstadoProductoRequest("archivado")));
     }
 
-    /// <summary>Caja abierta, movida a ese momento.</summary>
-    private static async Task CajaAbiertaAsync(TestApi api, HttpClient admin, DateTimeOffset abierta)
-    {
-        await OkAsync(admin.PostAsJsonAsync("/api/v1/finanzas/caja/abrir", new AbrirCajaRequest(10_000m)));
-        await MoverCajaAsync(api, abierta);
-    }
-
-    private static Task<int> MoverCajaAsync(TestApi api, DateTimeOffset abierta) => AyudasCompras.EnLaBaseAsync(
-        api, db => db.CajasDiarias.ExecuteUpdateAsync(s => s.SetProperty(c => c.AbiertaEn, abierta.ToUniversalTime())));
-
     /// <summary>Las 0:00 de hoy en Argentina.</summary>
     private static DateTimeOffset InicioDeHoy()
     {
@@ -233,7 +222,6 @@ public class PanelPendientesEndpointTests(PostgresFixture postgres) : IClassFixt
         await CelularesAsync(api, admin);
         await StockAsync(admin, "repuesto");
         await StockAsync(admin, "funda");
-        await CajaAbiertaAsync(api, admin, InicioDeHoy().AddMinutes(-1));
     }
 
     [Theory]
@@ -281,24 +269,6 @@ public class PanelPendientesEndpointTests(PostgresFixture postgres) : IClassFixt
 
         Assert.Equal(1, await TotalAsync(admin, $"{lista}?stockBajo=true"));
         Assert.Equal(1, await TotalAsync(admin, $"{lista}?stockBajo=true&estado=archivado"));
-    }
-
-    [Fact]
-    public async Task La_caja_cuenta_desde_el_dia_siguiente_en_Argentina_hasta_que_se_cierra()
-    {
-        using var api = await CrearApiAsync();
-        var admin = api.ClienteAdministrador();
-        Assert.Empty(await PendientesAsync(admin));
-
-        await CajaAbiertaAsync(api, admin, InicioDeHoy());
-        Assert.Empty(await PendientesAsync(admin));
-
-        await MoverCajaAsync(api, InicioDeHoy().AddSeconds(-1));
-        Assert.Equal([("caja_sin_cerrar", 1)], await PendientesAsync(admin));
-        Assert.True((await admin.GetFromJsonAsync<JsonElement>("/api/v1/finanzas/caja")).GetProperty("abierta").GetBoolean());
-
-        await OkAsync(admin.PostAsJsonAsync("/api/v1/finanzas/caja/cerrar", new CerrarCajaRequest(null, 10_000m, null)));
-        Assert.Empty(await PendientesAsync(admin));
     }
 
     [Fact]

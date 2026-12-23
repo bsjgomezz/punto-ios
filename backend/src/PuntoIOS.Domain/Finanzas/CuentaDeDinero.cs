@@ -13,7 +13,7 @@ public sealed class CuentaDeDinero
     /// <summary>Código estable (efectivo, banco, mercado_pago u otro). Único por local.</summary>
     public string Codigo { get; private set; } = string.Empty;
     public bool Activa { get; private set; } = true;
-    /// <summary>Si es la cuenta de efectivo (la que usa la caja diaria).</summary>
+    /// <summary>Si es la cuenta de efectivo (la del cajón: la que se cuenta).</summary>
     public bool EsEfectivo { get; private set; }
 
     public static CuentaDeDinero Crear(Guid localId, string nombre, string codigo, bool esEfectivo, bool activa = true, Guid? id = null)

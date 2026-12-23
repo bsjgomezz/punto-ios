@@ -6,7 +6,6 @@ using PuntoIOS.Domain.Finanzas;
 namespace PuntoIOS.Application.Features.Finanzas.Consultar;
 
 /// <param name="EfectoSobreSaldo">El monto con signo: positivo si entra plata a la cuenta, negativo si sale.</param>
-/// <param name="CajaId">Caja diaria a la que pertenece (movimientos en efectivo hechos con la caja abierta), o null.</param>
 public sealed record MovimientoDeDineroDto(
     Guid Id,
     DateTimeOffset Fecha,
@@ -19,8 +18,7 @@ public sealed record MovimientoDeDineroDto(
     string Origen,
     Guid OrigenId,
     string? Descripcion,
-    Guid? UsuarioId,
-    Guid? CajaId = null)
+    Guid? UsuarioId)
 {
     public static MovimientoDeDineroDto Desde(MovimientoDeDinero m, IReadOnlyDictionary<Guid, string> nombresDeCuentas) => new(
         m.Id,
@@ -34,8 +32,7 @@ public sealed record MovimientoDeDineroDto(
         m.Origen,
         m.OrigenId,
         m.Descripcion,
-        m.UsuarioId,
-        m.CajaId);
+        m.UsuarioId);
 }
 
 /// <param name="Desde">Primer día incluido (día de Argentina, UTC−03:00); null = sin límite.</param>

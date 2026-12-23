@@ -42,6 +42,9 @@ internal sealed class MovimientoDeDineroConfiguration : IEntityTypeConfiguration
 {
     public const string IndiceUnicoOrigen = "IX_movimientos_dinero_origen_unico";
 
+    /// <summary>El orden del libro: la comparten los movimientos y los conteos de efectivo.</summary>
+    public const string SecuenciaOrden = "movimientos_dinero_orden_seq";
+
     public void Configure(EntityTypeBuilder<MovimientoDeDinero> builder)
     {
         builder.ToTable("movimientos_dinero", t =>
@@ -50,7 +53,7 @@ internal sealed class MovimientoDeDineroConfiguration : IEntityTypeConfiguration
             t.HasCheckConstraint("CK_movimientos_dinero_tipo", "tipo IN ('ingreso','egreso','transferencia','ajuste_cierre')");
             t.HasCheckConstraint(
                 "CK_movimientos_dinero_origen",
-                "origen IN ('reparacion','sena','venta_celular','mostrador','pedido_web','compra','gasto','retiro','transferencia','cierre')");
+                "origen IN ('reparacion','sena','venta_celular','mostrador','pedido_web','compra','gasto','retiro','transferencia','cierre','efectivo_inicial')");
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
@@ -65,7 +68,7 @@ internal sealed class MovimientoDeDineroConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.Descripcion).HasColumnName("descripcion").HasMaxLength(300);
         builder.Property(x => x.UsuarioId).HasColumnName("usuario_id");
         builder.Property(x => x.CreadoEn).HasColumnName("creado_en");
-        builder.Property(x => x.CajaId).HasColumnName("caja_id");
+        builder.Property(x => x.Orden).HasColumnName("orden").HasDefaultValueSql($"nextval('{SecuenciaOrden}')");
         builder.Ignore(x => x.EfectoSobreSaldo);
 
         // Libro único: el mismo cobro (origen, id del origen, tipo) nunca se registra dos veces. Sin local_id: los ids de
@@ -75,54 +78,44 @@ internal sealed class MovimientoDeDineroConfiguration : IEntityTypeConfiguration
             .HasDatabaseName(IndiceUnicoOrigen);
         builder.HasIndex(x => new { x.LocalId, x.Fecha });
         builder.HasIndex(x => new { x.LocalId, x.CuentaId, x.Fecha });
-        builder.HasIndex(x => x.CajaId);
+        // Lo que entró y salió de una cuenta desde un conteo.
+        builder.HasIndex(x => new { x.CuentaId, x.Orden });
 
         builder.HasOne<Local>().WithMany().HasForeignKey(x => x.LocalId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CuentaDeDinero>().WithMany().HasForeignKey(x => x.CuentaId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<CajaDiaria>().WithMany().HasForeignKey(x => x.CajaId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
-internal sealed class CajaDiariaConfiguration : IEntityTypeConfiguration<CajaDiaria>
+internal sealed class ConteoDeEfectivoConfiguration : IEntityTypeConfiguration<ConteoDeEfectivo>
 {
-    /// <summary>Una sola caja abierta por local: su violación es 409 <c>caja_ya_abierta</c>.</summary>
-    public const string IndiceUnaAbiertaPorLocal = "IX_cajas_diarias_una_abierta_por_local";
-
-    public void Configure(EntityTypeBuilder<CajaDiaria> builder)
+    public void Configure(EntityTypeBuilder<ConteoDeEfectivo> builder)
     {
-        builder.ToTable("cajas_diarias", t =>
+        builder.ToTable("conteos_de_efectivo", t =>
         {
-            t.HasCheckConstraint("CK_cajas_diarias_estado", "estado IN ('abierta','cerrada')");
-            t.HasCheckConstraint("CK_cajas_diarias_efectivo_inicial", "efectivo_inicial >= 0");
-            t.HasCheckConstraint("CK_cajas_diarias_efectivo_contado", "efectivo_contado IS NULL OR efectivo_contado >= 0");
-            t.HasCheckConstraint(
-                "CK_cajas_diarias_cierre",
-                "(estado = 'abierta' AND cerrada_en IS NULL AND efectivo_contado IS NULL AND esperado IS NULL AND diferencia IS NULL)"
-                + " OR (estado = 'cerrada' AND cerrada_en IS NOT NULL AND efectivo_contado IS NOT NULL AND esperado IS NOT NULL"
-                + " AND diferencia IS NOT NULL)");
+            t.HasCheckConstraint("CK_conteos_de_efectivo_contado", "contado >= 0");
+            t.HasCheckConstraint("CK_conteos_de_efectivo_diferencia", "diferencia = contado - esperado");
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(x => x.LocalId).HasColumnName("local_id");
         builder.Property(x => x.CuentaId).HasColumnName("cuenta_id");
-        builder.Property(x => x.Estado).HasColumnName("estado").HasMaxLength(20).IsRequired();
-        builder.Property(x => x.AbiertaEn).HasColumnName("abierta_en");
-        builder.Property(x => x.AbiertaPorUsuarioId).HasColumnName("abierta_por");
-        builder.Property(x => x.EfectivoInicial).HasColumnName("efectivo_inicial").HasPrecision(18, 2);
-        builder.Property(x => x.CerradaEn).HasColumnName("cerrada_en");
-        builder.Property(x => x.CerradaPorUsuarioId).HasColumnName("cerrada_por");
-        builder.Property(x => x.EfectivoContado).HasColumnName("efectivo_contado").HasPrecision(18, 2);
+        builder.Property(x => x.Orden).HasColumnName("orden")
+            .HasDefaultValueSql($"nextval('{MovimientoDeDineroConfiguration.SecuenciaOrden}')");
         builder.Property(x => x.Esperado).HasColumnName("esperado").HasPrecision(18, 2);
+        builder.Property(x => x.Contado).HasColumnName("contado").HasPrecision(18, 2);
         builder.Property(x => x.Diferencia).HasColumnName("diferencia").HasPrecision(18, 2);
-        builder.Property(x => x.NotaCierre).HasColumnName("nota_cierre").HasMaxLength(300);
-        builder.Ignore(x => x.EstaAbierta);
+        builder.Property(x => x.EsInicial).HasColumnName("es_inicial");
+        builder.Property(x => x.Nota).HasColumnName("nota").HasMaxLength(ConteoDeEfectivo.LargoMaximoNota);
+        builder.Property(x => x.UsuarioId).HasColumnName("usuario_id");
+        builder.Property(x => x.Fecha).HasColumnName("fecha");
 
-        builder.HasIndex(x => x.LocalId)
+        builder.HasIndex(x => new { x.CuentaId, x.Orden });
+        builder.HasIndex(x => new { x.LocalId, x.Orden });
+        // Un solo punto de partida por cuenta.
+        builder.HasIndex(x => x.CuentaId)
             .IsUnique()
-            .HasFilter("estado = 'abierta'")
-            .HasDatabaseName(IndiceUnaAbiertaPorLocal);
-        builder.HasIndex(x => new { x.LocalId, x.AbiertaEn });
-        builder.HasIndex(x => new { x.LocalId, x.CerradaEn });
+            .HasFilter("es_inicial")
+            .HasDatabaseName("IX_conteos_de_efectivo_un_inicial_por_cuenta");
 
         builder.HasOne<Local>().WithMany().HasForeignKey(x => x.LocalId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CuentaDeDinero>().WithMany().HasForeignKey(x => x.CuentaId).OnDelete(DeleteBehavior.Restrict);

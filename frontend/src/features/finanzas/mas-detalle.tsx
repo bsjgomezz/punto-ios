@@ -138,12 +138,12 @@ function Aparte({ resumen: r }: { resumen: ResumenFinanciero }) {
         <dd className="fin-aparte-texto">Lo que sacaste para vos. Sale de las cuentas, pero no es un gasto del negocio.</dd>
       </div>
       <div>
-        <dt>Ajustes de caja</dt>
+        <dt>Al contar la plata</dt>
         <dd className="fin-aparte-monto">
           <MontoConSigno valor={r.ajustesDeCaja} mas />
           <span className="muted fin-aparte-signo">{r.ajustesDeCaja > 0 ? " sobró" : r.ajustesDeCaja < 0 ? " faltó" : ""}</span>
         </dd>
-        <dd className="fin-aparte-texto">Lo que sobró o faltó al contar el efectivo en los cierres de caja.</dd>
+        <dd className="fin-aparte-texto">Lo que sobró o faltó de efectivo. No cambia lo que te quedó.</dd>
       </div>
       <div>
         <dt>Ventas anuladas</dt>

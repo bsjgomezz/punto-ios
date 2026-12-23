@@ -44,7 +44,7 @@ export const NOMBRES_DE_PERMISO: Record<string, string> = {
   "finanzas.ver": "Ver las finanzas: cuentas, movimientos, gastos y ganancias",
   "finanzas.gastos": "Cargar y anular gastos, y transferir entre cuentas",
   "finanzas.retiros": "Registrar y anular retiros personales",
-  "caja.operar": "Abrir y cerrar la caja del día",
+  "caja.operar": "Ver el efectivo del local y contar la plata",
 };
 
 /** Nombre legible del permiso; si es uno que la UI todavía no conoce, el código tal cual. */

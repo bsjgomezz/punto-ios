@@ -42,9 +42,8 @@ public sealed record ContrapartidaSinOriginal(string MetodoPago, decimal Monto, 
 /// <item>Idempotente: si ya existe el movimiento con la misma clave (origen, id del origen, tipo), no escribe otro y no
 /// falla (un reintento del mismo cobro no duplica ni rompe la transacción). El índice único de la base es la última
 /// barrera; el bloqueo del origen que toman los casos de uso evita la carrera entre la consulta y el insert.</item>
-/// <item>Caja diaria: si el movimiento es de la cuenta de una caja abierta (la de efectivo), guarda el id de esa caja.
-/// La fila de la caja queda bloqueada en modo compartido hasta el fin de la transacción, así el cierre no se cruza con
-/// un cobro en curso.</item>
+/// <item>Contar la plata: antes de agregar el movimiento toma la fila de su cuenta en modo compartido hasta el fin de la
+/// transacción, así un conteo no se cruza con un cobro en curso.</item>
 /// </list>
 /// </summary>
 public sealed class RegistradorDeMovimientosDeDinero(IFinanzasRepositorio finanzas, ILocalActual local)
@@ -232,11 +231,9 @@ public sealed class RegistradorDeMovimientosDeDinero(IFinanzasRepositorio finanz
             return null;
         }
 
-        // Caja diaria (F11): un movimiento en la cuenta de efectivo hecho con la caja abierta queda asociado a ella.
-        var cajaId = await finanzas.ObtenerCajaAbiertaDeCuentaAsync(cuentaId, ct);
+        await finanzas.CompartirCuentasAsync([cuentaId], ct);
         finanzas.AgregarMovimiento(MovimientoDeDinero.Crear(
-            local.LocalId, cuentaId, fecha, tipo, categoria, monto, origen, origenId, descripcion, usuarioId, registradoEn ?? fecha,
-            cajaId));
+            local.LocalId, cuentaId, fecha, tipo, categoria, monto, origen, origenId, descripcion, usuarioId, registradoEn ?? fecha));
         return null;
     }
 

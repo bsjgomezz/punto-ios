@@ -1,381 +1,500 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const getIdToken = vi.fn().mockResolvedValue("t");
-  return { getIdToken, user: { email: "a@b.com", getIdToken } };
+  return { getIdToken, user: { uid: "u", email: "a@b.com", getIdToken } };
 });
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/finanzas" }));
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: mocks.user, signOut: vi.fn() }) }));
 
 import { formatearMonto } from "@/features/reparaciones/api";
-import { nombreDeArchivoDe, type ResumenFinanciero } from "./api";
+import { nombreDeArchivoDe } from "./api";
 import { FinanzasPage } from "./finanzas-page";
-
-const me = (permisos: string[]) => ({
-  uid: "u",
-  email: "a@b.com",
-  emailVerificado: true,
-  nombre: "Bautista",
-  usuarioId: "us0",
-  rol: "Administrador",
-  permisos,
-});
+import { NEGOCIO, SIN_MOVIMIENTOS, responderPlata, type Negocio } from "./servidor.test-utils";
 
 /** Monto como lo deja el normalizador de Testing Library (espacio común en vez del no separable). */
 const m = (n: number) => formatearMonto(n).replace(/\u00a0/g, " ");
-
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
 
-/** Cifras con la forma del contrato de SDD §9 (ResumenFinancieroDto). */
-const resumen = (extra: Partial<ResumenFinanciero> = {}): ResumenFinanciero => ({
-  desde: "2026-12-01",
-  hasta: "2026-12-03",
-  ventas: { reparaciones: 450000, celulares: 1250000, mostrador: 180000, pedidosWeb: 70000, total: 1950000 },
-  ventasAnuladas: { cantidad: 2, monto: 21000 },
-  costoDeLoVendido: { reparaciones: 120000, celulares: 900000, mostrador: 0, pedidosWeb: 0, total: 1020000 },
-  gananciaBruta: 930000,
-  gastosOperativos: {
-    total: 520000,
-    porCategoria: [
-      { categoria: "Alquiler", monto: 450000 },
-      { categoria: "Servicios", monto: 48300 },
-      { categoria: "Insumos", monto: 21700 },
-    ],
-  },
-  gananciaNeta: 410000,
-  retiros: 170000,
-  ajustesDeCaja: -500,
-  cuentas: [
-    { cuentaId: "cta-efe", nombre: "Efectivo", codigo: "efectivo", ingresos: 600000, egresos: 210000, saldoActual: 48500 },
-    { cuentaId: "cta-ban", nombre: "Banco", codigo: "banco", ingresos: 1100000, egresos: 498300, saldoActual: 912300 },
-    { cuentaId: "cta-mp", nombre: "Mercado Pago", codigo: "mercado_pago", ingresos: 250000, egresos: 15000, saldoActual: 134250.5 },
-  ],
-  serieDiaria: [
-    { fecha: "2026-12-01", ventas: 650000, gastos: 450000, gananciaNeta: -100000 },
-    { fecha: "2026-12-02", ventas: 0, gastos: 0, gananciaNeta: 0 },
-    { fecha: "2026-12-03", ventas: 1300000, gastos: 70000, gananciaNeta: 510000 },
-  ],
-  advertencias: [
-    { codigo: "costo_faltante", fuente: "mostrador", cantidad: 12, mensaje: "12 ítems de mostrador sin costo registrado." },
-    { codigo: "costo_faltante", fuente: "pedido_web", cantidad: 3, mensaje: "3 ítems de pedidos web sin costo registrado." },
-  ],
-  ...extra,
-});
+const TODOS = [
+  "finanzas.ver",
+  "caja.operar",
+  "pedidos.ver",
+  "celulares.ver",
+  "celulares.gestionar",
+  "celulares.ver_costos",
+  "ventas_mostrador.registrar",
+];
+const DICIEMBRE = "2026-12-01 2026-12-22";
 
-const vacio = (): ResumenFinanciero =>
-  resumen({
-    ventas: { reparaciones: 0, celulares: 0, mostrador: 0, pedidosWeb: 0, total: 0 },
-    ventasAnuladas: { cantidad: 0, monto: 0 },
-    costoDeLoVendido: { reparaciones: 0, celulares: 0, mostrador: 0, pedidosWeb: 0, total: 0 },
-    gananciaBruta: 0,
-    gastosOperativos: { total: 0, porCategoria: [] },
-    gananciaNeta: 0,
-    retiros: 0,
-    ajustesDeCaja: 0,
-    cuentas: resumen().cuentas.map((c) => ({ ...c, ingresos: 0, egresos: 0 })),
-    serieDiaria: [],
-    advertencias: [],
-  });
+type Interceptar = (pedido: string, cuerpo: unknown) => unknown;
 
-type Ruta = (url: string, init?: RequestInit) => Response | undefined;
-
-function stubApi(permisos: string[], datos: () => ResumenFinanciero | Response = () => resumen(), rutas: Ruta = () => undefined) {
-  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
-    const respuesta = rutas(url, init);
-    if (respuesta) return Promise.resolve(respuesta);
-    if (url.includes("/api/v1/me")) return Promise.resolve(json(me(permisos)));
-    if (url.includes("/api/v1/finanzas/resumen?")) {
-      const d = datos();
-      return Promise.resolve(d instanceof Response ? d : json(d));
-    }
-    return Promise.resolve(json({}, 404));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
+/** Contesta como el servidor. `interceptar` puede cambiar la respuesta, demorarla o devolver una propia. */
+function stubApi({
+  permisos = TODOS,
+  negocio = NEGOCIO,
+  interceptar = () => undefined,
+}: { permisos?: string[]; negocio?: Negocio; interceptar?: Interceptar } = {}) {
+  const pedidos: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      const u = new URL(url);
+      if (u.pathname === "/api/v1/me") {
+        return json({ uid: "u", email: "a@b.com", emailVerificado: true, nombre: "Bautista", usuarioId: "u0", rol: "Dueño", permisos });
+      }
+      if (!u.pathname.startsWith("/api/v1/finanzas/")) return json({}, 404);
+      const { pedido, cuerpo } = responderPlata(negocio, u) ?? { pedido: `${u.pathname.split("/").pop()}${u.search}`, cuerpo: null };
+      pedidos.push(pedido);
+      const otra = await interceptar(pedido, cuerpo);
+      if (otra instanceof Response) return otra;
+      return cuerpo === null ? json({}, 404) : json(otra ?? cuerpo);
+    }),
+  );
+  return pedidos;
 }
 
-/** Parámetros desde/hasta de cada pedido al resumen, en orden. */
-const pedidosDeResumen = (fetchMock: ReturnType<typeof stubApi>) =>
-  fetchMock.mock.calls
-    .map(([url]) => String(url))
-    .filter((url) => url.includes("/api/v1/finanzas/resumen?"))
-    .map((url) => {
-      const p = new URL(url).searchParams;
-      return `${p.get("desde")}_${p.get("hasta")}`;
-    });
+/** Retiene las respuestas que coinciden hasta soltarlas, para mezclar el orden de llegada. */
+function retener(...pedidos: string[]) {
+  const soltar = new Map<string, () => void>();
+  return {
+    interceptar: (pedido: string) =>
+      pedidos.includes(pedido) ? new Promise<undefined>((r) => soltar.set(pedido, () => r(undefined))) : undefined,
+    soltar: async (pedido: string) => {
+      await waitFor(() => expect(soltar.has(pedido)).toBe(true));
+      await act(async () => soltar.get(pedido)!());
+    },
+  };
+}
 
-const TODOS = ["finanzas.ver", "finanzas.gastos", "finanzas.retiros", "caja.operar"];
+const boton = (nombre: string | RegExp) => screen.getByRole("button", { name: nombre });
+const cuenta = () => screen.getByRole("region", { name: "La cuenta" });
+/** Los renglones como los lee un lector de pantalla, sin lo que está oculto para él. */
+const renglones = () =>
+  within(cuenta())
+    .getAllByRole("listitem")
+    .map((li) => {
+      const copia = li.cloneNode(true) as HTMLElement;
+      for (const x of copia.querySelectorAll("[aria-hidden='true']")) x.remove();
+      return copia.textContent!.replace(/\s+/g, " ").trim();
+    });
+const lista = () => waitFor(() => expect(cuenta()).toHaveAttribute("aria-busy", "false"));
+const ventas = () => screen.getByRole("region", { name: "Venta por venta" });
+const detalle = () => screen.getByText("Más detalle").closest("details")!;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+  // 23 dic 2026 a las 01:30 UTC = 22 dic a las 22:30 en Argentina.
+  vi.setSystemTime(new Date("2026-12-23T01:30:00Z"));
+});
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  vi.clearAllMocks();
 });
 
-describe("FinanzasPage", () => {
-  it("muestra la ganancia neta y la tira Ventas − Costo = Bruta − Gastos = Neta con las cifras del contrato", async () => {
-    stubApi(TODOS);
+describe("Cuánto quedó: la cuenta", () => {
+  it("se suma de arriba a abajo y termina en Te quedó, con la operación de cada renglón", async () => {
+    stubApi();
     render(<FinanzasPage />);
-
-    const tira = await screen.findByRole("list", { name: "Cómo se calcula la ganancia neta" });
-    const terminos = within(tira)
-      .getAllByRole("listitem")
-      .map((li) => li.textContent);
-    expect(terminos).toEqual([
-      `Ventas${formatearMonto(1950000)}`,
-      `−menosCosto de lo vendido${formatearMonto(1020000)}`,
-      `=igual aGanancia bruta${formatearMonto(930000)}`,
-      `−menosGastos operativos${formatearMonto(520000)}`,
-      `=igual aGanancia neta${formatearMonto(410000)}`,
+    await screen.findByRole("heading", { level: 1, name: "Cuánto quedó" });
+    await lista();
+    // 1.407.000,50 − 1.011.000,25 − 170.000 − 12.000 = 214.000,25.
+    expect(renglones()).toEqual([
+      `Vendiste ${m(1407000.5)}`,
+      `menos Te costó ${m(1011000.25)} Lo que pagaste por lo que vendiste`,
+      `menos Gastaste ${m(170000)} Alquiler, luz y otros gastos`,
+      `menos Sin costo cargado ${m(12000)} Va aparte: no sabemos cuánto te dejó`,
+      `igual a Te quedó ${m(214000.25)}`,
     ]);
-    // La cuenta cierra: 1.950.000 − 1.020.000 = 930.000; 930.000 − 520.000 = 410.000.
-    const hero = screen.getByRole("region", { name: "Ganancia neta" });
-    expect(within(hero).getByText(m(410000), { selector: ".fin-cifra" })).toBeInTheDocument();
-    expect(within(hero).getByText("Del 1 dic 2026 al 3 dic 2026")).toBeInTheDocument();
-
-    // Ventas por fuente con su costo y la bruta de cada una (ventas − costo).
-    const fuentes = screen.getByRole("region", { name: "Ventas por fuente" });
-    const celulares = within(fuentes).getByRole("row", { name: /Celulares/ });
-    expect(celulares).toHaveTextContent(m(1250000));
-    expect(celulares).toHaveTextContent(m(900000));
-    expect(celulares).toHaveTextContent(m(350000));
-    expect(within(fuentes).getByText(/2 ventas anuladas de mostrador/)).toBeInTheDocument();
-
-    // Gastos por categoría en el orden del backend (de mayor a menor).
-    const gastos = screen.getByRole("region", { name: "Gastos operativos por categoría" });
-    expect(within(gastos).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      `Alquiler${formatearMonto(450000)}`,
-      `Servicios${formatearMonto(48300)}`,
-      `Insumos${formatearMonto(21700)}`,
-    ]);
-
-    // Retiros y ajustes aparte, explicados.
-    const aparte = screen.getByRole("region", { name: "Fuera de la ganancia" });
-    expect(within(aparte).getByText(m(170000))).toBeInTheDocument();
-    expect(within(aparte).getByText(/No restan ganancia/)).toBeInTheDocument();
-    expect(within(aparte).getByText(`−${m(500)}`)).toBeInTheDocument();
-    expect(within(aparte).getByText(/faltó/)).toBeInTheDocument();
-
-    // Cuentas con lo que entró, salió y el saldo actual.
-    const cuentas = screen.getByRole("region", { name: "Cuentas" });
-    const mp = within(cuentas).getByRole("row", { name: /Mercado Pago/ });
-    expect(mp).toHaveTextContent(m(250000));
-    expect(mp).toHaveTextContent(m(15000));
-    expect(mp).toHaveTextContent(m(134250.5));
-
-    // Enlaces a caja y gastos.
-    expect(screen.getByRole("link", { name: "Caja del día" })).toHaveAttribute("href", "/caja");
-    expect(screen.getByRole("link", { name: "Gastos y retiros" })).toHaveAttribute("href", "/finanzas/gastos");
+    expect(cuenta()).toHaveTextContent("Del 1 al 22 de dic");
+    expect(within(cuenta()).getByRole("status")).toHaveTextContent(`Te quedó ${m(214000.25)}.`);
   });
 
-  it("cambiar el período manda desde y hasta en días de Argentina", async () => {
-    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
-    // 1 ene 2027 a las 02:00 UTC = 31 dic 2026 a las 23:00 en Argentina.
-    vi.setSystemTime(new Date("2027-01-01T02:00:00Z"));
-    const fetchMock = stubApi(TODOS);
+  it("Gastaste abre Gastos", async () => {
+    stubApi();
     render(<FinanzasPage />);
-
-    await waitFor(() => expect(pedidosDeResumen(fetchMock)).toEqual(["2026-12-01_2026-12-31"]));
-    const periodo = screen.getByLabelText("Período");
-    fireEvent.change(periodo, { target: { value: "mes_pasado" } });
-    await waitFor(() => expect(pedidosDeResumen(fetchMock).at(-1)).toBe("2026-11-01_2026-11-30"));
-    fireEvent.change(periodo, { target: { value: "ultimos_7" } });
-    await waitFor(() => expect(pedidosDeResumen(fetchMock).at(-1)).toBe("2026-12-25_2026-12-31"));
-    fireEvent.change(periodo, { target: { value: "ultimos_30" } });
-    await waitFor(() => expect(pedidosDeResumen(fetchMock).at(-1)).toBe("2026-12-02_2026-12-31"));
-    fireEvent.change(periodo, { target: { value: "este_anio" } });
-    await waitFor(() => expect(pedidosDeResumen(fetchMock).at(-1)).toBe("2026-01-01_2026-12-31"));
-
-    // Rango personalizado: arranca con el período que se veía y manda lo elegido.
-    fireEvent.change(periodo, { target: { value: "personalizado" } });
-    expect(screen.getByLabelText("Desde")).toHaveValue("2026-01-01");
-    expect(screen.getByLabelText("Hasta")).toHaveValue("2026-12-31");
-    fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-10-05" } });
-    fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2026-10-20" } });
-    await waitFor(() => expect(pedidosDeResumen(fetchMock).at(-1)).toBe("2026-10-05_2026-10-20"));
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    expect(within(cuenta()).getByRole("link", { name: /Gastaste/ })).toHaveAttribute("href", "/finanzas/gastos");
   });
 
-  it("un rango de más de 366 días o invertido muestra el error y no llama al backend", async () => {
-    const fetchMock = stubApi(TODOS);
+  it("si es negativo dice Te faltó, con el monto sin signo", async () => {
+    stubApi({ negocio: { ...NEGOCIO, gastos: [{ fecha: "2026-12-04T12:00:00Z", categoria: "Alquiler", monto: 500000 }] } });
     render(<FinanzasPage />);
-    await screen.findByRole("list", { name: "Cómo se calcula la ganancia neta" });
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    expect(renglones().at(-1)).toBe(`igual a Te faltó ${m(115999.75)}`);
+    expect(cuenta()).not.toHaveTextContent("Te quedó");
+    expect(within(cuenta()).getByRole("status")).toHaveTextContent(`Te faltó ${m(115999.75)}.`);
+  });
 
-    fireEvent.change(screen.getByLabelText("Período"), { target: { value: "personalizado" } });
-    const antes = pedidosDeResumen(fetchMock).length;
+  it("los montos salen tal cual del servidor", async () => {
+    stubApi({
+      interceptar: (pedido, cuerpo) => (pedido.startsWith("resumen") ? { ...(cuerpo as object), gananciaNeta: 777 } : undefined),
+    });
+    render(<FinanzasPage />);
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    expect(renglones().at(-1)).toBe(`igual a Te quedó ${m(777)}`);
+  });
+
+  it("un período sin movimientos lo dice en vez de una cuenta de ceros, y el saldo de las cuentas sigue estando", async () => {
+    stubApi({ negocio: SIN_MOVIMIENTOS });
+    render(<FinanzasPage />);
+    expect(await screen.findByText("No hubo movimientos en este período.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "La cuenta" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "De dónde salió" })).toBeNull();
+    fireEvent.click(screen.getByText("Más detalle"));
+    expect(within(detalle()).getByRole("row", { name: /Banco/ })).toHaveTextContent(m(912300));
+  });
+});
+
+describe("Cuánto quedó: lo que no tiene costo cargado", () => {
+  const aviso = () => screen.getByRole("region", { name: /^A \d+ productos? les? falta el costo$/ });
+
+  it("dice cuántos son, cuánta plata es y cómo se arregla", async () => {
+    stubApi();
+    render(<FinanzasPage />);
+    await waitFor(() => expect(aviso()).toHaveAccessibleName("A 1 producto le falta el costo"));
+    expect(aviso()).toHaveTextContent(`Son ${m(12000)} que cobraste, pero no sabemos cuánto te dejaron.`);
+    expect(aviso()).toHaveTextContent("Si es un celular: cargá el costo en su ficha y tocá “Recalcular ganancia”.");
+    expect(aviso()).toHaveTextContent("Si son accesorios: lo ya cobrado queda así. Cargales el costo para la próxima vez.");
+    expect(within(aviso()).getByRole("link", { name: "Ver celulares sin costo" })).toHaveAttribute("href", "/celulares?pendiente=costo");
+  });
+
+  it("sin permiso para cargar costos no ofrece ir a los celulares", async () => {
+    stubApi({ permisos: ["finanzas.ver", "celulares.ver", "celulares.gestionar"] });
+    render(<FinanzasPage />);
+    await waitFor(() => expect(aviso()).toBeInTheDocument());
+    expect(within(aviso()).queryByRole("link")).toBeNull();
+  });
+
+  it("si solo falta en reparaciones habla de repuestos, no de celulares ni accesorios", async () => {
+    stubApi({ negocio: { ...SIN_MOVIMIENTOS, reparaciones: [{ fecha: "2026-12-10T15:00:00Z", monto: 60000, costo: null }] } });
+    render(<FinanzasPage />);
+    await waitFor(() => expect(aviso()).toBeInTheDocument());
+    expect(aviso()).toHaveTextContent(m(60000));
+    expect(aviso()).toHaveTextContent("Son repuestos: lo ya cobrado queda así. Cargales el costo para la próxima vez.");
+    expect(aviso()).not.toHaveTextContent(/celular|accesorio/i);
+  });
+
+  it("si no falta ninguno no hay ni renglón ni aviso", async () => {
+    stubApi({ negocio: { ...NEGOCIO, ventas: NEGOCIO.ventas.filter((v) => v.id !== "b2") } });
+    render(<FinanzasPage />);
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    expect(renglones()).toHaveLength(4);
+    expect(document.body).not.toHaveTextContent("Sin costo cargado");
+    expect(screen.queryByRole("region", { name: /falta el costo/ })).toBeNull();
+  });
+
+  it("con todo sin costo lo que quedó es cero y se entiende por qué", async () => {
+    stubApi({ negocio: { ...SIN_MOVIMIENTOS, ventas: [NEGOCIO.ventas[2]] } });
+    render(<FinanzasPage />);
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    expect(renglones()).toEqual([
+      `Vendiste ${m(12000)}`,
+      `menos Te costó ${m(0)} Lo que pagaste por lo que vendiste`,
+      `menos Gastaste ${m(0)} Alquiler, luz y otros gastos`,
+      `menos Sin costo cargado ${m(12000)} Va aparte: no sabemos cuánto te dejó`,
+      `igual a Te quedó ${m(0)}`,
+    ]);
+    expect(aviso()).toBeInTheDocument();
+  });
+
+  it("un servidor anterior no manda el sin costo: se toma como cero", async () => {
+    stubApi({
+      interceptar: (pedido, cuerpo) =>
+        pedido.startsWith("resumen")
+          ? { ...(cuerpo as object), sinCosto: undefined, sinCostoPorFuente: undefined, gananciaBruta: 396000.25, gananciaNeta: 226000.25 }
+          : undefined,
+    });
+    render(<FinanzasPage />);
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    expect(renglones()).toHaveLength(4);
+    expect(renglones().at(-1)).toBe(`igual a Te quedó ${m(226000.25)}`);
+    expect(screen.queryByRole("region", { name: /falta el costo/ })).toBeNull();
+    expect(screen.getByRole("region", { name: "De dónde salió" })).toHaveTextContent(m(396000.25));
+  });
+});
+
+describe("Cuánto quedó: de dónde salió", () => {
+  it("tres orígenes con lo vendido y lo que dejó cada uno, que suman la cuenta antes de los gastos", async () => {
+    stubApi();
+    render(<FinanzasPage />);
+    const origenes = await screen.findByRole("region", { name: "De dónde salió" });
+    await lista();
+    const filas = within(origenes).getAllByRole("listitem");
+    expect(filas).toHaveLength(4);
+    expect(filas[0]).toHaveTextContent(`Reparaciones te dejó ${m(60000.25)} Vendiste ${m(100000.5)} Te costó ${m(40000.25)}`);
+    expect(filas[1]).toHaveTextContent(`En el local te dejó ${m(94000)} Vendiste ${m(457000)} Te costó ${m(351000)} Sin costo ${m(12000)}`);
+    expect(filas[2]).toHaveTextContent(`Por la web te dejó ${m(230000)} Vendiste ${m(850000)} Te costó ${m(620000)}`);
+    // 60.000,25 + 94.000 + 230.000 = 384.000,25; menos 170.000 de gastos, 214.000,25.
+    expect(filas[3]).toHaveTextContent(`Antes de los gastos ${m(384000.25)}`);
+  });
+
+  it("un origen que dio pérdida lleva el signo a la vista y la palabra menos", async () => {
+    stubApi({ negocio: { ...NEGOCIO, ventas: [NEGOCIO.ventas[0]] } });
+    render(<FinanzasPage />);
+    const origenes = await screen.findByRole("region", { name: "De dónde salió" });
+    await lista();
+    expect(within(origenes).getAllByRole("listitem")[1]).toHaveTextContent(`En el local te dejó − menos ${m(5000)}`);
+  });
+});
+
+describe("Cuánto quedó: un solo período", () => {
+  it("arranca en Este mes y pide el resumen y las ventas de las mismas fechas", async () => {
+    const pedidos = stubApi();
+    render(<FinanzasPage />);
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    expect(boton("Este mes")).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(pedidos).toContain("dia 2026-12-18 todas"));
+    expect([...pedidos].sort()).toEqual(["dia 2026-12-18 todas", `periodo ${DICIEMBRE} todas`, `resumen ${DICIEMBRE}`]);
+  });
+
+  it.each([
+    ["Hoy", "2026-12-22 2026-12-22"],
+    ["7 días", "2026-12-16 2026-12-22"],
+    ["Mes pasado", "2026-11-01 2026-11-30"],
+  ])("%s cambia las dos cuentas a la vez", async (nombre, rango) => {
+    const pedidos = stubApi();
+    render(<FinanzasPage />);
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    pedidos.length = 0;
+    fireEvent.click(boton(nombre));
+    await waitFor(() => expect(pedidos).toEqual(expect.arrayContaining([`resumen ${rango}`, `periodo ${rango} todas`])));
+    expect(boton(nombre)).toHaveAttribute("aria-pressed", "true");
+    expect(boton("Este mes")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("el filtro de Venta por venta no vuelve a pedir ni toca la cuenta", async () => {
+    const pedidos = stubApi();
+    render(<FinanzasPage />);
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    const antes = renglones();
+    fireEvent.click(within(ventas()).getByRole("button", { name: "Por la web" }));
+    await waitFor(() => expect(pedidos).toContain(`periodo ${DICIEMBRE} web`));
+    expect(renglones()).toEqual(antes);
+    expect(pedidos.filter((p) => p.startsWith("resumen"))).toHaveLength(1);
+  });
+
+  it("Elegir fechas arranca del período que se veía; un rango que no sirve se explica y no pide nada", async () => {
+    const pedidos = stubApi();
+    render(<FinanzasPage />);
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    fireEvent.click(boton("Elegir fechas"));
+    expect(screen.getByLabelText("Desde")).toHaveValue("2026-12-01");
+    expect(screen.getByLabelText("Hasta")).toHaveValue("2026-12-22");
+    pedidos.length = 0;
 
     fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2025-01-01" } });
-    fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2026-01-02" } });
     expect(await screen.findByRole("alert")).toHaveTextContent("El rango puede tener hasta 366 días.");
-    expect(screen.getByRole("button", { name: "Descargar movimientos (CSV)" })).toBeDisabled();
-    expect(screen.queryByRole("list", { name: "Cómo se calcula la ganancia neta" })).not.toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-03-10" } });
-    fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2026-03-01" } });
+    expect(screen.getByLabelText("Desde")).toHaveAccessibleDescription("El rango puede tener hasta 366 días.");
+    expect(screen.queryByRole("region")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2024-12-01" } });
     expect(screen.getByRole("alert")).toHaveTextContent("La fecha “desde” no puede ser posterior a “hasta”.");
-
-    await new Promise((r) => setTimeout(r, 30));
-    expect(pedidosDeResumen(fetchMock)).toHaveLength(antes);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(pedidos).toEqual([]);
 
     // 366 días justos sí se piden.
     fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2024-01-01" } });
     fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2024-12-31" } });
-    await waitFor(() => expect(pedidosDeResumen(fetchMock).at(-1)).toBe("2024-01-01_2024-12-31"));
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await waitFor(() => expect(pedidos).toEqual(expect.arrayContaining(["resumen 2024-01-01 2024-12-31", "periodo 2024-01-01 2024-12-31 todas"])));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
+});
 
-  it("avisa cuántas ventas no tienen costo cargado", async () => {
-    stubApi(TODOS);
+describe("Cuánto quedó: respuestas que llegan tarde", () => {
+  it("una respuesta vieja no pisa a la nueva", async () => {
+    const lento = retener("resumen 2026-12-16 2026-12-22");
+    stubApi({ interceptar: lento.interceptar });
     render(<FinanzasPage />);
-    const aviso = await screen.findByRole("note");
-    expect(aviso).toHaveTextContent("15 productos vendidos sin costo cargado: la ganancia puede estar sobrestimada.");
-    expect(within(aviso).getByText("12 ítems de mostrador sin costo registrado.")).toBeInTheDocument();
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    fireEvent.click(boton("7 días"));
+    fireEvent.click(boton("Este mes"));
+    await lista();
+    await lento.soltar("resumen 2026-12-16 2026-12-22");
+    expect(renglones().at(-1)).toBe(`igual a Te quedó ${m(214000.25)}`);
+    expect(cuenta()).toHaveTextContent("Del 1 al 22 de dic");
   });
 
-  it("sin advertencias no muestra el aviso", async () => {
-    stubApi(TODOS, () => resumen({ advertencias: [] }));
+  it("mientras llega lo nuevo no se ve ningún número de antes", async () => {
+    const lento = retener("resumen 2026-12-16 2026-12-22", "periodo 2026-12-16 2026-12-22 todas");
+    stubApi({ interceptar: lento.interceptar });
     render(<FinanzasPage />);
-    await screen.findByRole("list", { name: "Cómo se calcula la ganancia neta" });
-    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    fireEvent.click(screen.getByText("Más detalle"));
+    fireEvent.click(boton("7 días"));
+    expect(cuenta()).toHaveAttribute("aria-busy", "true");
+    expect(cuenta()).toHaveTextContent("Calculando…");
+    expect(cuenta()).toHaveTextContent("Del 16 al 22 de dic");
+    expect(cuenta()).not.toHaveTextContent("$");
+    expect(screen.getByRole("region", { name: "De dónde salió" })).not.toHaveTextContent("$");
+    expect(screen.queryByRole("region", { name: /falta el costo/ })).toBeNull();
+    expect(within(detalle()).queryByRole("table")).toBeNull();
+    await lento.soltar("resumen 2026-12-16 2026-12-22");
+    // La única venta de esos días dejó 90.000.
+    expect(renglones().at(-1)).toBe(`igual a Te quedó ${m(90000)}`);
+    // Lo abierto sigue abierto.
+    expect(detalle().open).toBe(true);
+    const totales = within(ventas()).getByLabelText("Totales de estas ventas");
+    expect(totales).not.toHaveTextContent("$");
+    await lento.soltar("periodo 2026-12-16 2026-12-22 todas");
+    await waitFor(() => expect(within(ventas()).getByLabelText("Totales de estas ventas")).toHaveTextContent(m(400000)));
   });
+});
 
-  it("descarga el CSV de movimientos del período con el token y el nombre del Content-Disposition", async () => {
-    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
-    vi.setSystemTime(new Date("2026-12-19T15:00:00Z"));
-    const fetchMock = stubApi(TODOS, () => resumen(), (url) =>
-      url.includes("/movimientos/exportar?")
-        ? new Response("Fecha;Cuenta\r\n", {
-            status: 200,
-            headers: {
-              "content-type": "text/csv; charset=utf-8",
-              "content-disposition":
-                "attachment; filename=movimientos-2026-12-01_2026-12-19.csv; filename*=UTF-8''movimientos-2026-12-01_2026-12-19.csv",
-            },
-          })
-        : undefined,
-    );
-    const crear = vi.fn(() => "blob:csv");
-    const revocar = vi.fn();
-    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: crear, revokeObjectURL: revocar }));
-    const descargas: { download: string; href: string }[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      descargas.push({ download: this.download, href: this.href });
-    });
-
-    render(<FinanzasPage />);
-    await screen.findByRole("list", { name: "Cómo se calcula la ganancia neta" });
-    fireEvent.click(screen.getByRole("button", { name: "Descargar movimientos (CSV)" }));
-
-    await waitFor(() => expect(crear).toHaveBeenCalledTimes(1));
-    const llamada = fetchMock.mock.calls.find(([url]) => String(url).includes("/movimientos/exportar?"));
-    expect(llamada).toBeDefined();
-    const url = new URL(String(llamada![0]));
-    expect(url.pathname).toBe("/api/v1/finanzas/movimientos/exportar");
-    expect(url.searchParams.get("desde")).toBe("2026-12-01");
-    expect(url.searchParams.get("hasta")).toBe("2026-12-19");
-    expect((llamada![1] as RequestInit).headers).toEqual({ Authorization: "Bearer t" });
-    expect(descargas).toEqual([{ download: "movimientos-2026-12-01_2026-12-19.csv", href: "blob:csv" }]);
-  });
-
-  it("sin Content-Disposition legible, el CSV se llama movimientos-desde_hasta.csv", async () => {
-    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
-    vi.setSystemTime(new Date("2026-12-19T15:00:00Z"));
-    stubApi(TODOS, () => resumen(), (url) =>
-      url.includes("/movimientos/exportar?") ? new Response("x", { status: 200 }) : undefined,
-    );
-    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() }));
-    const nombres: string[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      nombres.push(this.download);
-    });
-
-    render(<FinanzasPage />);
-    fireEvent.change(await screen.findByLabelText("Período"), { target: { value: "ultimos_7" } });
-    fireEvent.click(screen.getByRole("button", { name: "Descargar movimientos (CSV)" }));
-    await waitFor(() => expect(nombres).toEqual(["movimientos-2026-12-13_2026-12-19.csv"]));
-  });
-
-  it("un error al descargar el CSV se muestra", async () => {
-    stubApi(TODOS, () => resumen(), (url) =>
-      url.includes("/movimientos/exportar?")
-        ? json({ status: 400, title: "El rango puede tener hasta 366 días.", codigo: "rango_demasiado_largo" }, 400)
-        : undefined,
-    );
-    render(<FinanzasPage />);
-    await screen.findByRole("list", { name: "Cómo se calcula la ganancia neta" });
-    fireEvent.click(screen.getByRole("button", { name: "Descargar movimientos (CSV)" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("El rango puede tener hasta 366 días.");
-  });
-
-  it("el gráfico tiene su tabla equivalente y se recorre con el teclado", async () => {
-    stubApi(TODOS);
-    render(<FinanzasPage />);
-
-    const tabla = await screen.findByRole("table", { name: "Ventas, gastos operativos y ganancia neta por día" });
-    const filas = within(tabla).getAllByRole("row").slice(1);
-    expect(filas).toHaveLength(3);
-    expect(filas[0]).toHaveTextContent(m(650000));
-    expect(filas[0]).toHaveTextContent(m(450000));
-    expect(filas[0]).toHaveTextContent(m(-100000));
-
-    const grafico = screen.getByRole("group", { name: /Gráfico de ventas y gastos por día/ });
-    fireEvent.focus(grafico);
-    expect(grafico).toHaveAccessibleDescription(
-      expect.stringContaining(`ventas ${formatearMonto(1300000)}, gastos ${formatearMonto(70000)}`),
-    );
-    fireEvent.keyDown(grafico, { key: "ArrowLeft" });
-    fireEvent.keyDown(grafico, { key: "ArrowLeft" });
-    expect(grafico).toHaveAccessibleDescription(expect.stringContaining(`ventas ${formatearMonto(650000)}`));
-    expect(document.querySelector(".fin-tooltip")).toHaveTextContent(m(450000));
-    fireEvent.keyDown(grafico, { key: "End" });
-    expect(grafico).toHaveAccessibleDescription(expect.stringContaining(formatearMonto(1300000)));
-  });
-
-  it("un período sin movimientos lo dice y muestra igual el saldo de las cuentas", async () => {
-    stubApi(TODOS, vacio);
-    render(<FinanzasPage />);
-    expect(await screen.findByText("No hubo movimientos en este período.")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Cómo se calcula la ganancia neta" })).not.toBeInTheDocument();
-    expect(screen.getByRole("row", { name: /Banco/ })).toHaveTextContent(m(912300));
-  });
-
-  it("si el backend falla, muestra el error y deja reintentar", async () => {
+describe("Cuánto quedó: un error no tapa lo demás", () => {
+  it("si falla la cuenta, las ventas se ven igual y Reintentar pide solo la cuenta", async () => {
     let falla = true;
-    const fetchMock = stubApi(TODOS, () => (falla ? json({}, 500) : resumen()));
+    const pedidos = stubApi({ interceptar: (pedido) => (falla && pedido.startsWith("resumen") ? json({}, 500) : undefined) });
     render(<FinanzasPage />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo cargar el resumen.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo hacer la cuenta. Revisá la conexión e intentá de nuevo.");
+    expect(screen.queryByRole("region", { name: "La cuenta" })).toBeNull();
+    expect(await within(ventas()).findByRole("list", { name: /^Ventas del/ })).toBeInTheDocument();
+    expect(boton("Descargar planilla")).toBeInTheDocument();
     falla = false;
-    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
-    expect(await screen.findByRole("list", { name: "Cómo se calcula la ganancia neta" })).toBeInTheDocument();
-    expect(pedidosDeResumen(fetchMock)).toHaveLength(2);
+    pedidos.length = 0;
+    fireEvent.click(boton("Reintentar"));
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(pedidos).toEqual([`resumen ${DICIEMBRE}`]);
   });
 
-  it("muestra Cargando mientras llega el resumen", async () => {
-    const fetchMock = vi.fn((url: string) =>
-      url.includes("/finanzas/resumen?") ? new Promise<Response>(() => {}) : Promise.resolve(json(me(TODOS))),
+  it("si fallan las ventas, la cuenta se ve igual y Reintentar pide solo las ventas", async () => {
+    let falla = true;
+    const pedidos = stubApi({ interceptar: (pedido) => (falla && pedido.startsWith("periodo") ? json({}, 500) : undefined) });
+    render(<FinanzasPage />);
+    const alerta = await screen.findByRole("alert");
+    expect(ventas()).toContainElement(alerta);
+    expect(alerta).toHaveTextContent("No se pudieron cargar las ventas.");
+    await lista();
+    expect(renglones().at(-1)).toBe(`igual a Te quedó ${m(214000.25)}`);
+    falla = false;
+    pedidos.length = 0;
+    fireEvent.click(boton("Reintentar"));
+    expect(await within(ventas()).findByRole("list", { name: /^Ventas del/ })).toBeInTheDocument();
+    expect(pedidos).toEqual([`periodo ${DICIEMBRE} todas`, "dia 2026-12-18 todas"]);
+  });
+});
+
+describe("Cuánto quedó: más detalle", () => {
+  it("entra cerrado y tiene cuentas, gastos, retiros, ajustes y anuladas", async () => {
+    stubApi();
+    render(<FinanzasPage />);
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    expect(detalle().open).toBe(false);
+    fireEvent.click(screen.getByText("Más detalle"));
+    const d = within(detalle());
+
+    const mp = d.getByRole("row", { name: /Mercado Pago/ });
+    for (const monto of [250000, 15000, 134250.5]) expect(mp).toHaveTextContent(m(monto));
+    expect(within(d.getByRole("region", { name: "En qué gastaste" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      `Alquiler${formatearMonto(150000)}`,
+      `Servicios${formatearMonto(20000)}`,
+    ]);
+    const aparte = d.getByRole("region", { name: "No entra en la cuenta" });
+    expect(aparte).toHaveTextContent(`Retiros${m(170000)}`);
+    expect(aparte).toHaveTextContent(/Ajustes de caja− ?menos \$ 500,00 faltó/);
+    expect(aparte).toHaveTextContent(`Ventas anuladas${m(21000)}Fueron 2 en el mostrador.`);
+  });
+
+  it("sin gastos ni anuladas lo dice", async () => {
+    stubApi({ negocio: { ...NEGOCIO, gastos: [], ventasAnuladas: { cantidad: 0, monto: 0 } } });
+    render(<FinanzasPage />);
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    expect(detalle()).toHaveTextContent("No hubo gastos en este período.");
+    expect(detalle()).toHaveTextContent("No hubo ninguna.");
+  });
+
+  function conDescarga(respuesta: () => Response) {
+    const pedidos = stubApi({ interceptar: (pedido) => (pedido.startsWith("exportar") ? respuesta() : undefined) });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:planilla"), revokeObjectURL: vi.fn() }));
+    const archivos: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      archivos.push(this.download);
+    });
+    return { pedidos, archivos };
+  }
+
+  it("descarga la planilla del período elegido, con el nombre que manda el servidor", async () => {
+    const { pedidos, archivos } = conDescarga(
+      () => new Response("Fecha;Cuenta\r\n", { headers: { "content-disposition": "attachment; filename=movimientos-2026-12-16_2026-12-22.csv" } }),
     );
-    vi.stubGlobal("fetch", fetchMock);
     render(<FinanzasPage />);
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.includes("/finanzas/resumen?"))).toBe(true));
-    expect(screen.getByRole("status")).toHaveTextContent("Cargando…");
+    fireEvent.click(await screen.findByRole("button", { name: "7 días" }));
+    fireEvent.click(screen.getByText("Más detalle"));
+    fireEvent.click(boton("Descargar planilla"));
+    await waitFor(() => expect(archivos).toEqual(["movimientos-2026-12-16_2026-12-22.csv"]));
+    expect(pedidos).toContain("exportar?desde=2026-12-16&hasta=2026-12-22");
   });
 
-  it("sin finanzas.ver no pide el resumen", async () => {
-    const fetchMock = stubApi(["caja.operar"]);
+  it("si el servidor no dice el nombre, lleva las fechas", async () => {
+    const { archivos } = conDescarga(() => new Response("x"));
     render(<FinanzasPage />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Tu rol no permite ver las finanzas.");
-    expect(pedidosDeResumen(fetchMock)).toHaveLength(0);
+    fireEvent.click(await screen.findByRole("button", { name: "Descargar planilla", hidden: true }));
+    await waitFor(() => expect(archivos).toEqual(["movimientos-2026-12-01_2026-12-22.csv"]));
   });
 
-  it("sin caja.operar no muestra el enlace a la caja", async () => {
-    stubApi(["finanzas.ver"]);
+  it("un error al descargar se muestra al lado del botón y se va al cambiar de período", async () => {
+    conDescarga(() => json({}, 500));
     render(<FinanzasPage />);
-    await screen.findByRole("list", { name: "Cómo se calcula la ganancia neta" });
-    expect(screen.queryByRole("link", { name: "Caja del día" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Gastos y retiros" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Descargar planilla", hidden: true }));
+    await waitFor(() => expect(detalle()).toHaveTextContent("No se pudo descargar la planilla. Intentá de nuevo."));
+    fireEvent.click(boton("7 días"));
+    expect(detalle()).not.toHaveTextContent("No se pudo descargar");
+  });
+});
+
+describe("Cuánto quedó: permisos y palabras", () => {
+  it("sin finanzas.ver no muestra ni pide nada", async () => {
+    const pedidos = stubApi({ permisos: ["caja.operar"] });
+    render(<FinanzasPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Tu rol no permite ver las cuentas del negocio.");
+    expect(screen.queryByRole("button", { name: "Hoy" })).toBeNull();
+    expect(pedidos).toEqual([]);
+  });
+
+  it("si el servidor dice 403, tampoco queda nada a la vista", async () => {
+    stubApi({ interceptar: () => json({ title: "No" }, 403) });
+    render(<FinanzasPage />);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Tu rol no permite ver las cuentas del negocio."));
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
+  it("si no se pudo saber el rol lo dice, en vez de culpar al permiso", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({}, 401))));
+    render(<FinanzasPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo verificar tu rol.");
+  });
+
+  it("no usa palabras de contador, ni a la vista ni para el lector de pantalla", async () => {
+    stubApi();
+    render(<FinanzasPage />);
+    await screen.findByRole("list", { name: /^Ventas del/ });
+    await lista();
+    fireEvent.click(screen.getByText("Más detalle"));
+    fireEvent.click(within(screen.getByRole("list", { name: /^Ventas del/ })).getAllByRole("button")[0]);
+    const etiquetas = [...document.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"));
+    expect(`${document.body.textContent} ${etiquetas.join(" ")}`).not.toMatch(
+      /ganancia (neta|bruta)|\bneto|\bbruta|operativ|flujo|fuente|costo de lo vendido|csv/i,
+    );
   });
 });
 

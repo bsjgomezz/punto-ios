@@ -10,15 +10,15 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from "react";
-import { diaCorto, diaLargo, escalaDelEje } from "@/features/finanzas/grafico-serie-diaria";
 import { formatearMonto } from "@/features/reparaciones/api";
-import { leerMonto, type Canal, type DiaDeVentas } from "./api";
+import { DONDE, leerMonto, type Canal, type DiaDeVentas } from "./api";
+import { diaCorto, diaLargo, escalaDelEje } from "./eje";
 import { MontoConSigno } from "./monto-con-signo";
 
 /*
  * Ventas por día: una barra por día con lo del local abajo y lo de la web arriba, separadas por 2 px de fondo. La altura
- * es lo vendido (nunca negativo); la ganancia, que sí puede serlo, va escrita. Los colores están validados para daltonismo
- * contra el fondo de la consola (ver .ven-pagina en consola.css).
+ * es lo vendido (nunca negativo); lo que dejó, que sí puede serlo, va escrita. Los colores están validados para daltonismo
+ * contra el fondo de la consola (ver .plata en consola.css).
  *
  * Toda la columna es tocable. Con el dedo: deslizar de costado muestra cada día y tocar lo elige; hacia arriba o abajo la
  * página se desplaza como siempre (touch-action en el CSS, sin preventDefault). Si no entran barras de 3 px, el gráfico
@@ -45,12 +45,12 @@ const formatoEje = new Intl.NumberFormat("es-AR", { notation: "compact", maximum
 const montoEje = (v: number) => (v === 0 ? "$ 0" : `$ ${formatoEje.format(v)}`);
 
 const vendidoEn = (d: DiaDeVentas) => d.vendidoLocales + d.vendidoWeb;
-const textoSinCosto = (n: number) => `${n} ${n === 1 ? "venta" : "ventas"} sin costo cargado`;
+const textoSinCosto = (n: number) => `${n} ${n === 1 ? "venta" : "ventas"} con algo sin costo cargado`;
 
 /** El día en palabras, para el lector de pantalla. */
 function lectura(d: DiaDeVentas): string {
   if (d.cantidad === 0) return `${diaLargo(d.fecha)}: sin ventas.`;
-  const partes = [`vendido ${leerMonto(vendidoEn(d))}`, `ganancia ${leerMonto(d.ganancia)}`];
+  const partes = [`vendiste ${leerMonto(vendidoEn(d))}`, `te dejó ${leerMonto(d.ganancia)}`];
   if (d.sinCosto > 0) partes.push(textoSinCosto(d.sinCosto));
   return `${diaLargo(d.fecha)}: ${partes.join(", ")}.`;
 }
@@ -157,7 +157,7 @@ export function GraficoVentas({
         {claves.map((c) => (
           <li key={c}>
             <span className="ven-clave" data-serie={c} />
-            {c === "web" ? "Web" : "Locales"}
+            {c === "web" ? "Por la web" : "En el local"}
           </li>
         ))}
       </ul>
@@ -279,17 +279,17 @@ export function GraficoVentas({
             ) : (
               <>
                 <p>
-                  <strong>{formatearMonto(vendidoEn(dia))}</strong> <span className="muted">vendido</span>
+                  <strong>{formatearMonto(vendidoEn(dia))}</strong> <span className="muted">vendiste</span>
                 </p>
                 {dia.vendidoLocales > 0 && dia.vendidoWeb > 0 && (
                   <>
                     <p className="ven-tooltip-canal">
                       <span className="ven-clave" data-serie="locales" />
-                      {formatearMonto(dia.vendidoLocales)} <span className="muted">local</span>
+                      {formatearMonto(dia.vendidoLocales)} <span className="muted">{DONDE.locales}</span>
                     </p>
                     <p className="ven-tooltip-canal">
                       <span className="ven-clave" data-serie="web" />
-                      {formatearMonto(dia.vendidoWeb)} <span className="muted">web</span>
+                      {formatearMonto(dia.vendidoWeb)} <span className="muted">{DONDE.web}</span>
                     </p>
                   </>
                 )}
@@ -297,7 +297,7 @@ export function GraficoVentas({
                   <strong>
                     <MontoConSigno valor={dia.ganancia} />
                   </strong>{" "}
-                  <span className="muted">ganancia</span>
+                  <span className="muted">te dejó</span>
                 </p>
                 {dia.sinCosto > 0 && <p className="ven-sin-costo">{textoSinCosto(dia.sinCosto)}</p>}
               </>
@@ -391,9 +391,9 @@ const TablaDeDias = memo(function TablaDeDias({
         <thead>
           <tr>
             <th scope="col">Día</th>
-            <th scope="col">Vendido en el local</th>
-            <th scope="col">Vendido por la web</th>
-            <th scope="col">Ganancia</th>
+            <th scope="col">En el local</th>
+            <th scope="col">Por la web</th>
+            <th scope="col">Te dejó</th>
           </tr>
         </thead>
         <tbody>

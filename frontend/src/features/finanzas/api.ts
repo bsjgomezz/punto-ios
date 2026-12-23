@@ -305,6 +305,12 @@ export type ResumenFinanciero = {
   cuentas: FlujoDeCuenta[];
   serieDiaria: DiaDelResumen[];
   advertencias: AdvertenciaDelResumen[];
+  /**
+   * Renglones vendidos sin costo cargado y cuánta plata son: quedan aparte, ni suman ni restan. Siempre
+   * ventas − sinCosto − costo = gananciaBruta. Opcionales: un servidor anterior no los manda.
+   */
+  sinCosto?: { cantidad: number; monto: number };
+  sinCostoPorFuente?: MontosPorFuente;
 };
 
 /**

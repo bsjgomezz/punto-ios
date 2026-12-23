@@ -34,6 +34,10 @@ const nextConfig: NextConfig = {
     if (!dominio) return [];
     return [{ source: "/__/auth/:path*", destination: `https://${dominio}/__/auth/:path*` }];
   },
+  // Ventas y Finanzas son una sola pantalla: los enlaces guardados a /ventas siguen andando.
+  async redirects() {
+    return [{ source: "/ventas", destination: "/finanzas", permanent: false }];
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

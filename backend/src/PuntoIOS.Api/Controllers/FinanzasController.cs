@@ -53,7 +53,8 @@ public sealed class FinanzasController(
 
     /// <summary>
     /// Resumen del período (S33): ventas por fuente, costo de lo vendido, ganancia bruta, gastos operativos por categoría,
-    /// ganancia neta, retiros, ajustes de caja, flujo y saldo por cuenta, serie diaria y advertencias de costos faltantes.
+    /// ganancia neta, lo vendido sin costo cargado (que queda aparte), retiros, ajustes de caja, flujo y saldo por cuenta, serie
+    /// diaria y advertencias de costos faltantes.
     /// <c>desde</c> y <c>hasta</c>: días <c>yyyy-MM-dd</c> de Argentina, inclusive, obligatorios, hasta 366 días.
     /// 400 <c>rango_obligatorio</c>, <c>rango_invalido</c> o <c>rango_demasiado_largo</c>.
     /// </summary>
@@ -67,7 +68,7 @@ public sealed class FinanzasController(
 
     /// <summary>
     /// Sección Ventas: vendido, costo, ganancia y serie por día de lo vendido en el local (mostrador y celulares) y por la
-    /// web (pedidos entregados), sin reparaciones ni anuladas. Las ventas sin costo completo van aparte en <c>sinCosto</c>.
+    /// web (pedidos entregados), sin reparaciones ni anuladas. Los renglones sin costo van aparte en <c>sinCosto</c>.
     /// <c>canal</c>: todas (por defecto), locales o web. 400 <c>canal_invalido</c> y los mismos del rango del resumen.
     /// </summary>
     [HttpGet("ventas")]

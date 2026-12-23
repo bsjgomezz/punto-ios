@@ -11,10 +11,10 @@ export type DiaDeVentas = {
   fecha: string;
   vendidoLocales: number;
   vendidoWeb: number;
-  /** Puede ser negativa. No incluye las ventas sin costo cargado. */
+  /** Puede ser negativa. No incluye los renglones sin costo cargado. */
   ganancia: number;
   cantidad: number;
-  /** Cuántas ventas del día no tienen el costo completo. */
+  /** Cuántas ventas del día tienen algún renglón sin costo. */
   sinCosto: number;
 };
 
@@ -27,6 +27,7 @@ export type VentasDelPeriodo = {
   costo: number;
   ganancia: number;
   cantidad: number;
+  /** Ventas con algún renglón sin costo y la plata de esos renglones, que queda aparte. */
   sinCosto: { cantidad: number; monto: number };
   /** Todos los días del rango, también los que no tuvieron ventas. */
   serieDiaria: DiaDeVentas[];
@@ -43,11 +44,14 @@ export type VentaDelDia = {
   /** Instante de la venta (ISO, UTC). */
   fecha: string;
   monto: number;
-  /** null si a algún producto le falta el costo. */
+  /** De la parte con costo cargado; null si no se conoce el costo de nada. */
   costo: number | null;
   ganancia: number | null;
+  /** Si a algún renglón le falta el costo. */
   costoFaltante: boolean;
-  /** Ganancia acumulada del día, en el canal pedido, antes y después de esta venta. */
+  /** Lo que quedó aparte por no tener costo. Opcional: un servidor anterior no lo manda (y ahí `ganancia` es null). */
+  montoSinCosto?: number;
+  /** Ganancia acumulada del día (la parte conocida), en el canal pedido, antes y después de esta venta. */
   gananciaAntes: number;
   gananciaDespues: number;
   /** Solo en `venta_celular`. */
@@ -133,6 +137,12 @@ export function enlacesDeCosto(v: VentaDelDia, permisos: string[]): { href: stri
 }
 
 // ---------- Textos ----------
+
+/** Dónde se hicieron las ventas de un canal, para completar una frase: "No hubo ventas por la web". */
+export const DONDE: Record<Exclude<Canal, "todas">, string> = { locales: "en el local", web: "por la web" };
+
+/** "No hubo ventas este día." o "No hubo ventas por la web este día." */
+export const sinVentas = (canal: Canal, cuando: string) => `No hubo ventas ${canal === "todas" ? "" : `${DONDE[canal]} `}${cuando}.`;
 
 const formatoPartes = new Intl.DateTimeFormat("es-AR", {
   weekday: "short",

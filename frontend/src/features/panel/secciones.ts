@@ -68,8 +68,7 @@ export const SECCIONES = [
     icono: "caja",
     pestanas: [
       { nombre: "Caja", ruta: "/caja", permiso: "caja.operar" },
-      { nombre: "Ventas", ruta: "/ventas", permiso: "finanzas.ver" },
-      { nombre: "Finanzas", ruta: "/finanzas", permiso: "finanzas.ver" },
+      { nombre: "Cuánto quedó", ruta: "/finanzas", permiso: "finanzas.ver" },
       { nombre: "Gastos", ruta: "/finanzas/gastos", permiso: "finanzas.ver" },
     ],
   },

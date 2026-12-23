@@ -257,9 +257,7 @@ export function CostosDelCelular({
       ) : (
         recalculada && (
           <p className="identity" data-state="ok" role="status">
-            {venta?.pedido
-              ? "Listo: la ganancia de este celular quedó calculada. En Ventas, el pedido suma a la ganancia cuando todo lo que lleva tiene costo."
-              : "Listo: esta venta ya suma a la ganancia, en Ventas y en Finanzas."}
+            Listo: este celular ya suma en “Cuánto quedó”.
           </p>
         )
       )}

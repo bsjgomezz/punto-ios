@@ -61,17 +61,19 @@ public class ResumenFinancieroEndpointTests(PostgresFixture postgres) : IClassFi
         Assert.True(respuesta.IsSuccessStatusCode, $"{(int)respuesta.StatusCode}: {await respuesta.Content.ReadAsStringAsync()}");
     }
 
-    /// <summary>Reparación con un repuesto del stock (consumido al terminar) entregada con ese cobro.</summary>
-    private static async Task ReparacionConRepuestoAsync(HttpClient admin, Guid varianteId, decimal monto, string metodo)
+    /// <summary>Reparación con repuestos del stock (consumidos al terminar) entregada con ese cobro; devuelve la orden.</summary>
+    internal static async Task<Guid> ReparacionConRepuestosAsync(HttpClient admin, Guid[] variantes, decimal monto, string metodo)
     {
         var orden = await AyudasOrdenes.OrdenAsync(admin);
         await AyudasOrdenes.LlevarAsync(admin, orden.Id, "diagnosticando");
         await Ok(admin.PostAsJsonAsync(
             $"{AyudasOrdenes.Ruta}/{orden.Id}/presupuestos",
-            new CrearVersionPresupuestoRequest([new ItemPresupuestoRequest(null, "repuesto", 0m, VarianteId: varianteId)], true)));
+            new CrearVersionPresupuestoRequest(
+                [.. variantes.Select(v => new ItemPresupuestoRequest(null, "repuesto", 0m, VarianteId: v))], true)));
         await Ok(AyudasOrdenes.ResponderAsync(admin, orden.Id, true));
         await Ok(AyudasOrdenes.TerminarAsync(admin, orden.Id));
         await Ok(AyudasOrdenes.EntregarAsync(admin, orden.Id, "30_dias", monto, metodo));
+        return orden.Id;
     }
 
     /// <summary>
@@ -133,7 +135,7 @@ public class ResumenFinancieroEndpointTests(PostgresFixture postgres) : IClassFi
 
         // Reparaciones.
         var (_, pantalla) = await AyudasCompras.ProductoConVarianteAsync(admin, "Pantalla iPhone 13", "repuesto", 3, 15_000m);
-        await ReparacionConRepuestoAsync(admin, pantalla, 45_000m, "efectivo");
+        await ReparacionConRepuestosAsync(admin, [pantalla], 45_000m, "efectivo");
         await AyudasFinanzas.ReparacionEntregadaAsync(admin, 20_000m, "tarjeta_debito");
 
         // Celular con costo y gasto, reservado con seña y vendido; otro solo reservado.
@@ -216,6 +218,7 @@ public class ResumenFinancieroEndpointTests(PostgresFixture postgres) : IClassFi
 
         // Todas las líneas vendidas tienen costo: no hay advertencias.
         Assert.Empty(resumen.Advertencias);
+        Assert.Equal((new SinCostoDto(0, 0m), new MontosPorFuenteDto(0m, 0m, 0m, 0m, 0m)), (resumen.SinCosto, resumen.SinCostoPorFuente));
 
         Assert.Equal([desde, desde.AddDays(1), hasta], resumen.SerieDiaria.Select(d => d.Fecha).ToList());
         Assert.Equal(
@@ -226,11 +229,15 @@ public class ResumenFinancieroEndpointTests(PostgresFixture postgres) : IClassFi
         var json = JsonSerializer.Deserialize<JsonElement>(texto);
         Assert.Equal(
             ["desde", "hasta", "ventas", "ventasAnuladas", "costoDeLoVendido", "gananciaBruta", "gastosOperativos", "gananciaNeta",
-             "retiros", "ajustesDeCaja", "cuentas", "serieDiaria", "advertencias"],
+             "retiros", "ajustesDeCaja", "cuentas", "serieDiaria", "advertencias", "sinCosto", "sinCostoPorFuente"],
             json.EnumerateObject().Select(p => p.Name).ToList());
         Assert.Equal(Dia(desde), json.GetProperty("serieDiaria")[0].GetProperty("fecha").GetString());
         Assert.Equal(1_033_500m, json.GetProperty("ventas").GetProperty("total").GetDecimal());
         Assert.Equal(48_500m, json.GetProperty("ventas").GetProperty("pedidosWeb").GetDecimal());
+        Assert.Equal(["cantidad", "monto"], json.GetProperty("sinCosto").EnumerateObject().Select(p => p.Name));
+        Assert.Equal(
+            json.GetProperty("ventas").EnumerateObject().Select(p => p.Name),
+            json.GetProperty("sinCostoPorFuente").EnumerateObject().Select(p => p.Name));
 
         // Un período sin operaciones: todo en cero, pero el saldo actual de las cuentas es el de hoy.
         var vacio = (await admin.GetFromJsonAsync<ResumenFinancieroDto>($"{Ruta}/resumen?desde={Dia(desde.AddDays(-30))}&hasta={Dia(desde.AddDays(-30))}"))!;
@@ -284,12 +291,13 @@ public class ResumenFinancieroEndpointTests(PostgresFixture postgres) : IClassFi
             Assert.DoesNotContain("costo", texto, StringComparison.OrdinalIgnoreCase);
         }
 
-        // Resumen: mostrador 3 + 1 + 2 unidades a 10.000; costo 3 × 4.000 + 5.176,47 (la línea sin costo no suma y se
-        // advierte); pedido web 48.500 con costo 2 × 10.000, sin advertencia.
+        // Resumen: mostrador 3 + 1 + 2 unidades a 10.000; costo 3 × 4.000 + 5.176,47 (la línea sin costo va
+        // aparte por sus 20.000 y se advierte); pedido web 48.500 con costo 2 × 10.000, sin advertencia.
         var resumen = (await admin.GetFromJsonAsync<ResumenFinancieroDto>($"{Ruta}/resumen?desde={Dia(desde)}&hasta={Dia(hasta)}"))!;
         Assert.Equal(new MontosPorFuenteDto(0m, 0m, 60_000m, 48_500m, 108_500m), resumen.Ventas);
         Assert.Equal(new MontosPorFuenteDto(0m, 0m, 17_176.47m, 20_000m, 37_176.47m), resumen.CostoDeLoVendido);
-        Assert.Equal((71_323.53m, 71_323.53m), (resumen.GananciaBruta, resumen.GananciaNeta));
+        Assert.Equal((51_323.53m, 51_323.53m), (resumen.GananciaBruta, resumen.GananciaNeta));
+        Assert.Equal((new SinCostoDto(1, 20_000m), 20_000m), (resumen.SinCosto, resumen.SinCostoPorFuente.Mostrador));
         var advertencia = Assert.Single(resumen.Advertencias);
         Assert.Equal(("costo_faltante", OrigenesDeMovimientoDeDinero.Mostrador, 1), (advertencia.Codigo, advertencia.Fuente, advertencia.Cantidad));
     }

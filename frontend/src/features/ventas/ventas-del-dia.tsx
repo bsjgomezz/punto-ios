@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useId, useState, type Ref } from "react";
+import { ErrorConReintento } from "@/components/error-con-reintento";
 import { formatearMonto } from "@/features/reparaciones/api";
 import {
+  DONDE,
   enlaceDeVenta,
   enlacesDeCosto,
   horaDeVenta,
   leerMonto,
+  sinVentas,
   tituloDelDia,
   type Canal,
   type VentaDelDia,
@@ -15,7 +18,7 @@ import {
 } from "./api";
 import { MontoConSigno } from "./monto-con-signo";
 
-const NOMBRE_DE_CANAL: Record<Canal, string> = { todas: "Todas", locales: "Locales", web: "Web" };
+const EN_CUALES: Record<Canal, string> = { todas: "en todas", ...DONDE };
 
 /** Estado de la lista: lo del día pedido, o lo anterior mientras llega (`cargando`), que guarda el lugar sin verse. */
 export type LecturaDelDia = { cargando: boolean; datos: Datos | null; error: string | null };
@@ -51,16 +54,16 @@ export function VentasDelDia({
   const aviso = cargando
     ? "Cargando ventas…"
     : datos && datos.ventas.length > 0
-      ? `${titulo}: ${cantidad}, vendido ${leerMonto(datos.vendido)}, ganancia ${leerMonto(datos.ganancia)}.`
+      ? `${titulo}: ${cantidad}, vendiste ${leerMonto(datos.vendido)}, te dejó ${leerMonto(datos.ganancia)}.`
       : "";
 
   return (
     <section className="fin-bloque ven-dia" aria-labelledby={titulo ? "ven-dia-titulo" : undefined} aria-busy={cargando}>
       <div className="ven-dia-cabeza" ref={cabezaRef}>
         {titulo ? (
-          <h2 id="ven-dia-titulo" className="ven-dia-titulo">
+          <h3 id="ven-dia-titulo" className="ven-dia-titulo">
             {titulo}
-          </h2>
+          </h3>
         ) : (
           <p className="ven-dia-cargando" aria-hidden="true">
             Cargando ventas…
@@ -83,14 +86,7 @@ export function VentasDelDia({
         {aviso}
       </p>
 
-      {error && !cargando && (
-        <div className="form-error" role="alert">
-          <p>{error}</p>
-          <button type="button" className="btn btn-quiet" onClick={onReintentar}>
-            Reintentar
-          </button>
-        </div>
-      )}
+      {error && !cargando && <ErrorConReintento mensaje={error} onReintentar={onReintentar} />}
 
       <div className="ven-dia-cuerpo">
         {cargando && titulo && (
@@ -102,18 +98,16 @@ export function VentasDelDia({
           // Mientras llega lo nuevo, lo anterior solo guarda el lugar para que la página no salte: ni se ve ni se lee.
           <div style={cargando ? { visibility: "hidden" } : undefined}>
             {datos.ventas.length === 0 ? (
-              <p className="ven-dia-vacio">
-                {canal === "todas" ? "No hubo ventas este día." : `No hubo ventas ${canal} este día.`}
-              </p>
+              <p className="ven-dia-vacio">{sinVentas(canal, "este día")}</p>
             ) : (
               <>
                 <p className="ven-dia-resumen">
                   <span>{cantidad}</span>
                   <span>
-                    Vendido <strong>{formatearMonto(datos.vendido)}</strong>
+                    Vendiste <strong>{formatearMonto(datos.vendido)}</strong>
                   </span>
                   <span>
-                    Ganancia{" "}
+                    Te dejó{" "}
                     <strong>
                       <MontoConSigno valor={datos.ganancia} />
                     </strong>
@@ -122,9 +116,9 @@ export function VentasDelDia({
                 <div className="ven-columnas ven-encabezado" aria-hidden="true">
                   <span>Hora</span>
                   <span>Venta</span>
-                  <span>Canal</span>
-                  <span>Vendido</span>
-                  <span>Ganancia</span>
+                  <span>Dónde</span>
+                  <span>Vendiste</span>
+                  <span>Te dejó</span>
                 </div>
                 <ul className="ven-lista" aria-label={`Ventas del ${titulo ?? "día"}`}>
                   {datos.ventas.map((v) => (
@@ -175,7 +169,8 @@ function FilaDeVenta({ venta: v, canal, permisos }: { venta: VentaDelDia; canal:
   const [abierta, setAbierta] = useState(false);
   const enlace = enlaceDeVenta(v, permisos);
   const enlacesCosto = enlacesDeCosto(v, permisos);
-  const ganancia = v.costoFaltante ? null : v.ganancia;
+  /** De la parte con costo cargado; null si no se conoce nada. */
+  const ganancia = v.ganancia;
 
   return (
     <li className="ven-venta">
@@ -193,7 +188,7 @@ function FilaDeVenta({ venta: v, canal, permisos }: { venta: VentaDelDia; canal:
           {v.canal === "web" ? "Web" : "Local"}{" "}
         </span>
         <span className="ven-dato ven-dato-vendido">
-          <span className="ven-dato-nombre">Vendido </span>
+          <span className="ven-dato-nombre">Vendiste </span>
           {formatearMonto(v.monto)}{" "}
         </span>
         <span className="ven-dato ven-dato-ganancia">
@@ -201,8 +196,9 @@ function FilaDeVenta({ venta: v, canal, permisos }: { venta: VentaDelDia; canal:
             <span className="ven-sin-costo">Sin costo cargado</span>
           ) : (
             <>
-              <span className="ven-dato-nombre">Ganancia </span>
-              <MontoConSigno valor={ganancia} mas />
+              <span className="ven-dato-nombre">Te dejó </span>
+              <MontoConSigno valor={ganancia} mas />{" "}
+              {v.costoFaltante && <span className="ven-sin-costo ven-incompleta">Falta un costo</span>}
             </>
           )}
         </span>
@@ -215,7 +211,7 @@ function FilaDeVenta({ venta: v, canal, permisos }: { venta: VentaDelDia; canal:
         <dl>
           <div>
             <dt>
-              Antes de esta venta llevabas <span className="muted">(en {NOMBRE_DE_CANAL[canal]})</span>
+              Antes de esta venta llevabas <span className="muted">({EN_CUALES[canal]})</span>
             </dt>
             <dd>
               <MontoConSigno valor={v.gananciaAntes} />
@@ -236,9 +232,16 @@ function FilaDeVenta({ venta: v, canal, permisos }: { venta: VentaDelDia; canal:
             </dd>
           </div>
         </dl>
-        {ganancia === null && (
+        {(ganancia === null || v.costoFaltante) && (
           <p className="ven-cuenta-aviso">
-            No suma a la ganancia porque no tiene costo cargado.
+            {ganancia === null ? (
+              "No suma porque no tiene el costo cargado."
+            ) : (
+              <>
+                Aparte quedan <span className="fin-nowrap">{formatearMonto(v.montoSinCosto ?? 0)}</span> de algo que no tiene
+                el costo cargado.
+              </>
+            )}
             {enlacesCosto.length > 0 && " Cargalo en la ficha y tocá “Recalcular ganancia”."}
           </p>
         )}

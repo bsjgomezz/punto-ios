@@ -12,14 +12,16 @@ using PuntoIOS.Application.Features.Finanzas.Resumen;
 using PuntoIOS.Application.Features.Finanzas.Ventas;
 using PuntoIOS.Application.Features.Mostrador;
 using PuntoIOS.Application.Features.Pedidos;
+using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Identidad;
 
 namespace PuntoIOS.IntegrationTests;
 
 /// <summary>
-/// Sección Ventas contra PostgreSQL real: los totales por canal son los del resumen financiero, un iPhone de un pedido
-/// cuenta una sola vez (en Web y por lo cobrado), cada venta cae en su día de Argentina y nada muestra IMEI ni clientes.
+/// Sección Ventas contra PostgreSQL real: los totales por canal son los del resumen financiero, también con costos sin
+/// cargar; un iPhone de un pedido cuenta una sola vez (en Web y por lo cobrado), cada venta cae en su día de Argentina y
+/// nada muestra IMEI ni clientes.
 /// </summary>
 public class VentasDelNegocioEndpointTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
@@ -190,6 +192,7 @@ public class VentasDelNegocioEndpointTests(PostgresFixture postgres) : IClassFix
             Assert.Equal((dia.VendidoLocales + dia.VendidoWeb, dia.Ganancia, dia.Cantidad), (lista.Vendido, lista.Ganancia, lista.Ventas.Count));
             Assert.Equal(dia.VendidoWeb, lista.Ventas.Where(v => v.Canal == "web").Sum(v => v.Monto));
             Assert.Equal(dia.SinCosto, lista.Ventas.Count(v => v.CostoFaltante));
+            Assert.Equal(lista.Ganancia, lista.Vendido - lista.Ventas.Sum(v => v.MontoSinCosto) - lista.Ventas.Sum(v => v.Costo ?? 0m));
             Assert.Equal(lista.Ganancia, lista.Ventas.LastOrDefault()?.GananciaDespues ?? 0m);
         }
     }
@@ -202,7 +205,7 @@ public class VentasDelNegocioEndpointTests(PostgresFixture postgres) : IClassFix
         var (_, funda) = await AyudasCompras.ProductoConVarianteAsync(admin, "Funda transparente", stockInicial: 10, costo: 4_000m);
         var (_, templado) = await AyudasCompras.ProductoConVarianteAsync(admin, "Templado sin costo", stockInicial: 5);
         var primera = await AyudasFinanzas.VentaMostradorAsync(admin, funda, 3, "efectivo");
-        // Le falta el costo de un solo ítem: la venta entera queda sin ganancia.
+        // Le falta el costo de un solo ítem: ese queda aparte y el resto de la venta da ganancia.
         var sinCosto = (await (await OkAsync(admin.PostAsJsonAsync(
             "/api/v1/mostrador/ventas",
             new RegistrarVentaRequest([new ItemDeVentaRequest(funda, 1, null), new ItemDeVentaRequest(templado, 2, null)], "efectivo"))))
@@ -224,21 +227,21 @@ public class VentasDelNegocioEndpointTests(PostgresFixture postgres) : IClassFix
         var texto = await respuesta.Content.ReadAsStringAsync();
         var dia = JsonSerializer.Deserialize<VentasDelDiaDto>(texto, JsonSerializerOptions.Web)!;
 
-        Assert.Equal((Dia, "todas", 1_850_000m, 639_999.50m), (dia.Fecha, dia.Canal, dia.Vendido, dia.Ganancia));
+        Assert.Equal((Dia, "todas", 1_850_000m, 645_999.50m), (dia.Fecha, dia.Canal, dia.Vendido, dia.Ganancia));
         Assert.Equal(
             [
                 new VentaDelDiaDto(
                     primera.Id, "mostrador", "locales", primera.Numero, "Funda transparente × 3", Hora(Dia, 10, 12),
-                    30_000m, 12_000m, 18_000m, false, 0m, 18_000m, null, SinCelulares),
+                    30_000m, 12_000m, 18_000m, false, 0m, 0m, 18_000m, null, SinCelulares),
                 new VentaDelDiaDto(
                     sinCosto.Id, "mostrador", "locales", sinCosto.Numero, "Funda transparente, Templado sin costo × 2", Hora(Dia, 11, 0),
-                    30_000m, null, null, true, 18_000m, 18_000m, null, SinCelulares),
+                    30_000m, 4_000m, 6_000m, true, 20_000m, 18_000m, 24_000m, null, SinCelulares),
                 new VentaDelDiaDto(
                     pedido.Id, "pedido_web", "web", pedido.Numero, "iPhone 13 128 GB Azul, Funda de silicona × 2", Hora(Dia, 16, 40),
-                    910_000m, 568_000.50m, 341_999.50m, false, 18_000m, 359_999.50m, null, SinCelulares),
+                    910_000m, 568_000.50m, 341_999.50m, false, 0m, 24_000m, 365_999.50m, null, SinCelulares),
                 new VentaDelDiaDto(
                     ventaCelular, "venta_celular", "locales", null, "iPhone 13 128 GB Azul", Hora(Dia, 18, 5),
-                    880_000m, 600_000m, 280_000m, false, 359_999.50m, 639_999.50m, celular, SinCelulares),
+                    880_000m, 600_000m, 280_000m, false, 0m, 365_999.50m, 645_999.50m, celular, SinCelulares),
             ],
             dia.Ventas.Select(v => v with { CelularesSinCosto = SinCelulares }));
         Assert.All(dia.Ventas, v => Assert.Empty(v.CelularesSinCosto)); // a la que le falta el costo es por un accesorio
@@ -248,7 +251,7 @@ public class VentasDelNegocioEndpointTests(PostgresFixture postgres) : IClassFix
         // Por canal: el acumulado es el de ese canal y el iPhone del pedido está solo en Web.
         var locales = await DelDiaAsync(admin, "locales", Dia);
         Assert.Equal([primera.Id, sinCosto.Id, ventaCelular], locales.Ventas.Select(v => v.Id));
-        Assert.Equal((18_000m, 298_000m), (locales.Ventas[2].GananciaAntes, locales.Ventas[2].GananciaDespues));
+        Assert.Equal((24_000m, 304_000m), (locales.Ventas[2].GananciaAntes, locales.Ventas[2].GananciaDespues));
         var web = await DelDiaAsync(admin, "web", Dia);
         Assert.Equal((pedido.Id, 0m, 341_999.50m), (Assert.Single(web.Ventas).Id, web.Ventas[0].GananciaAntes, web.Ventas[0].GananciaDespues));
         foreach (var canal in CanalesDeVenta.Todos)
@@ -266,13 +269,13 @@ public class VentasDelNegocioEndpointTests(PostgresFixture postgres) : IClassFix
         Assert.Equal(
             ["fecha", "vendidoLocales", "vendidoWeb", "ganancia", "cantidad", "sinCosto"], Campos(jsonPeriodo.GetProperty("serieDiaria")[0]));
         Assert.Equal(("todas", Texto(Dia)), (jsonPeriodo.GetProperty("canal").GetString(), jsonPeriodo.GetProperty("desde").GetString()));
-        Assert.Equal((1, 30_000m), (jsonPeriodo.GetProperty("sinCosto").GetProperty("cantidad").GetInt32(), jsonPeriodo.GetProperty("sinCosto").GetProperty("monto").GetDecimal()));
+        Assert.Equal((1, 20_000m), (jsonPeriodo.GetProperty("sinCosto").GetProperty("cantidad").GetInt32(), jsonPeriodo.GetProperty("sinCosto").GetProperty("monto").GetDecimal()));
         Assert.Equal(["fecha", "canal", "vendido", "ganancia", "ventas"], Campos(jsonDia));
         Assert.All(jsonDia.GetProperty("ventas").EnumerateArray(), v => Assert.Equal(
-            ["id", "fuente", "canal", "numero", "descripcion", "fecha", "monto", "costo", "ganancia", "costoFaltante", "gananciaAntes",
-             "gananciaDespues", "celularId", "celularesSinCosto"],
+            ["id", "fuente", "canal", "numero", "descripcion", "fecha", "monto", "costo", "ganancia", "costoFaltante", "montoSinCosto",
+             "gananciaAntes", "gananciaDespues", "celularId", "celularesSinCosto"],
             Campos(v)));
-        Assert.Equal(JsonValueKind.Null, jsonDia.GetProperty("ventas")[1].GetProperty("ganancia").ValueKind);
+        Assert.Equal(20_000m, jsonDia.GetProperty("ventas")[1].GetProperty("montoSinCosto").GetDecimal());
 
         foreach (var privado in new[]
                  {
@@ -282,6 +285,127 @@ public class VentasDelNegocioEndpointTests(PostgresFixture postgres) : IClassFix
             Assert.DoesNotContain(privado, texto, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(privado, textoPeriodo, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    /// <summary>
+    /// Resumen y Ventas del mismo rango dicen lo mismo al centavo: sin las reparaciones, lo vendido, el costo, lo que queda sin
+    /// costo y la ganancia son iguales, en total y por canal.
+    /// </summary>
+    private static async Task<ResumenFinancieroDto> AssertCoincidenAsync(HttpClient http, DateOnly desde, DateOnly hasta)
+    {
+        var resumen = (await http.GetFromJsonAsync<ResumenFinancieroDto>(
+            $"{AyudasFinanzas.Ruta}/resumen?desde={Texto(desde)}&hasta={Texto(hasta)}"))!;
+        var (ventas, costo, sinCosto) = (resumen.Ventas, resumen.CostoDeLoVendido, resumen.SinCostoPorFuente);
+        foreach (var (canal, vendido, suCosto, suSinCosto) in new[]
+                 {
+                     ("todas", ventas.Total - ventas.Reparaciones, costo.Total - costo.Reparaciones, sinCosto.Total - sinCosto.Reparaciones),
+                     ("locales", ventas.Celulares + ventas.Mostrador, costo.Celulares + costo.Mostrador, sinCosto.Celulares + sinCosto.Mostrador),
+                     ("web", ventas.PedidosWeb, costo.PedidosWeb, sinCosto.PedidosWeb),
+                 })
+        {
+            var periodo = await PeriodoAsync(http, canal, desde, hasta);
+            Assert.Equal(
+                (canal, vendido, suCosto, suSinCosto, vendido - suSinCosto - suCosto),
+                (canal, periodo.Vendido, periodo.Costo, periodo.SinCosto.Monto, periodo.Ganancia));
+            await AssertLosDiasSumanElPeriodoAsync(http, periodo);
+        }
+
+        Assert.Equal(resumen.SinCosto.Monto, sinCosto.Total);
+        Assert.Equal(ventas.Total - sinCosto.Total - costo.Total, resumen.GananciaBruta);
+        Assert.Equal(resumen.GananciaBruta - resumen.GastosOperativos.Total, resumen.GananciaNeta);
+        Assert.Equal(resumen.GananciaNeta, resumen.SerieDiaria.Sum(d => d.GananciaNeta));
+        return resumen;
+    }
+
+    [Fact]
+    public async Task Con_todas_las_fuentes_y_costos_sin_cargar_el_resumen_y_Ventas_coinciden_al_centavo()
+    {
+        using var api = await TestApi.CrearAsync(postgres, LimitesAltos);
+        var admin = api.ClienteAdministrador();
+        var hoy = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-3)).DateTime);
+        DateOnly[] dias = [hoy.AddDays(-3), hoy.AddDays(-2), hoy.AddDays(-1)];
+
+        // Día 1, reparaciones: con repuesto, con uno sin costo (va entera aparte) y sin repuestos del stock. Hoy no se puede
+        // presupuestar un repuesto sin costo: es el caso de un consumo viejo, y su costo se borra en la base.
+        var (_, pantalla) = await AyudasCompras.ProductoConVarianteAsync(admin, "Pantalla", "repuesto", 5, 15_000.25m);
+        var (_, bateria) = await AyudasCompras.ProductoConVarianteAsync(admin, "Batería", "repuesto", 5, 10_000m);
+        await ResumenFinancieroEndpointTests.ReparacionConRepuestosAsync(admin, [pantalla], 45_000m, "efectivo");
+        await ResumenFinancieroEndpointTests.ReparacionConRepuestosAsync(admin, [pantalla, bateria], 60_000m, "efectivo");
+        await AyudasFinanzas.ReparacionEntregadaAsync(admin, 20_000m, "efectivo");
+
+        // Día 2, en el local: funda sin costo con un iPhone que sí lo tiene, un templado sin costo, una venta anulada, un celular
+        // vendido perdiendo y otro sin costo.
+        var fundaSinCosto = await CompraDeIphonesEndpointTests.PublicarFundaAsync(admin);
+        var delMostrador = await CompraDeIphonesEndpointTests.PublicarIphoneAsync(admin, "352099001761481", "550000.50", null);
+        await OkAsync(admin.PostAsJsonAsync(
+            "/api/v1/mostrador/ventas",
+            new RegistrarVentaRequest(
+                [new ItemDeVentaRequest(fundaSinCosto, 2)], "efectivo", Celulares: [new CelularDeVentaRequest(delMostrador, 870_000m, "30_dias")])));
+        var (_, templado) = await AyudasCompras.ProductoConVarianteAsync(admin, "Templado sin costo", stockInicial: 5);
+        await AyudasFinanzas.VentaMostradorAsync(admin, templado, 2, "efectivo");
+        await OkAsync(AyudasFinanzas.AnularMostradorAsync(admin, (await AyudasFinanzas.VentaMostradorAsync(admin, templado, 1, "efectivo")).Id));
+        await AyudasFinanzas.VenderCelularAsync(api, admin, await IphoneAsync(admin, ImeiAMano, 600_000.75m), 580_000m, "efectivo");
+        var sinCosto = await IphoneAsync(admin, ImeiDelPedido, null);
+        await AyudasFinanzas.VenderCelularAsync(api, admin, sinCosto, 880_000m, "efectivo");
+        await OkAsync(admin.PostAsJsonAsync($"{AyudasFinanzas.Ruta}/gastos", new RegistrarGastoRequest(
+            dias[1], await AyudasFinanzas.CuentaIdAsync(api, "efectivo"), CategoriasDeGasto.Servicios, 15_000m, "Luz")));
+
+        // Día 3, por la web: iPhone sin costo y funda con costo, cobrado de menos; y al revés, cobrado de más.
+        var fundaConCosto = await CompraDeIphonesEndpointTests.PublicarFundaAsync(admin, 9_000m);
+        var ana = await CompraDeIphonesEndpointTests.CompradorAsync(api, "uid-ana");
+        foreach (var (iphone, funda, cobrado) in new[]
+                 {
+                     (await CompraDeIphonesEndpointTests.PublicarIphoneAsync(admin, "356938035643809", null, null), fundaConCosto, 860_000.50m),
+                     (await CompraDeIphonesEndpointTests.PublicarIphoneAsync(admin, "490154203237518", "600000", null), fundaSinCosto, 880_000m),
+                 })
+        {
+            await CompraDeIphonesEndpointTests.PonerEnElCarritoAsync(ana, [funda], iphone);
+            var pedido = await CompraDeIphonesEndpointTests.PedidoAsync(await CompraDeIphonesEndpointTests.PedirAsync(ana, 875_000m, [iphone]));
+            await OkAsync(admin.PostAsJsonAsync(
+                $"/api/v1/pedidos/{pedido.Id}/estado",
+                new CambiarEstadoPedidoRequest("entregado", null, cobrado, "mercado_pago", [new GarantiaDeCelularRequest(iphone, "30_dias")])));
+        }
+
+        await AyudasCompras.EnLaBaseAsync(api, async db =>
+        {
+            var (uno, dos, tres) = (Hora(dias[0], 12, 0), Hora(dias[1], 12, 0), Hora(dias[2], 12, 0));
+            Assert.Equal(1, await db.MovimientosStock
+                .Where(m => m.VarianteId == bateria && m.Tipo == TiposDeMovimientoDeStock.ConsumoReparacion)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.CostoUnitario, (decimal?)null)));
+            await db.OrdenesReparacion.ExecuteUpdateAsync(s => s.SetProperty(o => o.EntregadoEn, uno));
+            await db.VentasMostrador.ExecuteUpdateAsync(s => s.SetProperty(v => v.RegistradaEn, dos));
+            await db.VentasCelular.Where(v => v.PedidoId == null).ExecuteUpdateAsync(s => s.SetProperty(v => v.VendidaEn, dos));
+            await db.VentasCelular.Where(v => v.PedidoId != null).ExecuteUpdateAsync(s => s.SetProperty(v => v.VendidaEn, tres));
+            return await db.PedidosTienda.ExecuteUpdateAsync(s => s.SetProperty(p => p.EntregadoEn, tres));
+        });
+
+        var resumen = await AssertCoincidenAsync(admin, dias[0], hoy);
+
+        Assert.Equal(new MontosPorFuenteDto(125_000m, 1_460_000m, 940_000m, 1_740_000.50m, 4_265_000.50m), resumen.Ventas);
+        Assert.Equal(new MontosPorFuenteDto(15_000.25m, 600_000.75m, 550_000.50m, 609_000m, 1_774_001.50m), resumen.CostoDeLoVendido);
+        Assert.Equal(new MontosPorFuenteDto(60_000m, 880_000m, 70_000m, 875_000m, 1_885_000m), resumen.SinCostoPorFuente);
+        Assert.Equal(new SinCostoDto(6, 1_885_000m), resumen.SinCosto);
+        Assert.Equal((605_999m, 590_999m), (resumen.GananciaBruta, resumen.GananciaNeta));
+        Assert.Equal(new VentasAnuladasDto(1, 10_000m), resumen.VentasAnuladas);
+        Assert.Equal([49_999.75m, 284_998.75m, 256_000.50m, 0m], resumen.SerieDiaria.Select(d => d.GananciaNeta));
+        Assert.Equal(new VentasSinCostoDto(5, 1_825_000m), (await PeriodoAsync(admin, "todas", dias[0], hoy)).SinCosto);
+
+        // Día por día, la serie del período dice lo mismo que cada día suelto.
+        foreach (var dia in resumen.SerieDiaria)
+        {
+            var suelto = await AssertCoincidenAsync(admin, dia.Fecha, dia.Fecha);
+            Assert.Equal(dia, Assert.Single(suelto.SerieDiaria));
+            Assert.Equal(dia.GananciaNeta, suelto.GananciaNeta);
+        }
+
+        // Recalcular la ganancia del celular pasa sus 880.000 de "sin costo" a la cuenta, en las dos.
+        await OkAsync(admin.PutAsJsonAsync($"{AyudasFinanzas.RutaCelulares}/{sinCosto}/costo", new CambiarCostoCompraRequest(700_000.10m)));
+        await OkAsync(admin.PostAsJsonAsync(
+            $"{AyudasFinanzas.RutaCelulares}/{sinCosto}/venta/recalcular-ganancia", new RecalcularGananciaRequest(700_000.10m)));
+        var despues = await AssertCoincidenAsync(admin, dias[0], hoy);
+        Assert.Equal((resumen.Ventas, new SinCostoDto(5, 1_005_000m)), (despues.Ventas, despues.SinCosto));
+        Assert.Equal(resumen.GananciaBruta + 179_999.90m, despues.GananciaBruta);
+        await AssertCoincidenAsync(admin, dias[1], dias[1]);
     }
 
     private static List<string> Campos(JsonElement objeto) => objeto.EnumerateObject().Select(p => p.Name).ToList();

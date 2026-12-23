@@ -44,7 +44,7 @@ public class ResumenFinancieroTests
     {
         // Seña de 50.000 cobrada (ingreso) y una devuelta de otra reserva (egreso): ninguna es venta ni gasto.
         var resumen = Calcular(
-            ventas: [Venta(OrigenesDeMovimientoDeDinero.VentaCelular, 300_000m, costos: new LineaDeCosto(1, 200_000m))],
+            ventas: [Venta(OrigenesDeMovimientoDeDinero.VentaCelular, 300_000m, costos: new LineaDeCosto(1, 200_000m, 300_000m))],
             movimientos:
             [
                 Mov(TiposDeMovimientoDeDinero.Ingreso, OrigenesDeMovimientoDeDinero.Sena, CategoriasDeMovimientoDeDinero.SenaReserva, 50_000m),
@@ -65,7 +65,7 @@ public class ResumenFinancieroTests
     public void Una_compra_de_mercaderia_no_es_gasto_operativo()
     {
         var resumen = Calcular(
-            ventas: [Venta(OrigenesDeMovimientoDeDinero.Reparacion, 40_000m, costos: new LineaDeCosto(2, 5_000m))],
+            ventas: [Venta(OrigenesDeMovimientoDeDinero.Reparacion, 40_000m, costos: new LineaDeCosto(2, 5_000m, null))],
             movimientos:
             [
                 Mov(TiposDeMovimientoDeDinero.Egreso, OrigenesDeMovimientoDeDinero.Compra, CategoriasDeMovimientoDeDinero.Mercaderia, 80_000m, Banco.Id),
@@ -84,7 +84,7 @@ public class ResumenFinancieroTests
     {
         var anulado = Guid.NewGuid();
         var resumen = Calcular(
-            ventas: [Venta(OrigenesDeMovimientoDeDinero.Mostrador, 10_000m, costos: new LineaDeCosto(1, null))],
+            ventas: [Venta(OrigenesDeMovimientoDeDinero.Mostrador, 10_000m, costos: new LineaDeCosto(1, 4_000m, 10_000m))],
             movimientos:
             [
                 Mov(TiposDeMovimientoDeDinero.Egreso, OrigenesDeMovimientoDeDinero.Retiro, CategoriasDeMovimientoDeDinero.RetiroPersonal, 30_000m),
@@ -94,7 +94,7 @@ public class ResumenFinancieroTests
             anulados: new HashSet<Guid> { anulado });
 
         Assert.Equal(30_000m, resumen.Retiros);
-        Assert.Equal((10_000m, 0m, 10_000m), (resumen.GananciaBruta, resumen.GastosOperativos.Total, resumen.GananciaNeta));
+        Assert.Equal((6_000m, 0m, 6_000m), (resumen.GananciaBruta, resumen.GastosOperativos.Total, resumen.GananciaNeta));
         var efectivo = resumen.Cuentas.Single(c => c.CuentaId == Efectivo.Id);
         Assert.Equal((5_000m, 35_000m), (efectivo.Ingresos, efectivo.Egresos));
     }
@@ -104,13 +104,14 @@ public class ResumenFinancieroTests
     {
         var resumen = Calcular(ventas:
         [
-            Venta(OrigenesDeMovimientoDeDinero.Mostrador, 10_000m, costos: new LineaDeCosto(2, null)),
-            Venta(OrigenesDeMovimientoDeDinero.Mostrador, 4_000m, anulada: true, costos: new LineaDeCosto(1, null)),
+            Venta(OrigenesDeMovimientoDeDinero.Mostrador, 10_000m, costos: new LineaDeCosto(2, null, 10_000m)),
+            Venta(OrigenesDeMovimientoDeDinero.Mostrador, 4_000m, anulada: true, costos: new LineaDeCosto(1, null, 4_000m)),
         ]);
 
         Assert.Equal((10_000m, 10_000m), (resumen.Ventas.Mostrador, resumen.Ventas.Total));
         Assert.Equal(new VentasAnuladasDto(1, 4_000m), resumen.VentasAnuladas);
         // La línea de la venta anulada no cuenta como ítem sin costo.
+        Assert.Equal(new SinCostoDto(1, 10_000m), resumen.SinCosto);
         Assert.Equal(1, Assert.Single(resumen.Advertencias).Cantidad);
         Assert.Equal(10_000m, Assert.Single(resumen.SerieDiaria).Ventas);
     }
@@ -138,17 +139,22 @@ public class ResumenFinancieroTests
     }
 
     [Fact]
-    public void Un_costo_faltante_se_advierte_por_fuente_sin_inventarlo()
+    public void Lo_vendido_sin_costo_queda_aparte_por_fuente_sin_inventarlo()
     {
         var resumen = Calcular(ventas:
         [
-            Venta(OrigenesDeMovimientoDeDinero.Reparacion, 60_000m, costos: [new LineaDeCosto(2, 1_500m), new LineaDeCosto(1, null)]),
-            Venta(OrigenesDeMovimientoDeDinero.VentaCelular, 500_000m, costos: new LineaDeCosto(1, null)),
-            Venta(OrigenesDeMovimientoDeDinero.Mostrador, 9_000m, costos: [new LineaDeCosto(3, null), new LineaDeCosto(1, null)]),
+            Venta(OrigenesDeMovimientoDeDinero.Reparacion, 60_000m, costos: [new LineaDeCosto(2, 1_500m, null), new LineaDeCosto(1, null, null)]),
+            Venta(OrigenesDeMovimientoDeDinero.VentaCelular, 500_000m, costos: new LineaDeCosto(1, null, 500_000m)),
+            Venta(OrigenesDeMovimientoDeDinero.Mostrador, 9_000m, costos: [new LineaDeCosto(3, null, 6_000m), new LineaDeCosto(1, null, 1_000m), new LineaDeCosto(1, 500m, 2_000m)]),
         ]);
 
-        Assert.Equal(new MontosPorFuenteDto(3_000m, 0m, 0m, 0m, 3_000m), resumen.CostoDeLoVendido);
-        Assert.Equal(566_000m, resumen.GananciaBruta);
+        // La reparación y el celular van enteros aparte; del mostrador, solo los dos renglones sin costo.
+        Assert.Equal(new MontosPorFuenteDto(60_000m, 500_000m, 9_000m, 0m, 569_000m), resumen.Ventas);
+        Assert.Equal(new SinCostoDto(4, 567_000m), resumen.SinCosto);
+        Assert.Equal(new MontosPorFuenteDto(60_000m, 500_000m, 7_000m, 0m, 567_000m), resumen.SinCostoPorFuente);
+        Assert.Equal(new MontosPorFuenteDto(0m, 0m, 500m, 0m, 500m), resumen.CostoDeLoVendido);
+        Assert.Equal((1_500m, 1_500m), (resumen.GananciaBruta, resumen.GananciaNeta));
+        Assert.Equal(1_500m, Assert.Single(resumen.SerieDiaria).GananciaNeta);
         Assert.Equal(
             [
                 (CalculadoraDeResumenFinanciero.CodigoCostoFaltante, OrigenesDeMovimientoDeDinero.Reparacion, 1),
@@ -156,7 +162,10 @@ public class ResumenFinancieroTests
                 (CalculadoraDeResumenFinanciero.CodigoCostoFaltante, OrigenesDeMovimientoDeDinero.Mostrador, 2),
             ],
             resumen.Advertencias.Select(a => (a.Codigo, a.Fuente, a.Cantidad)).ToList());
-        Assert.StartsWith("2 ítems de mostrador sin costo", resumen.Advertencias[2].Mensaje, StringComparison.Ordinal);
+        Assert.Equal(
+            ["1 ítem de celulares sin costo cargado: lo cobrado por eso queda aparte, no suma ni resta en la ganancia.",
+             "2 ítems de mostrador sin costo cargado: lo cobrado por eso queda aparte, no suma ni resta en la ganancia."],
+            resumen.Advertencias.Skip(1).Select(a => a.Mensaje));
     }
 
     [Fact]
@@ -164,14 +173,15 @@ public class ResumenFinancieroTests
     {
         var resumen = Calcular(ventas:
         [
-            Venta(OrigenesDeMovimientoDeDinero.Mostrador, 12_000m, costos: [new LineaDeCosto(2, 3_500.50m), new LineaDeCosto(1, 0m)]),
-            Venta(OrigenesDeMovimientoDeDinero.PedidoWeb, 48_500m, costos: new LineaDeCosto(2, 9_000m)),
-            // Venta histórica cuya variante no tenía costo al migrar: sigue sin costo y se advierte.
-            Venta(OrigenesDeMovimientoDeDinero.Mostrador, 5_000m, costos: new LineaDeCosto(4, null)),
+            Venta(OrigenesDeMovimientoDeDinero.Mostrador, 12_000m, costos: [new LineaDeCosto(2, 3_500.50m, 10_000m), new LineaDeCosto(1, 0m, 2_000m)]),
+            Venta(OrigenesDeMovimientoDeDinero.PedidoWeb, 48_500m, costos: new LineaDeCosto(2, 9_000m, 50_000m)),
+            // Venta histórica cuya variante no tenía costo al migrar: sigue sin costo, va aparte y se advierte.
+            Venta(OrigenesDeMovimientoDeDinero.Mostrador, 5_000m, costos: new LineaDeCosto(4, null, 5_000m)),
         ]);
 
         Assert.Equal(new MontosPorFuenteDto(0m, 0m, 7_001m, 18_000m, 25_001m), resumen.CostoDeLoVendido);
-        Assert.Equal(65_500m - 25_001m, resumen.GananciaBruta);
+        Assert.Equal(new SinCostoDto(1, 5_000m), resumen.SinCosto);
+        Assert.Equal(65_500m - 5_000m - 25_001m, resumen.GananciaBruta);
         Assert.Equal(
             [(CalculadoraDeResumenFinanciero.CodigoCostoFaltante, OrigenesDeMovimientoDeDinero.Mostrador, 1)],
             resumen.Advertencias.Select(a => (a.Codigo, a.Fuente, a.Cantidad)).ToList());
@@ -204,7 +214,7 @@ public class ResumenFinancieroTests
         var resumen = Calcular(
             ventas:
             [
-                Venta(OrigenesDeMovimientoDeDinero.Reparacion, 8_000m, fecha: Momento(Dia, 23), costos: new LineaDeCosto(1, 3_000m)),
+                Venta(OrigenesDeMovimientoDeDinero.Reparacion, 8_000m, fecha: Momento(Dia, 23), costos: new LineaDeCosto(1, 3_000m, null)),
                 Venta(OrigenesDeMovimientoDeDinero.Mostrador, 2_000m, fecha: Momento(hasta, 0)),
             ],
             movimientos: [Mov(TiposDeMovimientoDeDinero.Egreso, OrigenesDeMovimientoDeDinero.Gasto, CategoriasDeGasto.Otros, 1_000m, fecha: Momento(hasta))],

@@ -65,7 +65,7 @@ describe("Panel", () => {
       ["Vender", "Vender, reservas y ventas de hoy", "/mostrador"],
       ["Tienda web", "Pedidos y canjes", "/pedidos"],
       ["Repuestos y compras", "Repuestos, compras, proveedores, uso y movimientos", "/repuestos"],
-      ["Plata", "Caja, ventas, finanzas y gastos", "/caja"],
+      ["Plata", "Caja, cuánto quedó y gastos", "/caja"],
       ["Clientes", "Buscar y registrar clientes", "/clientes"],
     ]);
     expect(screen.getByRole("link", { name: "Ajustes" })).toHaveAttribute("href", "/configuracion-tienda");
@@ -90,7 +90,7 @@ describe("Panel", () => {
       ["Reparaciones", "/reparaciones"],
       ["Vender", "/accesorios"],
       ["Repuestos y compras", "/control/uso"],
-      ["Plata", "/ventas"],
+      ["Plata", "/finanzas"],
       ["Clientes", "/clientes"],
     ]);
   });

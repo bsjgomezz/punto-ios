@@ -2,14 +2,18 @@ using PuntoIOS.Domain.Finanzas;
 
 namespace PuntoIOS.Application.Features.Finanzas.Puertos;
 
-/// <summary>Una línea de costo de lo vendido: unidades y costo unitario registrado (null = no hay costo registrado).</summary>
-public sealed record LineaDeCosto(int Cantidad, decimal? CostoUnitario);
+/// <summary>
+/// Un renglón de la venta: unidades, costo unitario registrado (null = no hay costo registrado) y su
+/// <paramref name="Importe"/>, lo que vale el renglón entero en la venta (null = el cobro no se reparte por renglón: los
+/// repuestos de una reparación).
+/// </summary>
+public sealed record LineaDeCosto(int Cantidad, decimal? CostoUnitario, decimal? Importe);
 
 /// <summary>
 /// Una venta del período tal como la guarda su origen (S33). <paramref name="Fuente"/> es el código de origen del libro
 /// (<c>reparacion</c>, <c>venta_celular</c>, <c>mostrador</c>, <c>pedido_web</c>). <paramref name="Monto"/> es lo vendido
 /// (monto cobrado, precio final o total). <paramref name="Anulada"/> solo aplica al mostrador. <paramref name="Costos"/>
-/// son las líneas del costo de lo vendido (vacía = la venta no tiene costo de mercadería, p. ej. una reparación sin
+/// son sus renglones con el costo de lo vendido (vacía = la venta no tiene costo de mercadería, p. ej. una reparación sin
 /// repuestos del stock).
 /// </summary>
 public sealed record VentaDelPeriodo(

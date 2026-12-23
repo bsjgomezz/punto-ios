@@ -293,10 +293,14 @@ public class VenderCelularesEnMostradorEndpointTests(PostgresFixture postgres) :
         Assert.Equal([iphone], await PendientesAsync(admin, "costo"));
         Assert.Equal(1, (await PanelAsync(admin)).GetValueOrDefault("celulares_sin_costo"));
         var delDia = Assert.Single((await DelDiaAsync(admin)).Ventas);
-        Assert.Equal((900_000m, (decimal?)null, true), (delDia.Monto, delDia.Costo, delDia.CostoFaltante));
+        Assert.Equal(
+            (900_000m, 18_000m, 32_000m, true, 850_000m), // las fundas dan ganancia; el iPhone queda aparte
+            (delDia.Monto, delDia.Costo, delDia.Ganancia, delDia.CostoFaltante, delDia.MontoSinCosto));
         Assert.Equal((iphone, Nombre), (Assert.Single(delDia.CelularesSinCosto).Id, delDia.CelularesSinCosto[0].Nombre));
         var sinCosto = await ResumenAsync(admin);
-        Assert.Equal((900_000m, 18_000m), (sinCosto.Ventas.Total, sinCosto.CostoDeLoVendido.Total));
+        Assert.Equal(
+            (900_000m, 18_000m, 850_000m, 32_000m),
+            (sinCosto.Ventas.Total, sinCosto.CostoDeLoVendido.Total, sinCosto.SinCosto.Monto, sinCosto.GananciaBruta));
         Assert.Equal((OrigenesDeMovimientoDeDinero.Mostrador, 1), (Assert.Single(sinCosto.Advertencias).Fuente, sinCosto.Advertencias[0].Cantidad));
 
         var respuesta = await AnularAsync(admin, venta.Id);
@@ -319,6 +323,7 @@ public class VenderCelularesEnMostradorEndpointTests(PostgresFixture postgres) :
         var resumen = await ResumenAsync(admin);
         Assert.Equal((0m, 0m, 1, 900_000m), (resumen.Ventas.Total, resumen.CostoDeLoVendido.Total, resumen.VentasAnuladas.Cantidad, resumen.VentasAnuladas.Monto));
         Assert.Empty(resumen.Advertencias);
+        Assert.Equal(new SinCostoDto(0, 0m), resumen.SinCosto);
         Assert.Equal((0m, 0), ((await PeriodoAsync(admin)).Vendido, (await PeriodoAsync(admin)).Cantidad));
         Assert.Empty((await DelDiaAsync(admin)).Ventas);
         Assert.Equal(

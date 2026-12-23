@@ -10,6 +10,12 @@ public sealed record MontosPorFuenteDto(decimal Reparaciones, decimal Celulares,
 /// <summary>Ventas de mostrador del período que están anuladas: no cuentan como venta ni como costo.</summary>
 public sealed record VentasAnuladasDto(int Cantidad, decimal Monto);
 
+/// <summary>
+/// Lo vendido sin costo cargado: <c>Cantidad</c> de renglones (líneas de venta, celulares o repuestos consumidos) y el
+/// <c>Monto</c> que queda aparte por ellos, que no suma ni resta en la ganancia (<see cref="CuentaDeVenta"/>).
+/// </summary>
+public sealed record SinCostoDto(int Cantidad, decimal Monto);
+
 public sealed record GastoPorCategoriaDto(string Categoria, decimal Monto);
 
 /// <summary>Gastos operativos del período (origen <c>gasto</c>, sin los anulados), en total y por categoría.</summary>
@@ -21,7 +27,7 @@ public sealed record GastosOperativosDto(decimal Total, IReadOnlyList<GastoPorCa
 /// </summary>
 public sealed record FlujoDeCuentaDto(Guid CuentaId, string Nombre, string Codigo, decimal Ingresos, decimal Egresos, decimal SaldoActual);
 
-/// <summary>Un día del gráfico (día de Argentina): ventas, gastos operativos y ganancia neta (ventas − costo − gastos).</summary>
+/// <summary>Un día del gráfico (día de Argentina): ventas, gastos operativos y ganancia neta (ventas − sin costo − costo − gastos).</summary>
 public sealed record DiaDelResumenDto(DateOnly Fecha, decimal Ventas, decimal Gastos, decimal GananciaNeta);
 
 /// <param name="Codigo"><c>costo_faltante</c>: hay ítems vendidos sin costo registrado.</param>
@@ -31,6 +37,8 @@ public sealed record AdvertenciaDelResumenDto(string Codigo, string Fuente, int 
 
 /// <summary>
 /// Resumen financiero del período (S33, <c>GET /finanzas/resumen</c>). Reglas en <c>docs/ADR/0002-reglas-de-ganancia-y-flujo.md</c>.
+/// Siempre <c>Ventas.Total − SinCosto.Monto − CostoDeLoVendido.Total = GananciaBruta</c>; <c>SinCostoPorFuente.Total</c> es
+/// <c>SinCosto.Monto</c>.
 /// </summary>
 public sealed record ResumenFinancieroDto(
     DateOnly Desde,
@@ -45,7 +53,9 @@ public sealed record ResumenFinancieroDto(
     decimal AjustesDeCaja,
     IReadOnlyList<FlujoDeCuentaDto> Cuentas,
     IReadOnlyList<DiaDelResumenDto> SerieDiaria,
-    IReadOnlyList<AdvertenciaDelResumenDto> Advertencias);
+    IReadOnlyList<AdvertenciaDelResumenDto> Advertencias,
+    SinCostoDto SinCosto,
+    MontosPorFuenteDto SinCostoPorFuente);
 
 /// <summary>Cuenta con su saldo actual, para el resumen.</summary>
 public sealed record CuentaParaResumen(Guid Id, string Nombre, string Codigo, decimal SaldoActual);
@@ -55,7 +65,8 @@ public sealed record CuentaParaResumen(Guid Id, string Nombre, string Codigo, de
 /// vendidos, mostrador no anulado, pedidos web entregados), nunca del libro de dinero: así la seña (ingreso de dinero,
 /// no venta) y las compras de mercadería (egreso, no gasto) no se cuentan como venta ni como gasto. El <b>libro</b> da
 /// los gastos operativos (origen <c>gasto</c>, sin anulados), los retiros (aparte, no restan ganancia), los ajustes de
-/// caja (aparte) y el flujo por cuenta. Bruta = ventas − costo de lo vendido; neta = bruta − gastos operativos.
+/// caja (aparte) y el flujo por cuenta. Bruta = ventas − lo vendido sin costo cargado − costo de lo vendido (la cuenta de
+/// cada venta es <see cref="CuentaDeVenta"/>); neta = bruta − gastos operativos.
 /// </summary>
 public static class CalculadoraDeResumenFinanciero
 {
@@ -86,9 +97,10 @@ public static class CalculadoraDeResumenFinanciero
 
         var ventasPorFuente = Fuentes.ToDictionary(f => f, _ => 0m);
         var costoPorFuente = Fuentes.ToDictionary(f => f, _ => 0m);
-        var sinCostoPorFuente = Fuentes.ToDictionary(f => f, _ => 0);
+        var sinCostoPorFuente = Fuentes.ToDictionary(f => f, _ => 0m);
+        var renglonesSinCosto = Fuentes.ToDictionary(f => f, _ => 0);
         var ventasPorDia = new Dictionary<DateOnly, decimal>();
-        var costoPorDia = new Dictionary<DateOnly, decimal>();
+        var gananciaPorDia = new Dictionary<DateOnly, decimal>();
         var gastosPorDia = new Dictionary<DateOnly, decimal>();
         var anuladas = 0;
         var montoAnulado = 0m;
@@ -108,21 +120,13 @@ public static class CalculadoraDeResumenFinanciero
             }
 
             var dia = RangoDelReporte.DiaDe(venta.Fecha);
-            ventasPorFuente[venta.Fuente] += venta.Monto;
-            Sumar(ventasPorDia, dia, venta.Monto);
-            foreach (var linea in venta.Costos)
-            {
-                if (linea.CostoUnitario is { } costo)
-                {
-                    var importe = costo * linea.Cantidad;
-                    costoPorFuente[venta.Fuente] += importe;
-                    Sumar(costoPorDia, dia, importe);
-                }
-                else
-                {
-                    sinCostoPorFuente[venta.Fuente]++;
-                }
-            }
+            var cuenta = CuentaDeVenta.De(venta);
+            ventasPorFuente[venta.Fuente] += cuenta.Vendido;
+            costoPorFuente[venta.Fuente] += cuenta.Costo;
+            sinCostoPorFuente[venta.Fuente] += cuenta.SinCosto;
+            renglonesSinCosto[venta.Fuente] += cuenta.RenglonesSinCosto;
+            Sumar(ventasPorDia, dia, cuenta.Vendido);
+            Sumar(gananciaPorDia, dia, cuenta.Ganancia);
         }
 
         var gastosPorCategoria = new Dictionary<string, decimal>(StringComparer.Ordinal);
@@ -155,14 +159,15 @@ public static class CalculadoraDeResumenFinanciero
         var totalVentas = ventasPorFuente.Values.Sum();
         var totalCosto = costoPorFuente.Values.Sum();
         var totalGastos = gastosPorCategoria.Values.Sum();
-        var bruta = totalVentas - totalCosto;
+        var totalSinCosto = sinCostoPorFuente.Values.Sum();
+        var bruta = totalVentas - totalSinCosto - totalCosto;
 
         var serie = new List<DiaDelResumenDto>(hasta.DayNumber - desde.DayNumber + 1);
         for (var dia = desde; dia <= hasta; dia = dia.AddDays(1))
         {
             var ventasDia = ventasPorDia.GetValueOrDefault(dia);
             var gastosDia = gastosPorDia.GetValueOrDefault(dia);
-            serie.Add(new DiaDelResumenDto(dia, ventasDia, gastosDia, ventasDia - costoPorDia.GetValueOrDefault(dia) - gastosDia));
+            serie.Add(new DiaDelResumenDto(dia, ventasDia, gastosDia, gananciaPorDia.GetValueOrDefault(dia) - gastosDia));
             if (dia == DateOnly.MaxValue)
             {
                 break;
@@ -170,13 +175,13 @@ public static class CalculadoraDeResumenFinanciero
         }
 
         var advertencias = Fuentes
-            .Where(f => sinCostoPorFuente[f] > 0)
+            .Where(f => renglonesSinCosto[f] > 0)
             .Select(f => new AdvertenciaDelResumenDto(
                 CodigoCostoFaltante,
                 f,
-                sinCostoPorFuente[f],
-                $"{sinCostoPorFuente[f]} {(sinCostoPorFuente[f] == 1 ? "ítem" : "ítems")} de {NombresDeFuente[f]} sin costo registrado: " +
-                "no suman al costo de lo vendido y la ganancia puede quedar más alta de lo real."))
+                renglonesSinCosto[f],
+                $"{renglonesSinCosto[f]} {(renglonesSinCosto[f] == 1 ? "ítem" : "ítems")} de {NombresDeFuente[f]} sin costo cargado: " +
+                "lo cobrado por eso queda aparte, no suma ni resta en la ganancia."))
             .ToList();
 
         return new ResumenFinancieroDto(
@@ -200,7 +205,9 @@ public static class CalculadoraDeResumenFinanciero
                     c.Id, c.Nombre, c.Codigo, ingresosPorCuenta.GetValueOrDefault(c.Id), egresosPorCuenta.GetValueOrDefault(c.Id), c.SaldoActual))
                 .ToList(),
             serie,
-            advertencias);
+            advertencias,
+            new SinCostoDto(renglonesSinCosto.Values.Sum(), totalSinCosto),
+            PorFuente(sinCostoPorFuente));
     }
 
     private static MontosPorFuenteDto PorFuente(IReadOnlyDictionary<string, decimal> montos) => new(

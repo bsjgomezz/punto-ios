@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { type PointerEvent as EventoDePuntero, useEffect, useRef, useState } from "react";
-import { BackLink } from "@/components/back-link";
+import { VolverDeLaFicha } from "@/features/mostrador/volver-de-la-ficha";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
@@ -82,6 +82,7 @@ const ACCIONES: Record<string, string> = {
   sena_devuelta: "Seña devuelta",
   sena_retenida: "Seña retenida",
   vendido: "Vendido",
+  venta_anulada: "Venta anulada",
 };
 
 /** Acciones con cambios campo por campo (anterior → nuevo) que se muestran en el historial. */
@@ -170,12 +171,16 @@ export function CelularDetalle({ id }: { id: string }) {
   const puedeVerImei = permisos.includes("celulares.ver_imei");
   const puedeVerCostos = permisos.includes("celulares.ver_costos");
   const puedeVender = permisos.includes("celulares.vender");
+  const puedeUsarMostrador = permisos.includes("ventas_mostrador.registrar");
   const puedeVerPedidos = permisos.includes("pedidos.ver");
 
   const [recarga, setRecarga] = useState(0);
   const [datos, setDatos] = useState<Datos | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const editarPorDireccion = useSearchParams().get("editar") === "1";
+  const parametros = useSearchParams();
+  const editarPorDireccion = parametros.get("editar") === "1";
+  // Desde Vender con un servidor anterior, que todavía no vende celulares ahí: se vende acá, como siempre.
+  const venderAca = parametros.get("vender") === "1";
   const [edicionAbierta, setEdicionAbierta] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [imei, setImei] = useState<string | null>(null);
@@ -412,7 +417,7 @@ export function CelularDetalle({ id }: { id: string }) {
         <SessionBar />
       </header>
 
-      <BackLink href="/celulares">Volver a celulares</BackLink>
+      <VolverDeLaFicha href="/celulares">Volver a celulares</VolverDeLaFicha>
 
       {datos?.kind === "noEncontrado" && (
         <p className="form-error" role="alert">
@@ -593,6 +598,7 @@ export function CelularDetalle({ id }: { id: string }) {
               celular={celular}
               ahora={datos.ahora}
               puedeVender={puedeVender}
+              venderEnMostrador={puedeUsarMostrador && !venderAca}
               puedeVerCostos={puedeVerCostos}
               puedeVerPedidos={puedeVerPedidos}
               onHecho={(texto) => {

@@ -1,565 +1,843 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useSyncExternalStore } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
-  const getIdToken = vi.fn();
-  return { getIdToken, user: { email: "a@b.com", getIdToken } };
+  const getIdToken = vi.fn(async () => "t");
+  return { user: { uid: "u1", email: "a@b.com", getIdToken } };
 });
-
-/** Como en Next, lo que se lee de la dirección cambia con history.replaceState (jsdom no avisa: avisa `irA`). */
-const oyentes = new Set<() => void>();
-const replaceState = window.history.replaceState.bind(window.history);
-function irA(ruta: string) {
-  replaceState(null, "", ruta);
-  oyentes.forEach((avisar) => avisar());
-}
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  useSearchParams: () =>
-    new URLSearchParams(
-      useSyncExternalStore(
-        (avisar) => {
-          oyentes.add(avisar);
-          return () => oyentes.delete(avisar);
-        },
-        () => window.location.search,
-      ),
-    ),
-}));
+vi.mock("next/navigation", () => import("@/features/panel/navegacion.test-utils"));
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: mocks.user, signOut: vi.fn() }) }));
 
-import { formatearMonto } from "@/features/reparaciones/api";
-import { enlaceWhatsApp, textoDelComprobante, type VentaDeMostrador } from "./api";
-import { ConexionContext } from "@/features/pwa/use-conexion";
+import { PermisosDeSesionContext } from "@/features/auth/permisos-de-sesion";
+import { abrir, push } from "@/features/panel/navegacion.test-utils";
+import { ConexionContext, type EstadoConexion } from "@/features/pwa/use-conexion";
 import { MOTIVO_SIN_CONEXION } from "@/features/pwa/use-puede-guardar";
+import type { VentaDeMostrador } from "./api";
+import { cable, celularDeVenta, funda, iphone, iphone12, json, pesos, venta } from "./ejemplos.test-utils";
 import { MostradorPage } from "./mostrador-page";
+import { conservarVentaDe, leerVenta } from "./venta-guardada";
 
-const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
-const pesos = (monto: number) => formatearMonto(monto).replace(/\s/g, " ");
+const VENDEDOR = ["ventas_mostrador.registrar", "celulares.ver", "celulares.vender", "accesorios.ver"];
+const SOLO_ACCESORIOS = ["ventas_mostrador.registrar", "accesorios.ver"];
 
-const funda = {
-  varianteId: "v1",
-  productoId: "p1",
-  productoNombre: "Funda MagSafe",
-  varianteNombre: "Negra",
-  sku: "ACC-000001",
-  tipoProducto: "funda",
-  precio: 10000,
-  disponible: 2,
-};
-const pantalla = { ...funda, varianteId: "v2", productoId: "p2", productoNombre: "Pantalla 13", varianteNombre: "Incell", sku: "REP-000002", tipoProducto: "repuesto", precio: 50000, disponible: 0 };
+type Pedido = { url: URL; metodo: string; cuerpo: unknown };
+type Respuesta = Response | Promise<Response>;
+type Servidor = Partial<{
+  accesorios: (url: URL) => Respuesta;
+  celulares: (url: URL) => Respuesta;
+  cobrar: () => Respuesta;
+  leerVenta: () => Respuesta;
+  anular: () => Respuesta;
+  crear: () => Respuesta;
+  clientes: () => Respuesta;
+}>;
 
-const venta = (cambios: Partial<VentaDeMostrador> = {}): VentaDeMostrador => ({
-  id: "venta1",
-  numero: "V-000045",
-  estado: "registrada",
-  items: [{ ...funda, cantidad: 2, precioLista: 10000, precioUnitario: 10000, subtotal: 20000 }],
-  unidades: 2,
-  total: 20000,
-  tieneDescuento: false,
-  metodoPago: "efectivo",
-  clienteId: null,
-  cliente: null,
-  nota: null,
-  usuario: "Ana",
-  registradaEn: "2026-12-15T15:30:00Z",
-  anuladaEn: null,
-  anuladaPor: null,
-  motivoAnulacion: null,
-  ...cambios,
+const pagina = (items: unknown[], totalCount = items.length) => ({ items, page: 1, pageSize: 20, totalCount, totalPages: 1 });
+const coincide = (q: string, ...textos: string[]) => textos.some((t) => t.toLowerCase().includes(q.toLowerCase()));
+
+let pedidos: Pedido[] = [];
+const pedidosA = (ruta: string, metodo = "GET") => pedidos.filter((p) => p.metodo === metodo && p.url.pathname === `/api/v1${ruta}`);
+const consultas = (ruta: string) => pedidosA(ruta).map((p) => p.url.searchParams.get("q"));
+const cobros = () => pedidosA("/mostrador/ventas", "POST").map((p) => p.cuerpo);
+
+function servidor({ accesorios, celulares, cobrar, leerVenta: leer, anular, crear, clientes }: Servidor = {}) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (direccion: string, init?: RequestInit) => {
+      const url = new URL(direccion, "http://x");
+      const metodo = init?.method ?? "GET";
+      pedidos.push({ url, metodo, cuerpo: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
+      const ruta = url.pathname.replace("/api/v1", "");
+      const q = url.searchParams.get("q") ?? "";
+      if (ruta === "/mostrador/productos") {
+        return accesorios?.(url) ?? json(pagina([funda, cable].filter((a) => coincide(q, a.productoNombre, a.sku))));
+      }
+      if (ruta === "/mostrador/celulares") {
+        const id = url.searchParams.get("id");
+        return celulares?.(url) ?? json(pagina([iphone, iphone12].filter((c) => (id ? c.celularId === id : coincide(q, c.nombre)))));
+      }
+      if (ruta === "/mostrador/ventas" && metodo === "POST") return cobrar?.() ?? json(venta(), 201);
+      if (ruta.endsWith("/anular")) return anular?.() ?? json(venta({ estado: "anulada" }));
+      if (ruta.startsWith("/mostrador/ventas/")) return leer?.() ?? json({}, 404);
+      if (ruta === "/clientes" && clientes) return clientes();
+      if (metodo === "POST" && crear) return crear();
+      return json({}, 404);
+    }),
+  );
+}
+
+function montar({
+  permisos = VENDEDOR,
+  ruta = "/mostrador",
+  conexion = "en-linea",
+  ...api
+}: Servidor & { permisos?: string[]; ruta?: string; conexion?: EstadoConexion } = {}) {
+  servidor(api);
+  abrir(ruta);
+  const pantalla = (c: EstadoConexion) => (
+    <ConexionContext.Provider value={c}>
+      <PermisosDeSesionContext.Provider value={permisos}>
+        <MostradorPage />
+      </PermisosDeSesionContext.Provider>
+    </ConexionContext.Provider>
+  );
+  const { rerender, unmount } = render(pantalla(conexion));
+  return { conConexion: (c: EstadoConexion) => rerender(pantalla(c)), unmount };
+}
+
+const campo = () => screen.getByLabelText("Buscar producto");
+const lista = (nombre: "Celulares" | "Accesorios") => screen.findByRole("list", { name: `${nombre} para vender` });
+const tocar = (nombre: string | RegExp) => fireEvent.click(screen.getByRole("button", { name: nombre }));
+/** "Cobrar $ 910.000,00": en el nombre del botón el espacio del monto es duro. */
+const botonCobrar = (monto: number) => screen.getByRole("button", { name: (n) => n.replace(/\s/g, " ") === `Cobrar ${pesos(monto)}` });
+const agregar = async (nombre: string) => fireEvent.click(await screen.findByRole("button", { name: `Agregar ${nombre}` }));
+const estaVenta = () => screen.getByRole("region", { name: "Esta venta" });
+const renglon = (nombre: string) => screen.getByRole("listitem", { name: nombre });
+const comprobante = () => screen.findByRole("region", { name: "Comprobante" });
+
+const IPHONE = "iPhone 13 128 GB";
+const FUNDA = "Funda MagSafe · Negra";
+
+/** Escribe y manda Enter, como un escáner. */
+function escanear(texto: string) {
+  fireEvent.change(campo(), { target: { value: texto } });
+  fireEvent.submit(screen.getByRole("search"));
+}
+
+beforeEach(() => {
+  pedidos = [];
+  conservarVentaDe(null);
 });
-
-const listado = (ventas: VentaDeMostrador[]) => ({
-  ventas: { items: ventas, page: 1, pageSize: 50, totalCount: ventas.length, totalPages: 1 },
-  resumen: {
-    ventas: ventas.filter((v) => v.estado === "registrada").length,
-    total: ventas.filter((v) => v.estado === "registrada").reduce((s, v) => s + v.total, 0),
-    anuladas: ventas.filter((v) => v.estado === "anulada").length,
-    porMetodo: ventas.length ? [{ metodo: "efectivo", nombre: "Efectivo", ventas: 1, total: 20000 }] : [],
-  },
-});
-
-function me(permisos: string[]) {
-  return { uid: "u", email: "a@b.com", emailVerificado: true, nombre: null, usuarioId: "id", rol: "Recepción", permisos };
-}
-
-type Opciones = { permisos?: string[]; ventas?: VentaDeMostrador[]; respuestaVenta?: Response; resultados?: unknown[] };
-
-function stubApi({ permisos = ["ventas_mostrador.registrar"], ventas = [], respuestaVenta, resultados = [funda, pantalla] }: Opciones = {}) {
-  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
-    if (url.includes("/api/v1/me")) return Promise.resolve(json(me(permisos)));
-    if (init?.method === "POST" && url.endsWith("/api/v1/mostrador/ventas")) {
-      return Promise.resolve(respuestaVenta ?? json(venta(), 201));
-    }
-    if (init?.method === "POST" && url.includes("/anular")) {
-      return Promise.resolve(json(venta({ estado: "anulada", motivoAnulacion: "Error" })));
-    }
-    if (url.includes("/api/v1/mostrador/productos")) return Promise.resolve(json(resultados));
-    if (url.includes("/api/v1/mostrador/ventas")) return Promise.resolve(json(listado(ventas)));
-    return Promise.resolve(json({}, 404));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
-
-const cuerpoDe = (fetchMock: ReturnType<typeof stubApi>, ruta: string) =>
-  JSON.parse(fetchMock.mock.calls.find(([u, i]) => String(u).endsWith(ruta) && i?.method === "POST")![1]!.body as string);
-
-async function buscar(texto: string) {
-  fireEvent.change(screen.getByLabelText("Buscar producto"), { target: { value: texto } });
-  fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
-}
-
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  vi.useRealTimers();
+  document.documentElement.removeAttribute("data-animaciones");
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
 });
 
-describe("MostradorPage", () => {
-  it("busca, suma con + hasta lo disponible, cobra con el método elegido y muestra el comprobante", async () => {
-    mocks.getIdToken.mockResolvedValue("t");
-    const fetchMock = stubApi();
-    render(<MostradorPage />);
+describe("vender un iPhone y una funda juntos", () => {
+  it("se tocan los dos, aparece la garantía, se cobra una vez y sale un comprobante", async () => {
+    const vendida = venta({ celulares: [celularDeVenta], items: [{ ...venta().items[0], cantidad: 1, subtotal: 10000 }], unidades: 2, total: 910000 });
+    montar({ cobrar: () => json(vendida, 201) });
+    expect(estaVenta()).toHaveTextContent("Tocá Agregar en lo que se lleva el cliente.");
+    expect(within(estaVenta()).queryByRole("button")).not.toBeInTheDocument();
 
-    await buscar("funda");
-    const resultados = await screen.findByRole("list", { name: "Resultados de la búsqueda" });
-    expect(resultados).toHaveTextContent("ACC-000001 · quedan 2");
-    expect(resultados).toHaveTextContent("REP-000002 · sin stock");
-    expect(within(resultados).getByRole("button", { name: "Agregar Pantalla 13 · Incell" })).toBeDisabled();
+    const celulares = await lista("Celulares");
+    expect(celulares).toHaveTextContent(`iPhone 13 128 GB · AzulBatería 91 % · Excelente${pesos(900000)}Agregar`);
+    expect(await lista("Accesorios")).toHaveTextContent(`Funda MagSafe · NegraQuedan 2${pesos(10000)}Agregar`);
+    // Los celulares van primero.
+    expect(celulares.compareDocumentPosition(await lista("Accesorios")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    fireEvent.click(within(resultados).getByRole("button", { name: "Agregar Funda MagSafe · Negra" }));
-    const linea = screen.getByRole("listitem", { name: "Funda MagSafe · Negra" });
-    const mas = within(linea).getByRole("button", { name: "Una más de Funda MagSafe · Negra" });
-    fireEvent.click(mas);
-    expect(mas).toBeDisabled();
-    expect(within(linea).getByText("2")).toBeInTheDocument();
-    // Sin permiso de descuento no hay campo de precio.
-    expect(within(linea).queryByLabelText("Precio por unidad")).not.toBeInTheDocument();
+    await agregar(FUNDA);
+    expect(screen.queryByLabelText(/^Garantía/)).not.toBeInTheDocument();
+    await agregar(`${IPHONE} · Azul`);
+    expect(screen.getByLabelText("Garantía del celular")).toHaveValue("");
+    tocar("Débito");
+    fireEvent.click(botonCobrar(910000));
 
-    const cobrar = screen.getByRole("button", { name: /^Cobrar/ });
-    expect(cobrar).toHaveTextContent(`Cobrar ${pesos(20000)}`);
-    fireEvent.click(cobrar);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Elegí el método de pago.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Elegí la garantía del celular.");
+    await waitFor(() => expect(screen.getByLabelText("Garantía del celular")).toHaveFocus());
+    expect(cobros()).toEqual([]);
+    fireEvent.change(screen.getByLabelText("Garantía del celular"), { target: { value: "30_dias" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    tocar(/^Cobrar/);
 
-    fireEvent.click(screen.getByRole("button", { name: "Débito" }));
-    expect(screen.getByRole("button", { name: "Débito" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(cobrar);
-
-    const comprobante = await screen.findByRole("region", { name: "Comprobante" });
-    expect(comprobante).toHaveTextContent("Comprobante V-000045");
-    expect(within(comprobante).getByRole("link", { name: "Compartir por WhatsApp" })).toHaveAttribute(
-      "href",
-      expect.stringContaining("https://wa.me/?text="),
-    );
-    expect(cuerpoDe(fetchMock, "/api/v1/mostrador/ventas")).toEqual({
-      items: [{ varianteId: "v1", cantidad: 2 }],
-      metodoPago: "tarjeta_debito",
-    });
-    expect(screen.queryByRole("list", { name: "Productos de la venta" })).not.toBeInTheDocument();
-  });
-
-  it("ofrece Mercado Pago como método de pago y lo manda", async () => {
-    mocks.getIdToken.mockResolvedValue("t");
-    const fetchMock = stubApi();
-    render(<MostradorPage />);
-
-    const metodos = screen.getByRole("group", { name: "Método de pago" });
-    expect(within(metodos).getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Efectivo",
-      "Transferencia",
-      "Débito",
-      "Crédito",
-      "Mercado Pago",
+    const papel = await comprobante();
+    expect(cobros()).toEqual([
+      {
+        items: [{ varianteId: "v1", cantidad: 1 }],
+        celulares: [{ celularId: iphone.celularId, precio: 900000, garantia: "30_dias" }],
+        metodoPago: "tarjeta_debito",
+      },
     ]);
-
-    await buscar("funda");
-    const resultados = await screen.findByRole("list", { name: "Resultados de la búsqueda" });
-    fireEvent.click(within(resultados).getByRole("button", { name: "Agregar Funda MagSafe · Negra" }));
-    fireEvent.click(within(metodos).getByRole("button", { name: "Mercado Pago" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Cobrar/ }));
-
-    await screen.findByRole("region", { name: "Comprobante" });
-    expect(cuerpoDe(fetchMock, "/api/v1/mostrador/ventas")).toEqual({
-      items: [{ varianteId: "v1", cantidad: 1 }],
-      metodoPago: "mercado_pago",
-    });
+    expect(papel).toHaveTextContent("1 × iPhone 13 128 GBGarantía: 30 días, hasta el 21/1/2027");
+    expect(papel).toHaveTextContent(`Total ${pesos(910000)}`);
+    expect(within(papel).getByRole("link", { name: "Compartir por WhatsApp" })).toHaveAttribute(
+      "href",
+      expect.stringContaining(encodeURIComponent("Garantía: 30 días, hasta el 21/1/2027")),
+    );
+    // Cobrar está al final de la pantalla: el foco pasa al comprobante, que está arriba.
+    await waitFor(() => expect(within(papel).getByRole("heading")).toHaveFocus());
+    expect(estaVenta()).toHaveTextContent("Tocá Agregar");
   });
 
-  it("un SKU exacto con stock se agrega solo (escáner)", async () => {
-    mocks.getIdToken.mockResolvedValue("t");
-    stubApi({ resultados: [funda] });
-    render(<MostradorPage />);
+  it("después de cobrar vuelve a preguntar qué hay, y 'Nueva venta' cierra el comprobante", async () => {
+    montar();
+    await agregar(FUNDA);
+    tocar("Efectivo");
+    const antes = pedidosA("/mostrador/celulares").length;
+    tocar(/^Cobrar/);
+    await comprobante();
+    await waitFor(() => expect(pedidosA("/mostrador/celulares").length).toBe(antes + 1));
+    expect(pedidosA("/mostrador/productos").length).toBe(antes + 1);
 
-    await buscar("acc-000001");
+    tocar("Nueva venta");
+    expect(screen.queryByRole("region", { name: "Comprobante" })).not.toBeInTheDocument();
+    expect(campo()).toHaveFocus();
+  });
 
-    expect(await screen.findByRole("listitem", { name: "Funda MagSafe · Negra" })).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Resultados de la búsqueda" })).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Buscar producto")).toHaveValue("");
+  it("dos toques en Cobrar cobran una sola vez", async () => {
+    let responder!: (r: Response) => void;
+    montar({ cobrar: () => new Promise<Response>((r) => (responder = r)) });
+    await agregar(FUNDA);
+    tocar("Efectivo");
+    const cobrar = screen.getByRole("button", { name: /^Cobrar/ });
+    // Los dos en el mismo instante, antes de que la pantalla se vuelva a dibujar.
+    act(() => {
+      cobrar.click();
+      cobrar.click();
+    });
+    await waitFor(() => expect(cobros()).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Cobrando…" })).toBeDisabled();
+    await act(async () => responder(json(venta(), 201)));
+    await comprobante();
+    expect(cobros()).toHaveLength(1);
+  });
+
+  it("con un celular se puede elegir el cliente, que va en la venta", async () => {
+    const ana = { id: "cl1", nombre: "Ana", apellido: "Pérez", telefono: "3498 1" };
+    montar({ clientes: () => json(pagina([ana])) });
+    await agregar(FUNDA);
+    expect(screen.queryByRole("button", { name: "Agregar cliente" })).not.toBeInTheDocument();
+    await agregar(`${IPHONE} · Azul`);
+    tocar("Agregar cliente");
+    const buscar = screen.getByLabelText("Buscar cliente");
+    expect(buscar).toHaveFocus();
+    fireEvent.change(buscar, { target: { value: "ana" } });
+    tocar("Buscar");
+    fireEvent.click(await screen.findByRole("button", { name: "Pérez, Ana" }));
+    fireEvent.change(screen.getByLabelText("Garantía del celular"), { target: { value: "sin_garantia" } });
+    tocar("Agregar nota");
+    expect(screen.getByLabelText("Nota (opcional)")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Nota (opcional)"), { target: { value: "Para regalo" } });
+    tocar("Efectivo");
+    tocar(/^Cobrar/);
+    await comprobante();
+    expect(cobros()[0]).toMatchObject({ clienteId: "cl1", nota: "Para regalo" });
+    // La próxima venta empieza con todo cerrado.
+    await agregar(FUNDA);
+    expect(screen.queryByLabelText("Nota (opcional)")).not.toBeInTheDocument();
+  });
+});
+
+describe("la lista", () => {
+  it("marca lo que ya está: +1 mientras queda, Agregado cuando no hay más, y sin stock no se agrega", async () => {
+    montar();
+    await agregar(FUNDA);
+    tocar(`+1 ${FUNDA}`);
+    const agregado = screen.getByRole("button", { name: `Agregado ${FUNDA}` });
+    expect(agregado).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(agregado);
+    expect(within(renglon(FUNDA)).getByText("2")).toBeInTheDocument();
+    expect(within(renglon(FUNDA)).getByRole("button", { name: `Una más de ${FUNDA}` })).toBeDisabled();
+
+    await agregar(`${IPHONE} · Azul`);
+    expect(screen.getByRole("button", { name: `Agregado ${IPHONE} · Azul` })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Agregar Cable USB-C · 1 m" })).toBeDisabled();
+    expect(await lista("Accesorios")).toHaveTextContent("Sin stock");
+
+    tocar(`Quitar ${FUNDA}`);
+    expect(screen.getByRole("button", { name: `Agregar ${FUNDA}` })).toBeEnabled();
+  });
+
+  it("el nombre abre la ficha solo a quien la puede ver", async () => {
+    montar();
+    expect(within(await lista("Celulares")).getByRole("link", { name: `${IPHONE} · Azul` })).toHaveAttribute("href", `/celulares/${iphone.celularId}`);
+    expect(within(await lista("Accesorios")).getByRole("link", { name: FUNDA })).toHaveAttribute("href", "/accesorios/p1");
+    cleanup();
+    montar({ permisos: ["ventas_mostrador.registrar", "celulares.vender"] });
+    expect(within(await lista("Celulares")).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(await lista("Accesorios")).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("los filtros muestran un solo grupo, y 'Ver más' pide más de ese", async () => {
+    montar({ celulares: () => json(pagina([iphone], 30)) });
+    await lista("Accesorios");
+    expect(screen.getByRole("radio", { name: "Todo" })).toBeChecked();
+    tocar("Ver más celulares");
+    await waitFor(() => expect(pedidosA("/mostrador/celulares").at(-1)!.url.searchParams.get("pageSize")).toBe("20"));
+
+    fireEvent.click(screen.getByRole("radio", { name: "Accesorios" }));
+    expect(screen.queryByRole("list", { name: "Celulares para vender" })).not.toBeInTheDocument();
+    await lista("Accesorios");
+    fireEvent.click(screen.getByRole("radio", { name: "Celulares" }));
+    await lista("Celulares");
+    expect(screen.queryByRole("list", { name: "Accesorios para vender" })).not.toBeInTheDocument();
+  });
+
+  it("sin permiso de celulares no hay filtros ni celulares, y no se piden", async () => {
+    montar({ permisos: SOLO_ACCESORIOS });
+    await lista("Accesorios");
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Celulares para vender" })).not.toBeInTheDocument();
+    expect(pedidosA("/mostrador/celulares")).toHaveLength(0);
+  });
+
+  it("si un grupo falla, el otro se puede vender y se puede reintentar", async () => {
+    let falla = true;
+    montar({ celulares: () => (falla ? json({}, 500) : json(pagina([iphone]))) });
+    await agregar(FUNDA);
+    const error = within(await screen.findByRole("region", { name: "Celulares" }));
+    expect(error.getByRole("alert")).toBeInTheDocument();
+    falla = false;
+    fireEvent.click(error.getByRole("button", { name: "Reintentar" }));
+    expect(await lista("Celulares")).toHaveTextContent(IPHONE);
+  });
+});
+
+describe("buscar", () => {
+  it("filtra al escribir, con una sola consulta cuando se deja de escribir", async () => {
+    montar();
+    await lista("Accesorios");
+    vi.useFakeTimers();
+    for (const texto of ["f", "fu", "funda"]) {
+      fireEvent.change(campo(), { target: { value: texto } });
+      act(() => void vi.advanceTimersByTime(100));
+    }
+    act(() => void vi.advanceTimersByTime(300));
+    vi.useRealTimers();
+    await waitFor(() => expect(screen.queryByText("Cable USB-C")).not.toBeInTheDocument());
+    expect(consultas("/mostrador/productos")).toEqual(["", "funda"]);
+    expect(consultas("/mostrador/celulares")).toEqual(["", "funda"]);
+    expect(screen.queryByRole("list", { name: "Celulares para vender" })).not.toBeInTheDocument();
+  });
+
+  it("una respuesta vieja que llega tarde no pisa a la nueva", async () => {
+    let tarde!: (r: Response) => void;
+    montar({
+      permisos: SOLO_ACCESORIOS,
+      accesorios: (url) => (url.searchParams.get("q") === "fun" ? new Promise<Response>((r) => (tarde = r)) : json(pagina([cable]))),
+    });
+    await lista("Accesorios");
+    fireEvent.change(campo(), { target: { value: "fun" } });
+    await waitFor(() => expect(consultas("/mostrador/productos")).toContain("fun"));
+    fireEvent.change(campo(), { target: { value: "cable" } });
+    await waitFor(() => expect(consultas("/mostrador/productos")).toContain("cable"));
+    await act(async () => tarde(json(pagina([funda]))));
+    expect(await lista("Accesorios")).toHaveTextContent("Cable USB-C");
+    expect(screen.queryByText("Funda MagSafe")).not.toBeInTheDocument();
+  });
+
+  it("si nada coincide lo dice", async () => {
+    montar();
+    await lista("Accesorios");
+    fireEvent.change(campo(), { target: { value: "zzz" } });
+    expect(await screen.findByText('Nada coincide con "zzz".')).toBeInTheDocument();
+  });
+
+  it("un SKU exacto con Enter se agrega solo y el buscador queda listo (escáner)", async () => {
+    montar();
+    await lista("Accesorios");
+    escanear("acc-000001");
+    expect(await screen.findByRole("listitem", { name: FUNDA })).toBeInTheDocument();
+    expect(campo()).toHaveValue("");
+    // Dos códigos seguidos, antes de que responda el primero.
+    escanear("ACC-000001");
+    escanear("ACC-000002");
+    await waitFor(() => expect(within(renglon(FUNDA)).getByText("2")).toBeInTheDocument());
+    // El segundo no tiene stock: se muestra, no se agrega.
+    await waitFor(() => expect(screen.queryByRole("button", { name: `Agregado ${FUNDA}` })).not.toBeInTheDocument());
+    expect(await lista("Accesorios")).toHaveTextContent("Cable USB-C");
+    expect(screen.queryByRole("listitem", { name: "Cable USB-C · 1 m" })).not.toBeInTheDocument();
+  });
+
+  it("escanear más de lo que queda avisa en vez de callarse", async () => {
+    montar();
+    await lista("Accesorios");
+    for (let i = 0; i < 3; i++) {
+      escanear("ACC-000001");
+      await waitFor(() => expect(campo()).toHaveValue(""));
+    }
+    expect(screen.getByRole("alert")).toHaveTextContent(`No quedan más de ${FUNDA}.`);
+    expect(within(renglon(FUNDA)).getByText("2")).toBeInTheDocument();
+  });
+});
+
+describe("esta venta", () => {
+  it("el precio de un accesorio se cambia solo con permiso; el de un celular, quien lo vende", async () => {
+    montar();
+    await agregar(FUNDA);
+    await agregar(`${IPHONE} · Azul`);
+    expect(within(renglon(FUNDA)).queryByRole("button", { name: /^Cambiar precio/ })).not.toBeInTheDocument();
+    fireEvent.click(within(renglon(IPHONE)).getByRole("button", { name: `Cambiar precio de ${IPHONE}` }));
+    fireEvent.change(within(renglon(IPHONE)).getByLabelText("Precio"), { target: { value: "850.000" } });
+    expect(botonCobrar(860000)).toBeInTheDocument();
   });
 
   it("con permiso de descuento manda el precio menor y avisa si supera el de lista", async () => {
-    mocks.getIdToken.mockResolvedValue("t");
-    const fetchMock = stubApi({ permisos: ["ventas_mostrador.registrar", "ventas_mostrador.descuento"], resultados: [funda] });
-    render(<MostradorPage />);
-    await buscar("acc-000001");
-    const linea = await screen.findByRole("listitem", { name: "Funda MagSafe · Negra" });
-
-    await waitFor(() => expect(within(linea).getByLabelText("Precio por unidad")).toBeInTheDocument());
-    fireEvent.change(within(linea).getByLabelText("Precio por unidad"), { target: { value: "12.000" } });
-    fireEvent.click(screen.getByRole("button", { name: "Efectivo" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Cobrar/ }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("no superar");
-
-    fireEvent.change(within(linea).getByLabelText("Precio por unidad"), { target: { value: "9.000" } });
-    expect(screen.getByRole("button", { name: /^Cobrar/ })).toHaveTextContent(`Cobrar ${pesos(9000)}`);
-    fireEvent.click(screen.getByRole("button", { name: /^Cobrar/ }));
-    await screen.findByRole("region", { name: "Comprobante" });
-    expect(cuerpoDe(fetchMock, "/api/v1/mostrador/ventas").items).toEqual([{ varianteId: "v1", cantidad: 1, precioUnitario: 9000 }]);
+    montar({ permisos: [...SOLO_ACCESORIOS, "ventas_mostrador.descuento"] });
+    await agregar(FUNDA);
+    tocar(`Cambiar precio de ${FUNDA}`);
+    const precio = screen.getByLabelText("Precio por unidad");
+    expect(precio).toHaveFocus();
+    fireEvent.change(precio, { target: { value: "12.000" } });
+    tocar("Efectivo");
+    tocar(/^Cobrar/);
+    expect(screen.getByRole("alert")).toHaveTextContent("no superar");
+    await waitFor(() => expect(precio).toHaveFocus());
+    fireEvent.change(precio, { target: { value: "9.000" } });
+    fireEvent.click(botonCobrar(9000));
+    await comprobante();
+    expect(cobros()).toEqual([{ items: [{ varianteId: "v1", cantidad: 1, precioUnitario: 9000 }], metodoPago: "efectivo" }]);
   });
 
-  it("muestra el faltante de stock que devuelve el backend", async () => {
-    mocks.getIdToken.mockResolvedValue("t");
-    stubApi({
-      resultados: [funda],
-      respuestaVenta: json(
-        {
-          title: "No hay unidades disponibles suficientes.",
-          codigo: "sin_stock_suficiente",
-          items: [{ varianteId: "v1", productoNombre: "Funda MagSafe", varianteNombre: "Negra", cantidad: 1, disponible: 0 }],
-        },
-        409,
-      ),
+  it("ofrece los cinco métodos de pago y pide elegir uno", async () => {
+    montar();
+    await agregar(FUNDA);
+    const metodos = screen.getByRole("group", { name: "Método de pago" });
+    expect(within(metodos).getAllByRole("button").map((b) => b.textContent)).toEqual(["Efectivo", "Transferencia", "Débito", "Crédito", "Mercado Pago"]);
+    tocar(/^Cobrar/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Elegí el método de pago.");
+    tocar("Mercado Pago");
+    expect(screen.getByRole("button", { name: "Mercado Pago" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("un celular que ya no está se marca y se puede quitar; el resto queda", async () => {
+    let intentos = 0;
+    montar({
+      cobrar: () =>
+        intentos++ === 0
+          ? json({ title: "x", codigo: "celulares_no_disponibles", celulares: [{ celularId: iphone.celularId, nombre: "iPhone 13" }] }, 409)
+          : json(venta(), 201),
     });
-    render(<MostradorPage />);
-    await buscar("acc-000001");
-    await screen.findByRole("listitem", { name: "Funda MagSafe · Negra" });
-    fireEvent.click(screen.getByRole("button", { name: "Efectivo" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Cobrar/ }));
+    await agregar(FUNDA);
+    await agregar(`${IPHONE} · Azul`);
+    fireEvent.change(screen.getByLabelText("Garantía del celular"), { target: { value: "sin_garantia" } });
+    tocar("Efectivo");
+    tocar(/^Cobrar/);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Funda MagSafe (Negra): quedan 0");
-    expect(screen.getByRole("listitem", { name: "Funda MagSafe · Negra" })).toBeInTheDocument();
-  });
+    expect(await screen.findByRole("alert")).toHaveTextContent(`El ${IPHONE} ya no está disponible. Quitalo para seguir.`);
+    expect(renglon(IPHONE)).toHaveTextContent("Ya no está disponible.");
+    expect(renglon(FUNDA)).not.toHaveTextContent("Ya no está disponible.");
+    const quitar = within(renglon(IPHONE)).getByRole("button", { name: `Quitar ${IPHONE}` });
+    await waitFor(() => expect(quitar).toHaveFocus());
+    // Insistir sin quitarlo no vuelve a pedir.
+    tocar(/^Cobrar/);
+    expect(cobros()).toHaveLength(1);
 
-  it("lista las ventas del día con el total por método y anula con motivo solo con permiso", async () => {
-    mocks.getIdToken.mockResolvedValue("t");
-    const fetchMock = stubApi({ permisos: ["ventas_mostrador.registrar", "ventas_mostrador.anular"], ventas: [venta()] });
-    render(<MostradorPage />);
-
-    const delDia = await screen.findByRole("list", { name: "Ventas del día" });
-    expect(delDia).toHaveTextContent("V-000045");
-    expect(screen.getByRole("list", { name: "Total por método de pago" })).toHaveTextContent(`Efectivo ${pesos(20000)}`);
-
-    fireEvent.click(within(delDia).getByRole("button", { name: "Anular V-000045" }));
-    fireEvent.click(screen.getByRole("button", { name: "Anular y devolver stock" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Escribí el motivo");
-
-    fireEvent.change(screen.getByLabelText("Motivo de la anulación de V-000045"), { target: { value: "Error de carga" } });
-    fireEvent.click(screen.getByRole("button", { name: "Anular y devolver stock" }));
-    await waitFor(() => expect(cuerpoDe(fetchMock, "/api/v1/mostrador/ventas/venta1/anular")).toEqual({ motivo: "Error de carga" }));
-  });
-
-  it("sin permiso de anular no ofrece el botón", async () => {
-    mocks.getIdToken.mockResolvedValue("t");
-    stubApi({ ventas: [venta()] });
-    render(<MostradorPage />);
-
-    const delDia = await screen.findByRole("list", { name: "Ventas del día" });
-    expect(within(delDia).queryByRole("button", { name: "Anular V-000045" })).not.toBeInTheDocument();
-  });
-});
-
-describe("MostradorPage con una venta en la dirección", () => {
-  const ID = "0b6f6a52-6f0e-4c57-9d6c-2f1a3f0b7c11";
-  const PERMISOS = ["ventas_mostrador.registrar", "ventas_mostrador.anular"];
-  const deAntes = (cambios: Partial<VentaDeMostrador> = {}) =>
-    venta({ id: ID, numero: "V-000007", registradaEn: "2026-12-03T15:30:00Z", ...cambios });
-
-  /** `respuestas`: lo que contesta GET /ventas/{id}, en orden (la última se repite). `enLista`: también es de hoy. */
-  function preparar({
-    respuestas = [() => json(deAntes())],
-    permisos = PERMISOS,
-    enLista = false,
-    ruta = `/mostrador?venta=${ID}`,
-  }: { respuestas?: (() => Response | Promise<Response>)[]; permisos?: string[]; enLista?: boolean; ruta?: string } = {}) {
-    mocks.getIdToken.mockResolvedValue("t");
-    let anulada = false;
-    const pendientes = [...respuestas];
-    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
-      const datos = deAntes(anulada ? { estado: "anulada", motivoAnulacion: "Error de carga" } : {});
-      if (url.includes("/api/v1/me")) return Promise.resolve(json(me(permisos)));
-      if (url.endsWith(`/ventas/${ID}/anular`)) {
-        anulada = true;
-        return Promise.resolve(json({ ...datos, estado: "anulada" }));
-      }
-      if (url.includes("/mostrador/productos")) return Promise.resolve(json([funda]));
-      if (url.includes("/mostrador/ventas?")) return Promise.resolve(json(listado(enLista ? [datos] : [venta()])));
-      if (url.endsWith("/mostrador/ventas") && init?.method === "POST") return Promise.resolve(json(venta(), 201));
-      if (url.includes("/mostrador/ventas/")) {
-        return Promise.resolve((pendientes.length > 1 ? pendientes.shift()! : pendientes[0])());
-      }
-      return Promise.resolve(json({}, 404));
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    vi.spyOn(window.history, "replaceState").mockImplementation((_datos, _titulo, url) => irA(String(url)));
-    replaceState(null, "", ruta);
-    render(<MostradorPage />);
-    return fetchMock;
-  }
-
-  const pedidosDeLaVenta = (fetchMock: ReturnType<typeof preparar>) =>
-    fetchMock.mock.calls.filter(([u, i]) => /\/mostrador\/ventas\/[^/]*$/.test(u) && i?.method === "GET");
-
-  afterEach(() => {
-    cleanup();
-    vi.restoreAllMocks();
-    replaceState(null, "", "/");
-    document.documentElement.removeAttribute("data-animaciones");
-    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
-  });
-
-  it("muestra la venta arriba de todo aunque no sea de hoy, sin tocar el formulario", async () => {
-    const fetchMock = preparar();
-
-    const vista = await screen.findByRole("region", { name: "Comprobante" });
-    expect(vista).toHaveTextContent("Comprobante V-000007");
-    expect(vista).toHaveTextContent("3/12/26");
-    expect(vista).toHaveTextContent("2 × Funda MagSafe (Negra)");
-    expect(vista).toHaveTextContent(`Total ${pesos(20000)}`);
-    expect(vista).toHaveTextContent("Pago: Efectivo");
-    const formulario = screen.getByRole("region", { name: "Nueva venta" });
-    expect(vista.compareDocumentPosition(formulario) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // El foco en el buscador correría la pantalla (y abriría el teclado) tapando la venta que se vino a ver.
-    expect(screen.getByLabelText("Buscar producto")).not.toHaveFocus();
-    expect(pedidosDeLaVenta(fetchMock).map(([u]) => u)).toEqual([expect.stringContaining(`/ventas/${ID}`)]);
-    expect(await screen.findByRole("list", { name: "Ventas del día" })).toHaveTextContent("V-000045");
-  });
-
-  it("anula desde ahí: la vista y la lista quedan anuladas", async () => {
-    const fetchMock = preparar({ enLista: true });
-    const vista = await screen.findByRole("region", { name: "Comprobante" });
-
-    fireEvent.click(await within(vista).findByRole("button", { name: "Anular V-000007" }));
-    expect(screen.getAllByLabelText("Motivo de la anulación de V-000007")).toHaveLength(1);
-    fireEvent.click(within(vista).getByRole("button", { name: "Anular y devolver stock" }));
-    expect(within(vista).getByRole("alert")).toHaveTextContent("Escribí el motivo");
-    fireEvent.change(within(vista).getByLabelText("Motivo de la anulación de V-000007"), {
-      target: { value: "Error de carga" },
-    });
-    fireEvent.click(within(vista).getByRole("button", { name: "Anular y devolver stock" }));
-
-    await waitFor(() => expect(vista).toHaveTextContent("Comprobante V-000007 · Anulada"));
-    expect(cuerpoDe(fetchMock, `/ventas/${ID}/anular`)).toEqual({ motivo: "Error de carga" });
-    await waitFor(() => expect(screen.getByRole("list", { name: "Ventas del día" })).toHaveTextContent("Anulada"));
-    expect(screen.queryByRole("button", { name: "Anular V-000007" })).not.toBeInTheDocument();
-  });
-
-  it("si se anula desde la lista, la vista también queda anulada", async () => {
-    preparar({ enLista: true });
-    const vista = await screen.findByRole("region", { name: "Comprobante" });
-    const lista = await screen.findByRole("list", { name: "Ventas del día" });
-
-    fireEvent.click(await within(lista).findByRole("button", { name: "Anular V-000007" }));
-    fireEvent.change(within(lista).getByLabelText("Motivo de la anulación de V-000007"), { target: { value: "Error" } });
-    fireEvent.click(within(lista).getByRole("button", { name: "Anular y devolver stock" }));
-
-    await waitFor(() => expect(vista).toHaveTextContent("Comprobante V-000007 · Anulada"));
-  });
-
-  /** jsdom no tiene scrollIntoView: se anota qué se acercó y cómo. */
-  function espiarDesplazamiento() {
-    const acercar = vi.fn(function (this: Element, opciones: ScrollIntoViewOptions) {
-      return { elemento: this, opciones };
-    });
-    Element.prototype.scrollIntoView = acercar as unknown as Element["scrollIntoView"];
-    return acercar;
-  }
-
-  async function anularEn(donde: HTMLElement) {
-    fireEvent.click(await within(donde).findByRole("button", { name: "Anular V-000007" }));
-    fireEvent.change(within(donde).getByLabelText("Motivo de la anulación de V-000007"), { target: { value: "Error" } });
-    fireEvent.click(within(donde).getByRole("button", { name: "Anular y devolver stock" }));
-    await waitFor(() => expect(within(donde).queryByLabelText(/^Motivo de la anulación/)).not.toBeInTheDocument());
-  }
-
-  it.each([
-    ["on", "smooth"],
-    ["off", "auto"],
-  ])("al anular desde ahí se ve el resultado: título a la vista y con el foco (animaciones %s)", async (animaciones, behavior) => {
-    document.documentElement.setAttribute("data-animaciones", animaciones);
-    const acercar = espiarDesplazamiento();
-    preparar({ enLista: true });
-    const vista = await screen.findByRole("region", { name: "Comprobante" });
-    // Solo abrir la venta no mueve nada.
-    expect(acercar).not.toHaveBeenCalled();
-
-    await anularEn(vista);
-
-    const titulo = within(vista).getByRole("heading");
-    await waitFor(() => expect(titulo).toHaveFocus());
-    expect(acercar.mock.results.map((r) => r.value)).toEqual([
-      { elemento: titulo, opciones: { block: "nearest", behavior } },
-    ]);
-    expect(titulo).toHaveAccessibleName("Comprobante V-000007 · Anulada");
-    // El número no se parte en "V-" y "000007" al cambiar de renglón.
-    expect(within(titulo).getByText("V-000007")).toHaveClass("fin-nowrap");
-  });
-
-  it("al anular desde la lista la pantalla no se mueve", async () => {
-    const acercar = espiarDesplazamiento();
-    preparar({ enLista: true });
-    const vista = await screen.findByRole("region", { name: "Comprobante" });
-
-    await anularEn(await screen.findByRole("list", { name: "Ventas del día" }));
-
-    await waitFor(() => expect(vista).toHaveTextContent("Comprobante V-000007 · Anulada"));
-    expect(acercar).not.toHaveBeenCalled();
-    expect(within(vista).getByRole("heading")).not.toHaveFocus();
-  });
-
-  it("sin permiso de anular, o si ya está anulada, no ofrece anular", async () => {
-    preparar({ permisos: ["ventas_mostrador.registrar"] });
-    const vista = await screen.findByRole("region", { name: "Comprobante" });
-    await screen.findByRole("list", { name: "Ventas del día" });
-    expect(within(vista).queryByRole("button", { name: /^Anular/ })).not.toBeInTheDocument();
-    cleanup();
-
-    preparar({ respuestas: [() => json(deAntes({ estado: "anulada" }))] });
-    const anulada = await screen.findByRole("region", { name: "Comprobante" });
-    // La otra venta de la lista ya ofrece anular: los permisos llegaron.
-    await screen.findByRole("button", { name: "Anular V-000045" });
-    expect(within(anulada).queryByRole("button", { name: /^Anular/ })).not.toBeInTheDocument();
-  });
-
-  it("lo que ya se cargó en la venta nueva no se pierde al llegar, anular ni cerrar la otra", async () => {
-    let responder!: (r: Response) => void;
-    preparar({ respuestas: [() => new Promise<Response>((r) => (responder = r))] });
-    expect(await screen.findByText("Cargando la venta…")).toBeInTheDocument();
-
-    await buscar("acc-000001");
-    await screen.findByRole("listitem", { name: "Funda MagSafe · Negra" });
-    fireEvent.change(screen.getByLabelText("Nota (opcional)"), { target: { value: "Para regalo" } });
-    await act(async () => responder(json(deAntes())));
-    const vista = await screen.findByRole("region", { name: "Comprobante" });
-    expect(screen.queryByText("Cargando la venta…")).not.toBeInTheDocument();
-    fireEvent.click(within(vista).getByRole("button", { name: "Nueva venta" }));
-
-    expect(screen.queryByRole("region", { name: "Comprobante" })).not.toBeInTheDocument();
-    expect(window.location.search).toBe("");
-    expect(screen.getByLabelText("Buscar producto")).toHaveFocus();
-    expect(screen.getByRole("listitem", { name: "Funda MagSafe · Negra" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Nota (opcional)")).toHaveValue("Para regalo");
-  });
-
-  it("al cobrar otra venta, el comprobante nuevo ocupa su lugar", async () => {
-    preparar();
-    await screen.findByRole("region", { name: "Comprobante" });
-    await buscar("acc-000001");
-    await screen.findByRole("listitem", { name: "Funda MagSafe · Negra" });
-    // Agregar productos no cierra la venta que se está mirando.
-    expect(screen.getByRole("region", { name: "Comprobante" })).toHaveTextContent("V-000007");
-    fireEvent.click(screen.getByRole("button", { name: "Efectivo" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Cobrar/ }));
-
-    await waitFor(() => expect(screen.getByRole("region", { name: "Comprobante" })).toHaveTextContent("V-000045"));
-    expect(window.location.search).toBe("");
-  });
-
-  it("si no existe lo dice y la pantalla sigue usable", async () => {
-    preparar({ respuestas: [() => json({ title: "No existe." }, 404)] });
-
-    expect(await screen.findByText("No encontramos esa venta.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Reintentar" })).not.toBeInTheDocument();
-    await buscar("acc-000001");
-    expect(await screen.findByRole("listitem", { name: "Funda MagSafe · Negra" })).toBeInTheDocument();
-  });
-
-  it.each(["no-es-un-id", ".", "..%2Fproductos", ""])("con un id mal escrito (%j) no pide nada y dice que no la encontró", async (id) => {
-    const fetchMock = preparar({ ruta: `/mostrador?venta=${id}` });
-
-    expect(await screen.findByText("No encontramos esa venta.")).toBeInTheDocument();
-    await screen.findByRole("list", { name: "Ventas del día" });
-    expect(pedidosDeLaVenta(fetchMock)).toHaveLength(0);
-  });
-
-  it("si falla la conexión ofrece reintentar", async () => {
-    preparar({ respuestas: [() => Promise.reject(new TypeError("Failed to fetch")), () => json(deAntes())] });
-
-    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo cargar la venta.");
-    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
-    expect(await screen.findByRole("region", { name: "Comprobante" })).toHaveTextContent("V-000007");
+    fireEvent.click(quitar);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(botonCobrar(10000));
+    await comprobante();
+    expect(cobros()[1]).toEqual({ items: [{ varianteId: "v1", cantidad: 1 }], metodoPago: "efectivo" });
   });
 
-  it("sin el parámetro no pide ninguna venta y el buscador arranca con el foco", async () => {
-    const fetchMock = preparar({ ruta: "/mostrador" });
-
-    await screen.findByRole("list", { name: "Ventas del día" });
-    expect(screen.getByLabelText("Buscar producto")).toHaveFocus();
-    expect(screen.queryByRole("region", { name: "Comprobante" })).not.toBeInTheDocument();
-    expect(pedidosDeLaVenta(fetchMock)).toHaveLength(0);
-    // "Ver" desde la lista sigue igual que siempre: sin anular en el comprobante.
-    await screen.findByRole("button", { name: "Anular V-000045" });
-    fireEvent.click(screen.getByRole("button", { name: "Ver" }));
-    const vista = screen.getByRole("region", { name: "Comprobante" });
-    expect(within(vista).queryByRole("button", { name: /^Anular/ })).not.toBeInTheDocument();
+  it("si no alcanza el stock dice cuánto queda en el renglón", async () => {
+    montar({
+      cobrar: () =>
+        json(
+          { title: "x", codigo: "sin_stock_suficiente", items: [{ varianteId: "v1", productoNombre: "Funda MagSafe", varianteNombre: "Negra", cantidad: 2, disponible: 1 }] },
+          409,
+        ),
+    });
+    await agregar(FUNDA);
+    tocar(`+1 ${FUNDA}`);
+    tocar("Efectivo");
+    tocar(/^Cobrar/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(`Queda 1 de ${FUNDA}. Bajá la cantidad para seguir.`);
+    expect(renglon(FUNDA)).toHaveTextContent("Queda 1.");
+    tocar(`Una menos de ${FUNDA}`);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(renglon(FUNDA)).not.toHaveTextContent("Queda 1.");
   });
-});
 
-describe("textoDelComprobante", () => {
-  it("arma el texto con ítems, total y pago, y el enlace de WhatsApp lo codifica", () => {
-    const texto = textoDelComprobante(venta(), (m) => `$${m}`);
-    expect(texto).toContain("Comprobante V-000045");
-    expect(texto).toContain("2 × Funda MagSafe (Negra) — $20000");
-    expect(texto).toContain("Total: $20000");
-    expect(texto).toContain("Pago: Efectivo");
-    expect(enlaceWhatsApp("a b")).toBe("https://wa.me/?text=a%20b");
+  it("dice el motivo que da el servidor", async () => {
+    montar({ cobrar: () => json({ title: "No tenés permiso para vender celulares.", codigo: "sin_permiso_celulares" }, 403) });
+    await agregar(FUNDA);
+    tocar("Efectivo");
+    tocar(/^Cobrar/);
+    expect(await screen.findByRole("alert")).toHaveTextContent("No tenés permiso para vender celulares.");
+    expect(renglon(FUNDA)).toBeInTheDocument();
   });
-});
 
-describe("MostradorPage sin conexión (F12)", () => {
-  it("Cobrar queda desactivado con el motivo y vuelve solo al volver la conexión", async () => {
-    mocks.getIdToken.mockResolvedValue("t");
-    const fetchMock = stubApi();
-    const { rerender } = render(
-      <ConexionContext.Provider value="sin-internet">
-        <MostradorPage />
-      </ConexionContext.Provider>,
-    );
+  it("si se corta la conexión al cobrar no se pierde nada y manda a mirar las ventas de hoy", async () => {
+    montar({ cobrar: () => Promise.reject(new TypeError("Failed to fetch")) });
+    await agregar(FUNDA);
+    tocar("Efectivo");
+    tocar(/^Cobrar/);
+    const aviso = await screen.findByRole("alert");
+    expect(aviso).toHaveTextContent("no sabemos si la venta quedó registrada");
+    expect(within(aviso).getByRole("link", { name: "Ver las ventas de hoy" })).toHaveAttribute("href", "/mostrador/ventas");
+    expect(renglon(FUNDA)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Cobrar/ })).toBeEnabled();
+  });
 
-    await buscar("funda");
-    const resultados = await screen.findByRole("list", { name: "Resultados de la búsqueda" });
-    fireEvent.click(within(resultados).getByRole("button", { name: "Agregar Funda MagSafe · Negra" }));
-
+  it.each(["sin-internet", "sin-servidor"] as const)("%s: Cobrar queda desactivado con el motivo y vuelve solo", async (conexion) => {
+    const { conConexion } = montar({ conexion });
+    await agregar(FUNDA);
+    tocar("Efectivo");
     const cobrar = screen.getByRole("button", { name: /^Cobrar/ });
     expect(cobrar).toBeDisabled();
     expect(cobrar).toHaveAttribute("title", MOTIVO_SIN_CONEXION);
     fireEvent.click(cobrar);
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+    expect(cobros()).toHaveLength(0);
+    conConexion("en-linea");
+    expect(cobrar).toBeEnabled();
+    expect(cobrar).not.toHaveAttribute("title");
+  });
+});
 
-    rerender(
-      <ConexionContext.Provider value="en-linea">
-        <MostradorPage />
-      </ConexionContext.Provider>,
-    );
-    expect(screen.getByRole("button", { name: /^Cobrar/ })).toBeEnabled();
-    expect(screen.getByRole("button", { name: /^Cobrar/ })).not.toHaveAttribute("title");
+describe("la venta en curso no se pierde", () => {
+  it("salir y volver la conserva aunque Next haya descartado la pantalla; otra cuenta no la ve", async () => {
+    const { unmount } = montar();
+    await agregar(`${IPHONE} · Azul`);
+    fireEvent.change(screen.getByLabelText("Garantía del celular"), { target: { value: "30_dias" } });
+    tocar("Agregar nota");
+    fireEvent.change(screen.getByLabelText("Nota (opcional)"), { target: { value: "Para regalo" } });
+    tocar("Efectivo");
+    unmount();
+
+    const segunda = montar();
+    expect(renglon(IPHONE)).toBeInTheDocument();
+    expect(screen.getByLabelText("Garantía del celular")).toHaveValue("30_dias");
+    expect(screen.getByLabelText("Nota (opcional)")).toHaveValue("Para regalo");
+    expect(screen.getByRole("button", { name: "Efectivo" })).toHaveAttribute("aria-pressed", "true");
+    segunda.unmount();
+
+    act(() => conservarVentaDe("u2"));
+    montar();
+    expect(estaVenta()).toHaveTextContent("Tocá Agregar");
   });
 
-  it("sin servidor también desactiva Cobrar", async () => {
-    mocks.getIdToken.mockResolvedValue("t");
-    stubApi();
-    render(
-      <ConexionContext.Provider value="sin-servidor">
-        <MostradorPage />
-      </ConexionContext.Provider>,
-    );
+  it("si se cierra la sesión con el cobro en camino, el comprobante no le queda a nadie", async () => {
+    let responder!: (r: Response) => void;
+    montar({ cobrar: () => new Promise<Response>((r) => (responder = r)) });
+    await agregar(FUNDA);
+    tocar("Efectivo");
+    tocar(/^Cobrar/);
+    await waitFor(() => expect(cobros()).toHaveLength(1));
+    act(() => conservarVentaDe(null));
+    await act(async () => responder(json(venta(), 201)));
+    expect(leerVenta("u1").comprobante).toBeNull();
+  });
+});
 
-    await buscar("funda");
-    const resultados = await screen.findByRole("list", { name: "Resultados de la búsqueda" });
-    fireEvent.click(within(resultados).getByRole("button", { name: "Agregar Funda MagSafe · Negra" }));
-    expect(screen.getByRole("button", { name: /^Cobrar/ })).toBeDisabled();
+describe("la barra del teléfono", () => {
+  let avisar!: (aLaVista: boolean) => void;
+  beforeEach(() => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(alCambiar: (entradas: { isIntersecting: boolean }[]) => void) {
+          avisar = (isIntersecting) => act(() => alCambiar([{ isIntersecting }]));
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+  const barra = () => screen.queryByRole("button", { name: /Ver venta$/ });
+
+  it("aparece con algo en la venta y fuera de la vista, dice cómo va y lleva hasta ella", async () => {
+    const acercar = vi.fn();
+    Element.prototype.scrollIntoView = acercar;
+    document.documentElement.setAttribute("data-animaciones", "off");
+    montar();
+    await lista("Accesorios");
+    avisar(false);
+    expect(barra()).not.toBeInTheDocument();
+    await agregar(FUNDA);
+    tocar(`+1 ${FUNDA}`);
+    await agregar(`${IPHONE} · Azul`);
+    expect(barra()).toHaveTextContent(`3 productos · ${pesos(920000)} · Ver venta`);
+
+    fireEvent.click(barra()!);
+    expect(within(estaVenta()).getByRole("heading")).toHaveFocus();
+    expect(acercar).toHaveBeenCalledWith({ block: "start", behavior: "auto" });
+    avisar(true);
+    expect(barra()).not.toBeInTheDocument();
+  });
+});
+
+describe("+ Nuevo", () => {
+  const CARGA = [...VENDEDOR, "celulares.gestionar", "accesorios.gestionar"];
+
+  it("pregunta qué cargar, abre el formulario de siempre y al guardar va a la ficha", async () => {
+    montar({ permisos: CARGA, crear: () => json({ id: "nuevo1" }, 201) });
+    const nuevo = screen.getByRole("button", { name: "+ Nuevo" });
+    expect(nuevo).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(nuevo);
+    expect(nuevo).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Celular" }), { key: "Escape" });
+    expect(nuevo).toHaveAttribute("aria-expanded", "false");
+    expect(nuevo).toHaveFocus();
+
+    fireEvent.click(nuevo);
+    tocar("Accesorio");
+    const formulario = screen.getByRole("form", { name: "Nuevo accesorio" });
+    fireEvent.change(within(formulario).getByLabelText("Tipo"), { target: { value: "funda" } });
+    fireEvent.change(within(formulario).getByLabelText("Nombre"), { target: { value: "Funda nueva" } });
+    fireEvent.submit(formulario);
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/accesorios/nuevo1"));
+    // Al volver de la ficha está la lista, no el formulario ya guardado.
+    expect(screen.queryByRole("form", { name: "Nuevo accesorio" })).not.toBeInTheDocument();
+    expect(campo()).toBeInTheDocument();
+  });
+
+  it("con un solo permiso abre ese formulario directamente, y sin ninguno no aparece", async () => {
+    montar({ permisos: [...VENDEDOR, "accesorios.gestionar"] });
+    tocar("Nuevo accesorio");
+    expect(screen.getByRole("form", { name: "Nuevo accesorio" })).toBeInTheDocument();
+    tocar("Cancelar");
+    expect(campo()).toBeInTheDocument();
+    cleanup();
+    montar();
+    expect(screen.queryByRole("button", { name: /Nuevo/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("ver también", () => {
+  const enlaces = () =>
+    within(screen.getByRole("navigation", { name: "Ver también" }))
+      .getAllByRole("link")
+      .map((a) => a.getAttribute("href"));
+
+  it("lleva a los listados que el rol puede ver, ya filtrados", () => {
+    montar();
+    expect(enlaces()).toEqual([
+      "/celulares?estado=reservado",
+      "/celulares?estado=vendido",
+      "/celulares?estado=oculto",
+      "/celulares?pendiente=publicar",
+      "/celulares?ver=todos",
+      "/accesorios?ver=todos",
+    ]);
+    cleanup();
+    montar({ permisos: SOLO_ACCESORIOS });
+    expect(enlaces()).toEqual(["/accesorios?ver=todos"]);
+    cleanup();
+    montar({ permisos: ["ventas_mostrador.registrar"] });
+    expect(screen.queryByRole("navigation", { name: "Ver también" })).not.toBeInTheDocument();
+  });
+});
+
+describe("llegar desde la ficha de un celular", () => {
+  const ruta = `/mostrador?celular=${iphone.celularId}`;
+
+  it("llega agregado, lo dice y limpia la dirección para no repetirlo", async () => {
+    montar({ ruta });
+    expect(await screen.findByText(`Agregamos el ${IPHONE} a esta venta.`)).toBeInTheDocument();
+    expect(renglon(IPHONE)).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+    expect(pedidosA("/mostrador/celulares").filter((p) => p.url.searchParams.has("id"))).toHaveLength(1);
+  });
+
+  it("con otra venta a medio cargar se suma, y si ya estaba no se repite", async () => {
+    montar();
+    await agregar(FUNDA);
+    act(() => abrir(ruta));
+    await screen.findByText(`Agregamos el ${IPHONE} a esta venta.`);
+    expect(renglon(FUNDA)).toBeInTheDocument();
+    act(() => abrir(ruta));
+    expect(await screen.findByText(`El ${IPHONE} ya está en esta venta.`)).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem", { name: IPHONE })).toHaveLength(1);
+  });
+
+  it("si ya no está disponible lo dice y no agrega nada", async () => {
+    montar({ ruta, celulares: () => json(pagina([])) });
+    expect(await screen.findByText("Ese celular ya no está disponible para vender.")).toBeInTheDocument();
+    expect(estaVenta()).toHaveTextContent("Tocá Agregar");
+    expect(window.location.search).toBe("");
+  });
+
+  it("un id mal escrito no se pide", async () => {
+    montar({ ruta: "/mostrador?celular=../productos" });
+    expect(await screen.findByText("Ese celular ya no está disponible para vender.")).toBeInTheDocument();
+    expect(pedidosA("/mostrador/celulares").filter((p) => p.url.searchParams.has("id"))).toHaveLength(0);
+  });
+
+  it("si se corta la conexión se puede reintentar", async () => {
+    let falla = true;
+    montar({
+      ruta,
+      celulares: (url) => (url.searchParams.has("id") && falla ? Promise.reject(new TypeError("x")) : json(pagina([iphone]))),
+    });
+    const aviso = (await screen.findByText(/No se pudo agregar el celular/)).closest("p")!;
+    falla = false;
+    fireEvent.click(within(aviso).getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText(`Agregamos el ${IPHONE} a esta venta.`)).toBeInTheDocument();
+  });
+});
+
+describe("con un servidor anterior", () => {
+  const repuesto = { ...funda, varianteId: "r1", productoNombre: "Pantalla 13", tipoProducto: "repuesto" };
+  const anterior: Servidor = {
+    celulares: () => new Response(null, { status: 404 }),
+    accesorios: (url) =>
+      url.searchParams.get("q") ? json([funda, repuesto]) : json({ title: "Escribí entre 1 y 60", codigo: "texto_invalido" }, 400),
+    // La venta tampoco trae `celulares`.
+    cobrar: () => json(venta(), 201),
+  };
+
+  it("vende accesorios buscando, sin filtros, celulares, repuestos ni errores", async () => {
+    montar(anterior);
+    expect(await screen.findByText("Escribí el nombre, el modelo o el SKU de lo que se lleva el cliente.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+
+    fireEvent.change(campo(), { target: { value: "13" } });
+    expect(await lista("Accesorios")).toHaveTextContent("Funda MagSafe");
+    expect(screen.queryByText("Pantalla 13")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Ver más/ })).not.toBeInTheDocument();
+    await agregar(FUNDA);
+    tocar("Efectivo");
+    tocar(/^Cobrar/);
+    expect(await comprobante()).toHaveTextContent("V-000045");
+  });
+
+  it("al llegar desde una ficha manda a venderlo ahí, como antes", async () => {
+    montar({ ...anterior, ruta: `/mostrador?celular=${iphone.celularId}` });
+    expect(await screen.findByText(/Todavía no se pueden vender celulares desde acá/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Venderlo desde su ficha" })).toHaveAttribute("href", `/celulares/${iphone.celularId}?vender=1`);
+  });
+});
+
+describe("con una venta en la dirección", () => {
+  const ID = "0b6f6a52-6f0e-4c57-9d6c-2f1a3f0b7c11";
+  const PERMISOS = [...VENDEDOR, "ventas_mostrador.anular"];
+  const deAntes = (cambios: Partial<VentaDeMostrador> = {}) =>
+    venta({ id: ID, numero: "V-000007", registradaEn: "2026-12-03T15:30:00Z", ...cambios });
+  const montarVenta = (api: Servidor & { permisos?: string[] } = {}) =>
+    montar({
+      permisos: PERMISOS,
+      ruta: `/mostrador?venta=${ID}`,
+      leerVenta: () => json(deAntes()),
+      anular: () => json(deAntes({ estado: "anulada" })),
+      ...api,
+    });
+  const leidas = () => pedidos.filter((p) => p.metodo === "GET" && /\/mostrador\/ventas\/[^/]+$/.test(p.url.pathname));
+
+  async function anularEn(vista: HTMLElement) {
+    fireEvent.click(within(vista).getByRole("button", { name: "Anular V-000007" }));
+    fireEvent.change(within(vista).getByLabelText("Motivo de la anulación de V-000007"), { target: { value: "Error de carga" } });
+    fireEvent.click(within(vista).getByRole("button", { name: "Anular y devolver stock" }));
+    await waitFor(() => expect(within(vista).queryByLabelText(/^Motivo de la anulación/)).not.toBeInTheDocument());
+  }
+
+  it("la muestra arriba de todo aunque no sea de hoy, sin quitarle el foco", async () => {
+    montarVenta();
+    const vista = await comprobante();
+    expect(vista).toHaveTextContent("Comprobante V-000007");
+    expect(vista).toHaveTextContent("3/12/26");
+    expect(vista).toHaveTextContent("2 × Funda MagSafe (Negra)");
+    expect(vista).toHaveTextContent("Pago: Efectivo");
+    expect(vista.compareDocumentPosition(estaVenta()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(campo()).not.toHaveFocus();
+    expect(leidas()).toHaveLength(1);
+  });
+
+  it.each([
+    ["on", "smooth"],
+    ["off", "auto"],
+  ])("al anular pide el motivo y el título queda a la vista y con el foco (animaciones %s)", async (animaciones, behavior) => {
+    document.documentElement.setAttribute("data-animaciones", animaciones);
+    const acercados: [Element, unknown][] = [];
+    Element.prototype.scrollIntoView = function (this: Element, opciones?: boolean | ScrollIntoViewOptions) {
+      acercados.push([this, opciones]);
+    };
+    montarVenta();
+    const vista = await comprobante();
+    expect(acercados).toEqual([]);
+
+    fireEvent.click(within(vista).getByRole("button", { name: "Anular V-000007" }));
+    fireEvent.click(within(vista).getByRole("button", { name: "Anular y devolver stock" }));
+    expect(within(vista).getByRole("alert")).toHaveTextContent("Escribí el motivo");
+    fireEvent.click(within(vista).getByRole("button", { name: "No anular" }));
+    await anularEn(vista);
+
+    expect(pedidosA(`/mostrador/ventas/${ID}/anular`, "POST").map((p) => p.cuerpo)).toEqual([{ motivo: "Error de carga" }]);
+    const titulo = within(vista).getByRole("heading");
+    await waitFor(() => expect(titulo).toHaveFocus());
+    expect(titulo).toHaveAccessibleName("Comprobante V-000007 · Anulada");
+    expect(within(titulo).getByText("V-000007")).toHaveClass("fin-nowrap");
+    expect(acercados).toEqual([[titulo, { block: "nearest", behavior }]]);
+    expect(within(vista).queryByRole("button", { name: /^Anular/ })).not.toBeInTheDocument();
+  });
+
+  it("con un celular avisa antes a dónde va a quedar", async () => {
+    montarVenta({ leerVenta: () => json(deAntes({ celulares: [celularDeVenta], items: [] })) });
+    const vista = await comprobante();
+    fireEvent.click(within(vista).getByRole("button", { name: "Anular V-000007" }));
+    expect(vista).toHaveTextContent("El iPhone 13 128 GB va a quedar en “Volver a publicar”.");
+    expect(within(vista).getByRole("button", { name: "Anular la venta" })).toBeInTheDocument();
+  });
+
+  it("sin permiso de anular, o si ya está anulada, no lo ofrece", async () => {
+    montarVenta({ permisos: VENDEDOR });
+    expect(within(await comprobante()).queryByRole("button", { name: /^Anular/ })).not.toBeInTheDocument();
+    cleanup();
+    montarVenta({ leerVenta: () => json(deAntes({ estado: "anulada" })) });
+    expect(within(await comprobante()).queryByRole("button", { name: /^Anular/ })).not.toBeInTheDocument();
+  });
+
+  it("lo que ya se cargó no se pierde al llegar ni al cerrarla", async () => {
+    montarVenta();
+    const vista = await comprobante();
+    await agregar(FUNDA);
+    // Agregar productos no cierra la venta que se está mirando.
+    expect(vista).toBeInTheDocument();
+    fireEvent.click(within(vista).getByRole("button", { name: "Nueva venta" }));
+    expect(screen.queryByRole("region", { name: "Comprobante" })).not.toBeInTheDocument();
+    expect(window.location.search).toBe("");
+    expect(campo()).toHaveFocus();
+    expect(renglon(FUNDA)).toBeInTheDocument();
+  });
+
+  it("al cobrar otra venta, el comprobante nuevo ocupa su lugar", async () => {
+    montarVenta();
+    await comprobante();
+    await agregar(FUNDA);
+    tocar("Efectivo");
+    tocar(/^Cobrar/);
+    await waitFor(async () => expect(await comprobante()).toHaveTextContent("V-000045"));
+    expect(window.location.search).toBe("");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Comprobante V-000045" })).toHaveFocus());
+  });
+
+  it("si no existe lo dice y la pantalla sigue usable", async () => {
+    montarVenta({ leerVenta: () => json({ title: "No existe." }, 404) });
+    expect(await screen.findByText("No encontramos esa venta.")).toBeInTheDocument();
+    await agregar(FUNDA);
+    expect(renglon(FUNDA)).toBeInTheDocument();
+  });
+
+  it.each(["no-es-un-id", ".", "..%2Fproductos", ""])("con un id mal escrito (%j) no pide nada", async (id) => {
+    montar({ permisos: PERMISOS, ruta: `/mostrador?venta=${id}` });
+    expect(await screen.findByText("No encontramos esa venta.")).toBeInTheDocument();
+    await lista("Accesorios");
+    expect(leidas()).toHaveLength(0);
+  });
+
+  it("si falla la conexión ofrece reintentar", async () => {
+    let falla = true;
+    montarVenta({ leerVenta: () => (falla ? Promise.reject(new TypeError("Failed to fetch")) : json(deAntes())) });
+    expect(await screen.findByText("No se pudo cargar la venta.", { exact: false })).toBeInTheDocument();
+    falla = false;
+    tocar("Reintentar");
+    expect(await comprobante()).toHaveTextContent("V-000007");
+  });
+
+  it("sin el parámetro no pide ninguna y el buscador arranca con el foco", async () => {
+    montar();
+    await lista("Accesorios");
+    expect(campo()).toHaveFocus();
+    expect(leidas()).toHaveLength(0);
+  });
+
+  it("en el teléfono el foco no va al buscador: el teclado taparía la lista", async () => {
+    vi.stubGlobal("matchMedia", (consulta: string) => ({ matches: consulta === "(pointer: coarse)" }));
+    montar();
+    await lista("Accesorios");
+    expect(campo()).not.toHaveFocus();
+  });
+
+  it("la dirección de otra pantalla no la toca", async () => {
+    montar();
+    await lista("Accesorios");
+    act(() => abrir(`/ventas?venta=${ID}`));
+    expect(screen.queryByText("Cargando la venta…")).not.toBeInTheDocument();
+    expect(leidas()).toHaveLength(0);
   });
 });

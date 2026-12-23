@@ -13,6 +13,7 @@ import { AccesoriosPage } from "@/features/accesorios/accesorios-page";
 import { SECCION_REPUESTOS } from "@/features/accesorios/seccion";
 import { CanjesPage } from "@/features/canjes/panel/canjes-page";
 import { CelularesPage } from "@/features/celulares/celulares-page";
+import { VER_TAMBIEN } from "@/features/mostrador/ver-tambien";
 import { PedidosPage } from "@/features/pedidos/pedidos-page";
 import { ReparacionesPage } from "@/features/reparaciones/reparaciones-page";
 import { abrir, visitaActual, volverA } from "./navegacion.test-utils";
@@ -96,6 +97,15 @@ const CASOS: Caso[] = [
     verTodo: "Ver todos los celulares",
     sinPedir: ["pendiente", "estado"],
   },
+  ...(["reservado", "vendido", "oculto"] as const).map((estado) => ({
+    href: `/celulares?estado=${estado}`,
+    pantalla: <CelularesPage />,
+    pide: { estado },
+    aviso: `Estás viendo solo los celulares ${estado}s.`,
+    vacio: `No hay celulares ${estado}s.`,
+    verTodo: "Ver todos los celulares",
+    sinPedir: ["pendiente", "estado"],
+  })),
   {
     href: "/repuestos?stockBajo=true",
     pantalla: REPUESTOS,
@@ -145,8 +155,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it("hay un caso para cada dirección de 'Para hacer hoy' (la caja no lleva filtro)", () => {
-  expect(CASOS.map((c) => c.href).sort()).toEqual(HREFS_DE_PENDIENTES.filter((href) => href !== "/caja").sort());
+it("hay un caso para cada dirección de 'Para hacer hoy' (la caja no lleva filtro) y de 'Ver también' de Vender", () => {
+  const verTambien = Object.values(VER_TAMBIEN).flatMap((enlaces) => enlaces.map((e) => e.href));
+  const filtradas = [...HREFS_DE_PENDIENTES, ...verTambien].filter((href) => href !== "/caja" && !href.endsWith("?ver=todos"));
+  expect(CASOS.map((c) => c.href).sort()).toEqual([...new Set(filtradas)].sort());
 });
 
 describe.each(CASOS)("$href", ({ href, pantalla, pide, aviso, vacio, verTodo, sinPedir }) => {
@@ -221,6 +233,20 @@ describe("la pantalla conservada por Next", () => {
     act(() => abrir("/pedidos?pago=informado"));
     expect(screen.getByLabelText("Buscar pedidos")).toHaveValue("");
     await waitFor(() => expect(lista("/pedidos").at(-1)).toEqual({ pago: "informado", page: "1" }));
+  });
+
+  it.each([
+    ["/celulares?estado=vendido", "/celulares", <CelularesPage key="c" />, "Todavía no hay celulares cargados."],
+    ["/accesorios?stockBajo=true", "/accesorios", <AccesoriosPage key="a" />, "Todavía no hay accesorios cargados."],
+  ])("'Todos' muestra todo aunque antes se haya abierto %s", async (filtrada, ruta, pantalla, vacio) => {
+    abrir(filtrada);
+    render(pantalla);
+    await screen.findByText(/^No hay (celulares|accesorios)/);
+    act(() => abrir("/mostrador"));
+    act(() => abrir(`${ruta}?ver=todos`));
+    expect(await screen.findByText(vacio)).toBeInTheDocument();
+    expect(screen.queryByText(/^Estás viendo solo/)).not.toBeInTheDocument();
+    expect(lista(ruta).at(-1)).toEqual({ page: "1", pageSize: "20" });
   });
 
   it("el filtro de otra pantalla no la toca", async () => {

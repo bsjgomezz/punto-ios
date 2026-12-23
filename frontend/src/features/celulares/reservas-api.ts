@@ -84,7 +84,11 @@ export type EquipoDeResumen = {
 };
 
 export type ReservaResumen = Reserva & EquipoDeResumen;
-export type VentaResumen = Venta & EquipoDeResumen;
+export type VentaResumen = Venta &
+  EquipoDeResumen & {
+    /** Venta de mostrador en la que se cobró; null si se vendió desde su ficha y ausente en una API anterior. */
+    ventaMostradorId?: string | null;
+  };
 
 export type AjustesReservas = { porcentajeSena: number; horasDeReserva: number };
 
@@ -151,13 +155,14 @@ export function listarReservas(
 /** `desde` y `hasta` son fechas "AAAA-MM-DD" (vacías = sin límite). */
 export function listarVentas(
   token: string,
-  { desde, hasta, page }: { desde: string; hasta: string; page: number },
+  { desde, hasta, page, pageSize }: { desde: string; hasta: string; page: number; pageSize?: number },
   signal?: AbortSignal,
 ): Promise<Pagina<VentaResumen>> {
   const params = new URLSearchParams();
   if (desde) params.set("desde", desde);
   if (hasta) params.set("hasta", hasta);
   params.set("page", String(page));
+  if (pageSize) params.set("pageSize", String(pageSize));
   return apiGet<Pagina<VentaResumen>>(`${BASE}/ventas?${params}`, token, signal);
 }
 

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Mostrador.Puertos;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Mostrador;
 using PuntoIOS.Infrastructure.Persistence.Configurations;
 
@@ -9,9 +10,10 @@ namespace PuntoIOS.Infrastructure.Persistence;
 
 /// <summary>
 /// Ventas de mostrador (S30b). Ventas, variantes y productos pasan por el filtro global por local. Los bloqueos van dentro
-/// de la transacción, con orden fijo: la venta primero (al anular, <c>SELECT … FOR UPDATE</c>), después las variantes
-/// ordenadas por id (el mismo orden que compras y pedidos), <c>FOR NO KEY UPDATE</c>: así no se traban con quien las guarda
-/// en su carrito (ver <see cref="PedidoRepositorio"/>). Alcanza porque una venta no borra variantes ni les cambia la clave.
+/// de la transacción, con orden fijo: la venta primero (al anular, <c>SELECT … FOR UPDATE</c>), después los celulares y
+/// al final las variantes, cada grupo por id (el mismo orden que compras y pedidos) y <c>FOR NO KEY UPDATE</c>: así no se traban
+/// con quien los guarda en su carrito (ver <see cref="PedidoRepositorio"/>). Alcanza porque una venta no los borra ni les cambia
+/// la clave.
 /// </summary>
 internal sealed class VentaDeMostradorRepositorio(PuntoIosDbContext db) : IVentaDeMostradorRepositorio
 {
@@ -58,21 +60,23 @@ internal sealed class VentaDeMostradorRepositorio(PuntoIosDbContext db) : IVenta
         return new TotalesDeVentas(porMetodo, anuladas);
     }
 
-    public async Task<IReadOnlyList<VarianteParaVender>> BuscarParaVenderAsync(string texto, int limite, CancellationToken ct)
+    private sealed class Vendible
     {
-        var vendibles =
-            from v in db.VariantesProducto.AsNoTracking()
-            join p in db.Productos.AsNoTracking() on v.ProductoId equals p.Id
-            where v.Activa && p.Estado != EstadosDeProducto.Archivado
-            select new { Variante = v, Producto = p };
+        public required VarianteDeProducto Variante { get; init; }
 
-        // Un SKU exacto (escáner o tipeado entero) va primero.
-        var sku = VarianteDeProducto.NormalizarSku(texto);
-        var exactas = sku is null
-            ? []
-            : await vendibles.Where(x => x.Variante.Sku == sku).Take(limite).ToListAsync(ct);
+        public required Producto Producto { get; init; }
+    }
 
-        var consulta = vendibles;
+    /// <summary>Lo que se puede vender: variantes activas de accesorios sin archivar. Los repuestos no se venden.</summary>
+    private IQueryable<Vendible> Vendibles() =>
+        from v in db.VariantesProducto.AsNoTracking()
+        join p in db.Productos.AsNoTracking() on v.ProductoId equals p.Id
+        where v.Activa && p.Estado != EstadosDeProducto.Archivado && p.Tipo != TiposDeAccesorio.Repuesto
+        select new Vendible { Variante = v, Producto = p };
+
+    /// <summary>Cada palabra tiene que aparecer en el producto, la variante o el SKU; sin palabras, quedan todas.</summary>
+    private static IQueryable<Vendible> ConElTexto(IQueryable<Vendible> consulta, string texto)
+    {
         foreach (var palabra in texto.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
             var patronTexto = $"%{EscaparLike(Producto.NormalizarParaBusqueda(palabra))}%";
@@ -83,8 +87,36 @@ internal sealed class VentaDeMostradorRepositorio(PuntoIosDbContext db) : IVenta
                 || EF.Functions.ILike(x.Variante.Sku, patronSku));
         }
 
+        return consulta;
+    }
+
+    public async Task<PagedResult<VarianteParaVender>> ListarParaVenderAsync(string texto, PageRequest pagina, CancellationToken ct)
+    {
+        var consulta = ConElTexto(Vendibles(), texto);
+        var total = await consulta.CountAsync(ct);
+        var sku = VarianteDeProducto.NormalizarSku(texto);
+        var items = await consulta
+            .OrderByDescending(x => x.Variante.Sku == sku)
+            .ThenByDescending(x => x.Variante.StockActual > x.Variante.StockReservado)
+            .ThenBy(x => x.Producto.Nombre).ThenBy(x => x.Variante.Nombre).ThenBy(x => x.Variante.Id)
+            .Skip(pagina.Skip).Take(pagina.PageSize)
+            .ToListAsync(ct);
+        return new PagedResult<VarianteParaVender>(
+            items.Select(x => new VarianteParaVender(x.Variante, x.Producto)).ToList(), pagina.Page, pagina.PageSize, total);
+    }
+
+    public async Task<IReadOnlyList<VarianteParaVender>> BuscarParaVenderAsync(string texto, int limite, CancellationToken ct)
+    {
+        var vendibles = Vendibles();
+
+        // Un SKU exacto (escáner o tipeado entero) va primero.
+        var sku = VarianteDeProducto.NormalizarSku(texto);
+        var exactas = sku is null
+            ? []
+            : await vendibles.Where(x => x.Variante.Sku == sku).Take(limite).ToListAsync(ct);
+
         var idsExactas = exactas.Select(x => x.Variante.Id).ToList();
-        var resto = await consulta
+        var resto = await ConElTexto(vendibles, texto)
             .Where(x => !idsExactas.Contains(x.Variante.Id))
             .OrderBy(x => x.Producto.Nombre).ThenBy(x => x.Variante.Nombre).ThenBy(x => x.Variante.Id)
             .Take(limite)
@@ -118,6 +150,21 @@ internal sealed class VentaDeMostradorRepositorio(PuntoIosDbContext db) : IVenta
         return resultado;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, CelularEnVenta>> ObtenerCelularesAsync(
+        IEnumerable<Guid> celularIds, CancellationToken ct)
+    {
+        var ids = celularIds.Distinct().ToList();
+        return ids.Count == 0
+            ? new Dictionary<Guid, CelularEnVenta>()
+            : await db.CelularesEnVenta.Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
+    }
+
+    public async Task<IReadOnlyList<VentaDeCelular>> ListarVentasDeCelularesAsync(
+        IReadOnlyCollection<Guid> ventaMostradorIds, CancellationToken ct) =>
+        await db.VentasCelular
+            .Where(v => v.VentaMostradorId != null && ventaMostradorIds.Contains(v.VentaMostradorId.Value))
+            .ToListAsync(ct);
+
     public Task<T> EjecutarEnTransaccionAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct)
     {
         var estrategia = db.Database.CreateExecutionStrategy();
@@ -133,6 +180,14 @@ internal sealed class VentaDeMostradorRepositorio(PuntoIosDbContext db) : IVenta
 
     public Task BloquearVentaAsync(Guid ventaId, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"SELECT id FROM ventas_mostrador WHERE id = {ventaId} FOR UPDATE", ct);
+
+    public async Task BloquearCelularesAsync(IEnumerable<Guid> celularIds, CancellationToken ct)
+    {
+        foreach (var id in celularIds.Distinct().Order())
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT id FROM celulares_en_venta WHERE id = {id} FOR NO KEY UPDATE", ct);
+        }
+    }
 
     public async Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct)
     {

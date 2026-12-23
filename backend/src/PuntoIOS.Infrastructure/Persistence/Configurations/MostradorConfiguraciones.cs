@@ -8,7 +8,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Configurations;
 
 /// <summary>
 /// Ventas de mostrador (S30b): por local (filtro global), número único por local, ítems como JSON (copia de nombres, SKU,
-/// tipo, cantidad y precios) y montos en pesos con 2 decimales.
+/// tipo, cantidad y precios; cada uno, de un accesorio o de un celular) y montos en pesos con 2 decimales.
 /// </summary>
 internal sealed class VentaDeMostradorConfiguration : IEntityTypeConfiguration<VentaDeMostrador>
 {
@@ -22,6 +22,13 @@ internal sealed class VentaDeMostradorConfiguration : IEntityTypeConfiguration<V
         builder.ToTable("ventas_mostrador", t =>
         {
             t.HasCheckConstraint("CK_ventas_mostrador_total", "total > 0");
+
+            // Cada ítem del JSON es de un accesorio o de un celular: nunca los dos ni ninguno. En los de antes de vender celulares
+            // la clave CelularId no está, que es lo mismo que null.
+            t.HasCheckConstraint(
+                "CK_ventas_mostrador_items",
+                "NOT jsonb_path_exists(items, '$[*] ? ((@.VarianteId != null && @.CelularId != null)"
+                + " || !(@.VarianteId != null || @.CelularId != null))')");
             t.HasCheckConstraint("CK_ventas_mostrador_estado", "estado IN ('registrada', 'anulada')");
             t.HasCheckConstraint(
                 "CK_ventas_mostrador_metodo_pago",
@@ -46,10 +53,14 @@ internal sealed class VentaDeMostradorConfiguration : IEntityTypeConfiguration<V
         builder.Ignore(v => v.EstaAnulada);
         builder.Ignore(v => v.CantidadDeUnidades);
         builder.Ignore(v => v.TieneDescuento);
+        builder.Ignore(v => v.Accesorios);
+        builder.Ignore(v => v.Celulares);
         builder.OwnsMany(v => v.Items, items =>
         {
             items.ToJson("items");
             items.Ignore(i => i.TieneDescuento);
+            items.Ignore(i => i.EsCelular);
+            items.Ignore(i => i.NombreCompleto);
         });
 
         builder.HasIndex(v => new { v.LocalId, v.Numero }).IsUnique().HasDatabaseName(IndiceNumero);

@@ -27,6 +27,7 @@ import {
   type Auth,
   type User,
 } from "firebase/auth";
+import { conservarVentaDe } from "@/features/mostrador/venta-guardada";
 import { borrarCopiasDelUsuario } from "@/features/pwa/copia-stock";
 import { getFirebaseAuth } from "@/lib/firebase/client";
 import {
@@ -109,6 +110,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!auth) return;
     return onAuthStateChanged(auth, (user) => {
       if (!user) memoria.olvidar();
+      // La venta a medio cargar es de quien la empezó.
+      conservarVentaDe(user?.uid ?? null);
       setSession({ status: user ? "signedIn" : "signedOut", user });
     });
   }, [auth, memoria]);

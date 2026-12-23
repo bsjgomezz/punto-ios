@@ -40,10 +40,28 @@ describe("PestanasDeSeccion", () => {
     montar("/finanzas", ["celulares.ver", "caja.operar"]);
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
     cleanup();
-    montar("/celulares", ["ventas_mostrador.registrar", "accesorios.ver"]);
+    montar("/caja", ["finanzas.ver"]);
+    expect(enlaces("Plata")).toEqual([
+      ["Ventas", "/ventas", null],
+      ["Finanzas", "/finanzas", null],
+      ["Gastos", "/finanzas/gastos", null],
+    ]);
+  });
+
+  it("los listados que se abren desde Vender dejan marcada Vender, sin decir que es la página actual", () => {
+    const vende = ["ventas_mostrador.registrar", "celulares.ver", "accesorios.ver"];
+    montar("/accesorios", vende);
     expect(enlaces("Vender")).toEqual([
-      ["Mostrador", "/mostrador", null],
-      ["Accesorios", "/accesorios", null],
+      ["Vender", "/mostrador", "true"],
+      ["Reservas", "/celulares/reservas", null],
+      ["Ventas de hoy", "/mostrador/ventas", null],
+    ]);
+    cleanup();
+    montar("/accesorios", ["celulares.ver", "accesorios.ver"]);
+    expect(enlaces("Vender")).toEqual([
+      ["Celulares", "/celulares", null],
+      ["Accesorios", "/accesorios", "page"],
+      ["Reservas", "/celulares/reservas", null],
     ]);
   });
 

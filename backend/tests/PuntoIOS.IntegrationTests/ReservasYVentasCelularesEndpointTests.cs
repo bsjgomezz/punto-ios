@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.Api.Controllers;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.CatalogoPublico;
@@ -195,7 +196,7 @@ public class ReservasYVentasCelularesEndpointTests(PostgresFixture postgres) : I
         var dto = vendido.Venta!;
         Assert.Equal((880_000m, 100_000m, 780_000m, "transferencia_bancaria", "30_dias"), (dto.PrecioFinal, dto.SenaAplicada, dto.Saldo, dto.MetodoPagoSaldo, dto.Garantia));
         Assert.Equal(ana.Id, dto.Cliente!.Id);
-        Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30), dto.GarantiaVenceEn);
+        Assert.Equal(OpcionesDeGarantia.VenceEn(30, DateTimeOffset.UtcNow), dto.GarantiaVenceEn);
         Assert.Equal(["convertida", "cancelada"], vendido.Reservas.Select(r => r.Estado));
         Assert.Equal("aplicada", vendido.Reservas[0].DestinoSena);
 

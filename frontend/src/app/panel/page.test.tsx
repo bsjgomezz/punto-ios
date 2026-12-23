@@ -62,7 +62,7 @@ describe("Panel", () => {
     render(<PanelPage />);
     expect(await tarjetas()).toEqual([
       ["Reparaciones", "Órdenes y tablero", "/reparaciones"],
-      ["Vender", "Mostrador, celulares, accesorios y reservas", "/mostrador"],
+      ["Vender", "Vender, reservas y ventas de hoy", "/mostrador"],
       ["Tienda web", "Pedidos y canjes", "/pedidos"],
       ["Repuestos y compras", "Repuestos, compras, proveedores, uso y movimientos", "/repuestos"],
       ["Plata", "Caja, ventas, finanzas y gastos", "/caja"],

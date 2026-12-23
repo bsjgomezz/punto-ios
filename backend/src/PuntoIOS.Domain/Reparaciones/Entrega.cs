@@ -12,6 +12,13 @@ public static class OpcionesDeGarantia
     public const string Dias45 = "45_dias";
     public const string Dias60 = "60_dias";
 
+    /// <summary>Argentina, sin horario de verano: el día de la garantía es el del local, no el UTC (que cambia a las 21).</summary>
+    private static readonly TimeSpan HusoHorario = TimeSpan.FromHours(-3);
+
+    /// <summary>Último día de una garantía de <paramref name="dias"/> que empieza el día de <paramref name="ahora"/>; null sin garantía.</summary>
+    public static DateOnly? VenceEn(int? dias, DateTimeOffset ahora) =>
+        dias is { } cantidad ? DateOnly.FromDateTime(ahora.ToOffset(HusoHorario).DateTime).AddDays(cantidad) : null;
+
     /// <summary>Duración en días de cada opción; null para "sin garantía".</summary>
     public static readonly IReadOnlyDictionary<string, int?> Duraciones = new Dictionary<string, int?>
     {

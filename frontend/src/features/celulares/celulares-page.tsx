@@ -29,8 +29,8 @@ import { useLlegadaFiltrada } from "@/features/panel/use-llegada-filtrada";
 /** Reservas activas que se leen para mostrar el "vence en X h" de los reservados (el máximo que acepta el backend). */
 const RESERVAS_PARA_VENCIMIENTOS = 100;
 
-/** Lo que abre "Para hacer hoy". */
-const LLEGADAS = {
+/** Lo que abren "Para hacer hoy" y "Ver también" de Vender. */
+const LLEGADAS: Record<string, { estado?: string; pendiente?: string; aviso?: string; vacio?: string }> = {
   "pendiente=publicar": {
     pendiente: "publicar",
     aviso: "Estás viendo solo los celulares para volver a publicar.",
@@ -41,8 +41,25 @@ const LLEGADAS = {
     aviso: "Estás viendo solo los celulares vendidos sin costo cargado.",
     vacio: "No hay celulares vendidos sin costo cargado.",
   },
+  "estado=reservado": {
+    estado: "reservado",
+    aviso: "Estás viendo solo los celulares reservados.",
+    vacio: "No hay celulares reservados.",
+  },
+  "estado=vendido": {
+    estado: "vendido",
+    aviso: "Estás viendo solo los celulares vendidos.",
+    vacio: "No hay celulares vendidos.",
+  },
+  "estado=oculto": {
+    estado: "oculto",
+    aviso: "Estás viendo solo los celulares ocultos.",
+    vacio: "No hay celulares ocultos.",
+  },
+  // Todos: Next pudo haber conservado la pantalla con un filtro.
+  "ver=todos": {},
 };
-const CLAVES_DE_LLEGADA = Object.keys(LLEGADAS) as (keyof typeof LLEGADAS)[];
+const CLAVES_DE_LLEGADA = Object.keys(LLEGADAS);
 
 type Resultado =
   | {
@@ -87,7 +104,8 @@ export function CelularesPage() {
 
   const { filtro, soltar } = useLlegadaFiltrada("/celulares", CLAVES_DE_LLEGADA, (llegada) => {
     setTexto("");
-    setConsulta({ q: "", estado: "", pendiente: LLEGADAS[llegada].pendiente, page: 1 });
+    const { estado = "", pendiente } = LLEGADAS[llegada];
+    setConsulta({ q: "", estado, pendiente, page: 1 });
   });
 
   const clave = `${consulta.q}|${consulta.estado}|${consulta.pendiente ?? ""}|${consulta.page}|${recarga}`;
@@ -179,6 +197,7 @@ export function CelularesPage() {
 
   const pagina = resultado?.kind === "listo" ? resultado.pagina : null;
   const filtrando = consulta.q !== "" || consulta.estado !== "";
+  const { aviso, vacio } = filtro ? LLEGADAS[filtro] : {};
 
   return (
     <main className="shell shell-wide">
@@ -214,7 +233,7 @@ export function CelularesPage() {
         />
       )}
 
-      {filtro && <AvisoDeFiltro texto={LLEGADAS[filtro].aviso} verTodo="Ver todos los celulares" onVerTodo={verTodo} />}
+      {aviso && <AvisoDeFiltro texto={aviso} verTodo="Ver todos los celulares" onVerTodo={verTodo} />}
 
       <div className="toolbar">
         <form className="search" role="search" onSubmit={buscar}>
@@ -283,10 +302,10 @@ export function CelularesPage() {
         <>
           <p className="list-count" role="status">
             {pagina.totalCount === 0
-              ? filtrando
-                ? "Ningún celular coincide con la búsqueda."
-                : filtro
-                  ? LLEGADAS[filtro].vacio
+              ? vacio && consulta.q === ""
+                ? vacio
+                : filtrando
+                  ? "Ningún celular coincide con la búsqueda."
                   : "Todavía no hay celulares cargados."
               : `${pagina.totalCount} ${pagina.totalCount === 1 ? "celular" : "celulares"}`}
           </p>

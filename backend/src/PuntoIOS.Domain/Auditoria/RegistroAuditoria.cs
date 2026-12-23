@@ -218,6 +218,12 @@ public static class AccionesAuditadas
     /// </summary>
     public const string Vendido = "vendido";
 
+    /// <summary>
+    /// Se anuló la venta de mostrador que lo había vendido: es una venta caída. Cambios: "venta" (id), "venta_mostrador"
+    /// (número), "motivo" y "estado" (vendido → oculto).
+    /// </summary>
+    public const string VentaAnulada = "venta_anulada";
+
     /// <summary>Se dio de baja un proveedor (S29b, baja lógica). Cambio: "activo" (si → no).</summary>
     public const string DadoDeBaja = "dado_de_baja";
 

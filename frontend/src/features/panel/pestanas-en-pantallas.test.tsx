@@ -10,13 +10,14 @@ vi.mock("next/navigation", () => import("./navegacion.test-utils"));
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ status: "signedIn", user: mocks.user, signOut: vi.fn() }) }));
 
 import { abrir } from "./navegacion.test-utils";
-import { AJUSTES, SECCIONES, seccionDe, type RutaDePestana } from "./secciones";
+import { AJUSTES, SECCIONES, pestanaMarcada, pestanasPermitidas, seccionDe, type RutaDePestana } from "./secciones";
 
 /** La pantalla de cada pestaña. Si se agrega una pestaña, TypeScript pide su pantalla acá. */
 const PANTALLAS: Record<RutaDePestana, () => Promise<{ default: ComponentType }>> = {
   "/reparaciones": () => import("@/app/reparaciones/page"),
   "/control": () => import("@/app/control/page"),
   "/mostrador": () => import("@/app/mostrador/page"),
+  "/mostrador/ventas": () => import("@/app/mostrador/ventas/page"),
   "/celulares": () => import("@/app/celulares/page"),
   "/accesorios": () => import("@/app/accesorios/page"),
   "/celulares/reservas": () => import("@/app/celulares/reservas/page"),
@@ -69,8 +70,9 @@ describe("pestañas en las pantallas", () => {
     const nav = screen.getByRole("navigation", { name: seccionDe(ruta).nombre });
     expect(volver).toHaveAttribute("href", "/panel");
     expect(volver.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(nav).getAllByRole("link")).toHaveLength(seccionDe(ruta).pestanas.length);
-    expect(within(nav).getByRole("link", { current: "page" })).toHaveAttribute("href", ruta);
+    expect(within(nav).getAllByRole("link")).toHaveLength(pestanasPermitidas(seccionDe(ruta), TODOS).length);
+    const marcada = pestanaMarcada(ruta, TODOS);
+    expect(within(nav).getByRole("link", { current: marcada === ruta ? "page" : true })).toHaveAttribute("href", marcada);
   });
 
   it("Clientes no lleva pestañas", async () => {

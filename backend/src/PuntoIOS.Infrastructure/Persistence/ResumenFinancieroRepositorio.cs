@@ -5,6 +5,7 @@ using PuntoIOS.Application.Features.Finanzas.Ventas;
 using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Finanzas;
+using PuntoIOS.Domain.Mostrador;
 using PuntoIOS.Domain.Pedidos;
 
 namespace PuntoIOS.Infrastructure.Persistence;
@@ -110,13 +111,15 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
 
     /// <summary>
     /// Celulares vendidos a mano: venta = precio final (incluye la seña aplicada); costo = costo total copiado al vender. Los
-    /// que salieron de un pedido de la tienda se cuentan en el pedido, como su ingreso en el libro.
+    /// que salieron de un pedido de la tienda o de una venta de mostrador se cuentan ahí, como su ingreso en el libro. Las
+    /// anuladas no cuentan.
     /// </summary>
     private async Task<IEnumerable<VentaDelPeriodo>> CelularesVendidosAsync(
         DateTimeOffset desde, DateTimeOffset hasta, bool conDetalle, CancellationToken ct)
     {
         var vendidos = await db.VentasCelular.AsNoTracking()
-            .Where(v => v.PedidoId == null && v.VendidaEn >= desde && v.VendidaEn < hasta)
+            .Where(v => v.PedidoId == null && v.VentaMostradorId == null && v.AnuladaEn == null
+                && v.VendidaEn >= desde && v.VendidaEn < hasta)
             .Select(v => new { v.Id, v.CelularId, v.VendidaEn, v.PrecioFinal, v.CostoTotalSnapshot })
             .ToListAsync(ct);
         var nombres = conDetalle ? await NombresDeCelularesAsync(vendidos.Select(v => v.CelularId).ToList(), ct) : null;
@@ -148,7 +151,8 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
 
     /// <summary>
     /// Ventas de mostrador registradas en el período: venta = total; anulada si hoy está anulada. Costo = el costo unitario
-    /// copiado en cada línea al vender (ADR-0002); una línea sin costo (null) va sin costo y el resumen lo advierte.
+    /// copiado en cada línea al vender (ADR-0002) más el costo total copiado en la venta de cada celular; una línea o un celular
+    /// sin costo (null) va sin costo y el resumen lo advierte.
     /// </summary>
     private async Task<IEnumerable<VentaDelPeriodo>> VentasDeMostradorAsync(
         DateTimeOffset desde, DateTimeOffset hasta, bool conDetalle, CancellationToken ct)
@@ -156,15 +160,36 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
         var registradas = await db.VentasMostrador.AsNoTracking()
             .Where(v => v.RegistradaEn >= desde && v.RegistradaEn < hasta)
             .ToListAsync(ct);
+        var conCelulares = registradas.Where(v => !v.EstaAnulada && v.Celulares.Any()).Select(v => v.Id).ToList();
+        var costosDeCelulares = conCelulares.Count == 0
+            ? []
+            : await db.VentasCelular.AsNoTracking()
+                .Where(v => v.AnuladaEn == null && v.VentaMostradorId != null && conCelulares.Contains(v.VentaMostradorId.Value))
+                .Select(v => new { v.CelularId, v.VentaMostradorId, v.CostoTotalSnapshot })
+                .ToDictionaryAsync(v => (v.VentaMostradorId!.Value, v.CelularId), v => v.CostoTotalSnapshot, ct);
+        decimal? CostoDe(VentaDeMostrador venta, ItemDeVentaDeMostrador celular) =>
+            costosDeCelulares.GetValueOrDefault((venta.Id, celular.CelularId!.Value));
+
         return registradas.Select(v => new VentaDelPeriodo(
             OrigenesDeMovimientoDeDinero.Mostrador,
             v.RegistradaEn,
             v.Total,
             v.EstaAnulada,
-            v.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario)).ToList())
+            v.Items.Select(i => new LineaDeCosto(i.Cantidad, i.EsCelular ? CostoDe(v, i) : i.CostoUnitario)).ToList())
         {
             Detalle = conDetalle
-                ? new DetalleDeVenta(v.Id, v.Numero, DescripcionDeVenta.De([], v.Items.Select(i => (i.ProductoNombre, i.Cantidad))), null)
+                ? new DetalleDeVenta(
+                    v.Id,
+                    v.Numero,
+                    DescripcionDeVenta.De(
+                        v.Celulares.Select(i => i.NombreCompleto), v.Accesorios.Select(i => (i.ProductoNombre, i.Cantidad))),
+                    null)
+                {
+                    CelularesSinCosto = v.Celulares
+                        .Where(i => CostoDe(v, i) is null)
+                        .Select(i => new CelularSinCosto(i.CelularId!.Value, i.NombreCompleto))
+                        .ToList(),
+                }
                 : null,
         });
     }
@@ -193,7 +218,7 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
                         && ids.Contains(m.OrigenId))
             .ToDictionaryAsync(m => m.OrigenId, m => m.Monto, ct);
         var celulares = (await db.VentasCelular.AsNoTracking()
-                .Where(v => v.PedidoId != null && ids.Contains(v.PedidoId.Value))
+                .Where(v => v.AnuladaEn == null && v.PedidoId != null && ids.Contains(v.PedidoId.Value))
                 .Select(v => new { PedidoId = v.PedidoId!.Value, v.CelularId, v.CostoTotalSnapshot })
                 .ToListAsync(ct))
             .ToLookup(v => v.PedidoId);

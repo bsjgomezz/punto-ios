@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.Api.Controllers;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Auditoria;
@@ -77,7 +78,7 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(dias, orden.GarantiaDias);
         Assert.NotNull(orden.EntregadoEn);
         Assert.Equal(
-            dias is null ? (DateOnly?)null : DateOnly.FromDateTime(orden.EntregadoEn.Value.UtcDateTime).AddDays(dias.Value),
+            OpcionesDeGarantia.VenceEn(dias, orden.EntregadoEn.Value),
             orden.GarantiaVenceEn);
         Assert.Equal(monto, orden.MontoCobrado);
         Assert.Equal(metodo, orden.MetodoPago);

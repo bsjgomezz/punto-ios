@@ -542,7 +542,7 @@ public sealed class OrdenReparacion
         var dias = OpcionesDeGarantia.Duraciones[garantiaCodigo];
         GarantiaCodigo = garantiaCodigo;
         GarantiaDias = dias;
-        GarantiaVenceEn = dias.HasValue ? DateOnly.FromDateTime(ahora.UtcDateTime).AddDays(dias.Value) : null;
+        GarantiaVenceEn = OpcionesDeGarantia.VenceEn(dias, ahora);
         MontoCobrado = montoCobrado;
         MetodoPago = montoCobrado is null ? null : metodoPago;
         EntregadoEn = ahora;

@@ -3,9 +3,11 @@ using PuntoIOS.Domain.Reparaciones;
 namespace PuntoIOS.Domain.Celulares;
 
 /// <summary>
-/// Venta de un celular (Fase 9, S26), por local y una sola por celular. Directa (celular disponible), desde su reserva
-/// activa (celular reservado; la reserva queda convertida) o al entregar el pedido de la tienda que lo reservó
-/// (<see cref="PedidoId"/>): esa no se cuenta aparte, el ingreso es el del pedido. La seña de la
+/// Venta de un celular (Fase 9, S26), por local y una sola sin anular por celular. Directa (celular disponible), desde su
+/// reserva activa (celular reservado; la reserva queda convertida), al entregar el pedido de la tienda que lo reservó
+/// (<see cref="PedidoId"/>) o dentro de una venta de mostrador (<see cref="VentaMostradorId"/>): estas dos no se cuentan
+/// aparte, el ingreso es el del pedido o el de la venta de mostrador. Una anulada (<see cref="AnuladaEn"/>) no cuenta en
+/// ningún lado: quien lee las ventas tiene que dejarla afuera. La seña de la
 /// reserva se aplica como parte del pago y NO se vuelve a contar como ingreso: lo nuevo que entra es el
 /// <see cref="Saldo"/>. La garantía, el costo y la ganancia quedan copiados al vender (snapshot): un cambio posterior en
 /// los costos o en el catálogo de garantías no altera la venta. Si al vender no había costo, se completa después una sola
@@ -34,6 +36,12 @@ public sealed class VentaDeCelular
     /// pedido: la venta no escribe en el libro.
     /// </summary>
     public Guid? PedidoId { get; private set; }
+
+    /// <summary>
+    /// La venta de mostrador que lo llevó, o null. Con ella, la plata ya está en el movimiento de esa venta: esta no escribe
+    /// en el libro.
+    /// </summary>
+    public Guid? VentaMostradorId { get; private set; }
 
     public decimal PrecioFinal { get; private set; }
 
@@ -66,6 +74,11 @@ public sealed class VentaDeCelular
     public DateTimeOffset VendidaEn { get; private set; }
 
     public Guid? VendidaPorUsuarioId { get; private set; }
+
+    /// <summary>Cuándo se anuló (junto con su venta de mostrador), o null si está vigente.</summary>
+    public DateTimeOffset? AnuladaEn { get; private set; }
+
+    public bool EstaAnulada => AnuladaEn is not null;
 
     public static bool PrecioFinalEsValido(decimal precio) => CelularEnVenta.PrecioEsValido(precio);
 
@@ -155,6 +168,90 @@ public sealed class VentaDeCelular
             throw new InvalidOperationException("El celular tiene que estar reservado por ese pedido.");
         }
 
+        ValidarSinSena(precioFinal, metodoPago, garantia);
+        var venta = Armar(celular, clienteId, precioFinal, 0m, metodoPago, garantia, costoTotal, usuarioId, ahora);
+        venta.PedidoId = pedidoId;
+        celular.MarcarVendido();
+        return venta;
+    }
+
+    /// <summary>
+    /// Vende el celular dentro de una venta de mostrador: tiene que estar disponible y con precio de venta, va sin seña y con
+    /// la garantía, el costo y la ganancia copiados como en <see cref="Vender"/>. El celular pasa a vendido. Lanza
+    /// <see cref="InvalidOperationException"/> si no se puede vender y <see cref="ArgumentException"/> si el precio, el método
+    /// de pago o la garantía no son válidos.
+    /// </summary>
+    public static VentaDeCelular VenderEnMostrador(
+        CelularEnVenta celular,
+        Guid ventaMostradorId,
+        Guid? clienteId,
+        decimal precioFinal,
+        string metodoPago,
+        string garantia,
+        decimal? costoTotal,
+        Guid? usuarioId,
+        DateTimeOffset ahora)
+    {
+        ArgumentNullException.ThrowIfNull(celular);
+        if (!celular.SeVendeEnMostrador)
+        {
+            throw new InvalidOperationException("En el mostrador solo se vende un celular disponible y con precio de venta.");
+        }
+
+        ValidarSinSena(precioFinal, metodoPago, garantia);
+        var venta = Armar(celular, clienteId, precioFinal, 0m, metodoPago, garantia, costoTotal, usuarioId, ahora);
+        venta.VentaMostradorId = ventaMostradorId;
+        celular.MarcarVendido();
+        return venta;
+    }
+
+    /// <summary>
+    /// Anula la venta junto con su venta de mostrador: queda guardada pero no cuenta más, y el celular pasa a oculto para
+    /// volver a publicarlo. Lanza <see cref="InvalidOperationException"/> si no salió de una venta de mostrador, si ya estaba
+    /// anulada o si el celular no es el suyo o no está vendido.
+    /// </summary>
+    public void Anular(CelularEnVenta celular, DateTimeOffset ahora)
+    {
+        ArgumentNullException.ThrowIfNull(celular);
+        if (VentaMostradorId is null || EstaAnulada || celular.Id != CelularId)
+        {
+            throw new InvalidOperationException("Solo se anula una vez la venta de un celular hecha en el mostrador.");
+        }
+
+        celular.DeshacerVenta();
+        AnuladaEn = ahora;
+    }
+
+    /// <summary>
+    /// Completa el costo de una venta que quedó sin costo y calcula su ganancia. Una sola vez: lanza
+    /// <see cref="InvalidOperationException"/> si ya tiene costo (también si es cero) o está anulada, y
+    /// <see cref="ArgumentException"/> si el costo es negativo o tiene más de 2 decimales. No cambia el precio, la fecha ni lo
+    /// cobrado.
+    /// </summary>
+    public void CompletarCosto(decimal costoTotal)
+    {
+        if (EstaAnulada)
+        {
+            throw new InvalidOperationException("La venta está anulada: no lleva ganancia.");
+        }
+
+        if (CostoTotalSnapshot is not null)
+        {
+            throw new InvalidOperationException("La venta ya tiene costo: no se cambia.");
+        }
+
+        if (costoTotal < 0 || decimal.Round(costoTotal, 2) != costoTotal)
+        {
+            throw new ArgumentException("El costo total no puede ser negativo y admite hasta 2 decimales.", nameof(costoTotal));
+        }
+
+        CostoTotalSnapshot = costoTotal;
+        GananciaSnapshot = PrecioFinal - costoTotal;
+    }
+
+    /// <summary>Precio, método de pago y garantía de una venta sin seña (pedido o mostrador).</summary>
+    private static void ValidarSinSena(decimal precioFinal, string metodoPago, string garantia)
+    {
         if (!PrecioFinalEsValido(precioFinal))
         {
             throw new ArgumentException("El precio final tiene que ser mayor a cero y admite hasta 2 decimales.", nameof(precioFinal));
@@ -169,32 +266,6 @@ public sealed class VentaDeCelular
         {
             throw new ArgumentException("La garantía elegida no existe.", nameof(garantia));
         }
-
-        var venta = Armar(celular, clienteId, precioFinal, 0m, metodoPago, garantia, costoTotal, usuarioId, ahora);
-        venta.PedidoId = pedidoId;
-        celular.MarcarVendido();
-        return venta;
-    }
-
-    /// <summary>
-    /// Completa el costo de una venta que quedó sin costo y calcula su ganancia. Una sola vez: lanza
-    /// <see cref="InvalidOperationException"/> si ya tiene costo (también si es cero) y <see cref="ArgumentException"/> si el
-    /// costo es negativo o tiene más de 2 decimales. No cambia el precio, la fecha ni lo cobrado.
-    /// </summary>
-    public void CompletarCosto(decimal costoTotal)
-    {
-        if (CostoTotalSnapshot is not null)
-        {
-            throw new InvalidOperationException("La venta ya tiene costo: no se cambia.");
-        }
-
-        if (costoTotal < 0 || decimal.Round(costoTotal, 2) != costoTotal)
-        {
-            throw new ArgumentException("El costo total no puede ser negativo y admite hasta 2 decimales.", nameof(costoTotal));
-        }
-
-        CostoTotalSnapshot = costoTotal;
-        GananciaSnapshot = PrecioFinal - costoTotal;
     }
 
     /// <summary>La venta con sus copias (saldo, garantía, costo y ganancia); los datos ya vienen validados.</summary>
@@ -223,7 +294,7 @@ public sealed class VentaDeCelular
             MetodoPagoSaldo = saldo > 0 ? metodoPagoSaldo : null,
             Garantia = garantia,
             GarantiaDias = dias,
-            GarantiaVenceEn = dias.HasValue ? DateOnly.FromDateTime(ahora.UtcDateTime).AddDays(dias.Value) : null,
+            GarantiaVenceEn = OpcionesDeGarantia.VenceEn(dias, ahora),
             CostoTotalSnapshot = costoTotal,
             GananciaSnapshot = costoTotal is { } costo ? precioFinal - costo : null,
             VendidaEn = ahora,

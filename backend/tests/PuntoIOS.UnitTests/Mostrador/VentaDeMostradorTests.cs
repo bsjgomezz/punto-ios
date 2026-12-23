@@ -1,4 +1,6 @@
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Mostrador;
+using PuntoIOS.UnitTests.Celulares;
 
 namespace PuntoIOS.UnitTests.Mostrador;
 
@@ -61,6 +63,39 @@ public class VentaDeMostradorTests
             VentaDeMostrador.Registrar(Guid.NewGuid(), "V-1", [Item()], "cheque", null, null, null, Ahora));
         Assert.Throws<ArgumentException>(() =>
             VentaDeMostrador.Registrar(Guid.NewGuid(), "V-1", [Item()], "efectivo", null, new string('x', 301), null, Ahora));
+    }
+
+    private static CelularEnVenta Celular() => CelularEnVentaTests.EnEstado(EstadosDeCelular.Disponible);
+
+    [Fact]
+    public void Un_celular_va_en_su_renglon_sin_costo_ni_imei_y_suma_al_total()
+    {
+        var celular = Celular();
+        var venta = Venta(Item(2, 1_000m), ItemDeVentaDeMostrador.DeCelular(celular, celular.PrecioVenta!.Value + 500m));
+
+        Assert.Equal((celular.PrecioVenta.Value + 2_500m, 3, false), (venta.Total, venta.CantidadDeUnidades, venta.TieneDescuento));
+        Assert.Single(venta.Accesorios);
+        var renglon = Assert.Single(venta.Celulares);
+        Assert.Equal(
+            (celular.Id, (Guid?)null, (Guid?)null, 1, (decimal?)null),
+            (renglon.CelularId!.Value, renglon.VarianteId, renglon.ProductoId, renglon.Cantidad, renglon.CostoUnitario));
+        Assert.Equal(celular.NombreComercial, renglon.NombreCompleto);
+        Assert.DoesNotContain(celular.Imei, renglon.ToString());
+    }
+
+    [Fact]
+    public void Un_renglon_es_de_un_accesorio_o_de_un_celular_y_el_celular_va_una_vez_y_de_a_uno()
+    {
+        var celular = ItemDeVentaDeMostrador.DeCelular(Celular(), 1_000m);
+
+        Assert.Throws<ArgumentException>(() => Venta(celular, celular));
+        Assert.Throws<ArgumentException>(() => Venta(celular with { VarianteId = Guid.NewGuid() }));
+        Assert.Throws<ArgumentException>(() => Venta(celular with { ProductoId = Guid.NewGuid() }));
+        Assert.Throws<ArgumentException>(() => Venta(celular with { CelularId = null }));
+        Assert.Throws<ArgumentException>(() => Venta(Item() with { ProductoId = null }));
+        Assert.Throws<ArgumentException>(() => Venta(celular with { Cantidad = 2, Subtotal = 2_000m }));
+        Assert.Throws<ArgumentException>(() => Venta(celular with { CostoUnitario = 1m }));
+        Assert.Throws<ArgumentException>(() => Venta(celular with { PrecioUnitario = 0m, Subtotal = 0m }));
     }
 
     [Fact]

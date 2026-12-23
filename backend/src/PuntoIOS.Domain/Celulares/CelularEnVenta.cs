@@ -109,13 +109,22 @@ public sealed class CelularEnVenta
     /// <summary>La regla de <see cref="NombreComercial"/> para los datos sueltos de un equipo (p. ej. la copia de un pedido).</summary>
     public static string NombreComercialDe(string marca, string modelo, string almacenamiento, string? color)
     {
-        var omitirMarca = marca.Equals("Apple", StringComparison.OrdinalIgnoreCase)
-            || modelo.StartsWith(marca, StringComparison.OrdinalIgnoreCase);
-        var nombre = omitirMarca ? modelo : $"{marca} {modelo}";
+        var nombre = NombreDelModelo(marca, modelo);
         return color is null ? $"{nombre} {almacenamiento}" : $"{nombre} {almacenamiento} {color}";
     }
 
+    /// <summary>El <see cref="NombreComercial"/> sin el almacenamiento ni el color: "iPhone 13", "Samsung Galaxy S23".</summary>
+    public static string NombreDelModelo(string marca, string modelo)
+    {
+        var omitirMarca = marca.Equals("Apple", StringComparison.OrdinalIgnoreCase)
+            || modelo.StartsWith(marca, StringComparison.OrdinalIgnoreCase);
+        return omitirMarca ? modelo : $"{marca} {modelo}";
+    }
+
     public bool EsEditable => EstadosDeCelular.EsEditable(Estado);
+
+    /// <summary>Se puede llevar en una venta de mostrador: disponible (no reservado) y con precio de venta.</summary>
+    public bool SeVendeEnMostrador => Estado == EstadosDeCelular.Disponible && PrecioVenta is not null;
 
     /// <summary>Se pueden cambiar el costo de compra y los gastos (todo menos vendido y archivado).</summary>
     public bool AdmiteCambiosDeCostos => EstadosDeCelular.AdmiteCambiosDeCostos(Estado);
@@ -367,6 +376,20 @@ public sealed class CelularEnVenta
 
         Estado = EstadosDeCelular.Vendido;
         ReservadoPorPedidoId = null;
+    }
+
+    /// <summary>
+    /// Transición del sistema: vendido → oculto, al anular su venta de mostrador. Queda fuera de la tienda con sus datos,
+    /// precio, fotos y costos hasta que el personal lo vuelve a publicar. Solo la usa <see cref="VentaDeCelular"/>.
+    /// </summary>
+    internal void DeshacerVenta()
+    {
+        if (Estado != EstadosDeCelular.Vendido)
+        {
+            throw new InvalidOperationException("El celular no está vendido.");
+        }
+
+        Estado = EstadosDeCelular.Oculto;
     }
 
     /// <summary>Se puede agregar una foto más: la ficha es editable y no llegó al máximo.</summary>

@@ -20,7 +20,8 @@ public sealed record ActualizarRolCommand(
 
 /// <summary>
 /// Renombra un rol y reemplaza sus permisos. La versión viene del <c>xmin</c> leído por quien edita: si la fila
-/// cambió entre la lectura y el guardado, se rechaza con <c>rol_modificado</c>.
+/// cambió entre la lectura y el guardado, se rechaza con <c>rol_modificado</c>. Quien edita solo puede agregar permisos que
+/// tiene (403 <c>permiso_que_no_tenes</c>); los que el rol ya tenía se pueden conservar.
 /// </summary>
 public sealed class ActualizarRolHandler(
     IRolRepositorio roles,
@@ -62,6 +63,12 @@ public sealed class ActualizarRolHandler(
                     "rol_administrador_protegido",
                     "El rol Administrador siempre tiene todos los permisos y no se puede renombrar.");
             }
+        }
+
+        if (!rol.EsAdministrador
+            && ReglasDeAcceso.ExigirPermisos(codigos.Except(rol.CodigosDePermisos(), StringComparer.Ordinal), usuarioActual) is { } prohibido)
+        {
+            return Resultado<RolDto>.Falla(prohibido);
         }
 
         var nombreNormalizado = Rol.NormalizarNombre(comando.Nombre);

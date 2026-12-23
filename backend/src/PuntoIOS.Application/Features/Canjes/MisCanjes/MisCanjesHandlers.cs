@@ -169,11 +169,12 @@ public sealed class ResponderOfertaDeCanjeHandler(
 /// <summary>
 /// El cliente cancela su solicitud (<c>POST /mi-cuenta/canjes/{id}/cancelar</c>), solo si está nueva o cotizada (si no, 409
 /// <c>transicion_invalida</c>). Con la solicitud bloqueada <c>FOR UPDATE</c>; audita <c>cancelado</c> y avisa a quienes
-/// gestionan canjes (<c>canje_respondido</c>).
+/// gestionan canjes (<c>canje_respondido</c>). Las imágenes se borran: ya no hacen falta y muestran datos del equipo.
 /// </summary>
 public sealed class CancelarMiCanjeHandler(
     ICuentaClienteRepositorio cuentas,
     ICanjeRepositorio canjes,
+    IAlmacenDeArchivos almacen,
     IAuditoriaRepositorio auditoria,
     NotificadorDeCanjes notificador,
     TimeProvider reloj)
@@ -187,7 +188,8 @@ public sealed class CancelarMiCanjeHandler(
         }
 
         var cuentaId = cuenta.Id;
-        return await canjes.EjecutarEnTransaccionAsync(async token =>
+        IReadOnlyList<string> imagenes = [];
+        var resultado = await canjes.EjecutarEnTransaccionAsync(async token =>
         {
             await canjes.BloquearSolicitudAsync(solicitudId, token);
             var solicitud = await canjes.ObtenerDeLaCuentaAsync(solicitudId, cuentaId, token);
@@ -203,7 +205,7 @@ public sealed class CancelarMiCanjeHandler(
 
             var ahora = reloj.GetUtcNow();
             var anterior = solicitud.Estado;
-            solicitud.Cancelar(ahora);
+            imagenes = solicitud.Cancelar(ahora);
             auditoria.Agregar(RegistroAuditoria.Registrar(
                 solicitud.LocalId,
                 EntidadesAuditadas.Canje,
@@ -216,6 +218,21 @@ public sealed class CancelarMiCanjeHandler(
             await canjes.GuardarCambiosAsync(token);
             return Resultado<SolicitudDeCanjeDto>.Ok(SolicitudDeCanjeDto.Desde(solicitud, ahora));
         }, ct);
+
+        // Recién con la cancelación confirmada. Ya no depende del pedido: si el cliente cierra la página, se borran igual.
+        foreach (var ruta in imagenes)
+        {
+            try
+            {
+                await almacen.EliminarAsync(ruta, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // El canje ya quedó cancelado y sin imágenes: un archivo trabado no es un error para el cliente.
+            }
+        }
+
+        return resultado;
     }
 }
 

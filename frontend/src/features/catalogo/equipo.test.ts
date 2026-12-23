@@ -42,9 +42,11 @@ describe("nombres", () => {
 });
 
 describe("precio y cantidad", () => {
-  it("formatea pesos sin centavos", () => {
+  it("formatea pesos, con centavos solo si los hay", () => {
     expect(sinEspacios(formatearPrecio(850000))).toBe("$ 850.000");
-    expect(sinEspacios(formatearPrecio(1250000.4))).toBe("$ 1.250.000");
+    // Los centavos se muestran cuando los hay: si no, el total no coincide con lo que hay que transferir.
+    expect(sinEspacios(formatearPrecio(1250000.4))).toBe("$ 1.250.000,40");
+    expect(sinEspacios(formatearPrecio(9999.99))).toBe("$ 9.999,99");
   });
 
   it("pluraliza la cantidad de equipos", () => {

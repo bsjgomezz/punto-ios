@@ -43,6 +43,18 @@ public sealed class ConflictoDeSkuException : Exception
 }
 
 /// <summary>
+/// Violación del índice único del IMEI de los celulares en stock: otra persona lo cargó al mismo tiempo. Infrastructure
+/// traduce la violación de PostgreSQL a esta excepción.
+/// </summary>
+public sealed class ConflictoDeImeiException : Exception
+{
+    public ConflictoDeImeiException()
+        : base("Ese IMEI ya está en otro celular en stock.")
+    {
+    }
+}
+
+/// <summary>
 /// Violación del índice único de los comentarios de clientes: la compra ya tenía uno, o llegaron dos al mismo tiempo.
 /// Infrastructure traduce la violación de PostgreSQL a esta excepción.
 /// </summary>

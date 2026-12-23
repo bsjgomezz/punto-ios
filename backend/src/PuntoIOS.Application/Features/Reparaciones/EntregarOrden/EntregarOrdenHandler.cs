@@ -25,7 +25,8 @@ public sealed record EntregarOrdenCommand(Guid OrdenId, string? GarantiaCodigo, 
 /// "listo_para_retirar" (reparado: garantía, monto y método obligatorios) o "devolucion_sin_reparar" (sin garantía y
 /// cobro opcional), las únicas que la máquina de estados deja llegar a "entregado". Ver
 /// <see cref="OrdenReparacion.RegistrarEntrega"/>. Es la única forma de llegar a "entregado": así nunca queda una entrega
-/// sin su registro.
+/// sin su registro. Cobrar otro monto que el total del presupuesto aprobado pide precios.definir (403
+/// <c>precio_no_permitido</c>).
 /// <para>
 /// Concurrencia: la lectura, las validaciones y la escritura corren con la orden bloqueada
 /// (<see cref="IOrdenReparacionRepositorio.EjecutarConOrdenBloqueadaAsync{T}"/>), porque dos usuarios del personal (o
@@ -82,6 +83,14 @@ public sealed class EntregarOrdenHandler(
                 $"No se puede entregar una orden en estado \"{EstadosDeReparacion.Nombre(orden.Estado)}\".");
         }
 
+        // Reparado y con presupuesto aprobado: se cobra ese total, salvo quien define precios.
+        if (orden.Estado == EstadosDeReparacion.ListoParaRetirar
+            && await ordenes.ObtenerVersionEnviadaVigenteAsync(orden.Id, ct) is { RespuestaAprobada: true } presupuesto
+            && ReglaDePrecios.Exigir(usuarioActual, comando.MontoCobrado, presupuesto.Total) is { } sinPermiso)
+        {
+            return Resultado<OrdenReparacion>.Falla(sinPermiso);
+        }
+
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         var ahora = reloj.GetUtcNow();
         var estadoAnterior = orden.Estado;
@@ -126,7 +135,7 @@ public sealed class EntregarOrdenHandler(
                 orden.MontoCobrado.Value,
                 CategoriasDeMovimientoDeDinero.Reparacion,
                 OrigenesDeMovimientoDeDinero.Reparacion,
-                orden.Id,
+                orden.OrigenDelCobro,
                 $"Reparación {orden.Numero}",
                 usuarioId,
                 ahora,

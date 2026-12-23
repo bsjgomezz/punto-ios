@@ -1,18 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { EnlaceEnTexto } from "@/components/enlace-en-texto";
 import { BackLink } from "@/components/back-link";
 import { CampoMonto } from "@/components/campo-monto";
 import { Marca } from "@/components/marca";
 import { parsearMonto } from "@/features/accesorios/monto";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
+import { PERMISO_DEFINIR_PRECIOS } from "@/features/auth/permisos";
 import { useMe } from "@/features/auth/use-me";
 import { numeroWhatsapp } from "@/features/clientes/seguimiento";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 import { formatearMonto } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
+import { errorSinTapar, useAlSalir } from "@/lib/pantalla-conservada";
 import { linkDeWhatsApp } from "@/lib/whatsapp";
 import {
   cerrarCanje,
@@ -46,6 +49,8 @@ const MOTIVOS: { valor: MotivoDeCierre; nombre: string }[] = [
   { valor: "sin_acuerdo", nombre: "Se cayó la negociación" },
 ];
 
+const LA_PONE_GESTION = "Las ofertas las pone Gestión.";
+
 const MENSAJE_PLAZO = `Elegí un plazo desde hoy hasta dentro de ${DIAS_MAXIMOS_DE_PLAZO} días.`;
 const MENSAJE_MOTIVO = "Elegí si el canje se concretó o se cayó la negociación.";
 
@@ -62,6 +67,7 @@ const MENSAJE_DESACTUALIZADA = "Ese cambio ya no es posible: la solicitud cambi�
 function mensajeDeError(error: unknown, generico: string): string {
   const codigo = codigoDeError(error);
   if (codigo && ERRORES_DE_CAMPO[codigo]) return ERRORES_DE_CAMPO[codigo];
+  if (codigo === "precio_no_permitido") return LA_PONE_GESTION;
   if (error instanceof ApiError && error.status === 403) return "Tu rol no permite gestionar canjes.";
   if (codigo === "transicion_invalida") return MENSAJE_DESACTUALIZADA;
   if (error instanceof ApiError && error.problem?.title) return error.problem.title;
@@ -88,6 +94,7 @@ export function CanjeDetalle({ id }: { id: string }) {
   const { user } = useAuth();
   const me = useMe();
   const puedeGestionar = me.kind === "listo" && me.me.permisos.includes("canjes.gestionar");
+  const puedeDefinirPrecio = me.kind === "listo" && me.me.permisos.includes(PERMISO_DEFINIR_PRECIOS);
   const puedeGuardar = usePuedeGuardar();
   const idNotaCierre = useId();
 
@@ -101,6 +108,10 @@ export function CanjeDetalle({ id }: { id: string }) {
   const [notaCierre, setNotaCierre] = useState("");
   const [errorCierre, setErrorCierre] = useState<string | null>(null);
   const [copiado, setCopiado] = useState<"ok" | "error" | null>(null);
+  useAlSalir(() => {
+    setMensaje(null);
+    setCopiado(null);
+  });
 
   useEffect(() => {
     if (!user) return;
@@ -114,7 +125,7 @@ export function CanjeDetalle({ id }: { id: string }) {
         if (controller.signal.aborted) return;
         if (e instanceof ApiError && e.status === 404) setDatos({ kind: "noEncontrado" });
         else if (e instanceof ApiError && e.status === 403) setDatos({ kind: "sinPermiso" });
-        else setDatos({ kind: "error" });
+        else setDatos(errorSinTapar<Datos>({ kind: "error" }));
       });
 
     return () => controller.abort();
@@ -208,8 +219,10 @@ export function CanjeDetalle({ id }: { id: string }) {
       : null;
   const captura = canje?.imagenes.filter((i) => i.tipo === "historial") ?? [];
   const fotos = canje?.imagenes.filter((i) => i.tipo === "foto") ?? [];
+  // Al cancelar la solicitud el cliente, el servidor borra sus fotos: no es que falten.
+  const imagenesBorradas = canje?.estado === "cancelada" && canje.imagenes.length === 0;
   const ofertas = canje ? [...canje.ofertas].sort((a, b) => b.numero - a.numero) : [];
-  const puedeOfertar = puedeGestionar && canje !== null && ESTADOS_PARA_OFERTAR.includes(canje.estado);
+  const admiteOferta = puedeGestionar && canje !== null && ESTADOS_PARA_OFERTAR.includes(canje.estado);
   const puedeCerrar = puedeGestionar && canje !== null && ESTADOS_PARA_CERRAR.includes(canje.estado);
   const tituloOferta = canje?.estado === "nueva" ? "Cargar oferta" : "Mandar oferta nueva";
 
@@ -234,7 +247,7 @@ export function CanjeDetalle({ id }: { id: string }) {
       )}
       {datos?.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo cargar la solicitud. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo cargar la solicitud. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
       {!datos && (
@@ -272,9 +285,9 @@ export function CanjeDetalle({ id }: { id: string }) {
                   {whatsapp ? (
                     <>
                       {" · "}
-                      <a href={whatsapp} target="_blank" rel="noopener noreferrer">
+                      <EnlaceEnTexto href={whatsapp} target="_blank" rel="noopener noreferrer">
                         Avisar por WhatsApp
-                      </a>
+                      </EnlaceEnTexto>
                     </>
                   ) : (
                     <span className="aviso-fecha">El teléfono del cliente no sirve para WhatsApp.</span>
@@ -339,27 +352,33 @@ export function CanjeDetalle({ id }: { id: string }) {
 
           <section aria-label="Imágenes" className="client-form">
             <h2 className="client-form-title">Imágenes</h2>
-            <h3 className="ficha-subtitulo">Historial de piezas y servicios</h3>
-            {captura.length > 0 ? (
-              <div className="fotos-galeria">
-                {captura.map((i) => (
-                  <ImagenDelCanje key={i.id} canjeId={canje.id} imagenId={i.id} alt="Captura del historial de piezas y servicios" />
-                ))}
-              </div>
+            {imagenesBorradas ? (
+              <p className="client-meta">El cliente canceló la solicitud y sus fotos se borraron.</p>
             ) : (
-              <p className="client-meta">
-                {canje.sinHistorialDePiezas ? "Sin captura: al cliente no le aparece la sección." : "Sin captura."}
-              </p>
-            )}
-            <h3 className="ficha-subtitulo">Fotos del equipo</h3>
-            {fotos.length > 0 ? (
-              <div className="fotos-galeria">
-                {fotos.map((i, indice) => (
-                  <ImagenDelCanje key={i.id} canjeId={canje.id} imagenId={i.id} alt={`Foto ${indice + 1} del equipo`} />
-                ))}
-              </div>
-            ) : (
-              <p className="client-meta">El cliente no subió fotos.</p>
+              <>
+                <h3 className="ficha-subtitulo">Historial de piezas y servicios</h3>
+                {captura.length > 0 ? (
+                  <div className="fotos-galeria">
+                    {captura.map((i) => (
+                      <ImagenDelCanje key={i.id} canjeId={canje.id} imagenId={i.id} alt="Captura del historial de piezas y servicios" />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="client-meta">
+                    {canje.sinHistorialDePiezas ? "Sin captura: al cliente no le aparece la sección." : "Sin captura."}
+                  </p>
+                )}
+                <h3 className="ficha-subtitulo">Fotos del equipo</h3>
+                {fotos.length > 0 ? (
+                  <div className="fotos-galeria">
+                    {fotos.map((i, indice) => (
+                      <ImagenDelCanje key={i.id} canjeId={canje.id} imagenId={i.id} alt={`Foto ${indice + 1} del equipo`} />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="client-meta">El cliente no subió fotos.</p>
+                )}
+              </>
             )}
           </section>
 
@@ -427,7 +446,8 @@ export function CanjeDetalle({ id }: { id: string }) {
             </dl>
           </section>
 
-          {puedeOfertar && (
+          {admiteOferta && !puedeDefinirPrecio && <p className="list-count">{LA_PONE_GESTION}</p>}
+          {admiteOferta && puedeDefinirPrecio && (
             <FormularioDeOferta key={tituloOferta} titulo={tituloOferta} puedeGuardar={puedeGuardar} onEnviar={ofertar} />
           )}
 

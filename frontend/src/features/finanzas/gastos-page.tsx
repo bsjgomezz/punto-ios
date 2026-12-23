@@ -11,6 +11,8 @@ import type { Pagina } from "@/features/clientes/api";
 import { hoyEnArgentina } from "@/features/compras/api";
 import { formatearMonto } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
+import { EnvioUnico, MENSAJE_EN_DUDA, type ConOperacion } from "@/lib/envio-unico";
+import { useAlSalir } from "@/lib/pantalla-conservada";
 import {
   LIMITES_FINANZAS,
   PERMISOS_FINANZAS,
@@ -59,7 +61,10 @@ export function GastosPage() {
   const puedeGuardar = usePuedeGuardar();
   const sinConexion = tituloSinConexion(puedeGuardar);
 
-  const [tab, setTab] = useState<TipoEgreso>("gastos");
+  // Los retiros personales los ve solo quien los maneja: sin el permiso ni se piden (403).
+  const [tabElegida, setTab] = useState<TipoEgreso>("gastos");
+  const tab = puedeRetiros ? tabElegida : "gastos";
+  const titulo = puedeRetiros ? "Gastos y retiros" : "Gastos";
   const tabsRef = useRef<Array<HTMLButtonElement | null>>([]);
   const [filtros, setFiltros] = useState<Record<TipoEgreso, FiltrosEgresos>>({
     gastos: FILTROS_VACIOS,
@@ -72,6 +77,7 @@ export function GastosPage() {
   const [dialogo, setDialogo] = useState<Dialogo>(null);
   const [anulando, setAnulando] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  useAlSalir(() => setMensaje(null));
 
   const consulta = filtros[tab];
   const clave = `${tab}|${consulta.desde}|${consulta.hasta}|${consulta.cuentaId}|${tab === "gastos" ? consulta.categoria : ""}|${consulta.page}|${recarga}`;
@@ -90,7 +96,7 @@ export function GastosPage() {
         setResultado({
           clave,
           kind: "error",
-          mensaje: mensajeDeError(e, "No se pudo cargar la lista. Verificá que el backend esté corriendo e intentá de nuevo."),
+          mensaje: mensajeDeError(e, "No se pudo cargar la lista. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo."),
         });
       });
     return () => controller.abort();
@@ -172,9 +178,9 @@ export function GastosPage() {
     return (
       <main className="shell shell-wide">
         {encabezado}
-        <h1 className="page-title">Gastos y retiros</h1>
+        <h1 className="page-title">{titulo}</h1>
         <p className="form-error" role="alert">
-          Tu rol no permite ver los gastos y retiros.
+          Tu rol no permite ver los gastos{puedeRetiros && " y retiros"}.
         </p>
       </main>
     );
@@ -192,7 +198,7 @@ export function GastosPage() {
       {encabezado}
 
       <div className="section-head">
-        <h1 className="page-title">Gastos y retiros</h1>
+        <h1 className="page-title">{titulo}</h1>
         {(puedeGastos || puedeRetiros) && (
           <div className="form-actions fin-acciones">
             {puedeGastos && (
@@ -225,7 +231,9 @@ export function GastosPage() {
           </div>
         )}
       </div>
-      <p className="hero-lead">Lo que sale del negocio y lo que retirás para vos, separado por cuenta.</p>
+      <p className="hero-lead">
+        {puedeRetiros ? "Lo que sale del negocio y lo que retirás para vos, separado por cuenta." : "Lo que sale del negocio, separado por cuenta."}
+      </p>
 
       {dialogo === "gasto" && (
         <FormGasto
@@ -252,41 +260,47 @@ export function GastosPage() {
         </p>
       )}
 
-      <div className="control-tabs" role="tablist" aria-label="Gastos o retiros">
-        {TABS.map((t, i) => (
-          <button
-            key={t.id}
-            ref={(el) => {
-              tabsRef.current[i] = el;
-            }}
-            id={`egresos-tab-${t.id}`}
-            role="tab"
-            type="button"
-            aria-selected={tab === t.id}
-            aria-controls="egresos-panel"
-            tabIndex={tab === t.id ? 0 : -1}
-            className={`control-tab${tab === t.id ? " activa" : ""}`}
-            onClick={() => {
-              setTab(t.id);
-              setAnulando(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowRight") {
-                e.preventDefault();
-                moverTab(i, 1);
-              }
-              if (e.key === "ArrowLeft") {
-                e.preventDefault();
-                moverTab(i, -1);
-              }
-            }}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {puedeRetiros && (
+        <div className="control-tabs" role="tablist" aria-label="Gastos o retiros">
+          {TABS.map((t, i) => (
+            <button
+              key={t.id}
+              ref={(el) => {
+                tabsRef.current[i] = el;
+              }}
+              id={`egresos-tab-${t.id}`}
+              role="tab"
+              type="button"
+              aria-selected={tab === t.id}
+              aria-controls="egresos-panel"
+              tabIndex={tab === t.id ? 0 : -1}
+              className={`control-tab${tab === t.id ? " activa" : ""}`}
+              onClick={() => {
+                setTab(t.id);
+                setAnulando(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowRight") {
+                  e.preventDefault();
+                  moverTab(i, 1);
+                }
+                if (e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  moverTab(i, -1);
+                }
+              }}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
 
-      <div id="egresos-panel" role="tabpanel" aria-labelledby={`egresos-tab-${tab}`} className="control-panel">
+      <div
+        id="egresos-panel"
+        className="control-panel"
+        {...(puedeRetiros ? { role: "tabpanel", "aria-labelledby": `egresos-tab-${tab}` } : {})}
+      >
         <div className="toolbar control-filtros">
           <div className="field">
             <label htmlFor="filtro-desde-egreso">Desde</label>
@@ -464,21 +478,27 @@ function validarNota(texto: string): string | null {
   return texto.trim().length > LIMITES_FINANZAS.notaMax ? `La nota admite hasta ${LIMITES_FINANZAS.notaMax} caracteres.` : null;
 }
 
-/** Envía con el token y deja el error de la API dentro del diálogo. */
+/** Envía con el token, una sola vez aunque se reintente, y deja el error de la API dentro del diálogo. */
 function useEnvio() {
   const { user } = useAuth();
+  const [envio] = useState(() => new EnvioUnico());
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function enviar(accion: (token: string) => Promise<unknown>, generico: string): Promise<boolean> {
+  async function enviar<D extends object>(
+    accion: (token: string, datos: D & ConOperacion) => Promise<unknown>,
+    datos: D,
+    generico: string,
+  ): Promise<boolean> {
     if (!user) return false;
     setOcupado(true);
     setError(null);
     try {
-      await accion(await user.getIdToken());
+      const token = await user.getIdToken();
+      await envio.enviar(datos, (d) => accion(token, d));
       return true;
     } catch (e) {
-      setError(mensajeDeError(e, generico));
+      setError(mensajeDeError(e, envio.enDuda ? MENSAJE_EN_DUDA : generico));
       return false;
     } finally {
       setOcupado(false);
@@ -612,7 +632,8 @@ function FormGasto({
     const errorNota = validarNota(nota);
     if (errorNota) return setError(errorNota);
     const ok = await enviar(
-      (t) => registrarGasto(t, { fecha, cuentaId, categoria, monto: valor, nota: nota.trim() || null }),
+      registrarGasto,
+      { fecha, cuentaId, categoria, monto: valor, nota: nota.trim() || null },
       "No se pudo cargar el gasto. Intentá de nuevo.",
     );
     if (ok) onListo();
@@ -676,7 +697,8 @@ function FormRetiro({ cuentas, onListo, onVolver }: { cuentas: CuentaDeDinero[];
     const errorNota = validarNota(nota);
     if (errorNota) return setError(errorNota);
     const ok = await enviar(
-      (t) => registrarRetiro(t, { fecha, cuentaId, monto: valor, nota: nota.trim() || null }),
+      registrarRetiro,
+      { fecha, cuentaId, monto: valor, nota: nota.trim() || null },
       "No se pudo registrar el retiro. Intentá de nuevo.",
     );
     if (ok) onListo();
@@ -732,7 +754,8 @@ function FormTransferencia({
     const errorNota = validarNota(nota);
     if (errorNota) return setError(errorNota);
     const ok = await enviar(
-      (t) => registrarTransferencia(t, { cuentaOrigenId: origen, cuentaDestinoId: destino, monto: valor, nota: nota.trim() || null }),
+      registrarTransferencia,
+      { cuentaOrigenId: origen, cuentaDestinoId: destino, monto: valor, nota: nota.trim() || null },
       "No se pudo registrar la transferencia. Intentá de nuevo.",
     );
     if (ok) {

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using PuntoIOS.Api.PedidosWeb;
+using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Application.Features.Reparaciones.SolicitarReparacionWeb;
 
 namespace PuntoIOS.Api.Controllers;
@@ -35,10 +36,7 @@ public sealed class PedidosWebController(SolicitarReparacionWebHandler solicitar
     [EnableRateLimiting(LimitesDePedidosWeb.Pedidos)]
     public async Task<ActionResult<PedidoWebDto>> Solicitar(SolicitarReparacionRequest? request, CancellationToken ct)
     {
-        var direccion = HttpContext.Connection.RemoteIpAddress;
-        var ip = direccion is null
-            ? "desconocida"
-            : (direccion.IsIPv4MappedToIPv6 ? direccion.MapToIPv4() : direccion).ToString();
+        var ip = DireccionDelCliente.Clave(HttpContext);
 
         var resultado = await solicitar.HandleAsync(
             new SolicitarReparacionWebCommand(

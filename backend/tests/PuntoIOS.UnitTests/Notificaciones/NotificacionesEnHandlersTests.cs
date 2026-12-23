@@ -83,7 +83,7 @@ public class NotificacionesEnHandlersTests
 
     private CambiarEstadoOrdenHandler CambiarEstado(Guid actor) =>
         new(_ordenes, _clientes, _dispositivos, new ProductoRepoEnMemoria(), _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
-            new UsuarioFijo(actor), new RelojFijo(Ahora), Notificador());
+            new UsuarioFijo(actor), new RelojFijo(Ahora), Notificador(), Notificadores.DeStockSinDestinatarios());
 
     private EntregarOrdenHandler Entregar() =>
         new(_ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
@@ -99,7 +99,7 @@ public class NotificacionesEnHandlersTests
             new UsuarioFijo(Recepcion), new RelojFijo(Ahora), Notificador());
 
     private RecibirEquipoHandler Recibir(Guid actor) =>
-        new(_ordenes, _clientes, _dispositivos, _auditoria,
+        new(Operaciones.OperacionesEnMemoria.Nuevas(), _ordenes, _clientes, _dispositivos, _auditoria,
             new DirectorioFijo([], [new UsuarioResumen(Tecnico, "Técnico 1")]), new CifradoDePrueba(),
             new LocalFijo(LocalId), new UsuarioFijo(actor), new RelojFijo(Ahora), Notificador());
 
@@ -261,7 +261,6 @@ public class NotificacionesEnHandlersTests
         var invalido = await Recibir(Recepcion).HandleAsync(Recepcionar(problema: "  "), default);
 
         Assert.Equal("problema_obligatorio", invalido.Error!.Codigo);
-        Assert.Equal(0, _ordenes.EjecucionesEnTransaccion);
         Assert.Equal(0, _ordenes.Guardados);
 
         var propio = await Recibir(Tecnico).HandleAsync(Recepcionar(), default);

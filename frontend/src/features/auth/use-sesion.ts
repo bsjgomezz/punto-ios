@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { esFalloDeRed, leerCopiaIdentidad } from "@/features/pwa/copia-identidad";
 import { apiGetConReintentos } from "@/lib/api/client";
+import { rutaPropia } from "@/lib/ruta-propia";
 import { useAuth } from "./auth-provider";
 import { useMemoriaDeSesion } from "./memoria-de-sesion";
 
@@ -82,20 +83,32 @@ export async function consultarSesion(token: string, signal?: AbortSignal): Prom
   return respuesta;
 }
 
-/** Evita redirecciones abiertas: solo rutas relativas internas del panel. */
-export function rutaInternaSegura(volver: string | null | undefined): string | null {
-  if (!volver || !volver.startsWith("/") || volver.startsWith("//") || volver.includes("\\")) return null;
-  return RUTAS_DEL_PANEL.some(
-    (ruta) => volver === ruta || volver.startsWith(`${ruta}/`) || volver.startsWith(`${ruta}?`),
-  )
-    ? volver
-    : null;
+const empiezaCon = (direccion: string, ruta: string) =>
+  direccion === ruta || ["/", "?", "#"].some((sigue) => direccion.startsWith(ruta + sigue));
+
+/** ¿Es una pantalla del personal? */
+export const esRutaDelPanel = (direccion: string) => RUTAS_DEL_PANEL.some((ruta) => empiezaCon(direccion, ruta));
+
+/** Evita redirecciones abiertas: solo rutas de este sitio y del panel. */
+export function rutaInternaSegura(volver: unknown): string | null {
+  const direccion = rutaPropia(volver);
+  return direccion !== null && esRutaDelPanel(direccion) ? direccion : null;
 }
 
 /** Después de ingresar: los clientes van a su cuenta; el personal vuelve a donde iba. */
 export function destinoTrasIngresar(sesion: Sesion | null, volver?: string | null): string {
   if (sesion?.tipo === "cliente") return "/mi-cuenta";
   return rutaInternaSegura(volver) ?? "/panel";
+}
+
+/**
+ * Un cliente vuelve a la página pública de donde vino (p. ej. `/tienda/carrito`, S23.10): solo de este sitio, que no sea del
+ * panel ni `/ingresar`. Si no, a su cuenta.
+ */
+export function destinoDelCliente(volver?: string | null): string {
+  const direccion = rutaPropia(volver);
+  if (direccion === null || empiezaCon(direccion, "/ingresar") || rutaInternaSegura(direccion) !== null) return "/mi-cuenta";
+  return direccion;
 }
 
 /** Sesión del personal armada con la última identidad guardada de ese uid (F12, S35d); null si no hay. */
@@ -131,7 +144,9 @@ export function useSesion(): ResultadoSesion {
   }, [memoria]);
 
   const fase = status === "signedIn" && user ? "con-sesion" : status === "loading" ? "cargando" : "sin-sesion";
-  const clave = `${fase}|${version}`;
+  // Con el uid: si en otra pestaña ingresa otra persona, Firebase cambia la cuenta acá sin pasar por "sin sesión" y la
+  // respuesta de la anterior no puede valer ni un instante.
+  const clave = `${fase}|${user?.uid ?? ""}|${version}`;
   const [resultado, setResultado] = useState<ResultadoInterno>(() => {
     const guardada = fase === "con-sesion" ? memoria?.leer(user?.uid) : null;
     if (guardada) return { clave, estado: "personal", sesion: guardada };

@@ -503,6 +503,7 @@ public class CuentasWebEnClientesTests
         var consultar = await new ConsultarCodigoSeguimientoHandler(_clientes, _auditoria, new CifradoDePrueba(), local, usuario, reloj)
             .HandleAsync(anulada.Id, default);
         var orden = await new RecibirEquipoHandler(
+                Operaciones.OperacionesEnMemoria.Nuevas(),
                 _ordenes,
                 _clientes,
                 _dispositivos,

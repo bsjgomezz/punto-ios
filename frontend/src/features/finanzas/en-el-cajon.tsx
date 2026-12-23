@@ -59,13 +59,23 @@ export function EnElCajon({
   );
 }
 
-/** "Contaste $A el lunes a las 20:10. Desde ahí entraron $B y salieron $C." */
-function DeDondeSale({ efectivo: { ultimoConteo: ultimo, entro, salio, hoy }, usuarioId }: { efectivo: EfectivoLeido; usuarioId: string | null }) {
+/**
+ * "Contaste $A el lunes a las 20:10. Desde ahí entraron $B y salieron $C." Con movimientos que no puede ver, esa resta no da lo
+ * que tiene que haber: se dice solo cuánto se contó, y el aviso va con los movimientos.
+ */
+function DeDondeSale({ efectivo, usuarioId }: { efectivo: EfectivoLeido; usuarioId: string | null }) {
+  const { ultimoConteo: ultimo, entro, salio, hoy } = efectivo;
   if (!ultimo) return null;
   const quien = ultimo.usuarioId === usuarioId ? "Contaste" : `${ultimo.usuarioNombre ?? "Otra persona"} contó`;
+  const contaste = (
+    <>
+      {quien} <Monto valor={ultimo.contado} /> {cuandoFue(ultimo.fecha, hoy)}.
+    </>
+  );
+  if (efectivo.hayMovimientosOcultos) return contaste;
   return (
     <>
-      {quien} <Monto valor={ultimo.contado} /> {cuandoFue(ultimo.fecha, hoy)}. Desde ahí{" "}
+      {contaste} Desde ahí{" "}
       {entro > 0 && (
         <>
           entraron <Monto valor={entro} />

@@ -131,3 +131,18 @@ test("las pestañas llevan a las pantallas de la sección y la ruedita a Ajustes
   await page.getByRole("link", { name: "Ajustes" }).click();
   await expect(page).toHaveURL(/\/roles$/);
 });
+
+test("al volver de la tienda el panel recupera su fondo, sin las cintas", async ({ page }) => {
+  await ingresarAlPanel(page);
+  const cintas = page.locator(".fc-raiz");
+  await expect(cintas).toBeHidden();
+
+  await page.getByRole("link", { name: "Ver catálogo" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(cintas).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/panel$/);
+  await expect(page.getByRole("heading", { name: "Panel" })).toBeVisible();
+  await expect(cintas).toBeHidden();
+});

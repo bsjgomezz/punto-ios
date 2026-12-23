@@ -8,6 +8,7 @@ import { useMe } from "@/features/auth/use-me";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
 import { formatearMonto } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
+import { errorSinTapar, useAlSalir } from "@/lib/pantalla-conservada";
 import {
   LIMITES_COMPRA,
   anularCompra,
@@ -69,6 +70,7 @@ export function CompraDetalle({ id }: { id: string }) {
   const [errorMotivo, setErrorMotivo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  useAlSalir(() => setMensaje(null));
 
   useEffect(() => {
     if (!user) return;
@@ -81,7 +83,7 @@ export function CompraDetalle({ id }: { id: string }) {
         if (controller.signal.aborted) return;
         if (e instanceof ApiError && e.status === 404) setDatos({ kind: "noEncontrada" });
         else if (e instanceof ApiError && e.status === 403) setDatos({ kind: "sinPermiso" });
-        else setDatos({ kind: "error" });
+        else setDatos(errorSinTapar<Datos>({ kind: "error" }));
       });
     return () => controller.abort();
   }, [user, id, recarga]);
@@ -134,7 +136,7 @@ export function CompraDetalle({ id }: { id: string }) {
       )}
       {datos?.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo cargar la compra. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo cargar la compra. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
       {!datos && (

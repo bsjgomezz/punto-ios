@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { obtenerCatalogo, type EquipoPublico } from "@/features/catalogo/api";
 import { esDeApple, nombreCompleto } from "@/features/catalogo/equipo";
 import { mensajeDeErrorDelPortal } from "@/features/portal/api";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, rechazoDelEnvio } from "@/lib/api/client";
 import { campoDelError, codigoDeError, crearSolicitudDeCanje, type Canje, type ModeloDeIphone } from "./api";
 import { COMENTARIO_MAX, MAXIMO_FOTOS, TIPOS_DE_IMAGEN, imeiEsValido, validarImagen } from "./validaciones";
 
@@ -78,12 +78,11 @@ type Datos = {
   comentario: string;
 };
 
-/** Imagen elegida con su vista previa local (blob: URL que se revoca al quitarla o al salir). */
-type ImagenElegida = { id: number; archivo: File; url: string };
+type ImagenElegida = { id: number; archivo: File };
 
 type Props = {
   modelos: ModeloDeIphone[];
-  /** Celular de la tienda con el que se entró desde la ficha (`?equipo=`); vale solo si sigue disponible. */
+  /** Celular de la tienda de la dirección (`?equipo=`): con el que se entró desde la ficha. Vale solo si sigue disponible. */
   equipoInicial: string | null;
   obtenerToken: () => Promise<string>;
   onCreada: (canje: Canje) => void;
@@ -114,7 +113,12 @@ export function FormularioCanje({ modelos, equipoInicial, obtenerToken, onCreada
   const [equipos, setEquipos] = useState<EquipoPublico[]>([]);
   const [versionCatalogo, setVersionCatalogo] = useState(0);
   const proximaImagen = useRef(0);
-  const urlsVivas = useRef(new Set<string>());
+  // Next conserva el formulario: al entrar desde la ficha de otro iPhone queda elegido ese, sin perder lo demás.
+  const [equipoDeLaDireccion, setEquipoDeLaDireccion] = useState(equipoInicial);
+  if (equipoInicial !== equipoDeLaDireccion) {
+    setEquipoDeLaDireccion(equipoInicial);
+    if (equipoInicial) setDatos((actual) => ({ ...actual, interes: equipoInicial }));
+  }
 
   // iPhones de la tienda que se pueden elegir: solo los disponibles. Si el catálogo falla, queda "Todavía no elegí".
   useEffect(() => {
@@ -129,15 +133,6 @@ export function FormularioCanje({ modelos, equipoInicial, obtenerToken, onCreada
     );
     return () => control.abort();
   }, [versionCatalogo]);
-
-  // Al salir se liberan todas las vistas previas que sigan vivas.
-  useEffect(() => {
-    const vivas = urlsVivas.current;
-    return () => {
-      for (const url of vivas) URL.revokeObjectURL(url);
-      vivas.clear();
-    };
-  }, []);
 
   const interes = equipos.some((e) => e.id === datos.interes) ? datos.interes : "";
   const capacidades = modelos.find((m) => m.codigo === datos.modelo)?.capacidades ?? [];
@@ -161,6 +156,12 @@ export function FormularioCanje({ modelos, equipoInicial, obtenerToken, onCreada
     limpiarError(campo);
   }
 
+  /** También en la dirección: así, al volver o recargar queda lo elegido, y otro enlace siempre se nota. */
+  function cambiarInteres(id: string) {
+    cambiar("interes", id);
+    window.history.replaceState(null, "", id ? `/plan-canje?${new URLSearchParams({ equipo: id })}` : "/plan-canje");
+  }
+
   function cambiarModelo(codigo: string) {
     const nuevas = modelos.find((m) => m.codigo === codigo)?.capacidades ?? [];
     const conserva = nuevas.includes(datos.almacenamiento);
@@ -169,15 +170,8 @@ export function FormularioCanje({ modelos, equipoInicial, obtenerToken, onCreada
   }
 
   function crearImagen(archivo: File): ImagenElegida {
-    const url = URL.createObjectURL(archivo);
-    urlsVivas.current.add(url);
     proximaImagen.current += 1;
-    return { id: proximaImagen.current, archivo, url };
-  }
-
-  function soltar(imagen: ImagenElegida) {
-    URL.revokeObjectURL(imagen.url);
-    urlsVivas.current.delete(imagen.url);
+    return { id: proximaImagen.current, archivo };
   }
 
   function elegirCaptura(evento: ChangeEvent<HTMLInputElement>) {
@@ -190,13 +184,11 @@ export function FormularioCanje({ modelos, equipoInicial, obtenerToken, onCreada
       setErrores((actual) => ({ ...actual, captura: problema }));
       return;
     }
-    if (captura) soltar(captura);
     setCaptura(crearImagen(archivo));
     limpiarError("captura");
   }
 
   function quitarCaptura() {
-    if (captura) soltar(captura);
     setCaptura(null);
     enfocar("captura");
   }
@@ -224,7 +216,6 @@ export function FormularioCanje({ modelos, equipoInicial, obtenerToken, onCreada
   }
 
   function quitarFoto(foto: ImagenElegida) {
-    soltar(foto);
     setFotos(fotos.filter((f) => f.id !== foto.id));
     limpiarError("fotos");
     enfocar("fotos");
@@ -287,6 +278,10 @@ export function FormularioCanje({ modelos, equipoInicial, obtenerToken, onCreada
     const codigo = codigoDeError(error);
     if (codigo === "perfil_incompleto") return setBloqueo("perfil");
     if (codigo === "demasiadas_solicitudes") return setBloqueo("demasiadas");
+    // El tope por día lo explica el servidor: contado en minutos no se entiende.
+    if (codigo === "demasiadas_solicitudes_hoy" && error instanceof ApiError && error.problem?.title) {
+      return setErrorGeneral(error.problem.title);
+    }
     if (error instanceof ApiError && error.status === 429) return setErrorGeneral(mensajeDeErrorDelPortal(error));
 
     if (codigo && MENSAJES_DE_IMAGEN[codigo]) {
@@ -302,7 +297,7 @@ export function FormularioCanje({ modelos, equipoInicial, obtenerToken, onCreada
       }
       return mostrarErrores({ [campo]: MENSAJES[campo] });
     }
-    setErrorGeneral(ERROR_GENERAL);
+    setErrorGeneral(rechazoDelEnvio(error) ?? ERROR_GENERAL);
   }
 
   const idError = (campo: Campo) => `canje-${campo}-error`;
@@ -326,7 +321,7 @@ export function FormularioCanje({ modelos, equipoInicial, obtenerToken, onCreada
             value={interes}
             aria-invalid={invalido("interes")}
             aria-describedby={describir("interes")}
-            onChange={(e) => cambiar("interes", e.target.value)}
+            onChange={(e) => cambiarInteres(e.target.value)}
           >
             <option value="">Todavía no elegí</option>
             {equipos.map((equipo) => (
@@ -433,6 +428,7 @@ export function FormularioCanje({ modelos, equipoInicial, obtenerToken, onCreada
           {captura && (
             <ul className="cj-miniaturas">
               <Miniatura
+                key={captura.id}
                 imagen={captura}
                 alt="Captura del historial de piezas y servicios elegida"
                 quitar="Quitar la captura"
@@ -605,10 +601,21 @@ function Miniatura({
   quitar: string;
   onQuitar: () => void;
 }) {
+  const { archivo } = imagen;
+  // La vista previa (blob: URL) vive lo que la imagen está a la vista: se libera al quitarla o al irse, y si Next vuelve a
+  // mostrar la pantalla se crea otra.
+  const vistaPrevia = useCallback(
+    (img: HTMLImageElement) => {
+      const url = URL.createObjectURL(archivo);
+      img.src = url;
+      return () => URL.revokeObjectURL(url);
+    },
+    [archivo],
+  );
   return (
     <li className="cj-miniatura">
       {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob: URL), next/image no aplica */}
-      <img src={imagen.url} alt={alt} />
+      <img ref={vistaPrevia} alt={alt} />
       <button type="button" className="btn btn-quiet" aria-label={quitar} onClick={onQuitar}>
         Quitar
       </button>

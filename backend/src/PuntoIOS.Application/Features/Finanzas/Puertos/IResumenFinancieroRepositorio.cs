@@ -39,7 +39,7 @@ public sealed record CelularSinCosto(Guid Id, string Nombre);
 
 /// <summary>
 /// Lo que el resumen necesita leer de la base para un período: las ventas de cada origen, los movimientos del libro del
-/// período y los ids de los gastos y retiros anulados (su contraasiento puede caer fuera del período).
+/// período y los ids de los gastos, retiros y pagos de equipos dados vuelta (su contraasiento puede caer fuera del período).
 /// </summary>
 public sealed record DatosDelResumen(
     IReadOnlyList<VentaDelPeriodo> Ventas,

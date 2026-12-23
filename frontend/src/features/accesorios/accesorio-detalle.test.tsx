@@ -43,8 +43,10 @@ const base: Producto = {
 };
 
 const VER = ["accesorios.ver"];
-const GESTION = ["accesorios.ver", "accesorios.gestionar", "accesorios.stock"];
-// Como Administrador o Gestión: costos y stock mínimo. GESTION es como Recepción/Ventas: carga, pero sin esos dos.
+/** Como Recepción/Ventas: edita y mueve stock, sin precios, costos ni stock mínimo. */
+const SIN_PRECIOS = ["accesorios.ver", "accesorios.gestionar", "accesorios.stock"];
+const GESTION = [...SIN_PRECIOS, "precios.definir"];
+// Como Administrador o Gestión: además, costos y stock mínimo.
 const COSTOS = [...GESTION, "accesorios.ver_costos", "accesorios.stock_minimo"];
 
 const pesos = (monto: number) => formatearMonto(monto).replace(/\s/g, " ");
@@ -161,6 +163,56 @@ describe("AccesorioDetalle", () => {
     expect(await filaDe("iPhone 15 · Lila")).toHaveTextContent("—");
     fireEvent.click(screen.getByRole("button", { name: "Agregar variante" }));
     expect(screen.getByLabelText("Costo (opcional)")).toBeInTheDocument();
+  });
+
+  it("editar otra cosa no manda el costo, para no pisar el que dejó una compra; si se toca, sí", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const ficha = { ...base, variantes: [{ ...negro, costo: 9000.55 }, lila] };
+    const fetchMock = stubApi(COSTOS, ficha, (url, init) =>
+      init?.method === "PUT" && url.endsWith("/variantes/v1") ? json(ficha) : undefined,
+    );
+    render(<AccesorioDetalle id="p1" />);
+    const editar = async (campo: string, valor: string) => {
+      fireEvent.click(await screen.findByRole("button", { name: "Editar iPhone 15 · Negro" }));
+      const form = screen.getByRole("form", { name: "Editar variante iPhone 15 · Negro" });
+      fireEvent.change(within(form).getByLabelText(campo), { target: { value: valor } });
+      fireEvent.click(within(form).getByRole("button", { name: "Guardar cambios" }));
+      await screen.findByText(/^Cambios guardados/);
+      return cuerpo(llamadas(fetchMock, "PUT").at(-1)!);
+    };
+
+    const precio = await editar("Precio", "16.000");
+    expect(precio).toMatchObject({ precio: 16000, actualizarCosto: false });
+    expect(precio).not.toHaveProperty("costo");
+    const costo = await editar("Costo (opcional)", "9.500");
+    expect(costo).toMatchObject({ costo: 9500 });
+    expect(costo).not.toHaveProperty("actualizarCosto");
+    expect(await editar("Costo (opcional)", "")).toMatchObject({ costo: null });
+  });
+
+  it("sin permiso de precios edita lo demás con el precio a la vista, y no agrega variantes", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const respuestas = [
+      () => json({ title: "El precio lo cambia Gestión.", codigo: "precio_no_permitido", varianteId: "v1", precio: 17000 }, 403),
+      () => json({ ...base, variantes: [{ ...negro, nombre: "Negro", precio: 17000 }, lila] }),
+    ];
+    const fetchMock = stubApi(SIN_PRECIOS, base, (url, init) => (init?.method === "PUT" ? respuestas.shift()!() : undefined));
+    render(<AccesorioDetalle id="p1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar iPhone 15 · Negro" }));
+    expect(screen.queryByRole("button", { name: "Agregar variante" })).not.toBeInTheDocument();
+    expect(screen.getByText("Las variantes nuevas las agrega Gestión, porque llevan precio.")).toBeInTheDocument();
+    const form = screen.getByRole("form", { name: "Editar variante iPhone 15 · Negro" });
+    expect(within(form).getByRole("group", { name: "Precio" })).toHaveTextContent(`${pesos(15000)}El precio lo cambia Gestión.`);
+    fireEvent.change(within(form).getByLabelText("Nombre"), { target: { value: "Negro" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Guardar cambios" }));
+
+    expect(await screen.findByText("Cambios guardados: Negro.")).toBeInTheDocument();
+    // Primero va el que se ve; si cambió mientras tanto, se guarda lo demás y queda el nuevo.
+    const [primero, segundo] = llamadas(fetchMock, "PUT").map(cuerpo);
+    expect(primero).toMatchObject({ nombre: "Negro", precio: 15000 });
+    expect(segundo).not.toHaveProperty("precio");
+    expect(await filaDe("Negro")).toHaveTextContent(pesos(17000));
   });
 
   it("sin accesorios.ver_costos ni accesorios.stock_minimo no hay campos de costo ni de mínimo y no los manda al editar", async () => {

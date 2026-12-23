@@ -21,11 +21,16 @@ public sealed record AgregarVarianteCommand(
     int? StockInicial);
 
 /// <param name="Sku">Null o vacío: queda el SKU actual.</param>
+/// <param name="Precio">Cambiarlo exige precios.definir (403 <c>precio_no_permitido</c>); sin el permiso, null deja el que está.</param>
 /// <param name="Costo">
 /// Solo se aplica con accesorios.ver_costos (repuestos.ver_costos en un repuesto); sin el permiso, el costo queda como está.
 /// </param>
 /// <param name="StockMinimo">Null: queda el actual. Mandarlo exige accesorios.stock_minimo.</param>
 /// <param name="Activa">Null: queda como está.</param>
+/// <param name="ActualizarCosto">
+/// Falso: la persona no tocó el costo y queda el que hay ahora, aunque <paramref name="Costo"/> venga con otro (una compra pudo
+/// haberlo cambiado mientras la pantalla estaba abierta).
+/// </param>
 public sealed record ActualizarVarianteCommand(
     Guid ProductoId,
     Guid VarianteId,
@@ -34,12 +39,13 @@ public sealed record ActualizarVarianteCommand(
     decimal? Precio,
     decimal? Costo,
     int? StockMinimo,
-    bool? Activa);
+    bool? Activa,
+    bool ActualizarCosto = true);
 
 /// <summary>
 /// Agrega una variante al producto. El SKU es opcional: si falta se genera <c>ACC-</c> + 6 dígitos de una secuencia; si
 /// viene, tiene que ser único en el local (409 <c>sku_duplicado</c>). El nombre es único dentro del producto sin
-/// distinguir mayúsculas (409 <c>variante_duplicada</c>). Exige el permiso de gestión del tipo del producto (S29b); cargar
+/// distinguir mayúsculas (409 <c>variante_duplicada</c>). Exige precios.definir (403 <c>precio_no_permitido</c>), el permiso de gestión del tipo del producto (S29b); cargar
 /// el costo exige accesorios.ver_costos o, en un repuesto, repuestos.ver_costos (403 <c>sin_permiso_costos</c>); el stock
 /// mínimo, accesorios.stock_minimo (403 <c>sin_permiso_stock_minimo</c>; sin mandarlo queda en 0). Con <c>StockInicial</c> &gt; 0 registra un ingreso "Stock inicial" (el stock nunca se
 /// escribe a mano). No se puede con el producto archivado. Corre con el producto bloqueado. Devuelve la ficha.
@@ -56,7 +62,13 @@ public sealed class AgregarVarianteHandler(
 
     public async Task<Resultado<ProductoDto>> HandleAsync(AgregarVarianteCommand comando, CancellationToken ct)
     {
-        if (AccesorioValidacion.ValidarVariante(comando.Nombre, comando.Sku, comando.Precio, comando.Costo, comando.StockMinimo)
+        if (AccesorioValidacion.ValidarVariante(
+                comando.Nombre,
+                comando.Sku,
+                comando.Precio,
+                comando.Costo,
+                comando.StockMinimo,
+                exigirPrecio: ReglaDePrecios.PuedeDefinir(usuarioActual))
             is { } error)
         {
             return Resultado<ProductoDto>.Falla(error);
@@ -104,6 +116,12 @@ public sealed class AgregarVarianteHandler(
         if (!producto.EsEditable)
         {
             return Resultado<ProductoDto>.Falla(AccesorioValidacion.NoEditable(producto.Estado));
+        }
+
+        // Una variante siempre tiene precio: quien no los pone no la puede crear.
+        if (!ReglaDePrecios.PuedeDefinir(usuarioActual))
+        {
+            return Resultado<ProductoDto>.Falla(ReglaDePrecios.NoPermitido());
         }
 
         var existentes = await productos.ListarVariantesAsync(producto.Id, ct);
@@ -205,7 +223,13 @@ public sealed class ActualizarVarianteHandler(
 {
     public async Task<Resultado<ProductoDto>> HandleAsync(ActualizarVarianteCommand comando, CancellationToken ct)
     {
-        if (AccesorioValidacion.ValidarVariante(comando.Nombre, comando.Sku, comando.Precio, comando.Costo, comando.StockMinimo)
+        if (AccesorioValidacion.ValidarVariante(
+                comando.Nombre,
+                comando.Sku,
+                comando.Precio,
+                comando.Costo,
+                comando.StockMinimo,
+                exigirPrecio: ReglaDePrecios.PuedeDefinir(usuarioActual))
             is { } error)
         {
             return Resultado<ProductoDto>.Falla(error);
@@ -253,6 +277,11 @@ public sealed class ActualizarVarianteHandler(
             return Resultado<ProductoDto>.Falla(AccesorioValidacion.VarianteInexistente());
         }
 
+        if (ReglaDePrecios.Exigir(usuarioActual, comando.Precio, variante.Precio, ("varianteId", variante.Id)) is { } sinPermiso)
+        {
+            return Resultado<ProductoDto>.Falla(sinPermiso);
+        }
+
         if (!producto.EsEditable)
         {
             return Resultado<ProductoDto>.Falla(AccesorioValidacion.NoEditable(producto.Estado));
@@ -281,8 +310,8 @@ public sealed class ActualizarVarianteHandler(
         var cambios = variante.Actualizar(
             nombre,
             sku,
-            comando.Precio!.Value,
-            actualizarCosto: verCostos,
+            comando.Precio ?? variante.Precio,
+            actualizarCosto: verCostos && comando.ActualizarCosto,
             comando.Costo,
             comando.StockMinimo ?? variante.StockMinimo,
             activa);

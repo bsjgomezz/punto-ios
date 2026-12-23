@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/auth-provider";
+import { useAlSalirUnaVez } from "@/lib/pantalla-conservada";
 import { listarOrdenes, type OrdenResumen } from "./api";
 import { ListaOrdenes } from "./lista-ordenes";
 import { NuevaOrdenForm } from "./nueva-orden-form";
@@ -15,6 +16,7 @@ export function OrdenesCliente({ cliente, puedeRecibir }: Props) {
   const router = useRouter();
   const [ordenes, setOrdenes] = useState<OrdenResumen[] | null>(null);
   const [recibiendo, setRecibiendo] = useState(false);
+  const alSalir = useAlSalirUnaVez();
 
   useEffect(() => {
     if (!user) return;
@@ -43,7 +45,10 @@ export function OrdenesCliente({ cliente, puedeRecibir }: Props) {
       {recibiendo && (
         <NuevaOrdenForm
           cliente={cliente}
-          onCreada={(orden) => router.push(`/reparaciones/${orden.id}`)}
+          onCreada={(orden) => {
+            alSalir(() => setRecibiendo(false));
+            router.push(`/reparaciones/${orden.id}`);
+          }}
           onCancelar={() => setRecibiendo(false)}
         />
       )}

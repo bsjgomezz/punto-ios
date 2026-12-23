@@ -20,7 +20,8 @@ public sealed record FotoCelularDto(Guid Id, DateTimeOffset CreadoEn)
 /// (null si no hay), <c>Venta</c> (null si no se vendió) y <c>Reservas</c> (historial corto: las últimas 5, de la más nueva
 /// a la más vieja, incluida la activa). <c>Venta</c> es siempre la vigente: una anulada no aparece. <c>VentaCaida</c>: está
 /// oculto porque se canceló o venció su última reserva, o se anuló su venta de mostrador, y todavía no se volvió a publicar (falso si el local lo ocultó a propósito). <c>ReservadoPorPedido</c>: el pedido de la
-/// tienda que lo tiene reservado (null si no está reservado o si la reserva es con seña).
+/// tienda que lo tiene reservado (null si no está reservado o si la reserva es con seña). <c>VentaAnterior</c>: el equipo ya
+/// se había vendido con otra ficha (mismo IMEI) y volvió al local (null si no).
 /// </summary>
 public sealed record CelularDto(
     Guid Id,
@@ -45,7 +46,8 @@ public sealed record CelularDto(
     VentaDto? Venta,
     IReadOnlyList<ReservaDto> Reservas,
     bool VentaCaida,
-    PedidoDelCelularDto? ReservadoPorPedido)
+    PedidoDelCelularDto? ReservadoPorPedido,
+    VentaAnteriorDto? VentaAnterior = null)
 {
     /// <param name="costos">Solo para quien tiene celulares.ver_costos; si no, null.</param>
     public static CelularDto Desde(
@@ -56,7 +58,8 @@ public sealed record CelularDto(
         VentaDto? venta = null,
         IReadOnlyList<ReservaDto>? reservas = null,
         bool ventaCaida = false,
-        PedidoDelCelularDto? reservadoPorPedido = null) =>
+        PedidoDelCelularDto? reservadoPorPedido = null,
+        VentaAnteriorDto? ventaAnterior = null) =>
         new(
             c.Id,
             c.Marca,
@@ -80,12 +83,32 @@ public sealed record CelularDto(
             venta,
             reservas ?? [],
             ventaCaida,
-            reservadoPorPedido);
+            reservadoPorPedido,
+            ventaAnterior);
 }
 
-public sealed record GastoReacondicionamientoDto(Guid Id, string Concepto, decimal Monto, DateTimeOffset CreadoEn)
+/// <summary>Venta anterior del mismo equipo (mismo IMEI, otra ficha): la ficha con la que se vendió y cuándo.</summary>
+public sealed record VentaAnteriorDto(Guid CelularId, DateTimeOffset VendidoEn)
 {
-    public static GastoReacondicionamientoDto Desde(GastoReacondicionamiento g) => new(g.Id, g.Concepto, g.Monto, g.CreadoEn);
+    public static VentaAnteriorDto? Desde(VentaDeCelular? venta) => venta is null ? null : new(venta.CelularId, venta.VendidaEn);
+}
+
+/// <summary>
+/// Cómo se pagó un costo. <c>FormaDePago</c>: efectivo, transferencia, pendiente (todavía no) o sin_plata (canje).
+/// <c>MontoPagado</c>: la plata que se puso o, si está pendiente, la que falta poner. <c>PagadoEn</c>: cuándo salió, o null.
+/// </summary>
+public sealed record PagoDelCostoDto(string FormaDePago, decimal MontoPagado, DateTimeOffset? PagadoEn)
+{
+    public static PagoDelCostoDto? Desde(PagoDeCosto? pago) =>
+        pago is null ? null : new(pago.FormaDePago, pago.Monto, pago.PagadoEn);
+}
+
+/// <param name="Pago">Null = sin dato (se cargó antes de que se preguntara).</param>
+public sealed record GastoReacondicionamientoDto(
+    Guid Id, string Concepto, decimal Monto, DateTimeOffset CreadoEn, PagoDelCostoDto? Pago = null)
+{
+    public static GastoReacondicionamientoDto Desde(GastoReacondicionamiento g) =>
+        new(g.Id, g.Concepto, g.Monto, g.CreadoEn, PagoDelCostoDto.Desde(g.Pago));
 }
 
 /// <summary>
@@ -94,7 +117,7 @@ public sealed record GastoReacondicionamientoDto(Guid Id, string Concepto, decim
 /// vendido, el precio final de su venta) − costo total (null si falta el precio o el costo de compra).
 /// <c>MargenSobreCosto</c>: ganancia sobre el costo total en %, con 1 decimal (null sin ganancia o con costo total 0).
 /// <c>Editables</c>: si se pueden cambiar el costo y los gastos (todo menos archivado y vendido, salvo que la venta todavía no
-/// tenga costo). Los cálculos son del dominio (<see cref="RentabilidadDeCelular"/>).
+/// tenga costo). <c>PagoCompra</c>: cómo se pagó el equipo (null = sin dato). Los cálculos son del dominio (<see cref="RentabilidadDeCelular"/>).
 /// </summary>
 public sealed record CostosCelularDto(
     decimal? CostoCompra,
@@ -103,7 +126,8 @@ public sealed record CostosCelularDto(
     decimal CostoTotal,
     decimal? GananciaEstimada,
     decimal? MargenSobreCosto,
-    bool Editables)
+    bool Editables,
+    PagoDelCostoDto? PagoCompra = null)
 {
     /// <param name="venta">La venta del celular si está vendido; si no, null.</param>
     public static CostosCelularDto Desde(
@@ -118,7 +142,8 @@ public sealed record CostosCelularDto(
             rentabilidad.CostoTotal,
             rentabilidad.GananciaEstimada,
             rentabilidad.MargenSobreCosto,
-            c.AdmiteCambiosDeCostosCon(venta));
+            c.AdmiteCambiosDeCostosCon(venta),
+            PagoDelCostoDto.Desde(c.PagoCompra));
     }
 }
 
@@ -179,7 +204,8 @@ internal static class FichaDeCelular
             venta is null ? null : VentaDto.Desde(venta, clientes, numerosDePedido, verCostos),
             reservasDto,
             ventaCaida,
-            PedidoDelCelularDto.Desde(celular.ReservadoPorPedidoId, numerosDePedido));
+            PedidoDelCelularDto.Desde(celular.ReservadoPorPedidoId, numerosDePedido),
+            VentaAnteriorDto.Desde(await celulares.ObtenerVentaAnteriorAsync(celular, ct)));
     }
 }
 

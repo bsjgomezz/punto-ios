@@ -12,11 +12,20 @@ public static class EntidadesAuditadas
     /// <summary>Celular en venta (catálogo de celulares), con sus reservas y su venta (Fase 9).</summary>
     public const string Celular = "celular";
 
-    /// <summary>Local: los ajustes de las reservas de celulares (Fase 9).</summary>
+    /// <summary>
+    /// Local: los ajustes de las reservas de celulares (Fase 9), los datos para transferir y los ajustes del presupuesto
+    /// (cambios "multiplicador_repuesto", que es sensible, "mano_de_obra_base" y "bloqueado").
+    /// </summary>
     public const string Local = "local";
 
     /// <summary>Rol del personal, con sus permisos (S23.7).</summary>
     public const string Rol = "rol";
+
+    /// <summary>
+    /// Usuario del personal: alta, cambio de rol, activación o baja y eliminación (cambios "nombre", "email" a medias, "rol" y
+    /// "activo", solo los que cambiaron).
+    /// </summary>
+    public const string Usuario = "usuario";
 
     /// <summary>
     /// Cuenta de cliente: alta como personal (S23.6), cambios del perfil, la foto y el vínculo (S23.8) y el vínculo que hace
@@ -63,7 +72,7 @@ public static class AccionesAuditadas
     public const string Creado = "creado";
     public const string Editado = "editado";
 
-    /// <summary>Se eliminó un rol (el alta y el cambio usan <see cref="Creado"/> y <see cref="Editado"/>).</summary>
+    /// <summary>Se eliminó un rol o un usuario del personal (el alta y el cambio usan <see cref="Creado"/> y <see cref="Editado"/>).</summary>
     public const string Eliminado = "eliminado";
 
     /// <summary>Alguien vio el IMEI o número de serie completo de un equipo.</summary>
@@ -112,6 +121,13 @@ public static class AccionesAuditadas
     /// <summary>Se registró la entrega del equipo: garantía elegida, monto cobrado y método de pago.</summary>
     public const string EntregaRegistrada = "entrega_registrada";
 
+    /// <summary>
+    /// Se deshizo la entrega de una reparación o de un pedido ya cobrados. Cambios: "estado" (entregado → el anterior), "motivo",
+    /// "monto_devuelto" y, en un pedido, "estado_de_pago" si cambió. No es un <see cref="EstadoCambiado"/>: los tiempos del taller se
+    /// miden con esos.
+    /// </summary>
+    public const string EntregaDeshecha = "entrega_deshecha";
+
     /// <summary>Cambió el costo de compra de un celular en venta (cambio "costo_compra"; sensible: solo con ver_costos).</summary>
     public const string CostoCompraCambiado = "costo_compra_cambiado";
 
@@ -120,6 +136,12 @@ public static class AccionesAuditadas
 
     /// <summary>Se quitó (borró) un gasto de reacondicionamiento (cambios "concepto" y "monto" anteriores; sensible).</summary>
     public const string GastoEliminado = "gasto_eliminado";
+
+    /// <summary>
+    /// Cambió cómo se pagó un equipo o uno de sus arreglos (cambios "arreglo" —su concepto, solo si es de uno—, "forma_de_pago" y
+    /// "monto_pagado"; sensible).
+    /// </summary>
+    public const string PagoDeCostoCambiado = "pago_de_costo_cambiado";
 
     /// <summary>
     /// Se completó el costo de una venta de celular que no lo tenía (cambios "costo_total" y "ganancia" nuevos; sensible).
@@ -225,8 +247,8 @@ public static class AccionesAuditadas
     public const string Vendido = "vendido";
 
     /// <summary>
-    /// Se anuló la venta de mostrador que lo había vendido: es una venta caída. Cambios: "venta" (id), "venta_mostrador"
-    /// (número), "motivo" y "estado" (vendido → oculto).
+    /// Se anuló la venta que lo había vendido: es una venta caída. Cambios: "venta" (id), "venta_mostrador" o "pedido" (número, si
+    /// salió de ahí), "motivo" y "estado" (vendido → oculto, o → reservado si vuelve a su pedido o a su reserva).
     /// </summary>
     public const string VentaAnulada = "venta_anulada";
 

@@ -39,7 +39,8 @@ public sealed record CrearSolicitudDeCanjeCommand(
 /// <c>bateria_invalida</c>, <c>imei_invalido</c>, <c>comentario_invalido</c>, <c>captura_requerida</c>,
 /// <c>demasiadas_fotos</c>, <c>imagen_muy_grande</c> / <c>formato_no_admitido</c> (con <c>campo</c>) y
 /// <c>celular_no_disponible</c>. Después, en una transacción con la cuenta bloqueada <c>FOR UPDATE</c>: 409
-/// <c>perfil_incompleto</c> (con <c>campos</c>) y <c>demasiadas_solicitudes</c> (3 abiertas). Si todo está bien crea la
+/// <c>perfil_incompleto</c> (con <c>campos</c>) y <c>demasiadas_solicitudes</c> (3 abiertas), y 429
+/// <c>demasiadas_solicitudes_hoy</c> (6 en 24 horas, contando las canceladas). Si todo está bien crea la
 /// solicitud nueva, guarda las imágenes en <c>canjes/{id}/</c>, la audita (<c>creado</c>, con el IMEI enmascarado) y avisa a
 /// quienes tienen <c>canjes.gestionar</c>.
 /// </summary>
@@ -195,6 +196,13 @@ public sealed class CrearSolicitudDeCanjeHandler(
         }
 
         var ahora = reloj.GetUtcNow();
+        var recientes = await canjes.ListarCreadasDesdeAsync(cuentaId, ahora.AddDays(-1), ct);
+        if (recientes.Count >= SolicitudDeCanje.MaximoPorDiaPorCuenta)
+        {
+            return Resultado<SolicitudDeCanjeDto>.Falla(
+                CanjesErrores.DemasiadasHoy(recientes[^SolicitudDeCanje.MaximoPorDiaPorCuenta].AddDays(1) - ahora));
+        }
+
         var numero = await canjes.ReservarNumeroAsync(ct);
         var solicitud = SolicitudDeCanje.Crear(
             local.LocalId,
@@ -206,34 +214,37 @@ public sealed class CrearSolicitudDeCanjeHandler(
             celularInteres,
             ahora);
 
-        // Crear arma la captura primero y después las fotos en el orden recibido, igual que la lista leída.
-        var historial = leidas.Where(l => l.Tipo == TiposDeImagenDeCanje.Historial);
-        var fotos = leidas.Where(l => l.Tipo == TiposDeImagenDeCanje.Foto);
-        foreach (var (imagen, leida) in solicitud.Imagenes.Zip(historial.Concat(fotos)))
+        return await almacen.BorrarSiFallaAsync([.. solicitud.Imagenes.Select(i => i.Ruta)], async () =>
         {
-            leida.Imagen.Contenido.Position = 0;
-            await almacen.GuardarAsync(imagen.Ruta, leida.Imagen.Contenido, ct);
-        }
+            // Crear arma la captura primero y después las fotos en el orden recibido, igual que la lista leída.
+            var historial = leidas.Where(l => l.Tipo == TiposDeImagenDeCanje.Historial);
+            var fotos = leidas.Where(l => l.Tipo == TiposDeImagenDeCanje.Foto);
+            foreach (var (imagen, leida) in solicitud.Imagenes.Zip(historial.Concat(fotos)))
+            {
+                leida.Imagen.Contenido.Position = 0;
+                await almacen.GuardarAsync(imagen.Ruta, leida.Imagen.Contenido, ct);
+            }
 
-        canjes.Agregar(solicitud);
-        auditoria.Agregar(RegistroAuditoria.Registrar(
-            local.LocalId,
-            EntidadesAuditadas.Canje,
-            solicitud.Id,
-            AccionesAuditadas.Creado,
-            null,
-            ahora,
-            [
-                new CambioDeCampo("numero", null, solicitud.Numero),
-                new CambioDeCampo("cuenta_cliente", null, cuenta.Id.ToString()),
-                new CambioDeCampo("modelo", null, solicitud.Modelo),
-                new CambioDeCampo("almacenamiento", null, solicitud.Almacenamiento),
-                new CambioDeCampo("imei", null, Dispositivo.Enmascarar(solicitud.Imei)),
-                new CambioDeCampo("imagenes", null, solicitud.Imagenes.Count.ToString(CultureInfo.InvariantCulture)),
-            ]));
-        await notificador.SolicitudCreadaAsync(solicitud, ahora, ct);
-        await canjes.GuardarCambiosAsync(ct);
+            canjes.Agregar(solicitud);
+            auditoria.Agregar(RegistroAuditoria.Registrar(
+                local.LocalId,
+                EntidadesAuditadas.Canje,
+                solicitud.Id,
+                AccionesAuditadas.Creado,
+                null,
+                ahora,
+                [
+                    new CambioDeCampo("numero", null, solicitud.Numero),
+                    new CambioDeCampo("cuenta_cliente", null, cuenta.Id.ToString()),
+                    new CambioDeCampo("modelo", null, solicitud.Modelo),
+                    new CambioDeCampo("almacenamiento", null, solicitud.Almacenamiento),
+                    new CambioDeCampo("imei", null, Dispositivo.Enmascarar(solicitud.Imei)),
+                    new CambioDeCampo("imagenes", null, solicitud.Imagenes.Count.ToString(CultureInfo.InvariantCulture)),
+                ]));
+            await notificador.SolicitudCreadaAsync(solicitud, ahora, ct);
+            await canjes.GuardarCambiosAsync(ct);
 
-        return Resultado<SolicitudDeCanjeDto>.Ok(SolicitudDeCanjeDto.Desde(solicitud, ahora));
+            return Resultado<SolicitudDeCanjeDto>.Ok(SolicitudDeCanjeDto.Desde(solicitud, ahora));
+        });
     }
 }

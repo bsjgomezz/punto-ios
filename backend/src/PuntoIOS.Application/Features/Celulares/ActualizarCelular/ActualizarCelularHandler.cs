@@ -19,7 +19,8 @@ public sealed record ActualizarCelularCommand(Guid CelularId, DatosCelularPedido
 /// Edita la ficha (reemplazo total de los datos) y registra qué cambió; el IMEI queda enmascarado en el historial. Solo en
 /// borrador, disponible u oculto: vendido, reservado o archivado responden 409 <c>celular_no_editable</c> (y 409
 /// <c>reservado_por_pedido</c> si lo reservó un pedido de la tienda). Incluye el precio de venta,
-/// que no se puede borrar si está publicado (409 <c>precio_obligatorio</c>). El costo de compra NO es parte de la ficha: se
+/// que no se puede borrar si está publicado (409 <c>precio_obligatorio</c>) y que solo cambia quien tiene precios.definir (403
+/// <c>precio_no_permitido</c>). El costo de compra NO es parte de la ficha: se
 /// cambia con su propio caso de uso (<see cref="Costos.CambiarCostoCompraHandler"/>), así quien edita sin el permiso de
 /// costos nunca lo pisa. Corre con el celular bloqueado, así no se cruza con un cambio de estado simultáneo.
 /// </summary>
@@ -56,7 +57,19 @@ public sealed class ActualizarCelularHandler(
             return Resultado<CelularDto>.Falla(error);
         }
 
-        if (comando.Datos.PrecioVenta is null && EstadosDeCelular.ExigePrecio(celular.Estado))
+        // Sin precios.definir, no mandar el precio es dejarlo como está: nunca lo borra.
+        var datos = comando.Datos;
+        if (!ReglaDePrecios.PuedeDefinir(usuarioActual))
+        {
+            if (ReglaDePrecios.Exigir(usuarioActual, datos.PrecioVenta, celular.PrecioVenta) is { } sinPermiso)
+            {
+                return Resultado<CelularDto>.Falla(sinPermiso);
+            }
+
+            datos = datos with { PrecioVenta = celular.PrecioVenta };
+        }
+
+        if (datos.PrecioVenta is null && EstadosDeCelular.ExigePrecio(celular.Estado))
         {
             return Resultado<CelularDto>.Falla(CelularValidacion.PrecioObligatorio(celular.Estado));
         }
@@ -64,12 +77,12 @@ public sealed class ActualizarCelularHandler(
         if (comando.ActualizarImei
             && Dispositivo.NormalizarImei(comando.Imei) is { } imei
             && imei != celular.Imei
-            && await celulares.ObtenerNoArchivadoPorImeiAsync(imei, celular.Id, ct) is { } otro)
+            && await celulares.ObtenerEnStockPorImeiAsync(imei, celular.Id, ct) is { } otro)
         {
             return Resultado<CelularDto>.Falla(CelularValidacion.ImeiDuplicado(otro));
         }
 
-        var cambios = celular.Actualizar(comando.Datos.ADominio(), comando.ActualizarImei, comando.Imei);
+        var cambios = celular.Actualizar(datos.ADominio(), comando.ActualizarImei, comando.Imei);
         if (cambios.Count > 0)
         {
             auditoria.Agregar(RegistroAuditoria.Registrar(

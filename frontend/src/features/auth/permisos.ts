@@ -46,7 +46,25 @@ export const NOMBRES_DE_PERMISO: Record<string, string> = {
   "finanzas.gastos": "Cargar y anular gastos, y transferir entre cuentas",
   "finanzas.retiros": "Registrar y anular retiros personales",
   "caja.operar": "Ver el efectivo del local y contar la plata",
+  "precios.definir": "Poner y cambiar precios",
+  "entregas.anular": "Deshacer entregas y ventas ya cobradas",
 };
 
-/** Nombre legible del permiso; si es uno que la UI todavía no conoce, el código tal cual. */
-export const nombreDePermiso = (codigo: string) => NOMBRES_DE_PERMISO[codigo] ?? codigo;
+/** Nombre legible del permiso; si es uno que la UI todavía no conoce, `porDefecto` (lo que dice el servidor) o el código. */
+export const nombreDePermiso = (codigo: string, porDefecto = codigo) => NOMBRES_DE_PERMISO[codigo] ?? porDefecto;
+
+/** Tiene el rol Administrador: siempre tiene todos los permisos y su nombre no se puede cambiar. */
+export const esAdministrador = (quien: { rol: string | null }) => quien.rol === "Administrador";
+
+/** Poner y cambiar precios (Administrador, Admin2 y Gestión). */
+export const PERMISO_DEFINIR_PRECIOS = "precios.definir";
+
+/** Deshacer entregas y ventas ya cobradas (de fábrica, solo Administrador). Un servidor anterior no lo manda: no se ofrece. */
+export const PERMISO_DESHACER_ENTREGAS = "entregas.anular";
+
+/**
+ * Los permisos con los que trabaja la pantalla. El Administrador siempre tiene todos: si el servidor es anterior y todavía no
+ * nombra el de los precios, no por eso los deja de cambiar.
+ */
+export const permisosVigentes = ({ rol, permisos }: { rol: string | null; permisos: string[] }): string[] =>
+  esAdministrador({ rol }) && !permisos.includes(PERMISO_DEFINIR_PRECIOS) ? [...permisos, PERMISO_DEFINIR_PRECIOS] : permisos;

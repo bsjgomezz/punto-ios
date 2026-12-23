@@ -96,7 +96,7 @@ internal static class CelularValidacion
 
     public static Error Inexistente() => new(TipoError.NoEncontrado, "celular_inexistente", "El celular no existe.");
 
-    /// <summary>El IMEI ya está en otro celular que no está archivado: no se permite (indica cuál es).</summary>
+    /// <summary>El IMEI ya está en otro celular en stock (ni archivado ni vendido): no se permite (indica cuál es).</summary>
     public static Error ImeiDuplicado(CelularEnVenta otro) =>
         new(
             TipoError.Conflicto,

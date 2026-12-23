@@ -4,6 +4,7 @@ using PuntoIOS.Application.Features.Pedidos.Puertos;
 using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Locales;
+using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Pedidos;
 using PuntoIOS.Infrastructure.Persistence.Configurations;
 
@@ -108,6 +109,22 @@ internal sealed class PedidoRepositorio(PuntoIosDbContext db) : IPedidoRepositor
                 && (p.Estado == EstadosDePedido.Pendiente || p.Estado == EstadosDePedido.Preparado)
                 && p.EstadoDePago != EstadosDePago.Pagado),
             ct);
+
+    public async Task<IReadOnlyList<DateTimeOffset>> ListarPedidosConCelularesDelTelefonoAsync(
+        string telefono, DateTimeOffset desde, CancellationToken ct)
+    {
+        var normalizado = Cliente.NormalizarTelefono(telefono);
+        var turno = $"pedido-celular:{normalizado}";
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({turno}, 0))", ct);
+
+        // Los de un día son pocos: el teléfono se compara acá, con la misma regla que en Clientes.
+        var recientes = await db.PedidosTienda.AsNoTracking()
+            .Where(p => p.CreadoEn > desde && p.Celulares.Any())
+            .OrderBy(p => p.CreadoEn)
+            .Select(p => new { p.TelefonoCliente, p.CreadoEn })
+            .ToListAsync(ct);
+        return recientes.Where(p => Cliente.NormalizarTelefono(p.TelefonoCliente) == normalizado).Select(p => p.CreadoEn).ToList();
+    }
 
     public Task<FotoCelular?> ObtenerFotoDeCelularAsync(Guid celularId, Guid fotoId, CancellationToken ct) =>
         db.FotosCelular.AsNoTracking().FirstOrDefaultAsync(f => f.CelularId == celularId && f.Id == fotoId, ct);

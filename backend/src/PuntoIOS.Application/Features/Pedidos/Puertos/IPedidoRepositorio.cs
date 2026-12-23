@@ -82,6 +82,14 @@ public interface IPedidoRepositorio
     Task<int> ContarCelularesSinPagarAsync(Guid cuentaClienteId, CancellationToken ct);
 
     /// <summary>
+    /// Cuándo se hicieron, desde <paramref name="desde"/>, los pedidos con celulares (en cualquier estado) que dieron ese
+    /// teléfono, del más viejo al más nuevo. Dentro de la transacción toma el turno del teléfono: dos cuentas que piden a la vez
+    /// con el mismo se atienden de a una. Va después de la cuenta y antes que los celulares.
+    /// </summary>
+    Task<IReadOnlyList<DateTimeOffset>> ListarPedidosConCelularesDelTelefonoAsync(
+        string telefono, DateTimeOffset desde, CancellationToken ct);
+
+    /// <summary>
     /// La foto del celular, también si ya la quitaron de la ficha: el archivo no se borra y el pedido guarda la portada que
     /// tenía al comprar. Null si no existe o es de otro celular.
     /// </summary>

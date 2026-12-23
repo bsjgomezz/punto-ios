@@ -6,9 +6,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { BackLink } from "@/components/back-link";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
+import { PERMISO_DEFINIR_PRECIOS } from "@/features/auth/permisos";
 import { useMe } from "@/features/auth/use-me";
 import type { Pagina } from "@/features/clientes/api";
+import { FALTA_EL_PRECIO } from "@/features/precios/reglas";
 import { ApiError } from "@/lib/api/client";
+import { useAlSalir, useAlSalirUnaVez } from "@/lib/pantalla-conservada";
 import {
   ESTADOS_DE_CELULAR,
   cambiarEstadoDeCelular,
@@ -73,10 +76,12 @@ type Resultado =
   | { clave: string; kind: "sinPermiso" }
   | { clave: string; kind: "error" };
 
-function errorAlPublicar(error: unknown): string {
+function errorAlPublicar(error: unknown, puedeDefinirPrecio: boolean): string {
   if (error instanceof ApiError && error.status === 403) return "Tu rol no permite cambiar el estado del celular.";
   if (error instanceof ApiError && error.problem?.codigo === "celular_sin_precio") {
-    return 'Falta el precio de venta: tocá "Editar", cargá el precio y después publicalo.';
+    return puedeDefinirPrecio
+      ? 'Falta el precio de venta: tocá "Editar", cargá el precio y después publicalo.'
+      : `${FALTA_EL_PRECIO} Después lo vas a poder publicar.`;
   }
   if (error instanceof ApiError && error.problem?.title) return error.problem.title;
   return "No se pudo cambiar el estado. Intentá de nuevo.";
@@ -91,12 +96,14 @@ export function CelularesPage() {
   const me = useMe();
   const router = useRouter();
   const puedeCargar = me.kind === "listo" && me.me.permisos.includes("celulares.gestionar");
+  const puedeDefinirPrecio = me.kind === "listo" && me.me.permisos.includes(PERMISO_DEFINIR_PRECIOS);
 
   const [texto, setTexto] = useState("");
   const [consulta, setConsulta] = useState<FiltrosCelulares>({ q: "", estado: "", page: 1 });
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+  const alSalir = useAlSalirUnaVez();
   const [recarga, setRecarga] = useState(0);
   const [publicando, setPublicando] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
@@ -146,13 +153,10 @@ export function CelularesPage() {
   }, [user, consulta, clave]);
 
   // Next conserva esta pantalla (con su estado) al ir a la ficha: al volver no tienen que quedar avisos viejos.
-  useEffect(
-    () => () => {
-      setMensaje(null);
-      setErrorPublicar(null);
-    },
-    [],
-  );
+  useAlSalir(() => {
+    setMensaje(null);
+    setErrorPublicar(null);
+  });
 
   async function publicar(celular: CelularResumen) {
     if (!user) return;
@@ -166,7 +170,7 @@ export function CelularesPage() {
       );
       setRecarga((n) => n + 1);
     } catch (error) {
-      setErrorPublicar({ id: celular.id, mensaje: errorAlPublicar(error) });
+      setErrorPublicar({ id: celular.id, mensaje: errorAlPublicar(error, puedeDefinirPrecio) });
       // Un 409 puede ser que otra persona ya lo cambió: se vuelve a leer la lista.
       if (error instanceof ApiError && error.status === 409) setRecarga((n) => n + 1);
     } finally {
@@ -227,8 +231,12 @@ export function CelularesPage() {
         <CelularForm
           titulo="Cargar celular"
           etiquetaGuardar="Guardar celular"
+          puedeDefinirPrecio={puedeDefinirPrecio}
           guardar={(t, datos, imei) => crearCelular(t, { ...datos, imei })}
-          onGuardado={(celular) => router.push(`/celulares/${celular.id}`)}
+          onGuardado={(celular) => {
+            alSalir(() => setCargando(false));
+            router.push(`/celulares/${celular.id}`);
+          }}
           onCancelar={() => setCargando(false)}
         />
       )}
@@ -289,7 +297,7 @@ export function CelularesPage() {
       )}
       {resultado?.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo cargar la lista. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo cargar la lista. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
       {!resultado && (

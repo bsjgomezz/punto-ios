@@ -71,6 +71,13 @@ describe("EncabezadoPublico", () => {
     expect(boton.querySelectorAll("svg path")).toHaveLength(2);
   });
 
+  it("con la sesión abierta pero sin poder verificarla no ofrece Ingresar", () => {
+    mocks.estado = "error";
+    render(<EncabezadoPublico />);
+    expect(screen.queryByRole("link", { name: "Ingresar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Mi cuenta" })).toHaveAttribute("href", "/mi-cuenta");
+  });
+
   it("sin sesión (o mientras se averigua) ofrece Ingresar", () => {
     render(<EncabezadoPublico />);
 

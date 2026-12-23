@@ -8,18 +8,24 @@ using PuntoIOS.Domain.Identidad;
 namespace PuntoIOS.Api.Controllers;
 
 /// <param name="Fecha">Día del gasto (<c>yyyy-MM-dd</c>, Argentina); null = hoy. No puede ser futuro.</param>
-public sealed record RegistrarGastoRequest(DateOnly? Fecha, Guid? CuentaId, string? Categoria, decimal? Monto, string? Nota);
+/// <param name="OperacionId">Id del envío que genera la pantalla (opcional): repetirlo devuelve lo ya registrado; con otro contenido, 409 <c>operacion_repetida</c>.</param>
+public sealed record RegistrarGastoRequest(
+    DateOnly? Fecha, Guid? CuentaId, string? Categoria, decimal? Monto, string? Nota, Guid? OperacionId = null);
 
 /// <param name="Fecha">Día del retiro (<c>yyyy-MM-dd</c>, Argentina); null = hoy. No puede ser futuro.</param>
-public sealed record RegistrarRetiroRequest(DateOnly? Fecha, Guid? CuentaId, decimal? Monto, string? Nota);
+/// <param name="OperacionId">Igual que en un gasto.</param>
+public sealed record RegistrarRetiroRequest(
+    DateOnly? Fecha, Guid? CuentaId, decimal? Monto, string? Nota, Guid? OperacionId = null);
 
 public sealed record AnularEgresoManualRequest(string? Motivo);
 
-public sealed record RegistrarTransferenciaRequest(Guid? CuentaOrigenId, Guid? CuentaDestinoId, decimal? Monto, string? Nota);
+/// <param name="OperacionId">Igual que en un gasto.</param>
+public sealed record RegistrarTransferenciaRequest(
+    Guid? CuentaOrigenId, Guid? CuentaDestinoId, decimal? Monto, string? Nota, Guid? OperacionId = null);
 
 /// <summary>
 /// S32: gastos operativos (<c>finanzas.gastos</c>), retiros personales (<c>finanzas.retiros</c>) y transferencias entre
-/// cuentas (<c>finanzas.gastos</c>). Los listados piden <c>finanzas.ver</c>. Anular pide el mismo permiso que cargar.
+/// cuentas (<c>finanzas.gastos</c>). El listado de gastos pide <c>finanzas.ver</c>; el de retiros, <c>finanzas.retiros</c>. Anular pide el mismo permiso que cargar.
 /// </summary>
 [ApiController]
 [Route("api/v1/finanzas")]
@@ -44,7 +50,9 @@ public sealed class GastosYRetirosController(
     public async Task<ActionResult<EgresoManualDto>> RegistrarGasto([FromBody] RegistrarGastoRequest request, CancellationToken ct)
     {
         var resultado = await registrarGasto.HandleAsync(
-            new RegistrarGastoCommand(request.Fecha, request.CuentaId, request.Categoria, request.Monto, request.Nota), ct);
+            new RegistrarGastoCommand(
+                request.Fecha, request.CuentaId, request.Categoria, request.Monto, request.Nota, request.OperacionId),
+            ct);
         return resultado.EsExitoso ? StatusCode(StatusCodes.Status201Created, resultado.Valor) : resultado.Error!.ToProblem();
     }
 
@@ -76,7 +84,7 @@ public sealed class GastosYRetirosController(
     public async Task<ActionResult<EgresoManualDto>> RegistrarRetiro([FromBody] RegistrarRetiroRequest request, CancellationToken ct)
     {
         var resultado = await registrarRetiro.HandleAsync(
-            new RegistrarRetiroCommand(request.Fecha, request.CuentaId, request.Monto, request.Nota), ct);
+            new RegistrarRetiroCommand(request.Fecha, request.CuentaId, request.Monto, request.Nota, request.OperacionId), ct);
         return resultado.EsExitoso ? StatusCode(StatusCodes.Status201Created, resultado.Valor) : resultado.Error!.ToProblem();
     }
 
@@ -88,7 +96,7 @@ public sealed class GastosYRetirosController(
 
     /// <summary>Retiros paginados (el más nuevo primero) con su anulación. Filtros: <c>desde</c>/<c>hasta</c>, <c>cuentaId</c>.</summary>
     [HttpGet("retiros")]
-    [Authorize(Policy = Permisos.FinanzasVer)]
+    [Authorize(Policy = Permisos.FinanzasRetiros)]
     public Task<ActionResult<PagedResult<EgresoManualDto>>> Retiros(
         [FromQuery] DateOnly? desde,
         [FromQuery] DateOnly? hasta,
@@ -108,7 +116,9 @@ public sealed class GastosYRetirosController(
     public async Task<ActionResult<TransferenciaDto>> Transferir([FromBody] RegistrarTransferenciaRequest request, CancellationToken ct)
     {
         var resultado = await transferir.HandleAsync(
-            new RegistrarTransferenciaCommand(request.CuentaOrigenId, request.CuentaDestinoId, request.Monto, request.Nota), ct);
+            new RegistrarTransferenciaCommand(
+                request.CuentaOrigenId, request.CuentaDestinoId, request.Monto, request.Nota, request.OperacionId),
+            ct);
         return resultado.EsExitoso ? StatusCode(StatusCodes.Status201Created, resultado.Valor) : resultado.Error!.ToProblem();
     }
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, apiPostPublico, type ProblemDetails } from "@/lib/api/client";
+import { ApiError, apiPostPublico, rechazoDelEnvio, type ProblemDetails } from "@/lib/api/client";
+import { useEmpezarDeNuevo } from "@/lib/pantalla-conservada";
 import { linkDeWhatsApp } from "@/lib/whatsapp";
 import { BotonWhatsApp } from "./boton-whatsapp";
 
@@ -95,9 +96,16 @@ function validar(datos: Datos): Errores {
 
 /** Formulario público de S23.4: el backend valida y decide; acá solo se guía a la persona y se evita el doble envío. */
 export function SolicitarReparacionForm() {
+  const { vuelta, terminar } = useEmpezarDeNuevo();
+  return <Formulario key={vuelta} onEnviado={terminar} />;
+}
+
+/** `onEnviado`: el pedido ya salió; al volver a la pantalla (Next la conserva) se puede hacer otro. */
+function Formulario({ onEnviado }: { onEnviado: () => void }) {
   const abiertoEn = useRef<number | null>(null);
   useEffect(() => {
-    abiertoEn.current = Date.now();
+    // Volver a la pantalla no es abrirla de nuevo: con el reloj en cero el servidor tomaría el envío por uno de un robot.
+    abiertoEn.current ??= Date.now();
   }, []);
   const [datos, setDatos] = useState<Datos>({
     nombre: "",
@@ -140,6 +148,7 @@ export function SolicitarReparacionForm() {
         abiertoHaceMs: Math.max(0, Date.now() - (abiertoEn.current ?? Date.now())),
       });
       setNumeroOrden(respuesta.numeroOrden);
+      onEnviado();
     } catch (error: unknown) {
       if (error instanceof ApiError && error.status === 400) {
         const porCampo = erroresDelBackend(error.problem);
@@ -153,7 +162,7 @@ export function SolicitarReparacionForm() {
       } else if (error instanceof ApiError && error.status === 429) {
         setErrorGeneral(mensajeDeLimite(error.problem));
       } else {
-        setErrorGeneral("No pudimos enviar el pedido. Verificá tu conexión e intentá de nuevo.");
+        setErrorGeneral(rechazoDelEnvio(error) ?? "No pudimos enviar el pedido. Verificá tu conexión e intentá de nuevo.");
       }
     } finally {
       setEnviando(false);

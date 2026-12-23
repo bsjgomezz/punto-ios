@@ -33,16 +33,13 @@ export function detalleCorto(equipo: Pick<DatosDeNombre, "almacenamiento" | "col
   return [equipo.almacenamiento.trim(), equipo.color?.trim()].filter(Boolean).join(" · ");
 }
 
-const formatoPrecio = new Intl.NumberFormat("es-AR", {
-  style: "currency",
-  currency: "ARS",
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 0,
-});
+const enPesos = { style: "currency", currency: "ARS" } as const;
+const formatoSinCentavos = new Intl.NumberFormat("es-AR", { ...enPesos, maximumFractionDigits: 0 });
+const formatoConCentavos = new Intl.NumberFormat("es-AR", enPesos);
 
-/** "$ 850.000" (pesos sin centavos). */
+/** "$ 850.000"; con centavos ("$ 9.999,50") solo si los hay, para que coincida con lo que se cobra. */
 export function formatearPrecio(monto: number): string {
-  return formatoPrecio.format(monto);
+  return (Number.isInteger(monto) ? formatoSinCentavos : formatoConCentavos).format(monto);
 }
 
 /** "1 equipo" / "6 equipos". */

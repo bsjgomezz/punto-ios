@@ -1,4 +1,5 @@
 using PuntoIOS.Application.Common.Results;
+using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Finanzas.Puertos;
 using PuntoIOS.Domain.Finanzas;
 
@@ -38,7 +39,10 @@ public sealed record AdvertenciaDelResumenDto(string Codigo, string Fuente, int 
 /// <summary>
 /// Resumen financiero del período (S33, <c>GET /finanzas/resumen</c>). Reglas en <c>docs/ADR/0002-reglas-de-ganancia-y-flujo.md</c>.
 /// Siempre <c>Ventas.Total − SinCosto.Monto − CostoDeLoVendido.Total = GananciaBruta</c>; <c>SinCostoPorFuente.Total</c> es
-/// <c>SinCosto.Monto</c>.
+/// <c>SinCosto.Monto</c>. <c>PusisteEnEquipos</c>: lo pagado por celulares en venta y sus arreglos, sin lo que se dio vuelta; no
+/// resta en la ganancia, que ya lo cuenta como costo al vender. <c>Retiros</c> y <c>PusisteEnEquipos</c> van en null si quien
+/// consulta no los puede ver (<see cref="MovimientosOcultos"/>); si hay alguno en el período, <c>HayMovimientosOcultos</c>, y lo
+/// que entró y salió de cada cuenta no lo suma (el saldo sí).
 /// </summary>
 public sealed record ResumenFinancieroDto(
     DateOnly Desde,
@@ -49,13 +53,15 @@ public sealed record ResumenFinancieroDto(
     decimal GananciaBruta,
     GastosOperativosDto GastosOperativos,
     decimal GananciaNeta,
-    decimal Retiros,
+    decimal? Retiros,
     decimal AjustesDeCaja,
     IReadOnlyList<FlujoDeCuentaDto> Cuentas,
     IReadOnlyList<DiaDelResumenDto> SerieDiaria,
     IReadOnlyList<AdvertenciaDelResumenDto> Advertencias,
     SinCostoDto SinCosto,
-    MontosPorFuenteDto SinCostoPorFuente);
+    MontosPorFuenteDto SinCostoPorFuente,
+    decimal? PusisteEnEquipos,
+    bool HayMovimientosOcultos);
 
 /// <summary>Cuenta con su saldo actual, para el resumen.</summary>
 public sealed record CuentaParaResumen(Guid Id, string Nombre, string Codigo, decimal SaldoActual);
@@ -89,8 +95,13 @@ public static class CalculadoraDeResumenFinanciero
         [OrigenesDeMovimientoDeDinero.PedidoWeb] = "pedidos web",
     };
 
+    /// <param name="ocultos">Orígenes del libro que no ve quien consulta (<see cref="MovimientosOcultos"/>).</param>
     public static ResumenFinancieroDto Calcular(
-        DateOnly desde, DateOnly hasta, DatosDelResumen datos, IReadOnlyList<CuentaParaResumen> cuentas)
+        DateOnly desde,
+        DateOnly hasta,
+        DatosDelResumen datos,
+        IReadOnlyList<CuentaParaResumen> cuentas,
+        IReadOnlyCollection<string>? ocultos = null)
     {
         ArgumentNullException.ThrowIfNull(datos);
         ArgumentNullException.ThrowIfNull(cuentas);
@@ -132,10 +143,18 @@ public static class CalculadoraDeResumenFinanciero
         var gastosPorCategoria = new Dictionary<string, decimal>(StringComparer.Ordinal);
         var retiros = 0m;
         var ajustes = 0m;
+        var enEquipos = 0m;
+        var hayOcultos = false;
         var ingresosPorCuenta = new Dictionary<Guid, decimal>();
         var egresosPorCuenta = new Dictionary<Guid, decimal>();
         foreach (var movimiento in datos.Movimientos)
         {
+            if (ocultos?.Contains(movimiento.Origen) == true)
+            {
+                hayOcultos = true;
+                continue;
+            }
+
             var efecto = movimiento.EfectoSobreSaldo;
             Sumar(efecto >= 0 ? ingresosPorCuenta : egresosPorCuenta, movimiento.CuentaId, Math.Abs(efecto));
 
@@ -149,6 +168,10 @@ public static class CalculadoraDeResumenFinanciero
                     break;
                 case OrigenesDeMovimientoDeDinero.Retiro when esEgreso && !anulado:
                     retiros += movimiento.Monto;
+                    break;
+                case OrigenesDeMovimientoDeDinero.CompraCelular or OrigenesDeMovimientoDeDinero.ArregloCelular
+                    when esEgreso && !anulado:
+                    enEquipos += movimiento.Monto;
                     break;
                 case OrigenesDeMovimientoDeDinero.Cierre:
                     ajustes += efecto;
@@ -198,7 +221,7 @@ public static class CalculadoraDeResumenFinanciero
                     .Select(g => new GastoPorCategoriaDto(g.Key, g.Value))
                     .ToList()),
             bruta - totalGastos,
-            retiros,
+            ocultos?.Contains(OrigenesDeMovimientoDeDinero.Retiro) == true ? null : retiros,
             ajustes,
             cuentas
                 .Select(c => new FlujoDeCuentaDto(
@@ -207,7 +230,9 @@ public static class CalculadoraDeResumenFinanciero
             serie,
             advertencias,
             new SinCostoDto(renglonesSinCosto.Values.Sum(), totalSinCosto),
-            PorFuente(sinCostoPorFuente));
+            PorFuente(sinCostoPorFuente),
+            ocultos?.Contains(OrigenesDeMovimientoDeDinero.CompraCelular) == true ? null : enEquipos,
+            hayOcultos);
     }
 
     private static MontosPorFuenteDto PorFuente(IReadOnlyDictionary<string, decimal> montos) => new(
@@ -230,7 +255,8 @@ public sealed record ObtenerResumenFinancieroQuery(DateOnly? Desde, DateOnly? Ha
 /// Resumen financiero del período (<c>GET /finanzas/resumen</c>, <c>finanzas.ver</c>). 400 <c>rango_obligatorio</c>,
 /// <c>rango_invalido</c> o <c>rango_demasiado_largo</c> (<see cref="RangoDelReporte"/>).
 /// </summary>
-public sealed class ObtenerResumenFinancieroHandler(IResumenFinancieroRepositorio resumen, IFinanzasRepositorio finanzas)
+public sealed class ObtenerResumenFinancieroHandler(
+    IResumenFinancieroRepositorio resumen, IFinanzasRepositorio finanzas, ICurrentUserAccessor usuarioActual)
 {
     public async Task<Resultado<ResumenFinancieroDto>> HandleAsync(ObtenerResumenFinancieroQuery consulta, CancellationToken ct)
     {
@@ -249,6 +275,7 @@ public sealed class ObtenerResumenFinancieroHandler(IResumenFinancieroRepositori
             desde,
             hasta,
             datos,
-            cuentas.Select(c => new CuentaParaResumen(c.Id, c.Nombre, c.Codigo, saldos.GetValueOrDefault(c.Id))).ToList()));
+            cuentas.Select(c => new CuentaParaResumen(c.Id, c.Nombre, c.Codigo, saldos.GetValueOrDefault(c.Id))).ToList(),
+            MovimientosOcultos.Para(usuarioActual)));
     }
 }

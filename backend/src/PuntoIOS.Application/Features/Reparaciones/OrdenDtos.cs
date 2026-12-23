@@ -106,7 +106,8 @@ public sealed record FotoDto(Guid Id, DateTimeOffset CreadoEn);
 /// Ítem del presupuesto para el personal. <c>Marca</c>, <c>Calidad</c>, <c>ProveedorId</c> y <c>ProveedorNombre</c>
 /// (copia del nombre al crear la versión) son solo de los repuestos, y null en las versiones creadas antes de que
 /// existieran. Son datos internos del taller: el portal del cliente usa su propio record sin ellos.
-/// <c>CostoUnitario</c> (S30a) solo viaja si el usuario tiene <c>presupuestos.gestionar</c>: nunca se expone a Recepción.
+/// <c>CostoUnitario</c> (S30a) solo viaja si el usuario tiene <c>repuestos.ver_costos</c>; <c>TieneCosto</c> dice si está
+/// cargado aunque no se vea (al reenviar el ítem sin costo, el servidor lo conserva).
 /// </summary>
 public sealed record ItemPresupuestoDto(
     string Descripcion,
@@ -118,7 +119,8 @@ public sealed record ItemPresupuestoDto(
     string? ProveedorNombre,
     Guid? VarianteId = null,
     int Cantidad = 1,
-    decimal? CostoUnitario = null)
+    decimal? CostoUnitario = null,
+    bool TieneCosto = false)
 {
     public static ItemPresupuestoDto Desde(ItemDePresupuesto item, bool incluirCosto) =>
         new(
@@ -132,7 +134,8 @@ public sealed record ItemPresupuestoDto(
             item.VarianteId,
             // Los ítems guardados antes de S30a no tienen "Cantidad" en el JSON y EF los lee con 0: valen 1.
             Math.Max(item.Cantidad, 1),
-            incluirCosto ? item.CostoUnitario : null);
+            incluirCosto ? item.CostoUnitario : null,
+            item.CostoUnitario is not null);
 }
 
 /// <summary>
@@ -291,9 +294,9 @@ internal sealed class ArmadorDeOrdenes(
             .ToList();
     }
 
-    /// <summary>El costo de los repuestos solo lo ve quien arma presupuestos (nunca Recepción ni el portal).</summary>
+    /// <summary>El costo de los repuestos solo lo ve quien tiene repuestos.ver_costos (nunca el portal).</summary>
     private bool PuedeVerCostos() =>
-        usuarioActual?.GetCurrentUser()?.Permisos?.Contains(Domain.Identidad.Permisos.PresupuestosGestionar) == true;
+        usuarioActual?.GetCurrentUser()?.Permisos?.Contains(Domain.Identidad.Permisos.RepuestosVerCostos) == true;
 
     private TimeProvider Reloj() => reloj ?? TimeProvider.System;
 

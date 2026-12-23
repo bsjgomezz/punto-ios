@@ -60,6 +60,9 @@ public sealed class SolicitudDeCanje
     /// <summary>Solicitudes abiertas (nueva, cotizada o aceptada) que puede tener una cuenta a la vez.</summary>
     public const int MaximoAbiertasPorCuenta = 3;
 
+    /// <summary>Solicitudes que puede hacer una cuenta en 24 horas, contando las canceladas: cada una sube hasta 70 MB.</summary>
+    public const int MaximoPorDiaPorCuenta = 6;
+
     /// <summary>El plazo de una oferta va de hoy a hoy + 30 días (días de Argentina).</summary>
     public const int DiasMaximosDePlazo = 30;
 
@@ -376,8 +379,11 @@ public sealed class SolicitudDeCanje
         Estado = EstadosDeCanje.Rechazada;
     }
 
-    /// <summary>El cliente la cancela (solo nueva o cotizada). Lanza <see cref="InvalidOperationException"/> desde otro estado.</summary>
-    public void Cancelar(DateTimeOffset ahora)
+    /// <summary>
+    /// El cliente la cancela (solo nueva o cotizada). Lanza <see cref="InvalidOperationException"/> desde otro estado. Deja de
+    /// tener imágenes y devuelve sus rutas: quien la guarda borra los archivos después.
+    /// </summary>
+    public IReadOnlyList<string> Cancelar(DateTimeOffset ahora)
     {
         if (Estado is not (EstadosDeCanje.Nueva or EstadosDeCanje.Cotizada))
         {
@@ -387,6 +393,9 @@ public sealed class SolicitudDeCanje
         Estado = EstadosDeCanje.Cancelada;
         CanceladaEn = ahora;
         ActualizadaEn = ahora;
+        var rutas = Imagenes.Select(i => i.Ruta).ToList();
+        Imagenes.Clear();
+        return rutas;
     }
 
     /// <summary>

@@ -42,7 +42,8 @@ public class ReservasYVentasHandlersTests
         .Con(Tecnico, true, Permisos.CelularesVer)
         .Con(Guid.NewGuid(), false, Permisos.CelularesVender);
 
-    private UsuarioConPermisos _usuario = new(Vendedor, Permisos.CelularesVer, Permisos.CelularesVender);
+    private UsuarioConPermisos _usuario = new(
+        Vendedor, Permisos.CelularesVer, Permisos.CelularesVender, Permisos.PreciosDefinir);
 
     public ReservasYVentasHandlersTests()
     {
@@ -63,7 +64,8 @@ public class ReservasYVentasHandlersTests
         return celular;
     }
 
-    private void ConCostos() => _usuario = new(Vendedor, Permisos.CelularesVer, Permisos.CelularesVender, Permisos.CelularesVerCostos);
+    private void ConCostos() => _usuario = new(
+        Vendedor, Permisos.CelularesVer, Permisos.CelularesVender, Permisos.CelularesVerCostos, Permisos.PreciosDefinir);
 
     private RegistradorDeMovimientosDeDinero Movimientos() => new(_finanzas, new LocalFijo(LocalId));
 

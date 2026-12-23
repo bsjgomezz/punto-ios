@@ -45,18 +45,26 @@ public sealed record ConteoDto(
         (await DesdeAsync([conteo], directorio, ct))[0];
 }
 
-/// <param name="TieneQueHaber">El saldo de la cuenta de efectivo. Siempre es lo último contado + entró − salió.</param>
+/// <param name="TieneQueHaber">
+/// El saldo de la cuenta de efectivo, siempre el verdadero: lo último contado + entró − salió, contando también lo que no ve
+/// quien consulta.
+/// </param>
 /// <param name="Entro">Lo que entró después del último conteo (sin su ajuste); sin conteo, todo lo que entró.</param>
 /// <param name="Salio">Igual que <paramref name="Entro"/>, con lo que salió.</param>
 /// <param name="Movimientos">Esos movimientos, el más nuevo primero (hasta 200).</param>
 /// <param name="CantidadDeMovimientos">Cuántos son en total.</param>
+/// <param name="HayMovimientosOcultos">
+/// Hay otros que no puede ver quien consulta (<see cref="MovimientosOcultos"/>): no están en la lista, ni en la cantidad, ni en
+/// <paramref name="Entro"/> y <paramref name="Salio"/>.
+/// </param>
 public sealed record EfectivoDto(
     decimal TieneQueHaber,
     ConteoDto? UltimoConteo,
     decimal Entro,
     decimal Salio,
     IReadOnlyList<MovimientoDeDineroDto> Movimientos,
-    int CantidadDeMovimientos);
+    int CantidadDeMovimientos,
+    bool HayMovimientosOcultos);
 
 /// <param name="Esperado">Lo que la pantalla mostró que tenía que haber.</param>
 public sealed record ContarEfectivoCommand(decimal? Contado, decimal? Esperado, string? Nota);
@@ -66,7 +74,10 @@ public sealed record ContarEfectivoCommand(decimal? Contado, decimal? Esperado, 
 /// conteo y lo que entró y salió desde ahí. Si el local no tiene cuenta de efectivo activa, todo en cero.
 /// </summary>
 public sealed class ObtenerEfectivoHandler(
-    IConteoDeEfectivoRepositorio conteos, IFinanzasRepositorio finanzas, IDirectorioDeUsuarios directorio)
+    IConteoDeEfectivoRepositorio conteos,
+    IFinanzasRepositorio finanzas,
+    IDirectorioDeUsuarios directorio,
+    ICurrentUserAccessor usuarioActual)
 {
     public const int MaximoDeMovimientos = 200;
 
@@ -76,13 +87,16 @@ public sealed class ObtenerEfectivoHandler(
     {
         if (await finanzas.ObtenerCuentaEfectivoAsync(ct) is not { } cuenta)
         {
-            return new EfectivoDto(0m, null, 0m, 0m, [], 0);
+            return new EfectivoDto(0m, null, 0m, 0m, [], 0, false);
         }
 
         var saldos = await finanzas.SaldosPorCuentaAsync(ct);
         var ultimo = await conteos.ObtenerUltimoAsync(cuenta.Id, ct);
-        var totales = await conteos.TotalesDesdeAsync(cuenta.Id, ultimo, ct);
-        var movimientos = await conteos.MovimientosDesdeAsync(cuenta.Id, ultimo, MaximoDeMovimientos, ct);
+        var ocultos = MovimientosOcultos.Para(usuarioActual);
+        var totales = await conteos.TotalesDesdeAsync(cuenta.Id, ultimo, ocultos, ct);
+        var hayOcultos = ocultos.Count > 0
+            && (await conteos.TotalesDesdeAsync(cuenta.Id, ultimo, [], ct)).Cantidad > totales.Cantidad;
+        var movimientos = await conteos.MovimientosDesdeAsync(cuenta.Id, ultimo, ocultos, MaximoDeMovimientos, ct);
         var nombres = new Dictionary<Guid, string> { [cuenta.Id] = cuenta.Nombre };
         return new EfectivoDto(
             saldos.GetValueOrDefault(cuenta.Id),
@@ -90,7 +104,8 @@ public sealed class ObtenerEfectivoHandler(
             totales.Entro,
             totales.Salio,
             movimientos.Select(m => MovimientoDeDineroDto.Desde(m, nombres)).ToList(),
-            totales.Cantidad);
+            totales.Cantidad,
+            hayOcultos);
     }
 }
 
@@ -149,7 +164,7 @@ public sealed class ContarEfectivoHandler(
         var ultimo = await conteos.ObtenerUltimoAsync(cuenta.Id, ct);
         if (ultimo is not null
             && EsElMismo(ultimo, comando, usuarioId, ahora)
-            && (await conteos.TotalesDesdeAsync(cuenta.Id, ultimo, ct)).Cantidad == 0)
+            && (await conteos.TotalesDesdeAsync(cuenta.Id, ultimo, [], ct)).Cantidad == 0)
         {
             return Resultado<ConteoDto>.Ok(await ConteoDto.DesdeAsync(ultimo, directorio, ct));
         }

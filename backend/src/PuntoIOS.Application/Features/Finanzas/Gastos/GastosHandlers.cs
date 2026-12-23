@@ -1,9 +1,11 @@
+using PuntoIOS.Application.Common.Operaciones;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Finanzas.Consultar;
 using PuntoIOS.Application.Features.Finanzas.Puertos;
 using PuntoIOS.Domain.Finanzas;
+using PuntoIOS.Domain.Operaciones;
 using PuntoIOS.Domain.Reparaciones;
 
 namespace PuntoIOS.Application.Features.Finanzas.Gastos;
@@ -48,14 +50,20 @@ public sealed record EgresoManualDto(
 }
 
 /// <param name="Fecha">Día del gasto (Argentina); null = hoy. No puede ser futuro.</param>
-public sealed record RegistrarGastoCommand(DateOnly? Fecha, Guid? CuentaId, string? Categoria, decimal? Monto, string? Nota);
+/// <param name="OperacionId">Id del envío que puso la pantalla (opcional): repetirlo no registra de nuevo (<see cref="OperacionesUnicas"/>).</param>
+public sealed record RegistrarGastoCommand(
+    DateOnly? Fecha, Guid? CuentaId, string? Categoria, decimal? Monto, string? Nota, Guid? OperacionId = null);
 
 /// <param name="Fecha">Día del retiro (Argentina); null = hoy. No puede ser futuro.</param>
-public sealed record RegistrarRetiroCommand(DateOnly? Fecha, Guid? CuentaId, decimal? Monto, string? Nota);
+/// <param name="OperacionId">Id del envío que puso la pantalla (opcional): repetirlo no registra de nuevo (<see cref="OperacionesUnicas"/>).</param>
+public sealed record RegistrarRetiroCommand(
+    DateOnly? Fecha, Guid? CuentaId, decimal? Monto, string? Nota, Guid? OperacionId = null);
 
 public sealed record AnularEgresoManualCommand(Guid Id, string? Motivo);
 
-public sealed record RegistrarTransferenciaCommand(Guid? CuentaOrigenId, Guid? CuentaDestinoId, decimal? Monto, string? Nota);
+/// <param name="OperacionId">Id del envío que puso la pantalla (opcional): repetirlo no registra de nuevo (<see cref="OperacionesUnicas"/>).</param>
+public sealed record RegistrarTransferenciaCommand(
+    Guid? CuentaOrigenId, Guid? CuentaDestinoId, decimal? Monto, string? Nota, Guid? OperacionId = null);
 
 /// <param name="Id">Id de la transferencia (el id de origen de sus dos movimientos).</param>
 public sealed record TransferenciaDto(
@@ -135,8 +143,15 @@ public static class EgresosManuales
     public static async Task<IReadOnlyDictionary<Guid, string>> NombresDeCuentasAsync(IFinanzasRepositorio finanzas, CancellationToken ct) =>
         (await finanzas.ListarCuentasAsync(ct)).ToDictionary(c => c.Id, c => c.Nombre);
 
-    /// <summary>Registra el egreso de un gasto o retiro nuevo en una transacción y lo devuelve.</summary>
+    /// <summary>
+    /// Registra el egreso de un gasto o retiro nuevo en una transacción y lo devuelve. Con <paramref name="operacionId"/>, una
+    /// sola vez: el mismo envío repetido devuelve el que ya está (con su anulación, si la tiene).
+    /// </summary>
     internal static async Task<Resultado<EgresoManualDto>> RegistrarAsync(
+        OperacionesUnicas operaciones,
+        Guid? operacionId,
+        string tipoDeOperacion,
+        object contenido,
         IFinanzasRepositorio finanzas,
         RegistradorDeMovimientosDeDinero registrador,
         string origen,
@@ -149,21 +164,34 @@ public static class EgresosManuales
         DateTimeOffset ahora,
         CancellationToken ct) =>
         await finanzas.EjecutarEnTransaccionAsync(
-            async token =>
-            {
-                var id = Guid.CreateVersion7();
-                var error = await registrador.RegistrarEgresoEnCuentaAsync(
-                    cuentaId, monto, categoria, origen, id, nota, usuarioId, fecha, token, registradoEn: ahora);
-                if (error is not null)
+            transaccion => operaciones.EjecutarAsync(
+                operacionId,
+                tipoDeOperacion,
+                contenido,
+                egreso => egreso.Id,
+                async (id, token) => Resultado<EgresoManualDto>.Ok(await ArmarAsync(finanzas, origen, id, token)),
+                async token =>
                 {
-                    return Resultado<EgresoManualDto>.Falla(error);
-                }
+                    var id = Guid.CreateVersion7();
+                    var error = await registrador.RegistrarEgresoEnCuentaAsync(
+                        cuentaId, monto, categoria, origen, id, nota, usuarioId, fecha, token, registradoEn: ahora);
+                    if (error is not null)
+                    {
+                        return Resultado<EgresoManualDto>.Falla(error);
+                    }
 
-                await finanzas.GuardarCambiosAsync(token);
-                var egreso = (await finanzas.ObtenerMovimientoAsync(origen, id, TiposDeMovimientoDeDinero.Egreso, token))!;
-                return Resultado<EgresoManualDto>.Ok(EgresoManualDto.Desde(egreso, null, await NombresDeCuentasAsync(finanzas, token)));
-            },
+                    await finanzas.GuardarCambiosAsync(token);
+                    return Resultado<EgresoManualDto>.Ok(await ArmarAsync(finanzas, origen, id, token));
+                },
+                transaccion),
             ct);
+
+    private static async Task<EgresoManualDto> ArmarAsync(
+        IFinanzasRepositorio finanzas, string origen, Guid id, CancellationToken ct) =>
+        EgresoManualDto.Desde(
+            (await finanzas.ObtenerMovimientoAsync(origen, id, TiposDeMovimientoDeDinero.Egreso, ct))!,
+            await finanzas.ObtenerMovimientoAsync(origen, id, TiposDeMovimientoDeDinero.Ingreso, ct),
+            await NombresDeCuentasAsync(finanzas, ct));
 }
 
 /// <summary>
@@ -173,6 +201,7 @@ public static class EgresosManuales
 /// (futura), <c>cuenta_inexistente</c>; 409 <c>cuenta_inactiva</c>. No valida el saldo (puede haber historia incompleta).
 /// </summary>
 public sealed class RegistrarGastoHandler(
+    OperacionesUnicas operaciones,
     IFinanzasRepositorio finanzas,
     RegistradorDeMovimientosDeDinero registrador,
     ICurrentUserAccessor usuarioActual,
@@ -195,6 +224,10 @@ public sealed class RegistrarGastoHandler(
 
         var dia = comando.Fecha ?? EgresosManuales.Hoy(ahora);
         return await EgresosManuales.RegistrarAsync(
+            operaciones,
+            comando.OperacionId,
+            TiposDeOperacion.Gasto,
+            comando with { OperacionId = null },
             finanzas,
             registrador,
             OrigenesDeMovimientoDeDinero.Gasto,
@@ -215,6 +248,7 @@ public sealed class RegistrarGastoHandler(
 /// categoría).
 /// </summary>
 public sealed class RegistrarRetiroHandler(
+    OperacionesUnicas operaciones,
     IFinanzasRepositorio finanzas,
     RegistradorDeMovimientosDeDinero registrador,
     ICurrentUserAccessor usuarioActual,
@@ -230,6 +264,10 @@ public sealed class RegistrarRetiroHandler(
 
         var dia = comando.Fecha ?? EgresosManuales.Hoy(ahora);
         return await EgresosManuales.RegistrarAsync(
+            operaciones,
+            comando.OperacionId,
+            TiposDeOperacion.Retiro,
+            comando with { OperacionId = null },
             finanzas,
             registrador,
             OrigenesDeMovimientoDeDinero.Retiro,
@@ -364,6 +402,7 @@ public sealed class ListarEgresosManualesHandler(IFinanzasRepositorio finanzas)
 /// <c>cuenta_inactiva</c>. No valida el saldo.
 /// </summary>
 public sealed class RegistrarTransferenciaHandler(
+    OperacionesUnicas operaciones,
     IFinanzasRepositorio finanzas,
     RegistradorDeMovimientosDeDinero registrador,
     ICurrentUserAccessor usuarioActual,
@@ -396,36 +435,64 @@ public sealed class RegistrarTransferenciaHandler(
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         var ahora = reloj.GetUtcNow();
         return await finanzas.EjecutarEnTransaccionAsync(
-            async token =>
-            {
-                var id = Guid.CreateVersion7();
-                const string origen = OrigenesDeMovimientoDeDinero.Transferencia;
-                const string categoria = CategoriasDeMovimientoDeDinero.Transferencia;
-                // Las dos cuentas juntas, por id: transferencias cruzadas las toman en el mismo orden.
-                await finanzas.CompartirCuentasAsync([origenId, destinoId], token);
-                var error = await registrador.RegistrarEgresoEnCuentaAsync(
-                                origenId, monto, categoria, origen, id, comando.Nota, usuarioId, ahora, token)
-                            ?? await registrador.RegistrarIngresoEnCuentaAsync(
-                                destinoId, monto, categoria, origen, id, comando.Nota, usuarioId, ahora, token);
-                if (error is not null)
-                {
-                    return Resultado<TransferenciaDto>.Falla(error);
-                }
-
-                await finanzas.GuardarCambiosAsync(token);
-                var cuentas = await EgresosManuales.NombresDeCuentasAsync(finanzas, token);
-                var nota = string.IsNullOrWhiteSpace(comando.Nota) ? null : comando.Nota.Trim();
-                return Resultado<TransferenciaDto>.Ok(new TransferenciaDto(
-                    id,
-                    ahora,
-                    origenId,
-                    cuentas.GetValueOrDefault(origenId, string.Empty),
-                    destinoId,
-                    cuentas.GetValueOrDefault(destinoId, string.Empty),
-                    monto,
-                    nota,
-                    usuarioId));
-            },
+            transaccion => operaciones.EjecutarAsync(
+                comando.OperacionId,
+                TiposDeOperacion.Transferencia,
+                comando with { OperacionId = null },
+                transferencia => transferencia.Id,
+                RecuperarAsync,
+                RegistrarAsync,
+                transaccion),
             ct);
+
+        async Task<Resultado<TransferenciaDto>> RegistrarAsync(CancellationToken token)
+        {
+            var id = Guid.CreateVersion7();
+            const string origen = OrigenesDeMovimientoDeDinero.Transferencia;
+            const string categoria = CategoriasDeMovimientoDeDinero.Transferencia;
+            // Las dos cuentas juntas, por id: transferencias cruzadas las toman en el mismo orden.
+            await finanzas.CompartirCuentasAsync([origenId, destinoId], token);
+            var error = await registrador.RegistrarEgresoEnCuentaAsync(
+                            origenId, monto, categoria, origen, id, comando.Nota, usuarioId, ahora, token)
+                        ?? await registrador.RegistrarIngresoEnCuentaAsync(
+                            destinoId, monto, categoria, origen, id, comando.Nota, usuarioId, ahora, token);
+            if (error is not null)
+            {
+                return Resultado<TransferenciaDto>.Falla(error);
+            }
+
+            await finanzas.GuardarCambiosAsync(token);
+            var cuentas = await EgresosManuales.NombresDeCuentasAsync(finanzas, token);
+            var nota = string.IsNullOrWhiteSpace(comando.Nota) ? null : comando.Nota.Trim();
+            return Resultado<TransferenciaDto>.Ok(new TransferenciaDto(
+                id,
+                ahora,
+                origenId,
+                cuentas.GetValueOrDefault(origenId, string.Empty),
+                destinoId,
+                cuentas.GetValueOrDefault(destinoId, string.Empty),
+                monto,
+                nota,
+                usuarioId));
+        }
+    }
+
+    /// <summary>La transferencia ya registrada, a partir de sus dos movimientos.</summary>
+    private async Task<Resultado<TransferenciaDto>> RecuperarAsync(Guid id, CancellationToken ct)
+    {
+        const string origen = OrigenesDeMovimientoDeDinero.Transferencia;
+        var salida = (await finanzas.ObtenerMovimientoAsync(origen, id, TiposDeMovimientoDeDinero.Egreso, ct))!;
+        var entrada = (await finanzas.ObtenerMovimientoAsync(origen, id, TiposDeMovimientoDeDinero.Ingreso, ct))!;
+        var cuentas = await EgresosManuales.NombresDeCuentasAsync(finanzas, ct);
+        return Resultado<TransferenciaDto>.Ok(new TransferenciaDto(
+            id,
+            salida.Fecha,
+            salida.CuentaId,
+            cuentas.GetValueOrDefault(salida.CuentaId, string.Empty),
+            entrada.CuentaId,
+            cuentas.GetValueOrDefault(entrada.CuentaId, string.Empty),
+            salida.Monto,
+            salida.Descripcion,
+            salida.UsuarioId));
     }
 }

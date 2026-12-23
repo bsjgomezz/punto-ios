@@ -40,7 +40,7 @@ public class CambiarEstadoOrdenHandlerTests
     private CambiarEstadoOrdenHandler Crear() =>
         new(_ordenes, _clientes, _dispositivos, new ProductoRepoEnMemoria(), _auditoria, new DirectorioFijo([]),
             new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
-            Notificadores.SinDestinatarios(_clientes, _dispositivos));
+            Notificadores.SinDestinatarios(_clientes, _dispositivos), Notificadores.DeStockSinDestinatarios());
 
     private void Llevar(string estado) => OrdenesDePrueba.En(_orden, estado, Ahora.AddDays(-1));
 
@@ -262,7 +262,8 @@ public class CambiarEstadoOrdenHandlerTests
         var handler = new CambiarEstadoOrdenHandler(
             _ordenes, _clientes, _dispositivos, new ProductoRepoEnMemoria(), _auditoria, new DirectorioFijo([]), new LocalFijo(LocalId),
             new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
-            new PuntoIOS.Application.Features.Notificaciones.NotificadorDeReparaciones(notificaciones, destinatarios, _clientes, _dispositivos));
+            new PuntoIOS.Application.Features.Notificaciones.NotificadorDeReparaciones(notificaciones, destinatarios, _clientes, _dispositivos),
+            Notificadores.DeStockSinDestinatarios());
 
         await handler.HandleAsync(new CambiarEstadoOrdenCommand(orden.Id, AccionDeEstado.EmpezarDiagnostico), default);
 

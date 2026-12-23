@@ -18,6 +18,8 @@ type Props = {
   /** null = rol nuevo. */
   rol: RolGestion | null;
   grupos: GrupoPermisos[];
+  /** Quien edita tiene ese permiso: no puede dar uno que no tiene. */
+  loTengo: (codigo: string) => boolean;
   onCambios: (hayCambios: boolean) => void;
   onGuardado: (rol: RolGestion) => void;
   onDescartar: () => void;
@@ -29,7 +31,7 @@ function mismosPermisos(a: string[], b: string[]): boolean {
 }
 
 /** Editor del rol: datos basicos y casillas agrupadas por seccion del catalogo. */
-export function EditorRol({ rol, grupos, onCambios, onGuardado, onDescartar, onConflicto }: Props) {
+export function EditorRol({ rol, grupos, loTengo, onCambios, onGuardado, onDescartar, onConflicto }: Props) {
   const { user } = useAuth();
   const puedeGuardar = usePuedeGuardar();
   const codigosDelCatalogo = useMemo(
@@ -38,6 +40,9 @@ export function EditorRol({ rol, grupos, onCambios, onGuardado, onDescartar, onC
   );
   const permisosIniciales = rol?.esAdministrador ? codigosDelCatalogo : (rol?.permisos ?? []);
 
+  // La versión con la que se abrió: al volver a la pantalla la lista se lee de nuevo, y guardar con la nueva pisaría sin aviso
+  // lo que cambió otra persona.
+  const [version] = useState(rol?.version);
   const [nombre, setNombre] = useState(rol?.nombre ?? "");
   const [descripcion, setDescripcion] = useState(rol?.descripcion ?? "");
   const [seleccionados, setSeleccionados] = useState<string[]>(permisosIniciales);
@@ -71,9 +76,13 @@ export function EditorRol({ rol, grupos, onCambios, onGuardado, onDescartar, onC
     return () => window.removeEventListener("beforeunload", antesDeSalir);
   }, [hayCambios]);
 
+  /** El servidor rechaza agregar un permiso que no se tiene; sacarlo, o dejar el que el rol ya tenía, sí se puede. */
+  const puedeTildar = (codigo: string) =>
+    loTengo(codigo) || permisosIniciales.includes(codigo) || seleccionados.includes(codigo);
+
   function marcarGrupo(grupo: GrupoPermisos, marcar: boolean) {
     if (rol?.esAdministrador) return;
-    const codigos = grupo.permisos.map((permiso) => permiso.codigo);
+    const codigos = grupo.permisos.map((permiso) => permiso.codigo).filter((codigo) => !marcar || puedeTildar(codigo));
     setSeleccionados((actuales) =>
       marcar
         ? Array.from(new Set([...actuales, ...codigos]))
@@ -99,7 +108,7 @@ export function EditorRol({ rol, grupos, onCambios, onGuardado, onDescartar, onC
       const permisos = rol?.esAdministrador ? codigosDelCatalogo : seleccionados;
       const datos = { nombre: nombre.trim(), descripcion: descripcion.trim(), permisos };
       const guardado = rol
-        ? await actualizarRol(token, rol.id, { ...datos, version: rol.version })
+        ? await actualizarRol(token, rol.id, { ...datos, version: version ?? rol.version })
         : await crearRol(token, datos);
       onGuardado(guardado);
     } catch (fallo: unknown) {
@@ -173,21 +182,33 @@ export function EditorRol({ rol, grupos, onCambios, onGuardado, onDescartar, onC
               </button>
             </div>
             <div className="rol-permisos">
-              {grupo.permisos.map((permiso) => (
-                <div className="rol-permiso" key={permiso.codigo}>
-                  <label htmlFor={`permiso-${permiso.codigo}`}>
-                    <input
-                      id={`permiso-${permiso.codigo}`}
-                      type="checkbox"
-                      checked={rol?.esAdministrador ? true : seleccionados.includes(permiso.codigo)}
-                      disabled={!!rol?.esAdministrador}
-                      onChange={() => alternarPermiso(permiso.codigo)}
-                    />
-                    <span>{nombreDePermiso(permiso.codigo)}</span>
-                  </label>
-                  <p className="permiso-descripcion">{permiso.descripcion}</p>
-                </div>
-              ))}
+              {grupo.permisos.map((permiso) => {
+                // Uno que la pantalla todavía no conoce: su nombre es lo que dice el servidor, que no se repite abajo.
+                const sinNombre = nombreDePermiso(permiso.codigo) === permiso.codigo;
+                const ajeno = !rol?.esAdministrador && !puedeTildar(permiso.codigo);
+                const idAyuda = `permiso-${permiso.codigo}-ayuda`;
+                return (
+                  <div className="rol-permiso" key={permiso.codigo}>
+                    <label htmlFor={`permiso-${permiso.codigo}`}>
+                      <input
+                        id={`permiso-${permiso.codigo}`}
+                        type="checkbox"
+                        checked={rol?.esAdministrador ? true : seleccionados.includes(permiso.codigo)}
+                        disabled={!!rol?.esAdministrador || ajeno}
+                        aria-describedby={ajeno ? idAyuda : undefined}
+                        onChange={() => alternarPermiso(permiso.codigo)}
+                      />
+                      <span>{nombreDePermiso(permiso.codigo, permiso.descripcion)}</span>
+                    </label>
+                    {!sinNombre && <p className="permiso-descripcion">{permiso.descripcion}</p>}
+                    {ajeno && (
+                      <p id={idAyuda} className="permiso-descripcion">
+                        No lo tenés vos: lo puede dar un Administrador.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </fieldset>
         ))}

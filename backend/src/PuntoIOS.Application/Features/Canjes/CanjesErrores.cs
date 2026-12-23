@@ -16,6 +16,9 @@ public static class CanjesErrores
     // 409
     public const string PerfilIncompleto = "perfil_incompleto";
     public const string DemasiadasSolicitudes = "demasiadas_solicitudes";
+    /// <summary>429: la cuenta ya hizo todas las solicitudes que se admiten en un día, contando las canceladas.</summary>
+    public const string DemasiadasSolicitudesHoy = "demasiadas_solicitudes_hoy";
+
     public const string TransicionInvalida = "transicion_invalida";
     public const string OfertaDesactualizada = "oferta_desactualizada";
     public const string PlazoFinalizado = "plazo_finalizado";
@@ -62,6 +65,13 @@ public static class CanjesErrores
             TipoError.Conflicto,
             DemasiadasSolicitudes,
             $"Ya tenés {SolicitudDeCanje.MaximoAbiertasPorCuenta} solicitudes de canje abiertas. Esperá nuestra oferta o cancelá alguna.");
+
+    internal static Error DemasiadasHoy(TimeSpan espera) =>
+        new(
+            TipoError.DemasiadasSolicitudes,
+            DemasiadasSolicitudesHoy,
+            "Ya hiciste muchas solicitudes de canje hoy. Probá mañana o escribinos por WhatsApp.",
+            new Dictionary<string, object?> { [Error.ClaveReintentarEnSegundos] = Math.Max(1, (int)Math.Ceiling(espera.TotalSeconds)) });
 
     internal static Error Transicion(string mensaje) =>
         new(TipoError.Conflicto, TransicionInvalida, mensaje);

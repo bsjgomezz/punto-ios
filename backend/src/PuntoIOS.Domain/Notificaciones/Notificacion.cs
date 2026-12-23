@@ -47,11 +47,14 @@ public static class TiposDeNotificacion
     /// <summary>Un cliente publicó un comentario en la web.</summary>
     public const string ComentarioNuevo = "comentario_nuevo";
 
+    /// <summary>Un Administrador deshizo una entrega o una venta ya cobrada.</summary>
+    public const string EntregaDeshecha = "entrega_deshecha";
+
     public static readonly IReadOnlySet<string> Todos = new HashSet<string>(StringComparer.Ordinal)
     {
         PresupuestoRespondidoPortal, PresupuestoCreado, EstadoCambiado, EquipoRecibido, PedidoWeb, PlazoVencido, StockBajo,
         PedidoTienda, ReservaVencida, RepuestoFaltante, CanjeNuevo, CanjeRespondido, PagoInformado,
-        ComentarioNuevo,
+        ComentarioNuevo, EntregaDeshecha,
     };
 }
 

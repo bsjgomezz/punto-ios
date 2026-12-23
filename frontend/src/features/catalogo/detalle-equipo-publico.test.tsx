@@ -180,9 +180,9 @@ describe("DetalleEquipoPublico dentro del carrito", () => {
     const enLaPagina = document.querySelector(".cat-detalle-info .form-error")!;
     expect(enLaPagina).toHaveTextContent(enLaBarra.textContent!);
     // La de la página se oculta en el celular (tienda.css) y la barra, en escritorio: siempre se ve y se anuncia una sola.
-    expect(enLaPagina).toHaveClass("tie-error-en-pagina");
+    expect(enLaPagina).toHaveClass("tie-solo-en-pagina");
     expect(enLaBarra).toHaveClass("tie-barra-error");
-    expect(enLaBarra.querySelector(".tie-error-en-pagina")).toBeNull();
+    expect(enLaBarra.querySelector(".tie-solo-en-pagina")).toBeNull();
   });
 
   it("lo agregado no se repite en la región de errores de la barra", async () => {

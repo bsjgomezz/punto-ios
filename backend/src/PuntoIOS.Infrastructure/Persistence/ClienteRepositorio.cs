@@ -68,10 +68,15 @@ internal sealed class ClienteRepositorio(PuntoIosDbContext db) : IClienteReposit
 
     /// <summary>
     /// Mismo mecanismo que <see cref="OrdenReparacionRepositorio.EjecutarConOrdenBloqueadaAsync{T}"/>: estrategia de
-    /// ejecución, seguimiento limpio, transacción explícita y <c>SELECT ... FOR UPDATE</c>. Se bloquean primero las fichas y
+    /// ejecución, seguimiento limpio, transacción explícita y bloqueo de filas. Se bloquean primero las fichas y
     /// después las cuentas (las pedidas y las vinculadas con esas fichas), cada grupo en orden de id, para que dos
     /// operaciones cruzadas no se traben entre sí. Las filas que no existen no se bloquean: la operación las verá como
     /// inexistentes.
+    /// <para>
+    /// Las fichas van <c>FOR NO KEY UPDATE</c>: un pedido bloquea la cuenta y después, por la clave foránea, toma la ficha
+    /// (<c>FOR KEY SHARE</c>); con <c>FOR UPDATE</c> los dos se esperarían cruzados. Alcanza porque una ficha no se borra ni
+    /// cambia de clave. Recibir un equipo sí espera (<see cref="CompartirFichaAsync"/>).
+    /// </para>
     /// </summary>
     public Task<T> EjecutarConFichasBloqueadasAsync<T>(
         IReadOnlyCollection<Guid> clienteIds,
@@ -90,7 +95,7 @@ internal sealed class ClienteRepositorio(PuntoIosDbContext db) : IClienteReposit
             if (fichas.Length > 0)
             {
                 await db.Database.ExecuteSqlAsync(
-                    $"SELECT id FROM clientes WHERE id = ANY({fichas}) ORDER BY id FOR UPDATE", ct);
+                    $"SELECT id FROM clientes WHERE id = ANY({fichas}) ORDER BY id FOR NO KEY UPDATE", ct);
             }
 
             if (fichas.Length > 0 || cuentas.Length > 0)
@@ -105,6 +110,9 @@ internal sealed class ClienteRepositorio(PuntoIosDbContext db) : IClienteReposit
             return resultado;
         });
     }
+
+    public Task CompartirFichaAsync(Guid clienteId, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT id FROM clientes WHERE id = {clienteId} FOR SHARE", ct);
 
     public void Agregar(Cliente cliente) => db.Clientes.Add(cliente);
 

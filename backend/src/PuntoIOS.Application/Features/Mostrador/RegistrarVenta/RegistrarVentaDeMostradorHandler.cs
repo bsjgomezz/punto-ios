@@ -1,5 +1,6 @@
 using System.Globalization;
 using PuntoIOS.Application.Common.Multilocal;
+using PuntoIOS.Application.Common.Operaciones;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Accesorios.Stock;
@@ -17,15 +18,18 @@ using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Mostrador;
+using PuntoIOS.Domain.Operaciones;
 
 namespace PuntoIOS.Application.Features.Mostrador.RegistrarVenta;
 
+/// <param name="OperacionId">Id del envío que puso la pantalla (opcional): repetirlo no registra de nuevo (<see cref="OperacionesUnicas"/>).</param>
 public sealed record RegistrarVentaDeMostradorCommand(
     IReadOnlyList<ItemDeVentaPedido>? Items,
     string? MetodoPago,
     Guid? ClienteId,
     string? Nota,
-    IReadOnlyList<CelularDeVentaPedido>? Celulares = null);
+    IReadOnlyList<CelularDeVentaPedido>? Celulares = null,
+    Guid? OperacionId = null);
 
 /// <summary>
 /// Registra una venta de mostrador (S30b) de accesorios y celulares en UNA transacción, todo o nada: con los celulares y
@@ -44,13 +48,14 @@ public sealed record RegistrarVentaDeMostradorCommand(
 /// movimiento de cada producto; avisa stock bajo si cruza el mínimo.
 /// <para>
 /// Llevar celulares pide además celulares.vender (403 <c>sin_permiso_celulares</c>). Cada uno va una sola vez (400
-/// <c>celulares_repetidos</c>), con su garantía (400 <c>garantia_invalida</c>) y al precio de lista u otro (400
-/// <c>precio_invalido</c>), y tiene que estar disponible y con precio: si no, 409 <c>celulares_no_disponibles</c> con todos los
+/// <c>celulares_repetidos</c>), con su garantía (400 <c>garantia_invalida</c>) y al precio de lista, u otro con precios.definir (403
+/// <c>precio_no_permitido</c>; 400 <c>precio_invalido</c>), y tiene que estar disponible y con precio: si no, 409 <c>celulares_no_disponibles</c> con todos los
 /// que fallan en <c>celulares</c>. Se vende con su <see cref="VentaDeCelular"/> (garantía, costo y ganancia copiados, auditado
 /// como <c>vendido</c> sin costos), que no escribe en el libro: el único ingreso es el de esta venta, por el total.
 /// </para>
 /// </summary>
 public sealed class RegistrarVentaDeMostradorHandler(
+    OperacionesUnicas operaciones,
     IVentaDeMostradorRepositorio ventas,
     IClienteRepositorio clientes,
     IAuditoriaRepositorio auditoria,
@@ -74,20 +79,28 @@ public sealed class RegistrarVentaDeMostradorHandler(
             return Resultado<VentaDeMostradorDto>.Falla(error);
         }
 
-        if (comando.ClienteId is { } clienteId
-            && await clientes.ObtenerPorIdAsync(clienteId, ct) is not { EstaAnulada: false })
-        {
-            return Resultado<VentaDeMostradorDto>.Falla(ErroresDeMostrador.ClienteInexistente());
-        }
-
         var items = (comando.Items ?? [])
             .Select(i => (VarianteId: i.VarianteId!.Value, Cantidad: i.Cantidad!.Value, i.PrecioUnitario))
             .ToList();
         var pedidos = (comando.Celulares ?? [])
             .Select(c => (CelularId: c.CelularId!.Value, c.Precio, Garantia: c.Garantia!))
             .ToList();
-        return await ventas.EjecutarEnTransaccionAsync(token => RegistrarAsync(comando, items, pedidos, token), ct);
+        return await ventas.EjecutarEnTransaccionAsync(
+            transaccion => operaciones.EjecutarAsync(
+                comando.OperacionId,
+                TiposDeOperacion.VentaMostrador,
+                comando with { OperacionId = null },
+                venta => venta.Id,
+                RecuperarAsync,
+                token => RegistrarAsync(comando, items, pedidos, token),
+                transaccion),
+            ct);
     }
+
+    /// <summary>La venta que ya se registró con ese id de operación.</summary>
+    private async Task<Resultado<VentaDeMostradorDto>> RecuperarAsync(Guid id, CancellationToken ct) =>
+        Resultado<VentaDeMostradorDto>.Ok(
+            await FichaDeVenta.ArmarAsync((await ventas.ObtenerPorIdAsync(id, ct))!, ventas, directorio, clientes, ct));
 
     private bool Puede(string permiso) => usuarioActual.GetCurrentUser()?.Permisos?.Contains(permiso) == true;
 
@@ -97,6 +110,12 @@ public sealed class RegistrarVentaDeMostradorHandler(
         List<(Guid CelularId, decimal? Precio, string Garantia)> pedidos,
         CancellationToken ct)
     {
+        if (comando.ClienteId is { } clienteId
+            && await clientes.ObtenerPorIdAsync(clienteId, ct) is not { EstaAnulada: false })
+        {
+            return Resultado<VentaDeMostradorDto>.Falla(ErroresDeMostrador.ClienteInexistente());
+        }
+
         // Los celulares se bloquean antes que las variantes y todo se lee después de bloquear.
         var celularIds = pedidos.Select(p => p.CelularId).ToList();
         await ventas.BloquearCelularesAsync(celularIds, ct);
@@ -108,6 +127,15 @@ public sealed class RegistrarVentaDeMostradorHandler(
         if (noDisponibles.Count > 0)
         {
             return Resultado<VentaDeMostradorDto>.Falla(ErroresDeMostrador.CelularesNoDisponibles(noDisponibles));
+        }
+
+        foreach (var pedido in pedidos)
+        {
+            if (ReglaDePrecios.Exigir(
+                    usuarioActual, pedido.Precio, enVenta[pedido.CelularId].PrecioVenta, ("celularId", pedido.CelularId)) is { } sinPermiso)
+            {
+                return Resultado<VentaDeMostradorDto>.Falla(sinPermiso);
+            }
         }
 
         var ids = items.Select(i => i.VarianteId).ToList();

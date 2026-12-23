@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
+import { useAlSalir } from "@/lib/pantalla-conservada";
 import type { DatosDeComentario } from "./api";
 import { Estrellas } from "./estrellas";
 import { FormularioComentario } from "./formulario-comentario";
@@ -23,6 +24,7 @@ export function Comentar({ entrada, mis }: { entrada: Entrada; mis: ComentariosD
   const [abierto, setAbierto] = useState(false);
   const [borrador, setBorrador] = useState(SIN_BORRADOR);
   const [aviso, setAviso] = useState<keyof typeof AVISOS | null>(null);
+  useAlSalir(() => setAviso(null));
   const [confirmando, setConfirmando] = useState(false);
   const [borrando, setBorrando] = useState(false);
   const [errorAlBorrar, setErrorAlBorrar] = useState(false);

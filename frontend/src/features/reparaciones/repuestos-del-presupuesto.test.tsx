@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { renderConservada } from "@/lib/pantalla-conservada.test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
@@ -188,7 +189,7 @@ describe("presupuesto con repuestos del stock (S30a)", () => {
     const item2 = within(form.getByRole("group", { name: "Ítem 2" }));
     fireEvent.change(item2.getByRole("combobox", { name: "Tipo" }), { target: { value: "repuesto" } });
     fireEvent.change(item2.getByRole("combobox", { name: "Origen del repuesto" }), { target: { value: "stock" } });
-    fireEvent.change(item2.getByRole("spinbutton", { name: "Monto" }), { target: { value: "5000" } });
+    fireEvent.change(item2.getByRole("textbox", { name: "Monto" }), { target: { value: "5000" } });
     fireEvent.click(form.getByRole("button", { name: "Guardar y enviar" }));
 
     expect(await item2.findByText(/Falta elegir el repuesto del stock/)).toBeInTheDocument();
@@ -214,15 +215,15 @@ describe("presupuesto con repuestos del stock (S30a)", () => {
     const form = await abrirCrear();
     const item1 = within(form.getByRole("group", { name: "Ítem 1" }));
     fireEvent.change(item1.getByRole("combobox", { name: "Tipo" }), { target: { value: "repuesto" } });
-    fireEvent.change(item1.getByRole("spinbutton", { name: "Monto" }), { target: { value: "" } });
+    fireEvent.change(item1.getByRole("textbox", { name: "Monto" }), { target: { value: "" } });
     fireEvent.change(item1.getByRole("textbox", { name: "Descripción" }), { target: { value: "Batería" } });
     fireEvent.change(item1.getByRole("textbox", { name: "Marca" }), { target: { value: "Genérica" } });
-    fireEvent.change(item1.getByRole("spinbutton", { name: "Costo" }), { target: { value: "8000" } });
+    fireEvent.change(item1.getByRole("textbox", { name: "Costo" }), { target: { value: "8000" } });
     const proveedor = item1.getByRole("combobox", { name: "Proveedor" });
     fireEvent.change(proveedor, { target: { value: "nandu" } });
     fireEvent.click(await item1.findByRole("option", { name: "Repuestos Ñandú" }));
 
-    expect(item1.getByRole("spinbutton", { name: "Monto" })).toHaveAttribute("placeholder", "16000");
+    expect(item1.getByRole("textbox", { name: "Monto" })).toHaveAttribute("placeholder", "16.000");
     expect(form.getByText(montoEnPantalla(16000), { selector: "strong" })).toBeInTheDocument();
     fireEvent.click(form.getByRole("button", { name: "Guardar y enviar" }));
 
@@ -239,8 +240,135 @@ describe("presupuesto con repuestos del stock (S30a)", () => {
 
     const form = await abrirCrear();
     const item1 = within(form.getByRole("group", { name: "Ítem 1" }));
-    await waitFor(() => expect(item1.getByRole("textbox", { name: "Monto" })).toHaveValue("25000"));
+    await waitFor(() => expect(item1.getByRole("textbox", { name: "Monto" })).toHaveValue("25.000"));
     expect(item1.getByRole("textbox", { name: "Monto" })).toBeDisabled();
+  });
+});
+
+describe("presupuesto sin ver costos (multiplicador null)", () => {
+  const SIN_COSTOS: AjustesDePresupuesto = { ...AJUSTES, multiplicadorRepuesto: null, manoDeObraBase: 25000 };
+
+  /** Un presupuesto vigente con un repuesto a comprar, como lo recibe quien no ve costos. */
+  const conVigente = (item: Record<string, unknown>) => ({
+    ...orden,
+    presupuestoVigente: {
+      id: "v1",
+      numero: 1,
+      total: 40000,
+      items: [
+        {
+          descripcion: "Batería",
+          tipo: "repuesto",
+          monto: 40000,
+          marca: "Genérica",
+          calidad: null,
+          proveedorId: "p1",
+          proveedorNombre: "Repuestos Ñandú",
+          varianteId: null,
+          cantidad: 1,
+          costoUnitario: null,
+          ...item,
+        },
+      ],
+      creadoPor: null,
+      creadoEn: "2026-11-07T12:00:00Z",
+      respuestaAprobada: null,
+      respondidoEn: null,
+      respondidoPor: null,
+      respondidoDesdePortal: false,
+      enviadaEn: null,
+    },
+  });
+
+  async function abrirEditar() {
+    fireEvent.click(await screen.findByRole("button", { name: "Editar presupuesto" }));
+    const form = within(screen.getByRole("group", { name: "Editar presupuesto" }));
+    return { form, item: within(form.getByRole("group", { name: "Ítem 1" })) };
+  }
+
+  const itemsMandados = async (fetchMock: ReturnType<typeof stubApi>) => {
+    await waitFor(() => expect(postDePresupuesto(fetchMock)).toBeDefined());
+    return JSON.parse(String(postDePresupuesto(fetchMock)![1]!.body)).items;
+  };
+
+  it("usa la mano de obra base y los montos regulados aunque el multiplicador venga en null", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi({ ...SIN_COSTOS, bloqueado: true });
+    render(<OrdenDetalle id="o1" />);
+
+    const form = await abrirCrear();
+    const item1 = within(form.getByRole("group", { name: "Ítem 1" }));
+    await waitFor(() => expect(item1.getByRole("textbox", { name: "Monto" })).toHaveValue("25.000"));
+    expect(item1.getByRole("textbox", { name: "Monto" })).toBeDisabled();
+    fireEvent.click(form.getByRole("button", { name: "Guardar borrador" }));
+
+    expect(await itemsMandados(fetchMock)).toEqual([{ tipo: "mano_obra", monto: 25000 }]);
+  });
+
+  it("no muestra la regla ni un precio sugerido: dice que el precio lo pone el sistema", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(SIN_COSTOS);
+    render(<OrdenDetalle id="o1" />);
+
+    const form = await abrirCrear();
+    const item1 = within(form.getByRole("group", { name: "Ítem 1" }));
+    fireEvent.change(item1.getByRole("combobox", { name: "Tipo" }), { target: { value: "repuesto" } });
+    fireEvent.change(item1.getByRole("textbox", { name: "Monto" }), { target: { value: "" } });
+    expect(item1.getByText(/Escribí el precio al cliente, o cargá el costo/)).toBeInTheDocument();
+
+    fireEvent.change(item1.getByRole("textbox", { name: "Costo" }), { target: { value: "8000" } });
+    expect(item1.getByText("El precio al cliente lo pone el sistema al guardar.")).toBeInTheDocument();
+    expect(form.getByText(/Falta sumar los repuestos/)).toBeInTheDocument();
+    expect(form.queryByText(/×/)).not.toBeInTheDocument();
+  });
+
+  it("con los montos regulados y un costo ya guardado no lo pide y manda monto 0", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi({ ...SIN_COSTOS, bloqueado: true }, conVigente({ tieneCosto: true }));
+    render(<OrdenDetalle id="o1" />);
+
+    const { form, item } = await abrirEditar();
+    await waitFor(() => expect(item.getByRole("textbox", { name: "Costo" })).toHaveAttribute("placeholder", "Costo ya cargado"));
+    expect(await item.findByRole("textbox", { name: "Monto" })).toHaveAttribute("placeholder", "Lo calcula el sistema");
+    fireEvent.click(form.getByRole("button", { name: "Guardar borrador" }));
+
+    expect(await itemsMandados(fetchMock)).toEqual([
+      { tipo: "repuesto", descripcion: "Batería", monto: 0, marca: "Genérica", proveedorId: "p1" },
+    ]);
+  });
+
+  it("con los montos regulados pide el costo si no hay uno guardado, o si es otro repuesto", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi({ ...SIN_COSTOS, bloqueado: true }, conVigente({ tieneCosto: false }));
+    const { unmount } = render(<OrdenDetalle id="o1" />);
+
+    const uno = await abrirEditar();
+    await uno.item.findByPlaceholderText("Lo calcula el sistema");
+    fireEvent.click(uno.form.getByRole("button", { name: "Guardar borrador" }));
+    expect(await uno.item.findByText(/cargá el costo del repuesto/)).toBeInTheDocument();
+    expect(postDePresupuesto(fetchMock)).toBeUndefined();
+    unmount();
+
+    // Tenía costo, pero al cambiarle el nombre el servidor no lo reconocería.
+    stubApi({ ...SIN_COSTOS, bloqueado: true }, conVigente({ tieneCosto: true }));
+    render(<OrdenDetalle id="o1" />);
+    const dos = await abrirEditar();
+    await dos.item.findByPlaceholderText("Lo calcula el sistema");
+    fireEvent.change(dos.item.getByRole("textbox", { name: "Descripción" }), { target: { value: "Cámara" } });
+    fireEvent.click(dos.form.getByRole("button", { name: "Guardar borrador" }));
+    expect(await dos.item.findByText(/cargá el costo del repuesto/)).toBeInTheDocument();
+  });
+
+  it("sin montos regulados el precio que ya tenía queda como estaba", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi(SIN_COSTOS, conVigente({ tieneCosto: true }));
+    render(<OrdenDetalle id="o1" />);
+
+    const { form } = await abrirEditar();
+    expect(form.queryByText(/Falta sumar/)).not.toBeInTheDocument();
+    fireEvent.click(form.getByRole("button", { name: "Guardar borrador" }));
+
+    expect((await itemsMandados(fetchMock))[0]).toMatchObject({ descripcion: "Batería", monto: 40000 });
   });
 });
 
@@ -290,9 +418,9 @@ describe("AjustesDePrecio", () => {
     render(<AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear />);
 
     const multiplicador = await screen.findByLabelText("Multiplicador de los repuestos");
-    expect(multiplicador).toHaveValue(2);
-    fireEvent.change(multiplicador, { target: { value: "2.5" } });
-    fireEvent.change(screen.getByLabelText("Mano de obra base ($)"), { target: { value: "25000" } });
+    expect(multiplicador).toHaveValue("2");
+    fireEvent.change(multiplicador, { target: { value: "2,5" } });
+    fireEvent.change(screen.getByLabelText("Mano de obra base"), { target: { value: "25.000" } });
     fireEvent.click(screen.getByRole("checkbox", { name: /Regular yo los montos/ }));
     fireEvent.click(screen.getByRole("button", { name: "Guardar ajustes" }));
 
@@ -323,11 +451,37 @@ describe("AjustesDePrecio", () => {
     expect(screen.queryByRole("button", { name: "Guardar ajustes" })).not.toBeInTheDocument();
   });
 
+  it("sin ver costos no muestra el multiplicador ni lo manda, y deja cambiar la mano de obra", async () => {
+    const fetchMock = stubAjustes({ ...AJUSTES, multiplicadorRepuesto: null });
+    render(<AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear={false} />);
+
+    fireEvent.change(await screen.findByLabelText("Mano de obra base"), { target: { value: "30.000" } });
+    expect(screen.queryByLabelText("Multiplicador de los repuestos")).not.toBeInTheDocument();
+    expect(screen.queryByText(/×/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar ajustes" }));
+
+    await screen.findByText("Ajustes guardados.");
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT");
+    expect(JSON.parse(String(put![1]!.body))).toEqual({ manoDeObraBase: 30000 });
+  });
+
   it("un multiplicador fuera de rango no se puede guardar", async () => {
     stubAjustes(AJUSTES);
     render(<AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear />);
 
     fireEvent.change(await screen.findByLabelText("Multiplicador de los repuestos"), { target: { value: "0.5" } });
     expect(screen.getByRole("button", { name: "Guardar ajustes" })).toBeDisabled();
+    expect(screen.getByText('Escribí un número de 1 a 10, como "1,5".')).toBeInTheDocument();
+  });
+
+  it("al volver a la pantalla, lo escrito sin guardar queda y lo demás se actualiza", async () => {
+    stubAjustes(AJUSTES);
+    const { irse, volver } = renderConservada(() => <AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear />);
+    fireEvent.change(await screen.findByLabelText("Multiplicador de los repuestos"), { target: { value: "3" } });
+    irse();
+    stubAjustes({ ...AJUSTES, manoDeObraBase: 30000 });
+    volver();
+    await waitFor(() => expect(screen.getByLabelText("Mano de obra base")).toHaveValue("30.000"));
+    expect(screen.getByLabelText("Multiplicador de los repuestos")).toHaveValue("3");
   });
 });

@@ -69,6 +69,7 @@ describe("NuevaOrdenForm", () => {
       tecnicoId: "t1",
       desbloqueoTipo: "patron",
       desbloqueoValor: "1-2-3-6",
+      operacionId: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
     // Test largo (muchas consultas por rol en jsdom): bajo carga supera los 5 s por defecto.
   }, 15_000);
@@ -89,6 +90,26 @@ describe("NuevaOrdenForm", () => {
     expect(cuerpoDelPost(fetchMock)).toMatchObject({ equipoNuevo: { marca: "Apple", modelo: "iPhone 15" } });
     expect(cuerpoDelPost(fetchMock)).not.toHaveProperty("dispositivoId");
   });
+
+  it("si se corta la conexión, reintentar manda la misma operación", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    let cortes = 1;
+    const fetchMock = stubApi([iphone], () => (cortes-- > 0 ? json({}, 502) : json({ id: "o1", numero: 1 }, 201)));
+    const onCreada = vi.fn();
+    render(<NuevaOrdenForm cliente={ana} onCreada={onCreada} onCancelar={vi.fn()} />);
+    await screen.findByRole("radio", { name: /iPhone 13/ });
+    fireEvent.change(screen.getByLabelText("Problema que cuenta el cliente"), { target: { value: "No carga" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Batería" }));
+    fireEvent.click(screen.getByRole("button", { name: "Recibir equipo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No sabemos si llegó a guardarse.");
+    fireEvent.click(screen.getByRole("button", { name: "Recibir equipo" }));
+    await waitFor(() => expect(onCreada).toHaveBeenCalledTimes(1));
+
+    const [primero, segundo] = fetchMock.mock.calls
+      .filter(([, init]) => init?.method === "POST")
+      .map(([, init]) => JSON.parse(String(init!.body)));
+    expect(segundo).toEqual(primero);
+  }, 15_000);
 
   it("muestra el aviso de que la fecha estimada es orientativa", async () => {
     mocks.getIdToken.mockResolvedValue("t");

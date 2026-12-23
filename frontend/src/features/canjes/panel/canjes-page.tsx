@@ -140,7 +140,7 @@ export function CanjesPage() {
       )}
       {resultado?.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo cargar la lista. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo cargar la lista. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
       {!resultado && (

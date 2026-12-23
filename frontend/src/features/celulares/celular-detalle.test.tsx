@@ -358,7 +358,7 @@ describe("CelularDetalle", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Escribí el concepto del gasto.");
 
     fireEvent.change(within(form).getByLabelText("Concepto"), { target: { value: "  Cambio de batería " } });
-    fireEvent.change(within(form).getByLabelText("Monto"), { target: { value: "25000.5" } });
+    fireEvent.change(within(form).getByLabelText("Monto"), { target: { value: "25.000,5" } });
     const lecturas = () => fetchMock.mock.calls.filter(([url, i]) => url.endsWith("/api/v1/celulares/c1") && i?.method === "GET").length;
     const antes = lecturas();
     fireEvent.submit(form);
@@ -392,7 +392,7 @@ describe("CelularDetalle", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Editar costo" }));
     const form = screen.getByRole("form", { name: "Editar costo de compra" });
-    expect(within(form).getByLabelText("Costo de compra")).toHaveValue(400000);
+    expect(within(form).getByLabelText("Costo de compra")).toHaveValue("400.000");
     fireEvent.change(within(form).getByLabelText("Costo de compra"), { target: { value: "380000" } });
     fireEvent.submit(form);
 
@@ -421,7 +421,7 @@ describe("CelularDetalle", () => {
   it("publicar sin precio de venta explica qué falta", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     stubMiniaturas();
-    stubApi(["celulares.ver", "celulares.gestionar"], { ...base, precioVenta: null, fotos: fotos(1) }, (url, init) =>
+    stubApi(["celulares.ver", "celulares.gestionar", "precios.definir"], { ...base, precioVenta: null, fotos: fotos(1) }, (url, init) =>
       init?.method === "POST" && url.endsWith("/estado")
         ? json({ title: "Cargá el precio de venta antes de publicarlo.", codigo: "celular_sin_precio" }, 409)
         : undefined,
@@ -438,7 +438,7 @@ describe("CelularDetalle", () => {
 
   it("editar manda el precio de venta y valida que sea mayor a cero", async () => {
     mocks.getIdToken.mockResolvedValue("t");
-    const fetchMock = stubApi(["celulares.ver", "celulares.gestionar"], base, (url, init) =>
+    const fetchMock = stubApi(["celulares.ver", "celulares.gestionar", "precios.definir"], base, (url, init) =>
       init?.method === "PUT" ? json({ ...base, precioVenta: 470000.5 }) : undefined,
     );
     render(<CelularDetalle id="c1" />);
@@ -446,18 +446,73 @@ describe("CelularDetalle", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Editar datos" }));
     const form = screen.getByRole("form", { name: "Editar celular" });
     const precio = within(form).getByLabelText("Precio de venta");
-    expect(precio).toHaveValue(450000);
+    expect(precio).toHaveValue("450.000");
     fireEvent.change(precio, { target: { value: "0" } });
     fireEvent.submit(form);
     expect(await within(form).findByRole("alert")).toHaveTextContent("El precio de venta tiene que ser mayor a cero");
     expect(fetchMock.mock.calls.some(([, i]) => i?.method === "PUT")).toBe(false);
 
-    fireEvent.change(precio, { target: { value: "470000.5" } });
+    fireEvent.change(precio, { target: { value: "470.000,5" } });
     fireEvent.submit(form);
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === "PUT")).toBe(true));
     const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "PUT")!;
     expect(JSON.parse(String(init!.body))).toMatchObject({ precioVenta: 470000.5, actualizarImei: false });
+  });
+
+  it("sin permiso de precios, uno sin precio avisa que falta que Gestión lo ponga", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubMiniaturas();
+    stubApi(["celulares.ver", "celulares.gestionar"], { ...base, precioVenta: null, fotos: fotos(1) }, (url, init) =>
+      init?.method === "POST" && url.endsWith("/estado")
+        ? json({ title: "Cargá el precio de venta antes de publicarlo.", codigo: "celular_sin_precio" }, 409)
+        : undefined,
+    );
+    render(<CelularDetalle id="c1" />);
+
+    expect(await screen.findByText("Falta que Gestión ponga el precio.")).toBeInTheDocument();
+    expect(screen.getByText("Para publicarlo falta que Gestión ponga el precio.")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Publicar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Falta que Gestión ponga el precio. Después lo vas a poder publicar.");
+  });
+
+  it("sin permiso de precios edita todo menos el precio, que se lee", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi(["celulares.ver", "celulares.gestionar"], base, (url, init) =>
+      init?.method === "PUT" ? json(base) : undefined,
+    );
+    render(<CelularDetalle id="c1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar datos" }));
+    const form = screen.getByRole("form", { name: "Editar celular" });
+    expect(within(form).getByRole("group", { name: "Precio de venta" })).toHaveTextContent(`${pesos(450000)}El precio lo cambia Gestión.`);
+    expect(within(form).queryByLabelText("Precio de venta", { selector: "input" })).not.toBeInTheDocument();
+    fireEvent.change(within(form).getByLabelText("Color (opcional)"), { target: { value: "Verde" } });
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === "PUT")).toBe(true));
+    const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "PUT")!;
+    // Va el que se ve: un servidor anterior borraría uno que no viene.
+    expect(JSON.parse(String(init!.body))).toMatchObject({ color: "Verde", precioVenta: 450000 });
+  });
+
+  it("si Gestión cambió el precio mientras tanto, guarda lo demás y deja el nuevo", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const respuestas = [
+      () => json({ title: "El precio lo cambia Gestión.", codigo: "precio_no_permitido", precio: 480000 }, 403),
+      () => json({ ...base, precioVenta: 480000 }),
+    ];
+    const fetchMock = stubApi(["celulares.ver", "celulares.gestionar"], base, (url, init) =>
+      init?.method === "PUT" ? respuestas.shift()!() : undefined,
+    );
+    render(<CelularDetalle id="c1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Editar datos" }));
+    fireEvent.submit(screen.getByRole("form", { name: "Editar celular" }));
+    expect(await screen.findByText("Cambios guardados: Apple iPhone 13.")).toBeInTheDocument();
+    const puts = fetchMock.mock.calls.filter(([, i]) => i?.method === "PUT").map(([, i]) => JSON.parse(String(i!.body)));
+    expect(puts).toHaveLength(2);
+    expect(puts[1]).not.toHaveProperty("precioVenta");
   });
 
   it("el historial muestra el precio y los gastos en pesos", async () => {

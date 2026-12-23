@@ -162,7 +162,11 @@ function FichaPublica({ equipo }: { equipo: EquipoPublico }) {
 
       {(compra.visible || whatsapp) && (
         <div className="cat-barra-movil">
-          {compra.visible && <ErrorEnLaBarra estado={compra} />}
+          {compra.visible && (
+            <ErrorEnLaBarra
+              mensaje={compra.aviso !== null && compra.aviso !== "agregado" ? compra.aviso.error : null}
+            />
+          )}
           <p className="cat-barra-precio">{precio}</p>
           {compra.visible ? (
             <div className="tie-barra-acciones">

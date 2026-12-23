@@ -21,4 +21,13 @@ public sealed class PedidosOptions
 
     /// <summary>Pedidos que se pueden crear por IP en cada minuto (por defecto, 10).</summary>
     public int PedidosPorMinutoPorIp { get; set; } = 10;
+
+    /// <summary>
+    /// Pedidos con algún celular que se pueden hacer desde una misma conexión en 24 horas, además del tope por cuenta. Es alto
+    /// a propósito: detrás de una misma conexión puede haber una familia, un comercio o muchos teléfonos con datos móviles.
+    /// </summary>
+    public int PedidosConCelularPorDiaPorIp { get; set; } = 15;
+
+    /// <summary>Lo mismo con un mismo teléfono de contacto, aunque sea desde cuentas distintas. También cuentan los cancelados.</summary>
+    public int PedidosConCelularPorDiaPorTelefono { get; set; } = 5;
 }

@@ -29,13 +29,14 @@
   contain: strict;
 }
 
-/* Solo en las páginas públicas (las que usan .cat-pagina). El panel del personal queda como estaba. */
-body:has(.cat-pagina) .fc-raiz {
+/* Solo con una página pública a la vista (las que usan .cat-pagina). Al navegar, Next conserva la página anterior escondida
+   con "display: none": esa no cuenta, si no el panel se quedaba con las cintas al volver de la tienda. */
+body:has(.cat-pagina:not([style*="display: none"], [style*="display: none"] *)) .fc-raiz {
   display: block;
 }
 
 /* El fondo fijo queda detrás del body: en estas páginas el body no pinta su color para no taparlo. */
-body:has(.cat-pagina) {
+body:has(.cat-pagina:not([style*="display: none"], [style*="display: none"] *)) {
   background: transparent;
 }
 

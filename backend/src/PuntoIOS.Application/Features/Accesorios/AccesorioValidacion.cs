@@ -62,7 +62,9 @@ internal static class AccesorioValidacion
     /// Valida los datos de una variante. <paramref name="sku"/> null o vacío es válido (al crear se genera; al editar se
     /// conserva). El costo solo se valida si viene.
     /// </summary>
-    public static Error? ValidarVariante(string? nombre, string? sku, decimal? precio, decimal? costo, int? stockMinimo)
+    /// <param name="exigirPrecio">Falso: null vale (la edición deja el que está).</param>
+    public static Error? ValidarVariante(
+        string? nombre, string? sku, decimal? precio, decimal? costo, int? stockMinimo, bool exigirPrecio = true)
     {
         if (VarianteDeProducto.NormalizarNombre(nombre) is null)
         {
@@ -78,7 +80,7 @@ internal static class AccesorioValidacion
                 $"El SKU admite de 1 a {VarianteDeProducto.LargoMaximoSku} letras (sin ñ ni tildes), números, guiones o puntos.");
         }
 
-        if (precio is not { } valor || !VarianteDeProducto.PrecioEsValido(valor))
+        if (precio is { } valor ? !VarianteDeProducto.PrecioEsValido(valor) : exigirPrecio)
         {
             return Invalido(
                 "precio_invalido",

@@ -29,7 +29,7 @@ import { CelularesPage } from "./celulares-page";
 
 const AVISO = "La venta no se concretó: está fuera de la tienda.";
 const GRUPO = "Venta caída de Apple iPhone 13 128 GB";
-const GESTIONAR = ["celulares.ver", "celulares.gestionar"];
+const GESTIONAR = ["celulares.ver", "celulares.gestionar", "precios.definir"];
 
 const comun = {
   marca: "Apple",
@@ -114,6 +114,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
+});
+
+describe("un equipo que volvió al local", () => {
+  const recomprado = { ...publicado, ventaAnterior: { celularId: "c0", vendidoEn: "2026-12-10T15:00:00Z" } };
+
+  it("la ficha nueva avisa que ese IMEI ya se vendió y lleva a la de esa venta", async () => {
+    stubApi(GESTIONAR, recomprado);
+    render(<CelularDetalle id="c1" />);
+    const aviso = await screen.findByRole("note");
+    expect(aviso).toHaveTextContent(/Este IMEI ya se vendió antes, el 10 dic 2026/);
+    expect(within(aviso).getByRole("link", { name: "Ver la ficha de esa venta" })).toHaveAttribute("href", "/celulares/c0");
+  });
+
+  it("sin venta anterior no dice nada", async () => {
+    stubApi(GESTIONAR, { ...publicado, ventaAnterior: null });
+    render(<CelularDetalle id="c1" />);
+    await screen.findByRole("heading", { name: /iPhone 13/ });
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
 });
 
 describe("venta caída en la ficha", () => {

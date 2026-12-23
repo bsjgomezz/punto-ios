@@ -16,6 +16,7 @@ public sealed record ItemDeCompraRequest(Guid? VarianteId, int? Cantidad, decima
 /// Compra a un proveedor. <c>ProveedorId</c>: activo. <c>Fecha</c>: <c>yyyy-MM-dd</c>, no futura (si falta, hoy).
 /// <c>Comprobante</c>: hasta 60. <c>Nota</c>: hasta 500. <c>Items</c>: de 1 a 100, sin repetir variante.
 /// <c>CuentaPagoId</c>: cuenta de dinero con la que se pagó (opcional, registra egreso "Mercadería").
+/// <c>OperacionId</c>: id del envío, para no registrarlo dos veces (opcional; con otro contenido, 409 <c>operacion_repetida</c>).
 /// </summary>
 public sealed record RegistrarCompraRequest(
     Guid? ProveedorId,
@@ -23,7 +24,8 @@ public sealed record RegistrarCompraRequest(
     DateOnly? Fecha = null,
     string? Comprobante = null,
     string? Nota = null,
-    Guid? CuentaPagoId = null);
+    Guid? CuentaPagoId = null,
+    Guid? OperacionId = null);
 
 /// <summary>Motivo de la anulación: 3 a 300 caracteres.</summary>
 public sealed record AnularCompraRequest(string? Motivo);
@@ -82,7 +84,8 @@ public sealed class ComprasController(
                 request.Comprobante,
                 request.Nota,
                 request.Items?.Select(i => i is null ? null! : new ItemDeCompraPedido(i.VarianteId, i.Cantidad, i.CostoUnitario)).ToList(),
-                request.CuentaPagoId),
+                request.CuentaPagoId,
+                request.OperacionId),
             ct);
         return resultado.EsExitoso
             ? CreatedAtAction(nameof(Obtener), new { id = resultado.Valor!.Id }, resultado.Valor)

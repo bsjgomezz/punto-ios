@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/auth-provider";
 import { ApiError } from "@/lib/api/client";
+import { useAlSalir } from "@/lib/pantalla-conservada";
 import { listarDispositivos, revelarImei, type Dispositivo } from "./api";
 import { DispositivoForm } from "./dispositivo-form";
 
@@ -26,6 +27,7 @@ export function EquiposCliente({ clienteId, permisos }: Props) {
   const [imeis, setImeis] = useState<Record<string, string | null>>({});
   const [errorImei, setErrorImei] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  useAlSalir(() => setMensaje(null));
 
   const clave = `${clienteId}|${recarga}`;
 

@@ -24,7 +24,8 @@ public sealed record VenderCelularCommand(
 /// directa. Reservado: se convierte su reserva activa (la seña se aplica y NO se vuelve a contar: el ingreso nuevo es el
 /// saldo; el cliente es el de la reserva). El celular pasa a vendido (sale del catálogo público). Copia la garantía con su
 /// vencimiento y el costo (compra + gastos) con la ganancia. 400 <c>garantia_invalida</c>, <c>precio_invalido</c>,
-/// <c>precio_menor_que_sena</c>, <c>metodo_pago_requerido</c>; 404 <c>celular_inexistente</c> o
+/// <c>precio_menor_que_sena</c>, <c>metodo_pago_requerido</c>; 403 <c>precio_no_permitido</c> (otro precio que el publicado o el
+/// de la reserva, sin precios.definir); 404 <c>celular_inexistente</c> o
 /// <c>cliente_inexistente</c>; 409 <c>reservado_por_pedido</c> (se vende al entregar ese pedido),
 /// <c>celular_no_disponible</c>, <c>sin_precio</c> o <c>ficha_anulada</c>. Auditado (<c>vendido</c>, sin costos).
 /// </summary>
@@ -79,7 +80,13 @@ public sealed class VenderCelularHandler(
             return Resultado<CelularDto>.Falla(ReservasYVentasErrores.NoDisponible(celular.Estado));
         }
 
-        if ((comando.PrecioFinal ?? reserva?.PrecioAcordado ?? celular.PrecioVenta) is not { } precioFinal)
+        var precioPuesto = reserva?.PrecioAcordado ?? celular.PrecioVenta;
+        if (ReglaDePrecios.Exigir(usuarioActual, comando.PrecioFinal, precioPuesto) is { } sinPermiso)
+        {
+            return Resultado<CelularDto>.Falla(sinPermiso);
+        }
+
+        if ((comando.PrecioFinal ?? precioPuesto) is not { } precioFinal)
         {
             return Resultado<CelularDto>.Falla(ReservasYVentasErrores.Precio());
         }

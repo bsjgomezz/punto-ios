@@ -1,4 +1,5 @@
-import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api/client";
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, rechazoDelEnvio } from "@/lib/api/client";
+import { esAdministrador } from "@/features/auth/permisos";
 import type { Pagina } from "@/features/clientes/api";
 
 export type Usuario = {
@@ -65,9 +66,11 @@ export function mensajeDeErrorAlEliminar(error: unknown): string {
         return "No se puede dejar el sistema sin un administrador activo.";
       case "usuario_inexistente":
         return "Este usuario ya no existe. Recargá la página para ver la lista actualizada.";
+      case "solo_administrador":
+        return "Solo un Administrador puede eliminar a otro Administrador.";
     }
   }
-  return "No se pudo eliminar el usuario. Verificá que el backend esté corriendo e intentá de nuevo.";
+  return "No se pudo eliminar el usuario. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.";
 }
 
 /** Cuenta de Firebase que todavía no pertenece al personal. */
@@ -115,10 +118,29 @@ export function mensajeDeErrorAlPasarCuenta(error: unknown): string {
         return "Esa persona ya es personal. Recargá la lista de usuarios.";
       case "rol_inexistente":
         return "Ese rol ya no existe. Elegí otro rol e intentá de nuevo.";
+      case "email_sin_verificar":
+        return "Esa persona todavía no confirmó su email. Pedile que abra el enlace que le llegó por correo y probá de nuevo.";
+      case "solo_administrador":
+        return "Solo un Administrador puede dar el rol Administrador.";
+      case "rol_con_mas_permisos":
+        return "Ese rol tiene permisos que vos no tenés. Elegí otro o pedíselo a un Administrador.";
     }
   }
-  return "No se pudo pasar la cuenta a personal. Intentá de nuevo.";
+  return rechazoDelEnvio(error) ?? "No se pudo pasar la cuenta a personal. Intentá de nuevo.";
 }
+
+/**
+ * Los roles que esta persona puede dar: el servidor rechaza el Administrador si no lo es, y los que tienen permisos que no
+ * tiene. No se ofrece lo que va a dar error.
+ */
+export function rolesQuePuedeDar(roles: Rol[], quien: { rol: string | null; permisos: string[] }): Rol[] {
+  if (esAdministrador(quien)) return roles;
+  return roles.filter((r) => !esAdministrador({ rol: r.nombre }) && r.permisos.every((p) => quien.permisos.includes(p)));
+}
+
+/** Solo un Administrador cambia, activa, desactiva o elimina a otro; y nadie se cambia a sí mismo. */
+export const puedeCambiarA = (usuario: Usuario, quien: { rol: string | null }, esVos: boolean) =>
+  !esVos && (!esAdministrador(usuario) || esAdministrador(quien));
 
 export function listarRoles(token: string, signal?: AbortSignal): Promise<Rol[]> {
   return apiGet<Rol[]>("/api/v1/roles", token, signal);

@@ -92,6 +92,33 @@ describe("Caja: lo que tiene que haber", () => {
     expect(cajon()).not.toHaveTextContent(m(0));
   });
 
+  it("con movimientos que no puede ver no muestra una resta que no cierra: lo dice en una sola línea", async () => {
+    stubApi(new CajaDePrueba(), {
+      interceptar: (metodo, ruta) =>
+        metodo === "GET" && ruta === "efectivo"
+          ? json({ status: 200, cuerpo: { ...new CajaDePrueba().efectivo(), tieneQueHaber: 35000, hayMovimientosOcultos: true } })
+          : undefined,
+    });
+    render(<CajaPage />);
+    await screen.findByText(m(35000));
+    expect(texto(cajon())).toContain(`Contaste ${m(20000)} ayer a las 20:10.`);
+    expect(cajon()).not.toHaveTextContent(/Desde ahí|entraron|salieron/);
+    expect(screen.getAllByText("Hay movimientos que no podés ver.")).toHaveLength(1);
+    expect(screen.getByText("Reparación 1041")).toBeInTheDocument();
+  });
+
+  it("si solo hubo movimientos que no puede ver, no dice que no hubo nada", async () => {
+    stubApi(new CajaDePrueba(), {
+      interceptar: (metodo, ruta) =>
+        metodo === "GET" && ruta === "efectivo"
+          ? json({ status: 200, cuerpo: { ...new CajaDePrueba({ movimientos: [] }).efectivo(), tieneQueHaber: 5000, hayMovimientosOcultos: true } })
+          : undefined,
+    });
+    render(<CajaPage />);
+    expect(await screen.findByText("Hay movimientos que no podés ver.")).toBeInTheDocument();
+    expect(screen.queryByText(/no entró ni salió/)).not.toBeInTheDocument();
+  });
+
   it("si contó otra persona, dice quién", async () => {
     stubApi(new CajaDePrueba({ conteos: [conteo({ usuarioId: "us2", usuarioNombre: "Tomás" })] }));
     render(<CajaPage />);

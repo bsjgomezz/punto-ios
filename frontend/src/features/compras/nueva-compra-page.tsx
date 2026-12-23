@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { BackLink } from "@/components/back-link";
 import { CampoMonto } from "@/components/campo-monto";
 import { listarAccesorios, obtenerAccesorio, type Producto, type Variante } from "@/features/accesorios/api";
-import { parsearMonto } from "@/features/accesorios/monto";
+import { parsearEntero, parsearMonto } from "@/features/accesorios/monto";
 import { SECCION_ACCESORIOS, SECCION_REPUESTOS, type SeccionDeProductos } from "@/features/accesorios/seccion";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
@@ -15,6 +15,8 @@ import { listarCuentasDeDinero, type CuentaDeDinero } from "@/features/finanzas/
 import { PROVEEDORES_PARA_ELEGIR, listarProveedores, type ProveedorCompleto } from "@/features/proveedores/api";
 import { formatearMonto } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
+import { EnvioUnico, MENSAJE_EN_DUDA } from "@/lib/envio-unico";
+import { useEmpezarDeNuevo } from "@/lib/pantalla-conservada";
 import { LIMITES_COMPRA, costoPromedio, hoyEnArgentina, redondearACentavos, registrarCompra } from "./api";
 import { Marca } from "@/components/marca";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
@@ -81,11 +83,8 @@ async function buscarEnSeccion(
   }
 }
 
-/** Entero de un campo, o NaN si no lo es. */
-function entero(valor: string): number {
-  const n = Number(valor);
-  return valor.trim() !== "" && Number.isInteger(n) ? n : Number.NaN;
-}
+/** Entero de un campo, o NaN si no lo es ("1.000" son mil). */
+const entero = parsearEntero;
 
 const cantidadValida = (n: number) => n >= LIMITES_COMPRA.cantidadMin && n <= LIMITES_COMPRA.cantidadMax;
 
@@ -97,17 +96,23 @@ function costoDe(texto: string): number | undefined {
 
 const nombreDeFila = (f: Opcion) => `${f.productoNombre} · ${f.varianteNombre}`;
 
-function mensajeDeError(error: unknown): string {
+function mensajeDeError(error: unknown, enDuda: boolean): string {
   if (error instanceof ApiError && error.status === 403) return "Tu rol no permite registrar compras.";
   if (error instanceof ApiError && error.status >= 400 && error.status < 500) return error.message;
-  return "No se pudo registrar la compra. Verificá la conexión e intentá de nuevo.";
+  return enDuda ? MENSAJE_EN_DUDA : "No se pudo registrar la compra. Verificá la conexión e intentá de nuevo.";
 }
 
 /**
  * Registrar una compra: datos (proveedor, fecha, comprobante y nota) e ítems buscados entre repuestos y accesorios, con
- * cantidad, costo unitario, el costo promedio que va a quedar en cada variante y el total en vivo.
+ * cantidad, costo unitario, el costo promedio que va a quedar en cada variante y el total en vivo. Después de registrar,
+ * al volver empieza otra: Next conserva la pantalla.
  */
 export function NuevaCompraPage() {
+  const { vuelta, terminar } = useEmpezarDeNuevo();
+  return <FormularioDeCompra key={vuelta} onRegistrada={terminar} />;
+}
+
+function FormularioDeCompra({ onRegistrada }: { onRegistrada: () => void }) {
   const { user } = useAuth();
   const puedeGuardar = usePuedeGuardar();
   const me = useMe();
@@ -131,6 +136,7 @@ export function NuevaCompraPage() {
   const [busqueda, setBusqueda] = useState<Busqueda | null>(null);
   const [filas, setFilas] = useState<Fila[]>([]);
 
+  const [envio] = useState(() => new EnvioUnico());
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -243,21 +249,26 @@ export function NuevaCompraPage() {
     setEnviando(true);
     setError(null);
     try {
-      const compra = await registrarCompra(await user.getIdToken(), {
-        proveedorId,
-        fecha: fecha || undefined,
-        comprobante: comprobante.trim() || undefined,
-        nota: nota.trim() || undefined,
-        cuentaPagoId: cuentas && cuentaPagoId ? cuentaPagoId : undefined,
-        items: filas.map((f) => ({
-          varianteId: f.varianteId,
-          cantidad: entero(f.cantidadTexto),
-          costoUnitario: costoDe(f.costoTexto)!,
-        })),
-      });
+      const token = await user.getIdToken();
+      const compra = await envio.enviar(
+        {
+          proveedorId,
+          fecha: fecha || undefined,
+          comprobante: comprobante.trim() || undefined,
+          nota: nota.trim() || undefined,
+          cuentaPagoId: cuentas && cuentaPagoId ? cuentaPagoId : undefined,
+          items: filas.map((f) => ({
+            varianteId: f.varianteId,
+            cantidad: entero(f.cantidadTexto),
+            costoUnitario: costoDe(f.costoTexto)!,
+          })),
+        },
+        (datos) => registrarCompra(token, datos),
+      );
+      onRegistrada();
       router.push(`/compras/${compra.id}`);
     } catch (e) {
-      setError(mensajeDeError(e));
+      setError(mensajeDeError(e, envio.enDuda));
       setEnviando(false);
     }
   }

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { esFalloDeRed, guardarCopiaIdentidad, leerCopiaIdentidad } from "@/features/pwa/copia-identidad";
 import { apiGetConReintentos } from "@/lib/api/client";
 import { useAuth } from "./auth-provider";
+import { permisosVigentes } from "./permisos";
 
 export type UsuarioActual = {
   uid: string;
@@ -39,7 +40,7 @@ export function useMe(): EstadoMe {
       .then((token) => apiGetConReintentos<UsuarioActual>("/api/v1/me", token, controller.signal))
       .then((me) => {
         guardarCopiaIdentidad(user.uid, me);
-        setEstado({ kind: "listo", me });
+        setEstado({ kind: "listo", me: { ...me, permisos: permisosVigentes(me) } });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;

@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using PuntoIOS.Application.Common.Multilocal;
+using PuntoIOS.Application.Common.Operaciones;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
@@ -13,18 +14,21 @@ using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Compras;
 using PuntoIOS.Domain.Finanzas;
+using PuntoIOS.Domain.Operaciones;
 
 namespace PuntoIOS.Application.Features.Compras.RegistrarCompra;
 
 /// <param name="Fecha">Día de la compra (el del comprobante); null = hoy (día de Argentina). No puede ser futuro.</param>
 /// <param name="CuentaPagoId">Cuenta de dinero con la que se pagó (opcional). Si se informa, registra un egreso "Mercadería".</param>
+/// <param name="OperacionId">Id del envío que puso la pantalla (opcional): repetirlo no registra de nuevo (<see cref="OperacionesUnicas"/>).</param>
 public sealed record RegistrarCompraCommand(
     Guid? ProveedorId,
     DateOnly? Fecha,
     string? Comprobante,
     string? Nota,
     IReadOnlyList<ItemDeCompraPedido>? Items,
-    Guid? CuentaPagoId = null);
+    Guid? CuentaPagoId = null,
+    Guid? OperacionId = null);
 
 /// <summary>
 /// Registra una compra a un proveedor (S29b) en UNA transacción: con las variantes bloqueadas <c>FOR NO KEY UPDATE</c>
@@ -40,6 +44,7 @@ public sealed record RegistrarCompraCommand(
 /// transacción; 400 <c>cuenta_inexistente</c> si no es una cuenta del local, 409 <c>cuenta_inactiva</c>.
 /// </summary>
 public sealed class RegistrarCompraHandler(
+    OperacionesUnicas operaciones,
     ICompraRepositorio compras,
     IProveedorRepositorio proveedores,
     IAuditoriaRepositorio auditoria,
@@ -63,8 +68,21 @@ public sealed class RegistrarCompraHandler(
             .ToList();
         var fecha = comando.Fecha ?? ComprasErrores.Hoy(ahora);
         return await compras.EjecutarEnTransaccionAsync(
-            token => RegistrarAsync(comando.ProveedorId!.Value, fecha, comando, items, ahora, token), ct);
+            transaccion => operaciones.EjecutarAsync(
+                comando.OperacionId,
+                TiposDeOperacion.Compra,
+                comando with { OperacionId = null },
+                compra => compra.Id,
+                RecuperarAsync,
+                token => RegistrarAsync(comando.ProveedorId!.Value, fecha, comando, items, ahora, token),
+                transaccion),
+            ct);
     }
+
+    /// <summary>La compra que ya se registró con ese id de operación.</summary>
+    private async Task<Resultado<CompraDto>> RecuperarAsync(Guid id, CancellationToken ct) =>
+        Resultado<CompraDto>.Ok(await FichaDeCompra.ArmarAsync(
+            (await compras.ObtenerPorIdAsync(id, ct))!, proveedores, directorio, libro, ct));
 
     private async Task<Resultado<CompraDto>> RegistrarAsync(
         Guid proveedorId,

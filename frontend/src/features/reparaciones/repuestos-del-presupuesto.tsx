@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { CampoMonto } from "@/components/campo-monto";
 import { listarAccesorios, obtenerAccesorio, type Producto } from "@/features/accesorios/api";
-import { parsearMonto } from "@/features/accesorios/monto";
+import { montoParaCampo, parsearMonto } from "@/features/accesorios/monto";
 import { ApiError } from "@/lib/api/client";
+import { conservarLoEscrito, useAlSalir } from "@/lib/pantalla-conservada";
 import {
   actualizarAjustesDePresupuesto,
-  AJUSTES_POR_DEFECTO,
   formatearMonto,
   nombreDeEstadoDeReserva,
   obtenerAjustesDePresupuesto,
@@ -212,9 +213,23 @@ function mensajeDeErrorDeAjustes(error: unknown): string {
   return "No se pudieron guardar los ajustes. Verificá la conexión e intentá de nuevo.";
 }
 
+type FormularioDeAjustes = { multiplicador: string; manoDeObra: string; bloqueado: boolean };
+
+const SIN_CARGAR: FormularioDeAjustes = { multiplicador: "", manoDeObra: "", bloqueado: false };
+
+/** Sin `repuestos.ver_costos` el multiplicador llega vacío: el campo no se muestra ni se manda. */
+const veElMultiplicador = (a: AjustesDePresupuesto) => typeof a.multiplicadorRepuesto === "number";
+
+const enElFormulario = (a: AjustesDePresupuesto): FormularioDeAjustes => ({
+  multiplicador: a.multiplicadorRepuesto?.toLocaleString("es-AR") ?? "",
+  manoDeObra: montoParaCampo(a.manoDeObraBase),
+  bloqueado: a.bloqueado,
+});
+
 /**
  * Ajustes del precio de los presupuestos (S30a-bis): multiplicador de los repuestos, mano de obra base y, para quien
  * puede bloquear, "Regular yo los montos". Con los montos regulados, quien no puede bloquear los ve pero no los cambia.
+ * Quien no ve costos no ve el multiplicador: solo cambia la mano de obra.
  */
 export function AjustesDePrecio({
   obtenerToken,
@@ -225,9 +240,9 @@ export function AjustesDePrecio({
 }) {
   const puedeGuardar = usePuedeGuardar();
   const [ajustes, setAjustes] = useState<AjustesDePresupuesto | null>(null);
-  const [multiplicador, setMultiplicador] = useState("");
-  const [manoDeObra, setManoDeObra] = useState("");
-  const [bloqueado, setBloqueado] = useState(false);
+  const [{ multiplicador, manoDeObra, bloqueado }, setFormulario] = useState(SIN_CARGAR);
+  /** Lo último que mandó el servidor: lo que difiera es lo que se escribió sin guardar, y al volver a la pantalla queda. */
+  const delServidor = useRef<FormularioDeAjustes | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [guardado, setGuardado] = useState(false);
@@ -238,10 +253,11 @@ export function AjustesDePrecio({
       .then((t) => obtenerAjustesDePresupuesto(t))
       .then((a) => {
         if (!vigente) return;
+        const anterior = delServidor.current;
+        delServidor.current = enElFormulario(a);
         setAjustes(a);
-        setMultiplicador(String(a.multiplicadorRepuesto));
-        setManoDeObra(String(a.manoDeObraBase));
-        setBloqueado(a.bloqueado);
+        setError(null);
+        setFormulario((escrito) => conservarLoEscrito(escrito, anterior, enElFormulario(a)));
       })
       .catch(() => {
         if (vigente) setError("No se pudieron cargar los ajustes del presupuesto.");
@@ -251,11 +267,18 @@ export function AjustesDePrecio({
     };
   }, [obtenerToken]);
 
+  function cambiar(cambio: Partial<FormularioDeAjustes>) {
+    setGuardado(false);
+    setFormulario((actual) => ({ ...actual, ...cambio }));
+  }
+  useAlSalir(() => setGuardado(false));
+
   const soloLectura = ajustes !== null && ajustes.bloqueado && !puedeBloquear;
-  const multiplicadorNumero = Number(multiplicador);
+  // Va de 1 a 10: "1,5" y "1.5" son lo mismo, no hay miles con qué confundirlo.
+  const multiplicadorNumero = /^\d{1,2}([.,]\d{1,2})?$/.test(multiplicador.trim()) ? Number(multiplicador.trim().replace(",", ".")) : Number.NaN;
   const manoDeObraNumero = parsearMonto(manoDeObra);
-  const multiplicadorValido =
-    multiplicador.trim() !== "" && Number.isFinite(multiplicadorNumero) && multiplicadorNumero >= 1 && multiplicadorNumero <= 10;
+  const conMultiplicador = ajustes !== null && veElMultiplicador(ajustes);
+  const multiplicadorValido = !conMultiplicador || (multiplicadorNumero >= 1 && multiplicadorNumero <= 10);
   const manoDeObraValida = manoDeObraNumero !== undefined && !Number.isNaN(manoDeObraNumero) && manoDeObraNumero >= 0;
 
   async function guardar(evento: FormEvent) {
@@ -267,11 +290,13 @@ export function AjustesDePrecio({
     try {
       const t = await obtenerToken();
       const nuevos = await actualizarAjustesDePresupuesto(t, {
-        multiplicadorRepuesto: multiplicadorNumero,
+        multiplicadorRepuesto: conMultiplicador ? multiplicadorNumero : undefined,
         manoDeObraBase: manoDeObraNumero!,
         bloqueado: puedeBloquear ? bloqueado : undefined,
       });
       setAjustes(nuevos);
+      delServidor.current = enElFormulario(nuevos);
+      setFormulario(delServidor.current);
       setGuardado(true);
     } catch (e) {
       setError(mensajeDeErrorDeAjustes(e));
@@ -280,48 +305,57 @@ export function AjustesDePrecio({
     }
   }
 
-  const ejemplo = ajustes ?? AJUSTES_POR_DEFECTO;
   return (
     <section aria-label="Ajustes del presupuesto" className="client-form">
       <h2 className="client-form-title">Precio del presupuesto</h2>
-      <p className="client-meta">
-        Cada repuesto se cobra a su costo × el multiplicador (incluye el envío), más la mano de obra. Ejemplo: un repuesto
-        de {formatearMonto(10000)} queda en {formatearMonto(10000 * ejemplo.multiplicadorRepuesto)} +{" "}
-        {formatearMonto(ejemplo.manoDeObraBase)} de mano de obra.
-      </p>
-      {ajustes === null && !error ? (
-        <p className="gate-message" role="status">
-          Cargando…
+      {typeof ajustes?.multiplicadorRepuesto === "number" ? (
+        <p className="client-meta">
+          Cada repuesto se cobra a su costo × el multiplicador (incluye el envío), más la mano de obra. Ejemplo: un repuesto
+          de {formatearMonto(10000)} queda en {formatearMonto(10000 * ajustes.multiplicadorRepuesto)} +{" "}
+          {formatearMonto(ajustes.manoDeObraBase)} de mano de obra.
         </p>
       ) : (
-        <form onSubmit={guardar}>
+        <p className="client-meta">
+          El precio de cada repuesto lo pone el sistema al guardar el presupuesto. A eso se le suma la mano de obra.
+        </p>
+      )}
+      {ajustes === null ? (
+        !error && (
+          <p className="gate-message" role="status">
+            Cargando…
+          </p>
+        )
+      ) : (
+        <form className="ajustes-presupuesto" onSubmit={guardar}>
           <div className="client-form-grid">
-            <div className="field">
-              <label htmlFor="ajustes-multiplicador">Multiplicador de los repuestos</label>
-              <input
-                id="ajustes-multiplicador"
-                type="number"
-                min="1"
-                max="10"
-                step="0.01"
-                inputMode="decimal"
-                value={multiplicador}
-                disabled={guardando || soloLectura}
-                aria-invalid={!multiplicadorValido || undefined}
-                onChange={(e) => setMultiplicador(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="ajustes-mano-de-obra">Mano de obra base ($)</label>
-              <input
-                id="ajustes-mano-de-obra"
-                inputMode="decimal"
-                value={manoDeObra}
-                disabled={guardando || soloLectura}
-                aria-invalid={!manoDeObraValida || undefined}
-                onChange={(e) => setManoDeObra(e.target.value)}
-              />
-            </div>
+            {conMultiplicador && (
+              <div className="field">
+                <label htmlFor="ajustes-multiplicador">Multiplicador de los repuestos</label>
+                <input
+                  id="ajustes-multiplicador"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={multiplicador}
+                  disabled={guardando || soloLectura}
+                  aria-invalid={!multiplicadorValido || undefined}
+                  aria-describedby={multiplicadorValido ? undefined : "ajustes-multiplicador-ayuda"}
+                  onChange={(e) => cambiar({ multiplicador: e.target.value })}
+                />
+                {!multiplicadorValido && (
+                  <p id="ajustes-multiplicador-ayuda" className="monto-ayuda" data-error>
+                    Escribí un número de 1 a 10, como &quot;1,5&quot;.
+                  </p>
+                )}
+              </div>
+            )}
+            <CampoMonto
+              id="ajustes-mano-de-obra"
+              etiqueta="Mano de obra base"
+              valor={manoDeObra}
+              deshabilitado={guardando || soloLectura}
+              onCambio={(valor) => cambiar({ manoDeObra: valor })}
+            />
           </div>
           {puedeBloquear ? (
             <label className="checkbox-field">
@@ -329,7 +363,7 @@ export function AjustesDePrecio({
                 type="checkbox"
                 checked={bloqueado}
                 disabled={guardando}
-                onChange={(e) => setBloqueado(e.target.checked)}
+                onChange={(e) => cambiar({ bloqueado: e.target.checked })}
               />{" "}
               Regular yo los montos
               <span className="client-meta">
@@ -338,7 +372,7 @@ export function AjustesDePrecio({
               </span>
             </label>
           ) : (
-            ajustes?.bloqueado && (
+            ajustes.bloqueado && (
               <p className="presupuesto-aviso">Los montos están regulados: solo un administrador puede cambiarlos.</p>
             )
           )}

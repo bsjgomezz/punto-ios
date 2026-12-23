@@ -177,9 +177,12 @@ export type NuevaVariante = {
 export type EdicionVariante = {
   nombre: string;
   sku: string;
-  precio: number;
+  /** Sin él queda el que está (sin `precios.definir`, otro que el actual da 403 `precio_no_permitido`). */
+  precio?: number;
   /** Solo con `accesorios.ver_costos` (null = sin costo); sin el permiso no se manda. */
   costo?: number | null;
+  /** false: no se tocó el costo y queda el que haya en ese momento (una compra lo pudo cambiar con la pantalla abierta). */
+  actualizarCosto?: boolean;
   /** Solo con `accesorios.stock_minimo`; sin el permiso no se manda (queda el actual). */
   stockMinimo?: number;
   activa: boolean;
@@ -237,6 +240,7 @@ export function cambiarEstadoDeAccesorio(token: string, id: string, estado: stri
   return apiPost<Producto>(`${ruta(id)}/estado`, token, { estado });
 }
 
+/** Pide `precios.definir`: una variante no puede quedar sin precio. */
 export function agregarVariante(token: string, id: string, datos: NuevaVariante): Promise<Producto> {
   return apiPost<Producto>(`${ruta(id)}/variantes`, token, datos);
 }

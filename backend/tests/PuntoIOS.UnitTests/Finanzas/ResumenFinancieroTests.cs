@@ -32,12 +32,42 @@ public class ResumenFinancieroTests
         IReadOnlyList<MovimientoDeDinero>? movimientos = null,
         IReadOnlySet<Guid>? anulados = null,
         DateOnly? desde = null,
-        DateOnly? hasta = null) =>
+        DateOnly? hasta = null,
+        IReadOnlyCollection<string>? ocultos = null) =>
         CalculadoraDeResumenFinanciero.Calcular(
             desde ?? Dia,
             hasta ?? Dia,
             new DatosDelResumen(ventas ?? [], movimientos ?? [], anulados ?? new HashSet<Guid>()),
-            [Efectivo, Banco]);
+            [Efectivo, Banco],
+            ocultos);
+
+    /// <summary>El equipo se descuenta una sola vez: como costo, cuando se vende.</summary>
+    [Fact]
+    public void Lo_pagado_por_equipos_y_arreglos_no_es_gasto_y_va_aparte()
+    {
+        var vuelta = Guid.NewGuid();
+        MovimientoDeDinero[] movimientos =
+        [
+            Mov(TiposDeMovimientoDeDinero.Egreso, OrigenesDeMovimientoDeDinero.CompraCelular, CategoriasDeMovimientoDeDinero.CompraDeCelular, 200_000m),
+            Mov(TiposDeMovimientoDeDinero.Egreso, OrigenesDeMovimientoDeDinero.ArregloCelular, CategoriasDeMovimientoDeDinero.ArregloDeCelular, 15_000m),
+            Mov(TiposDeMovimientoDeDinero.Egreso, OrigenesDeMovimientoDeDinero.CompraCelular, CategoriasDeMovimientoDeDinero.CompraDeCelular, 900m, origenId: vuelta),
+            Mov(TiposDeMovimientoDeDinero.Ingreso, OrigenesDeMovimientoDeDinero.CompraCelular, CategoriasDeMovimientoDeDinero.CompraDeCelular, 900m, origenId: vuelta),
+        ];
+        VentaDelPeriodo[] ventas =
+            [Venta(OrigenesDeMovimientoDeDinero.VentaCelular, 300_000m, costos: new LineaDeCosto(1, 215_000m, 300_000m))];
+
+        var resumen = Calcular(ventas, movimientos, new HashSet<Guid> { vuelta });
+
+        Assert.Equal((215_000m, 0m, 85_000m), (resumen.PusisteEnEquipos, resumen.GastosOperativos.Total, resumen.GananciaNeta));
+        Assert.Equal(85_000m, Assert.Single(resumen.SerieDiaria).GananciaNeta);
+        Assert.False(resumen.HayMovimientosOcultos);
+
+        // Sin poder ver costos, ni el renglón ni la suma de la cuenta.
+        var sinCostos = Calcular(ventas, movimientos, new HashSet<Guid> { vuelta }, ocultos:
+            [OrigenesDeMovimientoDeDinero.CompraCelular, OrigenesDeMovimientoDeDinero.ArregloCelular]);
+        Assert.Equal((null, 0m, true, 85_000m), (sinCostos.PusisteEnEquipos, sinCostos.Retiros, sinCostos.HayMovimientosOcultos, sinCostos.GananciaNeta));
+        Assert.All(sinCostos.Cuentas, c => Assert.Equal((0m, 0m), (c.Ingresos, c.Egresos)));
+    }
 
     [Fact]
     public void La_sena_no_cuenta_como_venta_y_la_venta_del_celular_la_incluye_una_sola_vez()
@@ -277,9 +307,44 @@ public class ResumenFinancieroTests
 
         Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
         Assert.Equal(
-            "Fecha;Cuenta;Tipo;Origen;Categoría;Descripción;Ingreso;Egreso\r\n" +
-            "09/12/2026 23:05;Efectivo;ingreso;reparacion;Reparación;Reparación 1040;1234,50;\r\n" +
-            "10/12/2026 00:05;Banco;egreso;gasto;Servicios;\"Luz; agua\";;99999999,99\r\n",
+            "Fecha;Cuenta;Tipo;Origen;Categoría;Descripción;Entró;Salió\r\n" +
+            "09/12/2026 23:05;Efectivo;Entró;Reparación;Reparación;Reparación 1040;1234,50;\r\n" +
+            "10/12/2026 00:05;Banco;Salió;Gasto;Servicios;\"Luz; agua\";;99999999,99\r\n",
             Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3));
     }
+
+    /// <summary>Los mismos nombres que las pantallas (frontend, <c>nombreDeOrigen</c>).</summary>
+    [Fact]
+    public void El_csv_nombra_cada_origen_como_las_pantallas()
+    {
+        var nombres = new Dictionary<string, string>
+        {
+            ["reparacion"] = "Reparación",
+            ["sena"] = "Seña",
+            ["venta_celular"] = "Venta de celular",
+            ["mostrador"] = "Mostrador",
+            ["pedido_web"] = "Pedido web",
+            ["compra"] = "Compra",
+            ["gasto"] = "Gasto",
+            ["retiro"] = "Retiro",
+            ["transferencia"] = "Transferencia",
+            ["cierre"] = "Al contar la plata",
+            ["efectivo_inicial"] = "Efectivo inicial",
+            ["compra_celular"] = "Compra de celular",
+            ["arreglo_celular"] = "Arreglo de celular",
+        };
+
+        Assert.Equal(nombres.Keys.Order(), OrigenesDeMovimientoDeDinero.Todos.Order());
+        Assert.All(nombres, n => Assert.Equal(n.Value, CsvDeMovimientos.NombreDeOrigen(n.Key)));
+    }
+
+    [Theory]
+    [InlineData("2026-12-01", "2026-12-23", "Punto iOS - plata del 01-12-2026 al 23-12-2026.csv")]
+    [InlineData("2026-12-23", "2026-12-23", "Punto iOS - plata del 23-12-2026.csv")]
+    public void El_archivo_se_llama_con_las_fechas_como_se_leen(string desde, string hasta, string esperado) =>
+        Assert.Equal(
+            esperado,
+            CsvDeMovimientos.NombreDeArchivo(
+                DateOnly.Parse(desde, System.Globalization.CultureInfo.InvariantCulture),
+                DateOnly.Parse(hasta, System.Globalization.CultureInfo.InvariantCulture)));
 }

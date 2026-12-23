@@ -1,6 +1,8 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -37,7 +39,13 @@ public sealed class TestApi : IDisposable
 
     /// <param name="postgres">Contenedor compartido; cada API trabaja en una base nueva.</param>
     /// <param name="configuracion">Valores extra (o que reemplazan a los de prueba), p. ej. los límites del portal.</param>
-    public static async Task<TestApi> CrearAsync(PostgresFixture postgres, IReadOnlyDictionary<string, string?>? configuracion = null)
+    /// <param name="entorno">Entorno de la API ("Development" es como arranca en la PC del local).</param>
+    /// <param name="servicios">Reemplazos de servicios para una prueba puntual.</param>
+    public static async Task<TestApi> CrearAsync(
+        PostgresFixture postgres,
+        IReadOnlyDictionary<string, string?>? configuracion = null,
+        string entorno = "Testing",
+        Action<IServiceCollection>? servicios = null)
     {
         var cadena = await postgres.CrearBaseDeDatosAsync();
 
@@ -62,15 +70,19 @@ public sealed class TestApi : IDisposable
 
         var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
-            builder.UseEnvironment("Testing");
+            builder.UseEnvironment(entorno);
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(valores));
             builder.ConfigureTestServices(services =>
+            {
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
                 {
                     options.ConfigurationManager =
                         new StaticConfigurationManager<OpenIdConnectConfiguration>(new OpenIdConnectConfiguration());
                     options.TokenValidationParameters.IssuerSigningKey = TestKey;
-                }));
+                });
+                services.AddSingleton<IStartupFilter, IpDePrueba>();
+                servicios?.Invoke(services);
+            });
         });
 
         return new TestApi(factory);
@@ -113,7 +125,8 @@ public sealed class TestApi : IDisposable
         bool emailVerificado = true,
         string project = ProjectId,
         SecurityKey? key = null,
-        TimeSpan? vigencia = null)
+        TimeSpan? vigencia = null,
+        string nombre = "Usuario de prueba")
     {
         var now = DateTime.UtcNow;
         var expires = now.Add(vigencia ?? TimeSpan.FromHours(1));
@@ -128,12 +141,33 @@ public sealed class TestApi : IDisposable
                 ["sub"] = uid,
                 ["email"] = email,
                 ["email_verified"] = emailVerificado,
-                ["name"] = "Usuario de prueba",
+                ["name"] = nombre,
             },
             SigningCredentials = new SigningCredentials(key ?? TestKey, SecurityAlgorithms.HmacSha256),
         };
 
         return new JsonWebTokenHandler().CreateToken(descriptor);
+    }
+
+    /// <summary>Encabezado con la IP desde la que "llega" un pedido de prueba (el servidor de pruebas no tiene una).</summary>
+    public const string EncabezadoIp = "X-Prueba-Ip";
+
+    /// <summary>Pone la IP de <see cref="EncabezadoIp"/> como la de la conexión, antes de todo lo que hace la API.</summary>
+    private sealed class IpDePrueba : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((http, seguir) =>
+            {
+                if (IPAddress.TryParse(http.Request.Headers[EncabezadoIp], out var ip))
+                {
+                    http.Connection.RemoteIpAddress = ip;
+                }
+
+                return seguir(http);
+            });
+            next(app);
+        };
     }
 
     public static SymmetricSecurityKey OtraClave() => new(RandomNumberGenerator.GetBytes(32));

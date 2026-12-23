@@ -45,7 +45,7 @@ export type Problema = {
   mensaje: string;
   linea?: string;
   campo?: "precio" | "garantia" | "metodo";
-  /** No se sabe si la venta quedó registrada: hay que mirar las ventas de hoy antes de cobrar otra vez. */
+  /** No se sabe si la venta quedó registrada, o se registró otra: se ofrece ver las ventas de hoy. */
   dudosa?: boolean;
 };
 

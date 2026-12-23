@@ -29,7 +29,8 @@ public static class EstadosDePedido
 
 /// <summary>
 /// Transiciones: pendiente → preparado, entregado (venta directa) o cancelado; preparado → entregado o cancelado.
-/// Entregado y cancelado son finales; quedarse en el mismo estado también se rechaza.
+/// Entregado y cancelado son finales; quedarse en el mismo estado también se rechaza. Deshacer una entrega (entregado →
+/// preparado) no es una transición de esta tabla: tiene su caso de uso y su permiso.
 /// </summary>
 public static class MaquinaDeEstadosDePedido
 {

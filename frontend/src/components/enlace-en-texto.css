@@ -1,0 +1,6 @@
+/* Violeta como los demás enlaces de la consola, y subrayado: dentro de un texto el color solo no alcanza. */
+.enlace-en-texto {
+  color: var(--violet);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

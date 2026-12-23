@@ -1,4 +1,5 @@
-import { ApiError, apiDelete, apiGet, apiPost, apiPut } from "@/lib/api/client";
+import { nombreDePermiso } from "@/features/auth/permisos";
+import { ApiError, apiDelete, apiGet, apiPost, apiPut, rechazoDelEnvio } from "@/lib/api/client";
 
 /** Contrato de `GET /api/v1/roles`. `version` es el token de concurrencia (xmin) como texto. */
 export type RolGestion = {
@@ -94,7 +95,13 @@ export function mensajeDeErrorDeRoles(error: unknown): string {
         return "Uno de los permisos ya no existe. Recargá la pantalla y volvé a elegirlos.";
       case "rol_inexistente":
         return "Ese rol ya no existe. Recargá la lista para ver los roles actuales.";
+      case "permiso_que_no_tenes": {
+        const permiso = error.problem?.permiso;
+        return typeof permiso === "string"
+          ? `No podés dar un permiso que vos no tenés: "${nombreDePermiso(permiso)}". Pedíselo a un Administrador.`
+          : "No podés dar un permiso que vos no tenés. Pedíselo a un Administrador.";
+      }
     }
   }
-  return "No se pudo guardar el rol. Verificá que el backend esté corriendo e intentá de nuevo.";
+  return rechazoDelEnvio(error) ?? "No se pudo guardar el rol. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.";
 }

@@ -8,6 +8,7 @@ import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import { buscarClientes, type Cliente } from "@/features/clientes/api";
 import { ApiError } from "@/lib/api/client";
+import { useAlSalirUnaVez } from "@/lib/pantalla-conservada";
 import {
   listarOrdenes,
   PERMISO_AJUSTES_PRESUPUESTO,
@@ -59,6 +60,7 @@ export function ReparacionesPage() {
   const [busqueda, setBusqueda] = useState("");
   const [candidatos, setCandidatos] = useState<Cliente[] | null>(null);
   const [cliente, setCliente] = useState<Cliente | null>(null);
+  const alSalir = useAlSalirUnaVez();
   // Filtros de la bandeja: por defecto solo las activas y, si es técnico, solo las suyas.
   const [soloMias, setSoloMias] = useState(true);
   const [soloActivas, setSoloActivas] = useState(true);
@@ -193,7 +195,14 @@ export function ReparacionesPage() {
       )}
 
       {cliente && (
-        <NuevaOrdenForm cliente={cliente} onCreada={(orden) => router.push(`/reparaciones/${orden.id}`)} onCancelar={cancelar} />
+        <NuevaOrdenForm
+          cliente={cliente}
+          onCreada={(orden) => {
+            alSalir(cancelar);
+            router.push(`/reparaciones/${orden.id}`);
+          }}
+          onCancelar={cancelar}
+        />
       )}
 
       {filtro && (
@@ -232,7 +241,7 @@ export function ReparacionesPage() {
       )}
       {lista?.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo cargar la lista. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo cargar la lista. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
       {!lista && (

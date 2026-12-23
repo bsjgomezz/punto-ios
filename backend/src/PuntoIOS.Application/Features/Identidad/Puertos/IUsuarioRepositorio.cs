@@ -32,4 +32,11 @@ public interface IUsuarioRepositorio
     Task EliminarAsync(Usuario usuario, CancellationToken ct);
 
     Task GuardarCambiosAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Ejecuta el cambio en una transacción que atiende de a uno las altas, cambios y bajas de personal, con el seguimiento
+    /// limpio al empezar (lo leído antes se vuelve a leer). Así dos Administradores que se sacan a la vez nunca dejan el
+    /// sistema sin ninguno.
+    /// </summary>
+    Task<T> EjecutarConAccesosBloqueadosAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct);
 }

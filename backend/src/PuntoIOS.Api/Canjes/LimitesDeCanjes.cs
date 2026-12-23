@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Domain.Canjes;
 
 namespace PuntoIOS.Api.Canjes;
@@ -37,8 +38,6 @@ public static class LimitesDeCanjes
     public const long MaximoDelFormulario =
         (SolicitudDeCanje.MaximoFotos + 1) * SolicitudDeCanje.TamanoMaximoImagenBytes + 1024 * 1024;
 
-    private const string IpDesconocida = "desconocida";
-
     public static IServiceCollection AddPlanCanje(this IServiceCollection services)
     {
         services.AddOptions<CanjesOptions>().BindConfiguration(CanjesOptions.Seccion);
@@ -48,10 +47,7 @@ public static class LimitesDeCanjes
 
     private static RateLimitPartition<string> PorIp(HttpContext http)
     {
-        var direccion = http.Connection.RemoteIpAddress;
-        var ip = direccion is null
-            ? IpDesconocida
-            : (direccion.IsIPv4MappedToIPv6 ? direccion.MapToIPv4() : direccion).ToString();
+        var ip = DireccionDelCliente.Clave(http);
         var opciones = http.RequestServices.GetRequiredService<IOptions<CanjesOptions>>().Value;
         return RateLimitPartition.Get(
             ip,

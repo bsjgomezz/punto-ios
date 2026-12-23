@@ -5,7 +5,8 @@ import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-gua
 
 /**
  * Confirmación en línea con el mismo patrón y estilo que la del portal (rechazo de presupuesto) y la de usuarios:
- * al abrir, el foco entra; Tab y Shift+Tab no salen; Escape cierra sin hacer nada.
+ * al abrir, el foco entra (al elemento con `data-foco-inicial`, si hay algo que completar); Tab y Shift+Tab no salen;
+ * Escape cierra sin hacer nada.
  */
 export function DialogoConfirmacion({
   titulo,
@@ -13,6 +14,7 @@ export function DialogoConfirmacion({
   textoConfirmar,
   ocupado,
   textoOcupado,
+  incompleto = false,
   onConfirmar,
   onVolver,
 }: {
@@ -21,6 +23,8 @@ export function DialogoConfirmacion({
   textoConfirmar: string;
   ocupado: boolean;
   textoOcupado: string;
+  /** Falta completar algo del diálogo: todavía no se puede confirmar. */
+  incompleto?: boolean;
   onConfirmar: () => void;
   onVolver: () => void;
 }) {
@@ -37,7 +41,8 @@ export function DialogoConfirmacion({
   }, [onVolver, ocupado]);
 
   useEffect(() => {
-    dialogo.current?.querySelector<HTMLElement>("button:not([disabled])")?.focus();
+    const raiz = dialogo.current;
+    (raiz?.querySelector<HTMLElement>("[data-foco-inicial]") ?? raiz?.querySelector<HTMLElement>("button:not([disabled])"))?.focus();
     function alTeclear(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -90,7 +95,7 @@ export function DialogoConfirmacion({
         <button
           type="button"
           className="btn"
-          disabled={ocupado || !puedeGuardar}
+          disabled={ocupado || incompleto || !puedeGuardar}
           title={tituloSinConexion(puedeGuardar)}
           onClick={onConfirmar}
         >

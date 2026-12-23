@@ -174,7 +174,7 @@ public class GastosEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
             HttpStatusCode.Created,
             (await gestion.PostAsJsonAsync($"{Ruta}/transferencias", new RegistrarTransferenciaRequest(efectivo, banco, 10m, null))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await gestion.GetAsync($"{Ruta}/gastos")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await gestion.GetAsync($"{Ruta}/retiros")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await gestion.GetAsync($"{Ruta}/retiros")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await gestion.GetAsync(RutaEfectivo)).StatusCode);
         Assert.Equal(
             HttpStatusCode.Forbidden,

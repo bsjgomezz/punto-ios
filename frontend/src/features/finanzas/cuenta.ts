@@ -45,7 +45,9 @@ export const periodoSinMovimientos = (r: ResumenFinanciero): boolean =>
   r.ventas.total === 0 &&
   r.costoDeLoVendido.total === 0 &&
   r.gastosOperativos.total === 0 &&
-  r.retiros === 0 &&
+  !r.retiros &&
+  !r.pusisteEnEquipos &&
+  !r.hayMovimientosOcultos &&
   r.ajustesDeCaja === 0 &&
   r.ventasAnuladas.cantidad === 0 &&
   r.cuentas.every((c) => c.ingresos === 0 && c.egresos === 0);

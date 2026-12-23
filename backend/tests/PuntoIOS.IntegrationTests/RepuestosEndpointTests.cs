@@ -69,7 +69,7 @@ public class RepuestosEndpointTests(PostgresFixture postgres) : IClassFixture<Po
         var admin = api.ClienteAdministrador();
         var recepcion = api.Cliente(await api.RegistrarUsuarioAsync("recepcion@x.com", RolesDeSistema.RecepcionVentasId));
         var gestor = await AyudasCompras.UsuarioConPermisosAsync(
-            api, "repuestos@x.com", Permisos.RepuestosVer, Permisos.RepuestosGestionar);
+            api, "repuestos@x.com", Permisos.RepuestosVer, Permisos.RepuestosGestionar, Permisos.PreciosDefinir);
         var (fundaId, fundaVariante) = await AyudasCompras.ProductoConVarianteAsync(admin, "Funda");
         var (repuestoId, varianteId) = await AyudasCompras.ProductoConVarianteAsync(admin, "Pantalla iPhone 13", "repuesto", 5);
 

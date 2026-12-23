@@ -121,6 +121,8 @@ export type NuevaVenta = {
   metodoPago: MetodoDePago;
   clienteId?: string;
   nota?: string;
+  /** Id del envío (`EnvioUnico`): repetirlo no registra dos veces. Con otro contenido, 409 `operacion_repetida`. */
+  operacionId?: string;
 };
 
 /** Cada variante sin unidades suficientes (409 `sin_stock_suficiente`, en `items` del ProblemDetails). */
@@ -205,14 +207,19 @@ export async function obtenerCelularParaVender(
 export const esServidorAnterior = (error: unknown) =>
   error instanceof ApiError && error.status === 404 && !error.problem?.codigo;
 
-/** Ventas de un día (`yyyy-MM-dd`; sin día, hoy en Argentina) con el resumen por método de pago. */
-export function listarVentas(token: string, dia?: string, signal?: AbortSignal): Promise<ListadoDeVentas> {
-  const params = new URLSearchParams({ page: "1", pageSize: String(TAMANO_PAGINA_VENTAS) });
-  if (dia) {
-    params.set("desde", dia);
-    params.set("hasta", dia);
-  }
-  return apiGet<ListadoDeVentas>(`${BASE}/ventas?${params}`, token, signal);
+/**
+ * Las primeras `paginas` páginas de las ventas de hoy (Argentina), en una sola lista, con el resumen por método de pago de
+ * todo el día. Se piden juntas: si entra una venta nueva todas corren un lugar, y así no falta ni se repite ninguna.
+ */
+export async function listarVentasDeHoy(token: string, paginas: number, signal?: AbortSignal): Promise<ListadoDeVentas> {
+  const listados = await Promise.all(
+    Array.from({ length: paginas }, (_, i) =>
+      apiGet<ListadoDeVentas>(`${BASE}/ventas?page=${i + 1}&pageSize=${TAMANO_PAGINA_VENTAS}`, token, signal),
+    ),
+  );
+  const { resumen, ventas } = listados[0];
+  const porId = new Map(listados.flatMap((l) => l.ventas.items).map((v) => [v.id, v]));
+  return { resumen, ventas: { ...ventas, items: [...porId.values()] } };
 }
 
 /** Una venta por su id, sea del día que sea. 404 si no existe. */

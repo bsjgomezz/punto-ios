@@ -119,7 +119,7 @@ export function ClienteForm({
         setAviso({ kind: "error", mensaje: mensajeDeError(error, mensajeSinPermiso) });
       }
       setAnulando(null);
-    } finally {
+      // Si salió bien, el formulario se cierra o se va a la ficha: el botón queda apagado hasta entonces.
       setEnviando(false);
     }
   }
@@ -133,7 +133,6 @@ export function ClienteForm({
       await duplicado.usarFicha(token, ficha);
     } catch (error) {
       setErrorOpcion(mensajeDeError(error, "Tu rol no permite unir la cuenta con una ficha."));
-    } finally {
       setEnviando(false);
     }
   }

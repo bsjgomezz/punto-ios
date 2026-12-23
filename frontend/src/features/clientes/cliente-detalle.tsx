@@ -8,6 +8,7 @@ import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
 import { ApiError } from "@/lib/api/client";
+import { errorSinTapar, useAlSalir } from "@/lib/pantalla-conservada";
 import {
   actualizarCliente,
   desvincularCuentaWeb,
@@ -66,6 +67,7 @@ export function ClienteDetalle({ id }: { id: string }) {
   const [datos, setDatos] = useState<Datos | null>(null);
   const [editando, setEditando] = useState(false);
   const [guardado, setGuardado] = useState<string | null>(null);
+  useAlSalir(() => setGuardado(null));
   const [desvinculando, setDesvinculando] = useState(false);
   const [enviandoDesvincular, setEnviandoDesvincular] = useState(false);
   const [errorCuenta, setErrorCuenta] = useState<string | null>(null);
@@ -89,7 +91,7 @@ export function ClienteDetalle({ id }: { id: string }) {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === 404) setDatos({ clave, kind: "noEncontrado" });
         else if (error instanceof ApiError && error.status === 403) setDatos({ clave, kind: "sinPermiso" });
-        else setDatos({ clave, kind: "error" });
+        else setDatos(errorSinTapar<Datos>({ clave, kind: "error" }));
       });
 
     return () => controller.abort();
@@ -154,7 +156,7 @@ export function ClienteDetalle({ id }: { id: string }) {
       )}
       {datos?.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo cargar el cliente. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo cargar el cliente. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
       {!datos && (

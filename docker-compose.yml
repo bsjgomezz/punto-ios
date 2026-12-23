@@ -8,7 +8,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-puntoios}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definí POSTGRES_PASSWORD en .env}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      # Solo para esta PC: sin el 127.0.0.1 la base queda abierta a toda la red (y al wifi donde se conecte).
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - puntoios-pgdata:/var/lib/postgresql/data
     healthcheck:

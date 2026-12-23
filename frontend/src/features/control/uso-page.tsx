@@ -72,12 +72,13 @@ export function UsoPage() {
 
 function ResumenConsumos({ items, hayMasPaginas }: { items: ConsumoRepuesto[]; hayMasPaginas: boolean }) {
   const grupos = useMemo(() => {
-    const mapa = new Map<string, { nombre: string; unidades: number; total: number }>();
+    // total null: ninguno trae el costo (falta `repuestos.ver_costos`). No es cero: no se muestra.
+    const mapa = new Map<string, { nombre: string; unidades: number; total: number | null }>();
     for (const it of items) {
       const key = it.tecnicoUsuarioId ?? "__sin__";
-      const actual = mapa.get(key) ?? { nombre: it.tecnicoNombre, unidades: 0, total: 0 };
+      const actual = mapa.get(key) ?? { nombre: it.tecnicoNombre, unidades: 0, total: null };
       actual.unidades += it.cantidad;
-      actual.total += it.costoTotal ?? 0;
+      if (it.costoTotal != null) actual.total = (actual.total ?? 0) + it.costoTotal;
       mapa.set(key, actual);
     }
     return Array.from(mapa.values()).sort((a, b) => b.unidades - a.unidades || a.nombre.localeCompare(b.nombre, "es"));
@@ -93,7 +94,7 @@ function ResumenConsumos({ items, hayMasPaginas }: { items: ConsumoRepuesto[]; h
           <div key={g.nombre} className="control-resumen-card">
             <span className="control-resumen-nombre">{g.nombre}</span>
             <span className="control-num">{g.unidades} {g.unidades === 1 ? "unidad" : "unidades"}</span>
-            <strong className="control-num">{formatearMonto(g.total)}</strong>
+            {g.total !== null && <strong className="control-num">{formatearMonto(g.total)}</strong>}
           </div>
         ))}
       </div>

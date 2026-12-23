@@ -460,14 +460,14 @@ public class VenderCelularesEnMostradorEndpointTests(PostgresFixture postgres) :
         var caja = await AyudasCompras.UsuarioConPermisosAsync(api, "caja@x.com", Permisos.VentasMostradorRegistrar);
         var celulares = await AyudasCompras.UsuarioConPermisosAsync(api, "celulares@x.com", Permisos.CelularesVender);
         var vendedor = await AyudasCompras.UsuarioConPermisosAsync(
-            api, "vende@x.com", Permisos.VentasMostradorRegistrar, Permisos.CelularesVender);
+            api, "vende@x.com", Permisos.VentasMostradorRegistrar, Permisos.CelularesVender, Permisos.PreciosDefinir);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await caja.GetAsync($"{Ruta}/celulares")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await celulares.GetAsync($"{Ruta}/celulares")).StatusCode);
         await ProblemaAsync(await CobrarAsync(caja, [(funda, 1)], Con(iphone)), HttpStatusCode.Forbidden, "sin_permiso_celulares");
         await VentaAsync(await CobrarAsync(caja, [(funda, 1)]));
 
-        // Otro precio en un celular no pide el permiso de descuento de los accesorios.
+        // Otro precio en un celular pide poder poner precios, no el permiso de descuento de los accesorios.
         Assert.Equal(700_000m, (await VentaAsync(await CobrarAsync(vendedor, [], Con(iphone, 700_000m)))).Total);
         // Quien solo registra ve la venta entera, sin datos sensibles.
         Assert.Equal(2, (await caja.GetFromJsonAsync<ListadoDeVentasDto>($"{Ruta}/ventas"))!.Ventas.TotalCount);

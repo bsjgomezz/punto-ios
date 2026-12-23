@@ -414,6 +414,54 @@ describe("Cuánto quedó: más detalle", () => {
     expect(aparte).toHaveTextContent(`Ventas anuladas${m(21000)}Fueron 2 en el mostrador.`);
   });
 
+  it("lo puesto en equipos va aparte de los gastos; sin permiso o con un servidor anterior no hay renglón", async () => {
+    let pusiste: { pusisteEnEquipos?: number | null } = { pusisteEnEquipos: 620000 };
+    const interceptar = (pedido: string, cuerpo: unknown) =>
+      pedido.startsWith("resumen") ? { ...(cuerpo as object), ...pusiste } : undefined;
+    stubApi({ interceptar });
+    render(<FinanzasPage />);
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    const aparte = () => within(detalle()).getByRole("region", { name: "No entra en la cuenta" });
+    expect(aparte()).toHaveTextContent(`Pusiste en equipos${m(620000)}Lo que pagaste por celulares y arreglos. No es un gasto`);
+    expect(within(detalle()).getByRole("region", { name: "En qué gastaste" })).not.toHaveTextContent(/equipos/);
+    expect(renglones().join(" ")).not.toContain("equipos");
+
+    for (const sin of [{ pusisteEnEquipos: null }, {}]) {
+      cleanup();
+      pusiste = sin;
+      render(<FinanzasPage />);
+      await screen.findByRole("region", { name: "La cuenta" });
+      await lista();
+      expect(detalle()).not.toHaveTextContent(/Pusiste en equipos/);
+    }
+  });
+
+  it("quien no ve los retiros no tiene el renglón, y una sola línea dice que hay algo que no ve", async () => {
+    stubApi({
+      interceptar: (pedido, cuerpo) =>
+        pedido.startsWith("resumen") ? { ...(cuerpo as object), retiros: null, hayMovimientosOcultos: true } : undefined,
+    });
+    render(<FinanzasPage />);
+    await screen.findByRole("region", { name: "La cuenta" });
+    await lista();
+    expect(renglones().at(-1)).toContain("Te quedó");
+    expect(detalle()).not.toHaveTextContent(/retiro/i);
+    expect(within(detalle()).getAllByText("Hay movimientos que no podés ver.")).toHaveLength(1);
+    expect(detalle()).toHaveTextContent("Entró y salió: en estas fechas, contando compras.");
+  });
+
+  it("si lo único del período no se puede ver, no dice que no hubo movimientos", async () => {
+    stubApi({
+      negocio: SIN_MOVIMIENTOS,
+      interceptar: (pedido, cuerpo) =>
+        pedido.startsWith("resumen") ? { ...(cuerpo as object), retiros: null, hayMovimientosOcultos: true } : undefined,
+    });
+    render(<FinanzasPage />);
+    expect(await screen.findByText("Hay movimientos que no podés ver.")).toBeInTheDocument();
+    expect(screen.queryByText(/No hubo movimientos en este período/)).not.toBeInTheDocument();
+  });
+
   it("sin gastos ni anuladas lo dice", async () => {
     stubApi({ negocio: { ...NEGOCIO, gastos: [], ventasAnuladas: { cantidad: 0, monto: 0 } } });
     render(<FinanzasPage />);
@@ -435,13 +483,13 @@ describe("Cuánto quedó: más detalle", () => {
 
   it("descarga la planilla del período elegido, con el nombre que manda el servidor", async () => {
     const { pedidos, archivos } = conDescarga(
-      () => new Response("Fecha;Cuenta\r\n", { headers: { "content-disposition": "attachment; filename=movimientos-2026-12-16_2026-12-22.csv" } }),
+      () => new Response("Fecha;Cuenta\r\n", { headers: { "content-disposition": "attachment; filename=\"Punto iOS - plata del 16-12-2026 al 22-12-2026.csv\"; filename*=UTF-8''Punto%20iOS%20-%20plata%20del%2016-12-2026%20al%2022-12-2026.csv" } }),
     );
     render(<FinanzasPage />);
     fireEvent.click(await screen.findByRole("button", { name: "7 días" }));
     fireEvent.click(screen.getByText("Más detalle"));
     fireEvent.click(boton("Descargar planilla"));
-    await waitFor(() => expect(archivos).toEqual(["movimientos-2026-12-16_2026-12-22.csv"]));
+    await waitFor(() => expect(archivos).toEqual(["Punto iOS - plata del 16-12-2026 al 22-12-2026.csv"]));
     expect(pedidos).toContain("exportar?desde=2026-12-16&hasta=2026-12-22");
   });
 
@@ -449,7 +497,10 @@ describe("Cuánto quedó: más detalle", () => {
     const { archivos } = conDescarga(() => new Response("x"));
     render(<FinanzasPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Descargar planilla", hidden: true }));
-    await waitFor(() => expect(archivos).toEqual(["movimientos-2026-12-01_2026-12-22.csv"]));
+    await waitFor(() => expect(archivos).toEqual(["Punto iOS - plata del 01-12-2026 al 22-12-2026.csv"]));
+    fireEvent.click(boton("Hoy"));
+    fireEvent.click(await screen.findByRole("button", { name: "Descargar planilla", hidden: true }));
+    await waitFor(() => expect(archivos.at(-1)).toBe("Punto iOS - plata del 22-12-2026.csv"));
   });
 
   it("un error al descargar se muestra al lado del botón y se va al cambiar de período", async () => {
@@ -505,6 +556,12 @@ describe("nombreDeArchivoDe", () => {
     );
     expect(nombreDeArchivoDe('attachment; filename="movimientos-1.csv"')).toBe("movimientos-1.csv");
     expect(nombreDeArchivoDe("attachment; filename=../../x.csv")).toBe("x.csv");
+    const nombre = "Punto iOS - plata del 01-12-2026 al 23-12-2026.csv";
+    const extendido = `filename*=UTF-8''${encodeURIComponent(nombre)}`;
+    expect(nombreDeArchivoDe(`attachment; filename="${nombre}"; ${extendido}`)).toBe(nombre);
+    expect(nombreDeArchivoDe(`attachment; ${extendido}`)).toBe(nombre);
+    expect(nombreDeArchivoDe(`attachment; filename="${nombre}"`)).toBe(nombre);
+    expect(nombreDeArchivoDe(`attachment; Filename*=utf-8'es'${encodeURIComponent(nombre)}`)).toBe(nombre);
     expect(nombreDeArchivoDe("attachment")).toBeNull();
     expect(nombreDeArchivoDe(null)).toBeNull();
   });

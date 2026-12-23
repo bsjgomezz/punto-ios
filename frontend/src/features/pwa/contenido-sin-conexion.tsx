@@ -11,14 +11,14 @@ export function ContenidoSinConexion() {
       <Marca />
       <h1 className="page-title">Sin conexión</h1>
       <p className="hero-lead">Esta pantalla no se guardó para verla sin internet.</p>
-      <p className="hero-actions">
+      <div className="hero-actions form-actions">
         <Link className="btn" href="/repuestos">
           Repuestos
         </Link>
         <Link className="btn btn-quiet" href="/accesorios">
           Accesorios
         </Link>
-      </p>
+      </div>
     </main>
   );
 }

@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import { VolverDeLaFicha } from "@/features/mostrador/volver-de-la-ficha";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
+import { PERMISO_DEFINIR_PRECIOS } from "@/features/auth/permisos";
 import { useMe } from "@/features/auth/use-me";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
 import { ApiError } from "@/lib/api/client";
+import { errorSinTapar, useAlSalir } from "@/lib/pantalla-conservada";
 import {
   actualizarAccesorio,
   cambiarEstadoDeAccesorio,
@@ -92,6 +94,7 @@ export function AccesorioDetalle({
   const [token, setToken] = useState<string | null>(null);
   const [editando, setEditando] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  useAlSalir(() => setMensaje(null));
   const [cambiandoEstado, setCambiandoEstado] = useState(false);
   const [errorEstado, setErrorEstado] = useState<string | null>(null);
   const [confirmandoArchivar, setConfirmandoArchivar] = useState(false);
@@ -113,7 +116,7 @@ export function AccesorioDetalle({
           setDatos({ kind: "noEncontrado" });
         else if (error instanceof ApiError && error.status === 403)
           setDatos({ kind: "sinPermiso" });
-        else setDatos({ kind: "error" });
+        else setDatos(errorSinTapar<Datos>({ kind: "error" }));
       });
 
     return () => controller.abort();
@@ -322,6 +325,7 @@ export function AccesorioDetalle({
           <VariantesAccesorio
             producto={producto}
             puedeGestionar={puedeGestionar && !archivado}
+            puedeDefinirPrecio={permisos.includes(PERMISO_DEFINIR_PRECIOS)}
             puedeMoverStock={puedeMoverStock && !archivado}
             puedeVerCostos={puedeVerCostos}
             puedeStockMinimo={puedeStockMinimo}

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderConservada } from "@/lib/pantalla-conservada.test-utils";
 import type { GrupoPermisos, RolGestion } from "./api";
 
 const mocks = vi.hoisted(() => {
@@ -290,5 +291,55 @@ describe("RolesPage", () => {
     fireEvent.click(within(dialogo2).getByRole("button", { name: "Descartar cambios" }));
 
     expect(await screen.findByRole("heading", { name: "Crear rol" })).toBeInTheDocument();
+  });
+});
+
+describe("RolesPage: al ir a otra pantalla y volver", () => {
+  it("no deja dar un permiso que no se tiene, y si el servidor lo rechaza dice cuál", async () => {
+    const conDeshacer: GrupoPermisos[] = [
+      ...CATALOGO,
+      {
+        nombre: "Precios y entregas",
+        permisos: [
+          { codigo: "precios.definir", descripcion: "Poner y cambiar precios", grupo: "Precios y entregas" },
+          { codigo: "futuro.nuevo", descripcion: "Algo que la pantalla no conoce", grupo: "Precios y entregas" },
+        ],
+      },
+    ];
+    const fetchMock = stubApi(GESTION, [rol()], (url, init) => {
+      if (url.includes("/api/v1/me")) return json({ ...me([...GESTION, "futuro.nuevo"]), rol: "Encargado" });
+      if (url.includes("/roles/permisos")) return json(conDeshacer);
+      return init?.method === "PUT" ? json({ title: "No.", codigo: "permiso_que_no_tenes", permiso: "precios.definir" }, 403) : undefined;
+    });
+    render(<RolesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+
+    const grupo = within(screen.getByRole("group", { name: "Precios y entregas" }));
+    expect(grupo.getByRole("checkbox", { name: "Poner y cambiar precios" })).toBeDisabled();
+    expect(grupo.getByText("No lo tenés vos: lo puede dar un Administrador.")).toBeInTheDocument();
+    // Un permiso que esta versión no conoce se nombra con lo que dice el servidor, no con el código.
+    fireEvent.click(grupo.getByRole("button", { name: "Marcar todos" }));
+    expect(grupo.getByRole("checkbox", { name: "Algo que la pantalla no conoce" })).toBeChecked();
+    expect(grupo.getByRole("checkbox", { name: "Poner y cambiar precios" })).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    expect(await screen.findByText(/No podés dar un permiso que vos no tenés: "Poner y cambiar precios"/)).toBeInTheDocument();
+    expect(JSON.parse(String(llamadas(fetchMock, "PUT", "/roles/r-1")[0][1]?.body)).permisos).toEqual(["roles.ver", "futuro.nuevo"]);
+  });
+
+  it("guarda con la versión con la que se abrió el editor, para no pisar lo que cambió otra persona", async () => {
+    const roles = [rol()];
+    const fetchMock = stubApi(GESTION, roles);
+    const { irse, volver } = renderConservada(() => <RolesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
+    fireEvent.change(screen.getByLabelText(/^Nombre/), { target: { value: "Mostrador" } });
+    irse();
+    roles[0] = rol({ version: "12", cantidadUsuarios: 3 });
+    volver();
+    await screen.findByText("3 personas lo tienen");
+    expect(screen.getByLabelText(/^Nombre/)).toHaveValue("Mostrador");
+    fireEvent.click(screen.getByRole("button", { name: /^Guardar/ }));
+    await waitFor(() => expect(llamadas(fetchMock, "PUT", "/roles/r-1")).toHaveLength(1));
+    expect(JSON.parse(String(llamadas(fetchMock, "PUT", "/roles/r-1")[0][1]?.body))).toMatchObject({ nombre: "Mostrador", version: "10" });
   });
 });

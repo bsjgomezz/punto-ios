@@ -47,6 +47,7 @@ public sealed record AgregarVarianteRequest(
 /// <summary>
 /// Edición de una variante (sin stock: el stock solo cambia con movimientos). <c>Sku</c> vacío deja el actual;
 /// <c>Costo</c> solo se aplica con accesorios.ver_costos; <c>StockMinimo</c> (exige accesorios.stock_minimo) y <c>Activa</c> null dejan los actuales.
+/// <c>ActualizarCosto</c> en false: la persona no tocó el costo, queda el que hay ahora (una compra pudo haberlo cambiado).
 /// </summary>
 public sealed record ActualizarVarianteRequest(
     string? Nombre,
@@ -54,7 +55,8 @@ public sealed record ActualizarVarianteRequest(
     decimal? Precio = null,
     decimal? Costo = null,
     int? StockMinimo = null,
-    bool? Activa = null);
+    bool? Activa = null,
+    bool ActualizarCosto = true);
 
 /// <summary>
 /// Movimiento de stock. <c>Tipo</c>: ingreso, ajuste_positivo, ajuste_negativo o devolucion. <c>Cantidad</c>: 1 a 99999.
@@ -179,7 +181,8 @@ public sealed class AccesoriosController(
     {
         var resultado = await actualizarVariante.HandleAsync(
             new ActualizarVarianteCommand(
-                id, varianteId, request.Nombre, request.Sku, request.Precio, request.Costo, request.StockMinimo, request.Activa),
+                id, varianteId, request.Nombre, request.Sku, request.Precio, request.Costo, request.StockMinimo, request.Activa,
+                request.ActualizarCosto),
             ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }

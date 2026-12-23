@@ -251,7 +251,7 @@ describe("CelularesPage", () => {
   it("el alta manda el precio de venta y valida que sea mayor a cero", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     const fetchMock = stubApi((url, init) => {
-      if (url.includes("/api/v1/me")) return json(me(["celulares.ver", "celulares.gestionar"]));
+      if (url.includes("/api/v1/me")) return json(me(["celulares.ver", "celulares.gestionar", "precios.definir"]));
       if (init?.method === "POST") return json({ ...iphone, id: "nuevo", estado: "borrador" }, 201);
       return json(pagina([]));
     });
@@ -274,5 +274,28 @@ describe("CelularesPage", () => {
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/celulares/nuevo"));
     const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "POST")!;
     expect(JSON.parse(String(init!.body))).toMatchObject({ modelo: "iPhone 13", precioVenta: 450000 });
+  });
+
+  it("sin permiso de precios carga el celular sin precio y dice quién lo pone", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi((url, init) => {
+      if (url.includes("/api/v1/me")) return json(me(["celulares.ver", "celulares.gestionar"]));
+      if (init?.method === "POST") return json({ ...iphone, id: "nuevo", estado: "borrador" }, 201);
+      return json(pagina([]));
+    });
+    render(<CelularesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cargar celular" }));
+
+    const form = screen.getByRole("form", { name: "Cargar celular" });
+    expect(screen.getByRole("group", { name: "Precio de venta" })).toHaveTextContent("Sin precioLo pone Gestión.");
+    fireEvent.change(screen.getByLabelText("Modelo"), { target: { value: "iPhone 13" } });
+    fireEvent.change(screen.getByLabelText("Almacenamiento"), { target: { value: "128 GB" } });
+    fireEvent.change(screen.getByLabelText("Estado físico"), { target: { value: "excelente" } });
+    fireEvent.change(screen.getByLabelText("IMEI"), { target: { value: "490154203237518" } });
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/celulares/nuevo"));
+    const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "POST")!;
+    expect(JSON.parse(String(init!.body))).not.toHaveProperty("precioVenta");
   });
 });

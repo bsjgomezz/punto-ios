@@ -45,6 +45,12 @@ gasto (y además su costo al venderla) y restaría los retiros personales de la 
 10. **Días de Argentina** (UTC−03:00, sin horario de verano): el período es de `desde` a `hasta` inclusive, hasta 366 días.
     Cada venta cae en el día de su fecha de reconocimiento; cada gasto, en el día de su fecha.
 
+11. **Lo que se paga por un equipo o su arreglo no es gasto** (23 dic 2026). Su egreso (orígenes `compra_celular` y
+    `arreglo_celular`) aparece en el flujo de la cuenta y aparte, neto, en `pusisteEnEquipos`; el costo entra a la ganancia solo al
+    vender el equipo, como la compra de mercadería (regla 3). Cuánta plata se puso no cambia el costo: en un canje puede ser menos.
+12. **Una entrega deshecha no es venta** (23 dic 2026). Lo cobrado vuelve con un contraasiento de hoy y la venta deja de contar, también
+    en un período pasado (como en la regla 6). Si se entrega de nuevo cuenta esa, con su fecha y su monto, una sola vez.
+
 ## Cada fuente y su costo (modelo real al 19 dic 2026, con el costo en las líneas de mostrador y pedidos web)
 | Fuente (`fuente`) | Se reconoce | Venta | Costo de lo vendido |
 |---|---|---|---|

@@ -127,6 +127,20 @@ describe("Control del taller, repartido en tres pantallas", () => {
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("consumos?page=2"), expect.anything());
   });
 
+  it("sin ver costos el resumen por técnico no muestra un total en cero", async () => {
+    mocks.getIdToken.mockResolvedValue("tok");
+    const consumo = {
+      movimientoId: "m1", fecha: "2026-12-10T15:30:00Z", tecnicoUsuarioId: "t1", tecnicoNombre: "Tomás", ordenId: "o1", numeroOrden: 1,
+      productoId: "p1", productoNombre: "Pantalla iPhone 13", varianteId: "v1", varianteNombre: "Negro", sku: "P13-N", cantidad: 2,
+      costoUnitario: null, costoTotal: null,
+    };
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({ items: [consumo], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 }))));
+
+    render(<UsoPage />);
+    expect(await screen.findByText("2 unidades")).toBeInTheDocument();
+    expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
+  });
+
   it("aplica filtros de consumos al cambiar la fecha (sin botón)", async () => {
     mocks.getIdToken.mockResolvedValue("tok");
     const consumos = { items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 };

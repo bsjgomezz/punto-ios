@@ -15,6 +15,7 @@ using PuntoIOS.Domain.Cuentas;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Pedidos;
+using PuntoIOS.Infrastructure.Pedidos;
 using PuntoIOS.UnitTests.Celulares;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Finanzas;
@@ -110,10 +111,11 @@ public class PedidosConCelularesHandlersTests
 
     private Task<Resultado<PedidoDto>> CrearAsync(decimal totalVisto, IReadOnlyList<Guid>? vistos) =>
         new CrearPedidoHandler(
-                _cuentas, _pedidos, _auditoria, Notificador(), new LocalFijo(LocalId), new PedidosOptions(), _reloj)
+                _cuentas, _pedidos, _auditoria, Notificador(), new LocalFijo(LocalId), new TopeDiarioPorConexionEnMemoria(_reloj), new PedidosOptions(), _reloj)
             .HandleAsync(
                 new CrearPedidoCommand(
-                    Uid, TiposDeEntrega.Retiro, null, null, totalVisto, FormasDePago.Transferencia, vistos),
+                    Uid, TiposDeEntrega.Retiro, null, null, totalVisto, FormasDePago.Transferencia, vistos,
+                    EmailConfirmado: true),
                 Ct);
 
     /// <summary>Pone un iPhone nuevo en el carrito y lo pide solo.</summary>

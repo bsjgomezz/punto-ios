@@ -22,7 +22,7 @@ public sealed record RegistrarMovimientoCommand(
 
 /// <summary>
 /// Registra un movimiento de stock de una variante: la única forma de cambiar su stock. Corre en una transacción con la
-/// fila de la variante bloqueada (<c>FOR UPDATE</c>), así dos movimientos simultáneos se atienden de a uno y el stock
+/// fila de la variante bloqueada (<c>FOR NO KEY UPDATE</c>), así dos movimientos simultáneos se atienden de a uno y el stock
 /// nunca queda negativo (409 <c>stock_insuficiente</c>) ni, si resta, por debajo de lo reservado en pedidos de la tienda
 /// (409 <c>stock_reservado</c>, S23.10). Los ajustes exigen motivo (3 a 200 caracteres); el costo
 /// unitario solo va en un ingreso y exige accesorios.ver_costos (403 <c>sin_permiso_costos</c>). Si la variante cruza

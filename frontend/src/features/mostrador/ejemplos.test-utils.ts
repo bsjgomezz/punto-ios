@@ -95,11 +95,18 @@ export const venta = (cambios: Partial<VentaDeMostrador> = {}): VentaDeMostrador
   ...cambios,
 });
 
-export const listado = (ventas: VentaDeMostrador[]) => {
+/** Como el servidor: el resumen es de todo el día y las ventas, las de esa página. */
+export const listado = (ventas: VentaDeMostrador[], page = 1) => {
   const registradas = ventas.filter((v) => v.estado === "registrada");
   const total = registradas.reduce((suma, v) => suma + v.total, 0);
   return {
-    ventas: { items: ventas, page: 1, pageSize: 50, totalCount: ventas.length, totalPages: 1 },
+    ventas: {
+      items: ventas.slice((page - 1) * 50, page * 50),
+      page,
+      pageSize: 50,
+      totalCount: ventas.length,
+      totalPages: Math.max(1, Math.ceil(ventas.length / 50)),
+    },
     resumen: {
       ventas: registradas.length,
       total,

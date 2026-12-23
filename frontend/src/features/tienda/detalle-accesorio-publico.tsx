@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
+import { ErrorEnLaBarra } from "@/features/catalogo/agregar-equipo";
 import { BotonWhatsApp } from "@/features/catalogo/boton-whatsapp";
 import { formatearPrecio } from "@/features/catalogo/equipo";
 import { GaleriaDeFotos } from "@/features/catalogo/galeria";
 import { ApiError } from "@/lib/api/client";
+import { useAlSalir } from "@/lib/pantalla-conservada";
 import { obtenerAccesorio, urlDeFotoDeAccesorio, type AccesorioPublicoDetalle } from "./api";
 import { useCarrito } from "./carrito/carrito-provider";
 import {
@@ -87,6 +89,17 @@ export function DetalleAccesorioPublico({ id }: { id: string }) {
   return <FichaDeAccesorio key={estado.accesorio.id} accesorio={estado.accesorio} />;
 }
 
+function Agregado() {
+  return (
+    <p className="tie-agregado">
+      Agregado al carrito.{" "}
+      <Link href="/tienda/carrito" className="tie-ver-carrito">
+        Ver carrito
+      </Link>
+    </p>
+  );
+}
+
 type Aviso = { tipo: "agregado" } | { tipo: "error"; mensaje: string };
 
 function FichaDeAccesorio({ accesorio }: { accesorio: AccesorioPublicoDetalle }) {
@@ -96,6 +109,8 @@ function FichaDeAccesorio({ accesorio }: { accesorio: AccesorioPublicoDetalle })
   const [cantidad, setCantidad] = useState(1);
   const [agregando, setAgregando] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  // Next conserva la ficha: al volver del carrito, "Agregado al carrito" ya no viene al caso.
+  useAlSalir(() => setAviso(null));
   const variante = accesorio.variantes.find((v) => v.id === varianteId) ?? null;
   const tope = variante ? topeDeCantidad(variante) : 0;
   const sinStock = tope === 0;
@@ -235,18 +250,18 @@ function FichaDeAccesorio({ accesorio }: { accesorio: AccesorioPublicoDetalle })
 
         <div className="tie-aviso-carrito" role="status">
           {aviso?.tipo === "agregado" && (
-            <p className="tie-agregado">
-              Agregado al carrito.{" "}
-              <Link href="/tienda/carrito" className="tie-ver-carrito">
-                Ver carrito
-              </Link>
-            </p>
+            <div className="tie-solo-en-pagina">
+              <Agregado />
+            </div>
           )}
-          {aviso?.tipo === "error" && <p className="form-error">{aviso.mensaje}</p>}
+          {aviso?.tipo === "error" && <p className="form-error tie-solo-en-pagina">{aviso.mensaje}</p>}
         </div>
       </div>
 
       <div className="cat-barra-movil">
+        <ErrorEnLaBarra mensaje={aviso?.tipo === "error" ? aviso.mensaje : null}>
+          {aviso?.tipo === "agregado" && <Agregado />}
+        </ErrorEnLaBarra>
         <p className="cat-barra-precio">
           {prefijo && <span className="tie-desde">{prefijo}</span>}
           {precio}

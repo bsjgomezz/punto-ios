@@ -33,10 +33,10 @@ public class AccesoriosHandlersTests
     private static readonly UsuarioConPermisos ConCostos = new(
         UsuarioId,
         Permisos.AccesoriosVer, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock, Permisos.AccesoriosVerCostos,
-        Permisos.AccesoriosStockMinimo);
+        Permisos.AccesoriosStockMinimo, Permisos.PreciosDefinir);
 
     private static readonly UsuarioConPermisos SinCostos = new(
-        UsuarioId, Permisos.AccesoriosVer, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock);
+        UsuarioId, Permisos.AccesoriosVer, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock, Permisos.PreciosDefinir);
 
     private readonly ProductoRepoEnMemoria _productos = new();
     private readonly AuditoriaRepoEnMemoria _auditoria = new();

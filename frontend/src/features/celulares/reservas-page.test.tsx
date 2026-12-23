@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderConservada } from "@/lib/pantalla-conservada.test-utils";
 
 const mocks = vi.hoisted(() => {
   const getIdToken = vi.fn();
@@ -264,6 +265,19 @@ describe("Ajustes de reservas", () => {
     expect(await within(tarjeta).findByText("Ajustes guardados: seña del 25 % y reservas de 48 h.")).toBeInTheDocument();
     const [, init] = fetchMock.mock.calls.find(([url, i]) => i?.method === "PUT" && url.endsWith("/ajustes-reservas"))!;
     expect(JSON.parse(String(init!.body))).toEqual({ porcentajeSena: 25, horasDeReserva: 48 });
+  });
+
+  it("al ir y volver queda lo escrito sin guardar y se actualiza lo demás", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    let horas = 72;
+    stubApi(TODO, (url) => (url.includes("/ajustes-reservas") ? json({ porcentajeSena: 20, horasDeReserva: horas }) : undefined));
+    const { irse, volver } = renderConservada(() => <ReservasPage />);
+    fireEvent.change(await screen.findByLabelText("Seña (% del precio)"), { target: { value: "35" } });
+    irse();
+    horas = 24;
+    volver();
+    await waitFor(() => expect(screen.getByLabelText("Duración de la reserva (horas)")).toHaveValue(24));
+    expect(screen.getByLabelText("Seña (% del precio)")).toHaveValue(35);
   });
 
   it("valida los rangos antes de mandar", async () => {

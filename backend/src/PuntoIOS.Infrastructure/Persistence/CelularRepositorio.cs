@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using PuntoIOS.Application.Common.Exceptions;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Celulares.Puertos;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Locales;
+using PuntoIOS.Infrastructure.Persistence.Configurations;
 
 namespace PuntoIOS.Infrastructure.Persistence;
 
@@ -100,24 +103,47 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
         return new PagedResult<CelularEnVenta>(items, pagina.Page, pagina.PageSize, total);
     }
 
-    public Task<CelularEnVenta?> ObtenerNoArchivadoPorImeiAsync(string imeiNormalizado, Guid? excluirId, CancellationToken ct) =>
+    public Task<CelularEnVenta?> ObtenerEnStockPorImeiAsync(string imeiNormalizado, Guid? excluirId, CancellationToken ct) =>
         db.CelularesEnVenta.FirstOrDefaultAsync(
-            c => c.Imei == imeiNormalizado && c.Estado != EstadosDeCelular.Archivado && (excluirId == null || c.Id != excluirId),
+            c => c.Imei == imeiNormalizado
+                && c.Estado != EstadosDeCelular.Archivado
+                && c.Estado != EstadosDeCelular.Vendido
+                && (excluirId == null || c.Id != excluirId),
             ct);
 
+    public Task<VentaDeCelular?> ObtenerVentaAnteriorAsync(CelularEnVenta celular, CancellationToken ct) =>
+        db.VentasCelular.AsNoTracking()
+            .Where(v => v.AnuladaEn == null
+                && v.CelularId != celular.Id
+                && v.VendidaEn <= celular.CreadoEn
+                && db.CelularesEnVenta.Any(c => c.Id == v.CelularId && c.Imei == celular.Imei))
+            .OrderByDescending(v => v.VendidaEn)
+            .FirstOrDefaultAsync(ct);
+
     /// <summary>Mismo mecanismo que las órdenes: transacción y <c>SELECT … FOR UPDATE</c> sobre la fila del celular.</summary>
-    public Task<T> EjecutarConCelularBloqueadoAsync<T>(Guid celularId, Func<CancellationToken, Task<T>> operacion, CancellationToken ct)
+    public Task<T> EjecutarConCelularBloqueadoAsync<T>(Guid celularId, Func<CancellationToken, Task<T>> operacion, CancellationToken ct) =>
+        EjecutarConCelularBloqueadoAsync(celularId, operacion, (conElCelular, token) => conElCelular(token), ct);
+
+    public Task<T> EjecutarConCelularBloqueadoAsync<T>(
+        Guid celularId,
+        Func<CancellationToken, Task<T>> operacion,
+        Func<Func<CancellationToken, Task<T>>, CancellationToken, Task<T>> antes,
+        CancellationToken ct)
     {
         var estrategia = db.Database.CreateExecutionStrategy();
         return estrategia.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
             await using var transaccion = await db.Database.BeginTransactionAsync(ct);
-
-            // Si el celular no existe no se bloquea nada y la operación lo verá como inexistente (no se borran celulares).
-            await db.Database.ExecuteSqlAsync($"SELECT id FROM celulares_en_venta WHERE id = {celularId} FOR UPDATE", ct);
-
-            var resultado = await operacion(ct);
+            var resultado = await antes(
+                async token =>
+                {
+                    // Si el celular no existe no se bloquea nada y la operación lo verá como inexistente (no se borran celulares).
+                    await db.Database.ExecuteSqlAsync(
+                        $"SELECT id FROM celulares_en_venta WHERE id = {celularId} FOR UPDATE", token);
+                    return await operacion(token);
+                },
+                ct);
             await transaccion.CommitAsync(ct);
             return resultado;
         });
@@ -240,6 +266,20 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
     public Task<VentaDeCelular?> ObtenerVentaAsync(Guid celularId, CancellationToken ct) =>
         db.VentasCelular.FirstOrDefaultAsync(v => v.CelularId == celularId && v.AnuladaEn == null, ct);
 
+    public Task<IReadOnlySet<Guid>> ObtenerRecompradosAsync(IReadOnlyCollection<Guid> celularIds, CancellationToken ct) =>
+        RecompradosAsync(db, celularIds, ct);
+
+    /// <summary>La única regla de "volvió al local", para todo lo que anula la venta de un celular.</summary>
+    internal static async Task<IReadOnlySet<Guid>> RecompradosAsync(
+        PuntoIosDbContext db, IReadOnlyCollection<Guid> celularIds, CancellationToken ct) =>
+        (await db.CelularesEnVenta
+            .Where(c => celularIds.Contains(c.Id) && db.CelularesEnVenta.Any(otro => otro.Id != c.Id
+                && otro.Imei == c.Imei
+                && otro.Estado != EstadosDeCelular.Archivado
+                && (otro.Estado != EstadosDeCelular.Vendido || otro.CreadoEn > c.CreadoEn)))
+            .Select(c => c.Id)
+            .ToListAsync(ct)).ToHashSet();
+
     public async Task<PagedResult<ReservaConCelular>> ListarReservasAsync(string filtro, PageRequest pagina, CancellationToken ct)
     {
         var consulta = db.ReservasCelular.AsNoTracking()
@@ -304,7 +344,21 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
     public Task BloquearReservaAsync(Guid reservaId, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"SELECT id FROM reservas_celular WHERE id = {reservaId} FOR UPDATE", ct);
 
-    public Task GuardarCambiosAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+    public async Task GuardarCambiosAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: CelularEnVentaConfiguration.IndiceImei,
+        })
+        {
+            throw new ConflictoDeImeiException();
+        }
+    }
 
     private static string EscaparLike(string valor) =>
         valor.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");

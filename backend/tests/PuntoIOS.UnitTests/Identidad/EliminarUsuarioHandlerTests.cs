@@ -13,20 +13,23 @@ public class EliminarUsuarioHandlerTests
     private readonly Rol _tecnico = Roles.Tecnico();
     private readonly UsuarioRepositorioEnMemoria _repo = new();
 
+    private readonly AuditoriaRepoEnMemoria _auditoria = new();
+
     /// <summary>Quien llama es otro usuario (no el que se borra).</summary>
-    private EliminarUsuarioHandler Eliminar() => new(_repo, new UsuarioFijo(Guid.NewGuid()));
+    private EliminarUsuarioHandler Eliminar(Guid? quien = null) => new(
+        _repo, _auditoria, new LocalFijo(Guid.CreateVersion7()), new UsuarioFijo(quien ?? Guid.NewGuid()), new RelojFijo(Ahora));
 
     [Fact]
-    public async Task No_se_puede_eliminar_al_ultimo_administrador_activo()
+    public async Task Quien_no_es_administrador_no_puede_eliminar_a_uno()
     {
-        // Por HTTP no se llega (quien llama ya es otro administrador activo); el caso de uso igual lo protege.
         var admin = Usuario.Registrar("admin@x.com", "Admin", _admin, Ahora);
         _repo.Usuarios.Add(admin);
 
         var resultado = await Eliminar().HandleAsync(new EliminarUsuarioCommand(admin.Id), default);
 
-        Assert.Equal(TipoError.Conflicto, resultado.Error!.Tipo);
-        Assert.Equal("ultimo_administrador", resultado.Error.Codigo);
+        Assert.Equal(TipoError.Prohibido, resultado.Error!.Tipo);
+        Assert.Equal("solo_administrador", resultado.Error.Codigo);
+        Assert.Empty(_auditoria.Registros);
         Assert.Single(_repo.Usuarios);
         Assert.Equal(0, _repo.Guardados);
     }
@@ -38,7 +41,7 @@ public class EliminarUsuarioHandlerTests
         var b = Usuario.Registrar("b@x.com", "B", _admin, Ahora);
         _repo.Usuarios.AddRange([a, b]);
 
-        var resultado = await Eliminar().HandleAsync(new EliminarUsuarioCommand(a.Id), default);
+        var resultado = await Eliminar(b.Id).HandleAsync(new EliminarUsuarioCommand(a.Id), default);
 
         Assert.True(resultado.EsExitoso);
         Assert.Equal(a.Id, resultado.Valor);

@@ -7,6 +7,7 @@ import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import type { Pagina } from "@/features/clientes/api";
 import { ApiError } from "@/lib/api/client";
+import { useAlSalir } from "@/lib/pantalla-conservada";
 import {
   LIMITES_PROVEEDOR,
   actualizarProveedor,
@@ -53,6 +54,7 @@ export function ProveedoresPage() {
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [ocupadoId, setOcupadoId] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  useAlSalir(() => setMensaje(null));
   const [error, setError] = useState<string | null>(null);
 
   const clave = `${consulta.buscar}|${consulta.incluirInactivos}|${consulta.page}|${recarga}`;
@@ -67,7 +69,11 @@ export function ProveedoresPage() {
       .then((pagina) => setResultado({ clave, kind: "listo", pagina }))
       .catch((e: unknown) => {
         if (controller.signal.aborted) return;
-        setResultado({ clave, kind: e instanceof ApiError && e.status === 403 ? "sinPermiso" : "error" });
+        const sinPermiso = e instanceof ApiError && e.status === 403;
+        // Al volver a la pantalla se lee de nuevo: si falla, queda la lista, con el proveedor que se estaba editando.
+        setResultado((previo) =>
+          !sinPermiso && previo?.kind === "listo" && previo.clave === clave ? previo : { clave, kind: sinPermiso ? "sinPermiso" : "error" },
+        );
       });
     return () => controller.abort();
   }, [user, consulta, clave]);
@@ -204,7 +210,7 @@ export function ProveedoresPage() {
       )}
       {resultado?.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo cargar la lista. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo cargar la lista. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
       {!resultado && (

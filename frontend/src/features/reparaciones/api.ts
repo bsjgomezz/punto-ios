@@ -145,8 +145,10 @@ export type ItemPresupuesto = {
   varianteId?: string | null;
   /** Unidades (1 si falta: versiones anteriores a S30a). */
   cantidad?: number;
-  /** Lo que le cuesta al local (solo para quien gestiona presupuestos; nunca lo ve el cliente). */
+  /** Lo que le cuesta al local (nunca lo ve el cliente). null = no hay, o no lo puede ver: lo aclara `tieneCosto`. */
   costoUnitario?: number | null;
+  /** Hay un costo guardado, se vea o no. Puede faltar (servidor anterior): ahí el costo siempre se ve. */
+  tieneCosto?: boolean;
 };
 
 /**
@@ -285,7 +287,8 @@ export type ReservaDeRepuesto = {
  * obra tiene un monto base. Con `bloqueado`, el backend exige esos montos y el técnico no los puede cambiar.
  */
 export type AjustesDePresupuesto = {
-  multiplicadorRepuesto: number;
+  /** null = no lo puede ver (falta `repuestos.ver_costos`): el precio del repuesto lo pone el sistema al guardar. */
+  multiplicadorRepuesto: number | null;
   manoDeObraBase: number;
   bloqueado: boolean;
   actualizadoPor: string | null;
@@ -294,6 +297,8 @@ export type AjustesDePresupuesto = {
 
 export const PERMISO_AJUSTES_PRESUPUESTO = "presupuestos.ajustes";
 export const PERMISO_AJUSTES_PRESUPUESTO_BLOQUEAR = "presupuestos.ajustes_bloquear";
+/** Sin este permiso los costos de los repuestos y el multiplicador llegan en null. */
+export const PERMISO_VER_COSTOS_DE_REPUESTOS = "repuestos.ver_costos";
 
 /** Valores iniciales del local (los del backend), para mostrar algo mientras cargan los guardados. */
 export const AJUSTES_POR_DEFECTO: AjustesDePresupuesto = {
@@ -303,6 +308,9 @@ export const AJUSTES_POR_DEFECTO: AjustesDePresupuesto = {
   actualizadoPor: null,
   actualizadoEn: null,
 };
+
+/** Los mismos para quien no ve costos: sin multiplicador, así no aparece un precio que después no es. */
+export const AJUSTES_POR_DEFECTO_SIN_COSTOS: AjustesDePresupuesto = { ...AJUSTES_POR_DEFECTO, multiplicadorRepuesto: null };
 
 /** Cantidad máxima de un repuesto del stock en un ítem (la del backend). */
 export const CANTIDAD_MAXIMA_REPUESTO = 20;
@@ -316,10 +324,13 @@ export function obtenerAjustesDePresupuesto(token: string, signal?: AbortSignal)
   return apiGet<AjustesDePresupuesto>("/api/v1/reparaciones/presupuesto/ajustes", token, signal);
 }
 
-/** `bloqueado`: undefined = no cambiarlo (es lo que manda quien no tiene permiso para bloquear). */
+/**
+ * `bloqueado`: undefined = no cambiarlo (es lo que manda quien no tiene permiso para bloquear). `multiplicadorRepuesto`:
+ * igual, para quien no ve costos (mandar un número daría 403 `sin_permiso_costos`).
+ */
 export function actualizarAjustesDePresupuesto(
   token: string,
-  datos: { multiplicadorRepuesto: number; manoDeObraBase: number; bloqueado?: boolean },
+  datos: { multiplicadorRepuesto?: number; manoDeObraBase: number; bloqueado?: boolean },
 ): Promise<AjustesDePresupuesto> {
   return apiPut<AjustesDePresupuesto>("/api/v1/reparaciones/presupuesto/ajustes", token, datos);
 }
@@ -370,6 +381,8 @@ export type NuevaOrden = {
   desbloqueoTipo?: TipoDesbloqueo;
   desbloqueoValor?: string;
   checklist?: { items: Record<string, boolean>; saludBateria?: number; notas?: string };
+  /** Id del envío (`EnvioUnico`): repetirlo no registra dos veces. Con otro contenido, 409 `operacion_repetida`. */
+  operacionId?: string;
 };
 
 export function listarOrdenes(

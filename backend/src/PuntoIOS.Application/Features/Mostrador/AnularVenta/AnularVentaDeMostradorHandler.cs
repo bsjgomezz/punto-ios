@@ -1,4 +1,5 @@
 using System.Globalization;
+using PuntoIOS.Application.Common.Exceptions;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
@@ -24,7 +25,8 @@ public sealed record AnularVentaDeMostradorCommand(Guid VentaId, string? Motivo)
 /// registra un movimiento <c>devolucion</c> (motivo "Anulación de venta V-000045") que devuelve lo vendido. Si una variante
 /// ya no existe o devolver superaría el stock máximo, 409 <c>stock_maximo</c>. Ya anulada: 409 <c>venta_ya_anulada</c>.
 /// Cada celular queda oculto para volver a publicarlo, con sus datos, y su venta, anulada; si alguno ya no está vendido por esta
-/// venta, 409 <c>celular_no_vendido</c> (con <c>celulares</c>) y no cambia nada. Audita la venta (<c>anulada</c>), el movimiento
+/// venta, 409 <c>celular_no_vendido</c> (con <c>celulares</c>) y no cambia nada. Tampoco si el equipo volvió al local después de
+/// la venta y tiene otra ficha con el mismo IMEI (409 <c>celular_recomprado</c>): quedaría dos veces en stock. Audita la venta (<c>anulada</c>), el movimiento
 /// de cada producto y cada celular (<c>venta_anulada</c>).
 /// </summary>
 public sealed class AnularVentaDeMostradorHandler(
@@ -52,7 +54,15 @@ public sealed class AnularVentaDeMostradorHandler(
                 $"El motivo tiene que tener entre {VentaDeMostrador.LargoMinimoMotivo} y {VentaDeMostrador.LargoMaximoMotivo} caracteres."));
         }
 
-        return await ventas.EjecutarEnTransaccionAsync(token => AnularAsync(comando, token), ct);
+        try
+        {
+            return await ventas.EjecutarEnTransaccionAsync(token => AnularAsync(comando, token), ct);
+        }
+        catch (ConflictoDeImeiException)
+        {
+            // Alguien volvió a cargar el equipo entre la verificación y el guardado (índice único): ahora se ve en la base.
+            return await ventas.EjecutarEnTransaccionAsync(token => AnularAsync(comando, token), ct);
+        }
     }
 
     private async Task<Resultado<VentaDeMostradorDto>> AnularAsync(AnularVentaDeMostradorCommand comando, CancellationToken ct)
@@ -84,6 +94,14 @@ public sealed class AnularVentaDeMostradorHandler(
         if (noVendidos.Count > 0)
         {
             return Resultado<VentaDeMostradorDto>.Falla(ErroresDeMostrador.CelularNoVendido(noVendidos));
+        }
+
+        if (celularIds.Count > 0 && await ventas.ObtenerRecompradosAsync(celularIds, ct) is { Count: > 0 } recomprados)
+        {
+            return Resultado<VentaDeMostradorDto>.Falla(ErroresDeMostrador.CelularRecomprado(
+                venta.Celulares.Where(i => recomprados.Contains(i.CelularId!.Value))
+                    .Select(i => new CelularConProblemaDto(i.CelularId!.Value, i.NombreCompleto))
+                    .ToList()));
         }
 
         var accesorios = venta.Accesorios.Select(i => (VarianteId: i.VarianteId!.Value, i.Cantidad)).ToList();

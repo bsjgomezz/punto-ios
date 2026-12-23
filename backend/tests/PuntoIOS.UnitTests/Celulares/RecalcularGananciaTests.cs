@@ -10,6 +10,7 @@ using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Reparaciones;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
+using PuntoIOS.UnitTests.Operaciones;
 
 namespace PuntoIOS.UnitTests.Celulares;
 
@@ -46,15 +47,15 @@ public class RecalcularGananciaTests
     }
 
     private Task<Resultado<CostosCelularDto>> CostoAsync(Guid id, decimal? costo) =>
-        new CambiarCostoCompraHandler(_celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj)
+        new CambiarCostoCompraHandler(_celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj, OperacionesEnMemoria.Nuevas(), PagosDePrueba.Nuevos())
             .HandleAsync(new CambiarCostoCompraCommand(id, costo), default);
 
     private Task<Resultado<CostosCelularDto>> GastoAsync(Guid id, decimal monto) =>
-        new AgregarGastoHandler(_celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj)
+        new AgregarGastoHandler(_celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj, OperacionesEnMemoria.Nuevas(), PagosDePrueba.Nuevos())
             .HandleAsync(new AgregarGastoCommand(id, "Batería", monto), default);
 
     private Task<Resultado<bool>> QuitarGastoAsync(Guid id, Guid gastoId) =>
-        new EliminarGastoHandler(_celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj).HandleAsync(id, gastoId, default);
+        new EliminarGastoHandler(_celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj, PagosDePrueba.Nuevos()).HandleAsync(id, gastoId, default);
 
     private Task<Resultado<CelularDto>> RecalcularAsync(Guid id, decimal? visto) =>
         new RecalcularGananciaHandler(_celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj)

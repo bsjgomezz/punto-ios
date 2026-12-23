@@ -34,7 +34,7 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
 
         if (filtro.PlazoVencido && filtro.Corte is { } corte)
         {
-            var limite = PlazoDeRetiro.Hasta(corte);
+            var limite = PlazoDeRetiro.VencidosDesde(corte);
             consulta = consulta.Where(o => o.PlazoRetiroDesde <= limite);
         }
 
@@ -142,18 +142,28 @@ internal sealed class OrdenReparacionRepositorio(PuntoIosDbContext db) : IOrdenR
     /// </para>
     /// Si la operación lanza una excepción, la transacción se descarta sin confirmar (rollback) y nada queda guardado.
     /// </summary>
-    public Task<T> EjecutarConOrdenBloqueadaAsync<T>(Guid ordenId, Func<CancellationToken, Task<T>> operacion, CancellationToken ct)
+    public Task<T> EjecutarConOrdenBloqueadaAsync<T>(Guid ordenId, Func<CancellationToken, Task<T>> operacion, CancellationToken ct) =>
+        EjecutarConOrdenBloqueadaAsync(ordenId, operacion, (conLaOrden, token) => conLaOrden(token), ct);
+
+    public Task<T> EjecutarConOrdenBloqueadaAsync<T>(
+        Guid ordenId,
+        Func<CancellationToken, Task<T>> operacion,
+        Func<Func<CancellationToken, Task<T>>, CancellationToken, Task<T>> antes,
+        CancellationToken ct)
     {
         var estrategia = db.Database.CreateExecutionStrategy();
         return estrategia.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
             await using var transaccion = await db.Database.BeginTransactionAsync(ct);
-
-            // Si la orden no existe no se bloquea nada y la operación la verá como inexistente (no hay borrado de órdenes).
-            await db.Database.ExecuteSqlAsync($"SELECT id FROM ordenes_reparacion WHERE id = {ordenId} FOR UPDATE", ct);
-
-            var resultado = await operacion(ct);
+            var resultado = await antes(
+                async token =>
+                {
+                    // Si la orden no existe no se bloquea nada y la operación la verá como inexistente (no hay borrado de órdenes).
+                    await db.Database.ExecuteSqlAsync($"SELECT id FROM ordenes_reparacion WHERE id = {ordenId} FOR UPDATE", token);
+                    return await operacion(token);
+                },
+                ct);
             await transaccion.CommitAsync(ct);
             return resultado;
         });

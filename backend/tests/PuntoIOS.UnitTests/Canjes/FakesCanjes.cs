@@ -35,6 +35,11 @@ internal sealed class CanjeRepoEnMemoria : ICanjeRepositorio
     public Task<SolicitudDeCanje?> ObtenerDeLaCuentaAsync(Guid id, Guid cuentaClienteId, CancellationToken ct) =>
         Task.FromResult(Solicitudes.FirstOrDefault(s => s.Id == id && s.CuentaClienteId == cuentaClienteId));
 
+    public Task<IReadOnlyList<DateTimeOffset>> ListarCreadasDesdeAsync(
+        Guid cuentaClienteId, DateTimeOffset desde, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<DateTimeOffset>>(
+            [.. Solicitudes.Where(s => s.CuentaClienteId == cuentaClienteId && s.CreadaEn > desde).Select(s => s.CreadaEn).Order()]);
+
     public Task<int> ContarAbiertasAsync(Guid cuentaClienteId, CancellationToken ct) =>
         Task.FromResult(Solicitudes.Count(s => s.CuentaClienteId == cuentaClienteId && EstadosDeCanje.EsAbierta(s.Estado)));
 

@@ -1,4 +1,5 @@
 using PuntoIOS.Application.Common.Multilocal;
+using PuntoIOS.Application.Common.Operaciones;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
@@ -7,19 +8,22 @@ using PuntoIOS.Application.Features.Clientes.CrearCliente;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
+using PuntoIOS.Application.Features.Finanzas.Gastos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Notificaciones;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Identidad;
+using PuntoIOS.Domain.Operaciones;
 using PuntoIOS.Domain.Reparaciones;
 
 namespace PuntoIOS.Application.Features.Reparaciones.RecibirEquipo;
 
 /// <summary>
 /// Datos de la recepción. El equipo es uno ya registrado del cliente (<c>DispositivoId</c>) o uno nuevo
-/// (<c>EquipoNuevo</c>), nunca los dos.
+/// (<c>EquipoNuevo</c>), nunca los dos. <c>OperacionId</c>: id del envío que puso la pantalla (opcional); repetirlo no registra de
+/// nuevo (<see cref="OperacionesUnicas"/>).
 /// </summary>
 public sealed record RecibirEquipoCommand(
     Guid ClienteId,
@@ -32,10 +36,16 @@ public sealed record RecibirEquipoCommand(
     DateOnly? FechaEstimadaEntrega,
     string? DesbloqueoTipo,
     string? DesbloqueoValor,
-    ChecklistIngreso? Checklist = null);
+    ChecklistIngreso? Checklist = null,
+    Guid? OperacionId = null);
 
-/// <summary>Recibe un equipo en el taller y crea la orden de reparación (y el equipo, si es nuevo) en una sola operación.</summary>
+/// <summary>
+/// Recibe un equipo en el taller y crea la orden de reparación (y el equipo, si es nuevo) en una sola transacción, con la
+/// ficha del cliente tomada: si la están anulando, espera y la rechaza (409 <c>ficha_anulada</c>); y mientras se recibe, no se
+/// puede anular.
+/// </summary>
 public sealed class RecibirEquipoHandler(
+    OperacionesUnicas operaciones,
     IOrdenReparacionRepositorio ordenes,
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
@@ -47,7 +57,37 @@ public sealed class RecibirEquipoHandler(
     TimeProvider reloj,
     NotificadorDeReparaciones notificador)
 {
-    public async Task<Resultado<OrdenReparacionDto>> HandleAsync(RecibirEquipoCommand comando, CancellationToken ct)
+    // Todo adentro, también las validaciones: un reintento tiene que encontrar la orden aunque el IMEI ya esté cargado (lo
+    // cargó la primera vez) o haya cambiado el día. El código de desbloqueo no va en la huella, que queda guardada.
+    public Task<Resultado<OrdenReparacionDto>> HandleAsync(RecibirEquipoCommand comando, CancellationToken ct) =>
+        ordenes.EjecutarEnTransaccionAsync(
+            transaccion => operaciones.EjecutarAsync(
+                comando.OperacionId,
+                TiposDeOperacion.RecepcionDeEquipo,
+                comando with { OperacionId = null, DesbloqueoValor = null },
+                orden => orden.Id,
+                (id, token) => RecuperarAsync(id, comando, token),
+                token => RecibirAsync(comando, token),
+                transaccion),
+            ct);
+
+    /// <summary>La orden que ya se registró con ese id de operación, si el código de desbloqueo también es el mismo.</summary>
+    private async Task<Resultado<OrdenReparacionDto>> RecuperarAsync(Guid id, RecibirEquipoCommand comando, CancellationToken ct)
+    {
+        var orden = (await ordenes.ObtenerPorIdAsync(id, ct))!;
+        if (orden is { DesbloqueoTipo: { } tipo, DesbloqueoCifrado: { } guardado }
+            && cifrado.Descifrar(guardado) != TiposDeDesbloqueo.Normalizar(tipo, comando.DesbloqueoValor))
+        {
+            return Resultado<OrdenReparacionDto>.Falla(OperacionesUnicas.Repetida());
+        }
+
+        return Resultado<OrdenReparacionDto>.Ok(await ArmarAsync(orden, ct));
+    }
+
+    private async Task<OrdenReparacionDto> ArmarAsync(OrdenReparacion orden, CancellationToken ct) =>
+        (await new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, usuarioActual).CompletasAsync([orden], ct))[0];
+
+    private async Task<Resultado<OrdenReparacionDto>> RecibirAsync(RecibirEquipoCommand comando, CancellationToken ct)
     {
         var ahora = reloj.GetUtcNow();
 
@@ -57,6 +97,7 @@ public sealed class RecibirEquipoHandler(
             return Resultado<OrdenReparacionDto>.Falla(error);
         }
 
+        await clientes.CompartirFichaAsync(comando.ClienteId, ct);
         var cliente = await clientes.ObtenerPorIdAsync(comando.ClienteId, ct);
         if (cliente is null)
         {
@@ -130,24 +171,15 @@ public sealed class RecibirEquipoHandler(
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId, EntidadesAuditadas.Reparacion, orden.Id, AccionesAuditadas.Creado, usuarioId, ahora));
 
-        // Orden, equipo nuevo, auditoría y aviso al técnico comparten la unidad de trabajo y una transacción: se guardan
-        // juntos o nada. El aviso lleva el número de la orden, que lo asigna la base al guardarla: por eso se guarda
-        // primero la orden y después el aviso (solo si hay alguno), los dos dentro de la misma transacción.
-        await ordenes.EjecutarEnTransaccionAsync(
-            async token =>
-            {
-                await ordenes.GuardarCambiosAsync(token);
-                if (await notificador.EquipoRecibidoAsync(orden, cliente, equipo, usuarioId, ahora, token))
-                {
-                    await ordenes.GuardarCambiosAsync(token);
-                }
+        // El aviso al técnico lleva el número de la orden, que lo asigna la base al guardarla: por eso se guarda primero la
+        // orden y después el aviso (solo si hay alguno).
+        await ordenes.GuardarCambiosAsync(ct);
+        if (await notificador.EquipoRecibidoAsync(orden, cliente, equipo, usuarioId, ahora, ct))
+        {
+            await ordenes.GuardarCambiosAsync(ct);
+        }
 
-                return true;
-            },
-            ct);
-
-        var armador = new ArmadorDeOrdenes(ordenes, clientes, dispositivos, directorio, usuarioActual);
-        return Resultado<OrdenReparacionDto>.Ok((await armador.CompletasAsync([orden], ct))[0]);
+        return Resultado<OrdenReparacionDto>.Ok(await ArmarAsync(orden, ct));
     }
 
     private static Error? ValidarDatos(RecibirEquipoCommand c, DateTimeOffset ahora, out string? desbloqueo)
@@ -218,8 +250,7 @@ public sealed class RecibirEquipoHandler(
             }
         }
 
-        // Margen de un día por la diferencia horaria entre el servidor (UTC) y el local.
-        if (c.FechaEstimadaEntrega is { } fecha && fecha < DateOnly.FromDateTime(ahora.UtcDateTime.AddDays(-1)))
+        if (c.FechaEstimadaEntrega is { } fecha && fecha < EgresosManuales.Hoy(ahora))
         {
             return Invalido("fecha_invalida", "La fecha estimada de entrega no puede ser anterior a hoy.");
         }

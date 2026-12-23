@@ -1,5 +1,6 @@
 import type { Pagina, RegistroHistorial } from "@/features/clientes/api";
 import { apiDelete, apiGet, apiGetBlob, apiPost, apiPostForm, apiPut } from "@/lib/api/client";
+import type { ConOperacion } from "@/lib/envio-unico";
 import type { PedidoDelCelular, Reserva, Venta } from "./reservas-api";
 
 /** Estados de un celular en venta (mismos códigos que el backend, `EstadosDeCelular`). */
@@ -51,7 +52,37 @@ export const MONTO_MAXIMO = 99_999_999.99;
 /** Largo máximo del concepto de un gasto (backend: `GastoReacondicionamiento.LargoMaximoConcepto`). */
 export const LARGO_MAXIMO_CONCEPTO = 120;
 
-export type GastoReacondicionamiento = { id: string; concepto: string; monto: number; creadoEn: string };
+export type FormaDePagoDelCosto = "efectivo" | "transferencia" | "pendiente" | "sin_plata";
+
+/** Cómo se pagó un equipo o un arreglo (backend: `FormasDePagoDelCosto`). */
+export const FORMAS_DE_PAGO_DEL_COSTO: readonly { codigo: FormaDePagoDelCosto; nombre: string }[] = [
+  { codigo: "efectivo", nombre: "Efectivo" },
+  { codigo: "transferencia", nombre: "Transferencia" },
+  { codigo: "pendiente", nombre: "Todavía no" },
+  { codigo: "sin_plata", nombre: "No puse plata (canje)" },
+];
+
+export const nombreDeFormaDePagoDelCosto = (codigo: string) => nombreEn(FORMAS_DE_PAGO_DEL_COSTO, codigo);
+
+export type PagoDelCosto = {
+  formaDePago: FormaDePagoDelCosto;
+  /** Cuánta plata se puso; con "pendiente", cuánta falta poner; con "sin_plata", 0. */
+  montoPagado: number;
+  /** Cuándo salió la plata; null si no salió. */
+  pagadoEn: string | null;
+};
+
+/** Lo que se manda de un pago. Con efectivo o transferencia, sale del libro con la fecha de ese momento. */
+export type DatosDePagoDelCosto = { formaDePago: FormaDePagoDelCosto; montoPagado: number };
+
+export type GastoReacondicionamiento = {
+  id: string;
+  concepto: string;
+  monto: number;
+  creadoEn: string;
+  /** null = sin dato (se cargó antes de que se preguntara); un servidor anterior no lo manda. */
+  pago?: PagoDelCosto | null;
+};
 
 /**
  * Costos y rentabilidad estimada (en pesos). Solo llegan con el permiso `celulares.ver_costos`; los calcula el backend.
@@ -67,6 +98,8 @@ export type CostosCelular = {
   gananciaEstimada: number | null;
   margenSobreCosto: number | null;
   editables: boolean;
+  /** Cómo se pagó el equipo. null = sin dato, o sin costo; un servidor anterior no lo manda y no pregunta cómo se pagó. */
+  pagoCompra?: PagoDelCosto | null;
 };
 
 /** Ficha completa. El IMEI viene siempre enmascarado; el completo se pide aparte (queda registrado). */
@@ -103,6 +136,8 @@ export type Celular = {
   ventaCaida?: boolean;
   /** Pedido de la tienda que lo tiene reservado, o null. Con una reserva a mano (con seña) viene `reservaActiva`. */
   reservadoPorPedido?: PedidoDelCelular | null;
+  /** El equipo ya se había vendido con otra ficha (mismo IMEI) y volvió al local; null si no. */
+  ventaAnterior?: { celularId: string; vendidoEn: string } | null;
 };
 
 export type CelularResumen = {
@@ -210,15 +245,42 @@ export function ordenarFotosDeCelular(token: string, id: string, fotoIds: string
   return apiPut<FotoCelular[]>(`${ruta(id)}/fotos/orden`, token, { fotoIds });
 }
 
-/** Cambia el costo de compra (null = sin cargar). Pide `celulares.gestionar` y `celulares.ver_costos`. */
-export function cambiarCostoDeCompra(token: string, id: string, costoCompra: number | null): Promise<CostosCelular> {
-  return apiPut<CostosCelular>(`${ruta(id)}/costo`, token, { costoCompra });
+/**
+ * Cambia el costo de compra (null = sin cargar, sin pago: lo que se había pagado vuelve). Pide `celulares.gestionar` y
+ * `celulares.ver_costos`, igual que lo demás de los costos. 400 `forma_de_pago_requerida`, `forma_de_pago_invalida` o
+ * `monto_pagado_invalido`; 409 `costos_no_editables`, `cuenta_no_configurada` u `operacion_repetida`.
+ */
+export function cambiarCostoDeCompra(
+  token: string,
+  id: string,
+  datos: { costoCompra: number | null } & Partial<DatosDePagoDelCosto> & ConOperacion,
+): Promise<CostosCelular> {
+  return apiPut<CostosCelular>(`${ruta(id)}/costo`, token, datos);
 }
 
-export function agregarGastoDeCelular(token: string, id: string, gasto: { concepto: string; monto: number }): Promise<CostosCelular> {
+export function agregarGastoDeCelular(
+  token: string,
+  id: string,
+  gasto: { concepto: string; monto: number } & Partial<DatosDePagoDelCosto> & ConOperacion,
+): Promise<CostosCelular> {
   return apiPost<CostosCelular>(`${ruta(id)}/gastos`, token, gasto);
 }
 
+/**
+ * Marca pagado lo que se debía o corrige el medio o el monto, sin tocar el costo; vale también vendido o archivado. `gastoId`: el
+ * arreglo, o null para el equipo. 404 `gasto_inexistente`; 409 `costo_sin_cargar`.
+ */
+export function cambiarPagoDelCosto(
+  token: string,
+  id: string,
+  gastoId: string | null,
+  datos: DatosDePagoDelCosto & ConOperacion,
+): Promise<CostosCelular> {
+  const cual = gastoId === null ? "costo" : `gastos/${encodeURIComponent(gastoId)}`;
+  return apiPut<CostosCelular>(`${ruta(id)}/${cual}/pago`, token, datos);
+}
+
+/** Si había salido plata, vuelve. */
 export function quitarGastoDeCelular(token: string, id: string, gastoId: string): Promise<void> {
   return apiDelete(`${ruta(id)}/gastos/${encodeURIComponent(gastoId)}`, token);
 }

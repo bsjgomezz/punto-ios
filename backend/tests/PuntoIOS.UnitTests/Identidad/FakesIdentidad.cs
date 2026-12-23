@@ -64,6 +64,9 @@ internal sealed class UsuarioRepositorioEnMemoria : IUsuarioRepositorio
         Guardados++;
         return Task.CompletedTask;
     }
+
+    public Task<T> EjecutarConAccesosBloqueadosAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct) =>
+        operacion(ct);
 }
 
 /// <summary>

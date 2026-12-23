@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Notificaciones.Puertos;
+using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Notificaciones;
 
 namespace PuntoIOS.Infrastructure.Persistence;
@@ -50,6 +51,13 @@ internal sealed class DestinatariosDeNotificaciones(PuntoIosDbContext db) : IDes
     public async Task<IReadOnlyList<Guid>> UsuariosConPermisoAsync(string permiso, CancellationToken ct) =>
         await db.Usuarios
             .Where(u => u.Activo && db.RolesPermisos.Any(rp => rp.RolId == u.RolId && rp.PermisoCodigo == permiso))
+            .OrderBy(u => u.Nombre).ThenBy(u => u.Id)
+            .Select(u => u.Id)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Guid>> AdministradoresAsync(CancellationToken ct) =>
+        await db.Usuarios
+            .Where(u => u.Activo && u.RolId == RolesDeSistema.AdministradorId)
             .OrderBy(u => u.Nombre).ThenBy(u => u.Id)
             .Select(u => u.Id)
             .ToListAsync(ct);

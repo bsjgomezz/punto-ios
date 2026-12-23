@@ -437,7 +437,7 @@ public class CanjesHandlersTests
         new(_cuentas, _canjes, _auditoria, new NotificadorDeCanjes(_notificaciones, _destinatarios), new RelojFijo(ahora ?? Ahora));
 
     private CancelarMiCanjeHandler Cancelar() =>
-        new(_cuentas, _canjes, _auditoria, new NotificadorDeCanjes(_notificaciones, _destinatarios), new RelojFijo(Ahora));
+        new(_cuentas, _canjes, _almacen, _auditoria, new NotificadorDeCanjes(_notificaciones, _destinatarios), new RelojFijo(Ahora));
 
     private SolicitudDeCanje SolicitudCotizada(DateOnly? plazo = null)
     {

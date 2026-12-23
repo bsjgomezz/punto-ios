@@ -12,6 +12,12 @@ public static class PlazoDeRetiro
     public static DateTimeOffset Hasta(DateTimeOffset desde) => desde.AddDays(Dias);
 
     /// <summary>
+    /// La fecha de inicio más nueva que ya venció a esa hora: están vencidos los plazos que empezaron en ella o antes. Es la
+    /// misma regla de <see cref="Vencido"/>, para filtrar en la base.
+    /// </summary>
+    public static DateTimeOffset VencidosDesde(DateTimeOffset ahora) => ahora.AddDays(-Dias);
+
+    /// <summary>
     /// En el límite exacto ya está vencido (30 días cumplidos). La comparación la hace el reloj del servidor.
     /// </summary>
     public static bool Vencido(DateTimeOffset? desde, DateTimeOffset ahora) =>

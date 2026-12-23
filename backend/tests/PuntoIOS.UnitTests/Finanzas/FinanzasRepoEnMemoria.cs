@@ -58,11 +58,15 @@ internal sealed class FinanzasRepoEnMemoria : IFinanzasRepositorio
         var items = Movimientos
             .Where(m => filtro.CuentaId is null || m.CuentaId == filtro.CuentaId)
             .Where(m => filtro.Origen is null || m.Origen == filtro.Origen)
+            .Where(m => !filtro.Ocultos.Contains(m.Origen))
             .OrderByDescending(m => m.Fecha)
             .ToList();
         return Task.FromResult(new PagedResult<MovimientoDeDinero>(
             items.Skip(pagina.Skip).Take(pagina.PageSize).ToList(), pagina.Page, pagina.PageSize, items.Count));
     }
+
+    public Task<bool> HayOcultosAsync(FiltroDeMovimientos filtro, CancellationToken ct) =>
+        Task.FromResult(Movimientos.Any(m => filtro.Ocultos.Contains(m.Origen)));
 
     public Task CompartirCuentasAsync(IReadOnlyCollection<Guid> cuentaIds, CancellationToken ct) => Task.CompletedTask;
 

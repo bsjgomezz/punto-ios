@@ -16,7 +16,10 @@ public static class EstadosDeCelular
     /// </summary>
     public const string Reservado = "reservado";
 
-    /// <summary>Lo pone solo el sistema al vender (Fase 9) o al entregar el pedido. Conserva su historial.</summary>
+    /// <summary>
+    /// Lo pone solo el sistema al vender (Fase 9) o al entregar el pedido. Conserva su historial. Su IMEI deja de contar como
+    /// repetido: si vuelve al local (recompra o canje) se carga con una ficha nueva.
+    /// </summary>
     public const string Vendido = "vendido";
 
     /// <summary>

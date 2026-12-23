@@ -8,7 +8,9 @@ import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import type { Pagina } from "@/features/clientes/api";
 import { formatearMonto, nombreDeMetodoDePago } from "@/features/reparaciones/api";
+import { parsearEntero } from "@/features/accesorios/monto";
 import { ApiError } from "@/lib/api/client";
+import { conservarLoEscrito, useAlSalir } from "@/lib/pantalla-conservada";
 import {
   LIMITES_RESERVA,
   guardarAjustesReservas,
@@ -135,7 +137,7 @@ function EstadoDeCarga({ resultado, cargando }: { resultado: Resultado<unknown> 
   if (resultado.kind === "error") {
     return (
       <p className="form-error" role="alert">
-        No se pudo cargar la lista. Verificá que el backend esté corriendo e intentá de nuevo.
+        No se pudo cargar la lista. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
       </p>
     );
   }
@@ -195,6 +197,7 @@ function PanelActivas() {
 function PanelPorDecidir({ puedeVender }: { puedeVender: boolean }) {
   const [page, setPage] = useState(1);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  useAlSalir(() => setMensaje(null));
   const { resultado, actualizando, recargar } = usePagina<ReservaResumen>(`por_decidir|${page}`, (t, signal) =>
     listarReservas(t, { estado: "por_decidir", page }, signal),
   );
@@ -325,11 +328,6 @@ type ErroresAjustes = { porcentajeSena?: string; horasDeReserva?: string; genera
 const MENSAJE_PORCENTAJE = `Escribí un porcentaje entero entre ${LIMITES_RESERVA.porcentajeMin} y ${LIMITES_RESERVA.porcentajeMax}.`;
 const MENSAJE_HORAS = `Escribí una cantidad entera de horas entre ${LIMITES_RESERVA.horasMin} y ${LIMITES_RESERVA.horasMax} (30 días).`;
 
-function entero(texto: string): number {
-  const n = Number(texto);
-  return texto.trim() !== "" && Number.isInteger(n) ? n : Number.NaN;
-}
-
 /** Errores por campo de un 400 del backend (`errors` de ProblemDetails, con las claves en cualquier mayúscula). */
 function erroresDelBackend(error: unknown): ErroresAjustes {
   if (!(error instanceof ApiError)) return { general: "No se pudieron guardar los ajustes. Intentá de nuevo." };
@@ -358,8 +356,9 @@ function AjustesDeReservas() {
   const idErrorPorcentaje = useId();
   const idErrorHoras = useId();
   const [carga, setCarga] = useState<"cargando" | "listo" | "error">("cargando");
-  const [porcentaje, setPorcentaje] = useState("");
-  const [horas, setHoras] = useState("");
+  const [{ porcentaje, horas }, setValores] = useState({ porcentaje: "", horas: "" });
+  /** Lo último que mandó el servidor: lo que difiera es lo que se escribió sin guardar, y al volver a la pantalla queda. */
+  const delServidor = useRef<{ porcentaje: string; horas: string } | null>(null);
   const [errores, setErrores] = useState<ErroresAjustes>({});
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
@@ -371,22 +370,25 @@ function AjustesDeReservas() {
       .getIdToken()
       .then((t) => obtenerAjustesReservas(t, controller.signal))
       .then((ajustes) => {
-        setPorcentaje(String(ajustes.porcentajeSena));
-        setHoras(String(ajustes.horasDeReserva));
+        const anterior = delServidor.current;
+        const nuevos = { porcentaje: String(ajustes.porcentajeSena), horas: String(ajustes.horasDeReserva) };
+        delServidor.current = nuevos;
+        setValores((escrito) => conservarLoEscrito(escrito, anterior, nuevos));
         setCarga("listo");
       })
       .catch(() => {
-        if (!controller.signal.aborted) setCarga("error");
+        if (!controller.signal.aborted) setCarga((previa) => (previa === "listo" ? previa : "error"));
       });
     return () => controller.abort();
   }, [user]);
+  useAlSalir(() => setMensaje(null));
 
   async function guardar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     if (!user) return;
     setMensaje(null);
-    const porcentajeSena = entero(porcentaje);
-    const horasDeReserva = entero(horas);
+    const porcentajeSena = parsearEntero(porcentaje);
+    const horasDeReserva = parsearEntero(horas);
     const nuevos: ErroresAjustes = {};
     if (Number.isNaN(porcentajeSena) || porcentajeSena < LIMITES_RESERVA.porcentajeMin || porcentajeSena > LIMITES_RESERVA.porcentajeMax) {
       nuevos.porcentajeSena = MENSAJE_PORCENTAJE;
@@ -399,8 +401,8 @@ function AjustesDeReservas() {
     setGuardando(true);
     try {
       const guardados = await guardarAjustesReservas(await user.getIdToken(), { porcentajeSena, horasDeReserva });
-      setPorcentaje(String(guardados.porcentajeSena));
-      setHoras(String(guardados.horasDeReserva));
+      delServidor.current = { porcentaje: String(guardados.porcentajeSena), horas: String(guardados.horasDeReserva) };
+      setValores(delServidor.current);
       setMensaje(`Ajustes guardados: seña del ${guardados.porcentajeSena} % y reservas de ${guardados.horasDeReserva} h.`);
     } catch (e) {
       setErrores(erroresDelBackend(e));
@@ -439,7 +441,7 @@ function AjustesDeReservas() {
                 disabled={guardando}
                 aria-invalid={errores.porcentajeSena ? true : undefined}
                 aria-describedby={errores.porcentajeSena ? idErrorPorcentaje : undefined}
-                onChange={(e) => setPorcentaje(e.target.value)}
+                onChange={(e) => setValores((v) => ({ ...v, porcentaje: e.target.value }))}
               />
               {errores.porcentajeSena && (
                 <p id={idErrorPorcentaje} className="monto-ayuda" data-error>
@@ -460,7 +462,7 @@ function AjustesDeReservas() {
                 disabled={guardando}
                 aria-invalid={errores.horasDeReserva ? true : undefined}
                 aria-describedby={errores.horasDeReserva ? idErrorHoras : undefined}
-                onChange={(e) => setHoras(e.target.value)}
+                onChange={(e) => setValores((v) => ({ ...v, horas: e.target.value }))}
               />
               {errores.horasDeReserva && (
                 <p id={idErrorHoras} className="monto-ayuda" data-error>

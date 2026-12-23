@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderConservada } from "@/lib/pantalla-conservada.test-utils";
 import { ConexionContext, type EstadoConexion } from "@/features/pwa/use-conexion";
 import type { DatosParaTransferir } from "./api";
 
@@ -232,5 +233,45 @@ describe("DatosParaTransferirPage", () => {
     expect(boton).toBeDisabled();
     expect(boton).toHaveAttribute("title", "Sin conexión: esperá a que vuelva para guardar.");
     expect(screen.getByRole("button", { name: "Quitar datos" })).toBeDisabled();
+  });
+});
+
+describe("al ir a otra pantalla y volver", () => {
+  it("lo escrito sin guardar queda y lo que cambió en el servidor se actualiza", async () => {
+    let datos = CARGADOS;
+    const fetchMock = stubApi(() => json(datos));
+    const { irse, volver } = renderConservada(pantalla);
+    expect(await screen.findByLabelText("Alias")).toHaveValue("punto.ios");
+    escribir("Alias", "punto.ios.mp");
+    irse();
+    datos = { ...CARGADOS, banco: "Nación" };
+    volver();
+    await waitFor(() => expect(screen.getByLabelText("Banco")).toHaveValue("Nación"));
+    expect(screen.getByLabelText("Alias")).toHaveValue("punto.ios.mp");
+    expect(envios(fetchMock)).toEqual([]);
+  });
+
+  it("si no hay internet, el formulario y lo escrito siguen", async () => {
+    let caido = false;
+    stubApi(() => (caido ? json({ title: "x" }, 503) : json(CARGADOS)));
+    const { irse, volver } = renderConservada(pantalla);
+    await screen.findByLabelText("Alias");
+    escribir("Alias", "punto.ios.mp");
+    irse();
+    caido = true;
+    volver();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByLabelText("Alias")).toHaveValue("punto.ios.mp");
+  });
+
+  it("después de guardar, «Datos guardados.» no queda para la próxima visita", async () => {
+    stubApi(() => json(CARGADOS));
+    const { irse, volver } = renderConservada(pantalla);
+    await screen.findByLabelText("Alias");
+    guardar();
+    expect(await screen.findByText("Datos guardados.")).toBeInTheDocument();
+    irse();
+    volver();
+    expect(screen.queryByText("Datos guardados.")).not.toBeInTheDocument();
   });
 });

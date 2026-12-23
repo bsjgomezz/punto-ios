@@ -167,6 +167,7 @@ describe("NuevaCompraPage", () => {
         { varianteId: "v1", cantidad: 2, costoUnitario: 13000 },
         { varianteId: "v2", cantidad: 3, costoUnitario: 1500.5 },
       ],
+      operacionId: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
   });
 

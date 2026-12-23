@@ -108,7 +108,7 @@ public class EntregarCelularesTests
                 _cuentas,
                 _auditoria,
                 new NotificadorDeStockBajo(_notificaciones, new DestinatariosEnMemoria()),
-                new UsuarioConPermisos(Gestor, Permisos.PedidosVer, Permisos.PedidosGestionar),
+                new UsuarioConPermisos(Gestor, Permisos.PedidosVer, Permisos.PedidosGestionar, Permisos.PreciosDefinir),
                 new RelojFijo(Ahora),
                 new RegistradorDeMovimientosDeDinero(_finanzas, new LocalFijo(LocalId)),
                 _celulares)

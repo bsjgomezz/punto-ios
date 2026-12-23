@@ -426,7 +426,7 @@ describe("LoginForm", () => {
       fireEvent.click(screen.getByRole("button", { name: "Crear cuenta" }));
 
       await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/panel"));
-      expect(mocks.signUp).toHaveBeenCalledWith("nuevo@puntoios.com", "secreta123", true);
+      expect(mocks.signUp).toHaveBeenCalledWith("nuevo@puntoios.com", "secreta123", true, undefined);
       expect(mocks.signIn).not.toHaveBeenCalled();
     });
 

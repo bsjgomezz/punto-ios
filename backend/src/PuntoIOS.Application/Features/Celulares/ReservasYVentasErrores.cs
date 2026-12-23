@@ -125,6 +125,9 @@ public static class ReservasYVentasErrores
     internal static Error FaltaElCosto() =>
         new(TipoError.Conflicto, CostoSinCargar, "Cargá el costo de compra antes de recalcular la ganancia.");
 
+    internal static Error FaltaElCostoPorPagar() =>
+        new(TipoError.Conflicto, CostoSinCargar, "Cargá primero cuánto costó el equipo.");
+
     /// <summary>El costo ya no es el que vio la persona al confirmar.</summary>
     internal static Error CostoDistinto() =>
         new(TipoError.Conflicto, CostoCambio, "El costo cambió mientras tanto: revisá la cuenta y volvé a confirmar.");

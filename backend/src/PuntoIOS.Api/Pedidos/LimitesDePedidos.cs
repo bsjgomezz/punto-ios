@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Application.Features.Pedidos;
 
 namespace PuntoIOS.Api.Pedidos;
@@ -13,8 +14,6 @@ public static class LimitesDePedidos
 {
     /// <summary>Política de <c>POST /mi-cuenta/pedidos</c>: 10 por minuto por IP (ventana fija), 429 <c>demasiadas_consultas</c>.</summary>
     public const string Creacion = "pedidos-tienda";
-
-    private const string IpDesconocida = "desconocida";
 
     public static IServiceCollection AddPedidosDeLaTienda(this IServiceCollection services)
     {
@@ -30,10 +29,7 @@ public static class LimitesDePedidos
 
     private static RateLimitPartition<string> PorIp(HttpContext http)
     {
-        var direccion = http.Connection.RemoteIpAddress;
-        var ip = direccion is null
-            ? IpDesconocida
-            : (direccion.IsIPv4MappedToIPv6 ? direccion.MapToIPv4() : direccion).ToString();
+        var ip = DireccionDelCliente.Clave(http);
         return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = Math.Max(

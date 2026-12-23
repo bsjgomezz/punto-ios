@@ -47,6 +47,8 @@ internal sealed class OrdenReparacionConfiguration : IEntityTypeConfiguration<Or
         builder.Property(o => o.MontoCobrado).HasColumnName("monto_cobrado").HasPrecision(12, 2);
         builder.Property(o => o.MetodoPago).HasColumnName("metodo_pago").HasMaxLength(30);
         builder.Property(o => o.EntregadoEn).HasColumnName("entregado_en");
+        builder.Property(o => o.CobroId).HasColumnName("cobro_id");
+        builder.Ignore(o => o.OrigenDelCobro);
         builder.Property(o => o.InformeNoRealizado).HasColumnName("informe_no_realizado")
             .HasMaxLength(OrdenReparacion.LargoMaximoInformeNoRealizado);
         builder.Property(o => o.PlazoRetiroDesde).HasColumnName("plazo_retiro_desde");

@@ -95,13 +95,7 @@ export function ParaHacerHoy() {
           {estado.renglones.map((r) => (
             <li key={r.codigo}>
               <Link href={r.href} className="hoy-renglon">
-                {r.cantidad === null ? (
-                  <span className="hoy-luz" aria-hidden="true" />
-                ) : (
-                  <>
-                    <span className="hoy-cantidad">{r.cantidad.toLocaleString("es-AR")}</span>{" "}
-                  </>
-                )}
+                <span className="hoy-cantidad">{r.cantidad.toLocaleString("es-AR")}</span>{" "}
                 <span>{r.texto}</span>
                 <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none">
                   <path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />

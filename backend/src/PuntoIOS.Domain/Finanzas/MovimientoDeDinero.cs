@@ -32,7 +32,7 @@ public sealed class MovimientoDeDinero
     /// <summary>Código de <see cref="OrigenesDeMovimientoDeDinero"/>.</summary>
     public string Origen { get; private set; } = string.Empty;
 
-    /// <summary>Id de la entidad origen (orden, venta, compra, gasto, caja, transferencia, etc.).</summary>
+    /// <summary>Id de la entidad origen (orden, venta, compra, gasto, conteo, transferencia, etc.).</summary>
     public Guid OrigenId { get; private set; }
 
     public string? Descripcion { get; private set; }
@@ -42,10 +42,10 @@ public sealed class MovimientoDeDinero
     public DateTimeOffset CreadoEn { get; private set; }
 
     /// <summary>
-    /// Caja diaria a la que pertenece (F11): la que estaba abierta cuando se registró el movimiento en la cuenta de efectivo
-    /// de esa caja. Null si es de otra cuenta o no había caja abierta.
+    /// Lugar en el libro según cuándo se registró, sin importar <see cref="Fecha"/>. Lo pone la base, de la misma secuencia que
+    /// <see cref="ConteoDeEfectivo.Orden"/>: así se sabe qué movimientos son posteriores a un conteo.
     /// </summary>
-    public Guid? CajaId { get; private set; }
+    public long Orden { get; private set; }
 
     /// <summary>Efecto sobre el saldo de la cuenta: +Monto para ingresos/ajuste de cierre sobrante, -Monto para egresos.</summary>
     public decimal EfectoSobreSaldo => Tipo switch
@@ -70,8 +70,7 @@ public sealed class MovimientoDeDinero
         Guid origenId,
         string? descripcion,
         Guid? usuarioId,
-        DateTimeOffset creadoEn,
-        Guid? cajaId = null)
+        DateTimeOffset creadoEn)
     {
         if (cuentaId == Guid.Empty)
             throw new ArgumentException("La cuenta es obligatoria.", nameof(cuentaId));
@@ -108,7 +107,6 @@ public sealed class MovimientoDeDinero
             Descripcion = desc,
             UsuarioId = usuarioId,
             CreadoEn = creadoEn,
-            CajaId = cajaId == Guid.Empty ? null : cajaId,
         };
     }
 }

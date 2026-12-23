@@ -26,10 +26,9 @@ export const PERMISOS_FINANZAS = {
   caja: "caja.operar",
 } as const;
 
-/** Límites del dominio (backend: `CajaDiaria`, `CategoriasDeGasto`, handlers de S32). */
+/** Límites del dominio (backend: conteos de efectivo, `CategoriasDeGasto`, handlers de S32). */
 export const LIMITES_FINANZAS = {
   montoMax: 99_999_999.99,
-  notaMin: 3,
   notaMax: 300,
   motivoMin: 3,
   motivoMax: 300,
@@ -55,7 +54,6 @@ export type MovimientoDeDinero = {
   origenId: string;
   descripcion: string | null;
   usuarioId: string | null;
-  cajaId?: string | null;
 };
 
 const NOMBRES_DE_ORIGEN: Record<string, string> = {
@@ -68,7 +66,8 @@ const NOMBRES_DE_ORIGEN: Record<string, string> = {
   gasto: "Gasto",
   retiro: "Retiro",
   transferencia: "Transferencia",
-  cierre: "Cierre de caja",
+  cierre: "Al contar la plata",
+  efectivo_inicial: "Efectivo inicial",
 };
 
 /** Nombre legible del origen del movimiento; uno desconocido se muestra tal cual. */
@@ -78,82 +77,60 @@ export const nombreDeOrigen = (origen: string) => NOMBRES_DE_ORIGEN[origen] ?? o
 export const esIngreso = (m: Pick<MovimientoDeDinero, "tipo" | "efectoSobreSaldo">) =>
   m.efectoSobreSaldo > 0 || (m.efectoSobreSaldo === 0 && m.tipo === "ingreso");
 
-// ---------- Caja diaria ----------
+// ---------- Efectivo: contar la plata ----------
 
-/** Caja (backend: `CajaDiariaDto`). Con la caja abierta, `esperado` es en vivo; al cerrar queda fijo. */
-export type CajaDiaria = {
+/** Una vez que se contó la plata (backend: `ConteoDto`). No se edita ni se borra. */
+export type Conteo = {
   id: string;
-  /** `abierta` | `cerrada`. */
-  estado: string;
-  cuentaId: string;
-  abiertaEn: string;
-  abiertaPorUsuarioId: string | null;
-  efectivoInicial: number;
-  ingresos: number;
-  egresos: number;
+  fecha: string;
+  /** Lo que tenía que haber. En la primera cuenta no dice nada: la app todavía no sabía cuánta plata había. */
   esperado: number;
-  cerradaEn: string | null;
-  cerradaPorUsuarioId: string | null;
-  efectivoContado: number | null;
-  /** contado − esperado: positivo = sobrante, negativo = faltante. */
-  diferencia: number | null;
-  notaCierre: string | null;
+  contado: number;
+  /** contado − esperado: positivo si sobró, negativo si faltó. */
+  diferencia: number;
+  /** La primera cuenta del local: es el punto de partida, no sobra ni falta. */
+  esInicial: boolean;
+  nota: string | null;
+  usuarioId: string | null;
+  usuarioNombre: string | null;
 };
 
-/** `GET /finanzas/caja` (backend: `CajaActualDto`). */
-export type CajaActual = {
-  abierta: boolean;
-  caja: CajaDiaria | null;
+/** `GET /finanzas/efectivo` (backend: `EfectivoDto`). Siempre ultimoConteo.contado + entro − salio = tieneQueHaber. */
+export type EfectivoDelLocal = {
+  /** El saldo de la cuenta de efectivo. Negativo si hay anotado que salió más de lo que entró. */
+  tieneQueHaber: number;
+  ultimoConteo: Conteo | null;
+  /** Desde la última cuenta; si nunca se contó, desde siempre. */
+  entro: number;
+  salio: number;
   /** Hasta 200, el más nuevo primero; el total está en `cantidadDeMovimientos`. */
   movimientos: MovimientoDeDinero[];
   cantidadDeMovimientos: number;
-  /** Lo contado en el último cierre (null si nunca se cerró una caja). */
-  sugerenciaEfectivoInicial: number | null;
 };
 
-const CAJA = "/api/v1/finanzas/caja";
+const EFECTIVO = "/api/v1/finanzas/efectivo";
 
-/** La caja del día. Exige `caja.operar`. */
-export function obtenerCajaActual(token: string, signal?: AbortSignal): Promise<CajaActual> {
-  return apiGet<CajaActual>(CAJA, token, signal);
-}
-
-/** Abre la caja. 400 `efectivo_inicial_invalido`; 409 `caja_ya_abierta` o `cuenta_efectivo_inexistente`. */
-export function abrirCaja(token: string, efectivoInicial: number): Promise<CajaDiaria> {
-  return apiPost<CajaDiaria>(`${CAJA}/abrir`, token, { efectivoInicial });
+/** El efectivo del local. Exige `caja.operar`. */
+export function obtenerEfectivo(token: string, signal?: AbortSignal): Promise<EfectivoDelLocal> {
+  return apiGet<EfectivoDelLocal>(EFECTIVO, token, signal);
 }
 
 /**
- * Cierra la caja que se está viendo. 400 `efectivo_contado_invalido`, `nota_obligatoria` (con `esperado` y `diferencia`
- * en el problema) o `nota_invalida`; 409 `caja_no_abierta` o `caja_ya_cerrada`.
+ * Guarda cuánta plata se contó. `esperado` es lo que la pantalla decía que tenía que haber: si cambió, 409
+ * `cambio_el_efectivo` con el nuevo `tieneQueHaber` en el problema y no se guarda. 400 `efectivo_contado_invalido` o
+ * `nota_invalida`; 409 `cuenta_efectivo_inexistente`.
  */
-export function cerrarCaja(
+export function guardarConteo(
   token: string,
-  datos: { cajaId: string; efectivoContado: number; nota: string | null },
-): Promise<CajaDiaria> {
-  return apiPost<CajaDiaria>(`${CAJA}/cerrar`, token, datos);
+  datos: { contado: number; esperado: number; nota: string | null },
+): Promise<Conteo> {
+  return apiPost<Conteo>(`${EFECTIVO}/conteos`, token, datos);
 }
 
-/** Cajas anteriores (y la abierta), la más nueva primero. */
-export function listarCajas(token: string, page: number, signal?: AbortSignal): Promise<Pagina<CajaDiaria>> {
+/** Las veces que se contó, la más nueva primero. */
+export function listarConteos(token: string, page: number, signal?: AbortSignal): Promise<Pagina<Conteo>> {
   const params = new URLSearchParams({ page: String(page), pageSize: String(TAMANO_PAGINA_FINANZAS) });
-  return apiGet<Pagina<CajaDiaria>>(`${CAJA}/historial?${params}`, token, signal);
-}
-
-/** Cómo se lee una diferencia de caja: sobrante, faltante o coincide. */
-export type SignoDiferencia = "sobrante" | "faltante" | "coincide";
-
-/** Diferencia redondeada a centavos para no mostrar "faltante de $ 0,00" por flotantes. */
-export function signoDiferencia(diferencia: number): SignoDiferencia {
-  const centavos = Math.round(diferencia * 100);
-  if (centavos > 0) return "sobrante";
-  if (centavos < 0) return "faltante";
-  return "coincide";
-}
-
-/** contado − esperado, en centavos exactos. */
-export function calcularDiferencia(contado: number, esperado: number): number {
-  return (Math.round(contado * 100) - Math.round(esperado * 100)) / 100;
+  return apiGet<Pagina<Conteo>>(`${EFECTIVO}/conteos?${params}`, token, signal);
 }
 
 // ---------- Gastos, retiros y transferencias (S32) ----------
@@ -169,7 +146,6 @@ export type EgresoManual = {
   nota: string | null;
   usuarioId: string | null;
   registradoEn: string;
-  cajaId: string | null;
   anulado: boolean;
   anuladoEn: string | null;
   anuladoPorUsuarioId: string | null;
@@ -300,7 +276,7 @@ export type ResumenFinanciero = {
   gastosOperativos: { total: number; porCategoria: { categoria: string; monto: number }[] };
   gananciaNeta: number;
   retiros: number;
-  /** Neto de los ajustes del cierre de caja: positivo = sobró, negativo = faltó. */
+  /** Neto de lo que sobró o faltó al contar la plata: positivo = sobró, negativo = faltó. La primera cuenta no entra. */
   ajustesDeCaja: number;
   cuentas: FlujoDeCuenta[];
   serieDiaria: DiaDelResumen[];
@@ -375,20 +351,10 @@ export async function descargarMovimientosCsv(
 
 // ---------- Formatos ----------
 
-const formatoDiaHora = new Intl.DateTimeFormat("es-AR", {
-  timeZone: "America/Argentina/Buenos_Aires",
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 const formatoDia = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "medium" });
-const formatoHora = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", timeStyle: "short" });
 
-/** "19 dic 2026, 08:05" en hora de Argentina. */
-export const formatearDiaHora = (iso: string) => formatoDiaHora.format(new Date(iso));
 /** "19 dic 2026" (día de Argentina). */
 export const formatearDiaAr = (iso: string) => formatoDia.format(new Date(iso));
-/** "08:05" en hora de Argentina. */
-export const formatearHora = (iso: string) => formatoHora.format(new Date(iso));
 
 /**
  * Mensaje para mostrar de un error de la API: el título del ProblemDetails (ya en castellano) para 400/404/409; uno

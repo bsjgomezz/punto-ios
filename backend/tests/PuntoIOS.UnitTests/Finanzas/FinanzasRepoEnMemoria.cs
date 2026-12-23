@@ -11,9 +11,6 @@ internal sealed class FinanzasRepoEnMemoria : IFinanzasRepositorio
     public readonly List<CuentaMetodoDePago> Mapeos = [];
     public readonly List<MovimientoDeDinero> Movimientos = [];
 
-    /// <summary>Caja abierta (id y cuenta) que ve el registrador; null = no hay caja abierta.</summary>
-    public (Guid CajaId, Guid CuentaId)? CajaAbierta;
-
     public int Guardados;
 
     public FinanzasRepoEnMemoria(Guid localId)
@@ -67,8 +64,7 @@ internal sealed class FinanzasRepoEnMemoria : IFinanzasRepositorio
             items.Skip(pagina.Skip).Take(pagina.PageSize).ToList(), pagina.Page, pagina.PageSize, items.Count));
     }
 
-    public Task<Guid?> ObtenerCajaAbiertaDeCuentaAsync(Guid cuentaId, CancellationToken ct) =>
-        Task.FromResult(CajaAbierta is { } caja && caja.CuentaId == cuentaId ? caja.CajaId : (Guid?)null);
+    public Task CompartirCuentasAsync(IReadOnlyCollection<Guid> cuentaIds, CancellationToken ct) => Task.CompletedTask;
 
     public Task BloquearMovimientoAsync(string origen, Guid origenId, string tipo, CancellationToken ct) => Task.CompletedTask;
 

@@ -19,7 +19,9 @@ gasto (y además su costo al venderla) y restaría los retiros personales de la 
    de la cuenta, y el costo entra a la ganancia **solo como costo de lo vendido** cuando la unidad se vende o se consume.
 4. **Los retiros personales no reducen la ganancia.** Se informan aparte (`retiros`) y restan del flujo de la cuenta.
 5. **Transferencias y ajustes de caja no son ventas ni gastos.** Las transferencias solo mueven plata entre cuentas; los
-   ajustes del cierre de caja (sobrante = ingreso, faltante = egreso) se informan aparte, netos (`ajustesDeCaja`).
+   ajustes al contar la plata (sobró = ingreso, faltó = egreso, origen `cierre`) se informan aparte, netos (`ajustesDeCaja`).
+   El del **primer conteo** (origen `efectivo_inicial`, desde el 23 dic 2026) es el punto de partida: la app no sabía cuánta
+   plata había, así que no sobró ni faltó y no entra en `ajustesDeCaja`. Sí aparece en el flujo de la cuenta.
 6. **Las ventas anuladas se restan.** Una venta de mostrador anulada no cuenta como venta ni como costo, aunque se haya
    anulado después del período (el resumen de un período pasado puede cambiar al anular); se informa aparte
    (`ventasAnuladas`: cantidad y monto).
@@ -52,7 +54,8 @@ gasto (y además su costo al venderla) y restaría los retiros personales de la 
 | Pedido web (`pedido_web`) | al entregar (`pedidos_tienda.entregado_en`, estado entregado) | monto cobrado al entregar (ingreso `pedido_web` del libro); si se entregó antes de S31 y no tiene cobro, el `total` del pedido | cantidad × `CostoUnitario` de cada línea (copia del costo de la variante al **entregar**, que es cuando se descuenta el stock; un pedido pendiente o preparado no tiene costo), más el `costo_total_snapshot` de cada celular del pedido. Línea o celular sin costo (null) → ítem sin costo |
 
 Lo que **no** es venta ni costo: señas (cobradas, devueltas o retenidas), compras de mercadería, gastos de
-reacondicionamiento de celulares (entran al costo del celular al venderlo), transferencias, ajustes de caja, retiros.
+reacondicionamiento de celulares (entran al costo del celular al venderlo), transferencias, ajustes de caja, efectivo inicial,
+retiros.
 
 ## Consecuencias
 - El resumen nunca contradice al libro: el libro es la verdad del dinero; las ventas y costos, la de los orígenes.

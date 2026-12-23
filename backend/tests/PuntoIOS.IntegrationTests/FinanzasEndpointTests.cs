@@ -10,6 +10,7 @@ using PuntoIOS.Application.Features.Clientes;
 using PuntoIOS.Application.Features.Compras;
 using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Application.Features.Finanzas.Consultar;
+using PuntoIOS.Application.Features.Finanzas.Efectivo;
 using PuntoIOS.Application.Features.Mostrador;
 using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Identidad;
@@ -109,6 +110,30 @@ internal static class AyudasFinanzas
             new RegistrarVentaRequest([new ItemDeVentaRequest(varianteId, cantidad, null)], metodo));
         Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
         return (await respuesta.Content.ReadFromJsonAsync<VentaDeMostradorDto>())!;
+    }
+
+    /// <summary>Lo que tiene que haber en el cajón, comprobando que cierre con el último conteo y con lo que entró y salió.</summary>
+    public static async Task<EfectivoDto> EfectivoAsync(HttpClient http)
+    {
+        var efectivo = (await http.GetFromJsonAsync<EfectivoDto>($"{Ruta}/efectivo"))!;
+        Assert.Equal(efectivo.TieneQueHaber, (efectivo.UltimoConteo?.Contado ?? 0m) + efectivo.Entro - efectivo.Salio);
+        Assert.Equal(Math.Min(efectivo.CantidadDeMovimientos, 200), efectivo.Movimientos.Count);
+        if (efectivo.CantidadDeMovimientos <= 200)
+        {
+            Assert.Equal(efectivo.Entro - efectivo.Salio, efectivo.Movimientos.Sum(m => m.EfectoSobreSaldo));
+        }
+
+        return efectivo;
+    }
+
+    public static Task<HttpResponseMessage> EnviarConteoAsync(HttpClient http, decimal? contado, decimal? esperado, string? nota = null) =>
+        http.PostAsJsonAsync($"{Ruta}/efectivo/conteos", new ContarEfectivoRequest(contado, esperado, nota));
+
+    public static async Task<ConteoDto> ContarAsync(HttpClient http, decimal contado, decimal esperado, string? nota = null)
+    {
+        var respuesta = await EnviarConteoAsync(http, contado, esperado, nota);
+        Assert.True(respuesta.StatusCode == HttpStatusCode.Created, await respuesta.Content.ReadAsStringAsync());
+        return (await respuesta.Content.ReadFromJsonAsync<ConteoDto>())!;
     }
 
     public static Task<HttpResponseMessage> AnularMostradorAsync(HttpClient admin, Guid ventaId) =>

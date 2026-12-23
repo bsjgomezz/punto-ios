@@ -197,12 +197,14 @@ public class ResumenFinancieroTests
             Mov(TiposDeMovimientoDeDinero.Ingreso, OrigenesDeMovimientoDeDinero.Transferencia, CategoriasDeMovimientoDeDinero.Transferencia, 9_000m, Banco.Id, transferencia),
             Mov(TiposDeMovimientoDeDinero.Ingreso, OrigenesDeMovimientoDeDinero.Cierre, CategoriasDeMovimientoDeDinero.AjusteDeCaja, 500m),
             Mov(TiposDeMovimientoDeDinero.Egreso, OrigenesDeMovimientoDeDinero.Cierre, CategoriasDeMovimientoDeDinero.AjusteDeCaja, 200m),
+            // El primer conteo es el punto de partida: mueve la cuenta, pero no sobró ni faltó.
+            Mov(TiposDeMovimientoDeDinero.Ingreso, OrigenesDeMovimientoDeDinero.EfectivoInicial, CategoriasDeMovimientoDeDinero.EfectivoInicial, 5_000m),
         ]);
 
         Assert.Equal((0m, 0m, 0m, 0m), (resumen.Ventas.Total, resumen.GastosOperativos.Total, resumen.GananciaNeta, resumen.Retiros));
         Assert.Equal(300m, resumen.AjustesDeCaja);
         Assert.Equal(
-            [(Efectivo.Id, 500m, 9_200m), (Banco.Id, 9_000m, 0m)],
+            [(Efectivo.Id, 5_500m, 9_200m), (Banco.Id, 9_000m, 0m)],
             resumen.Cuentas.Select(c => (c.CuentaId, c.Ingresos, c.Egresos)).ToList());
     }
 

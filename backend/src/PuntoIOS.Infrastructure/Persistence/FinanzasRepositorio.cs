@@ -89,13 +89,17 @@ internal sealed class FinanzasRepositorio(PuntoIosDbContext db, ILocalActual loc
         return new PagedResult<MovimientoDeDinero>(items, pagina.Page, pagina.PageSize, total);
     }
 
-    public async Task<Guid?> ObtenerCajaAbiertaDeCuentaAsync(Guid cuentaId, CancellationToken ct)
+    public Task CompartirCuentasAsync(IReadOnlyCollection<Guid> cuentaIds, CancellationToken ct)
     {
-        // Sin componer la consulta (FOR SHARE va tal cual): a lo sumo una fila por el índice único parcial.
-        var ids = await db.Database.SqlQuery<Guid>(
-                $"SELECT id AS \"Value\" FROM cajas_diarias WHERE local_id = {local.LocalId} AND cuenta_id = {cuentaId} AND estado = 'abierta' FOR SHARE")
-            .ToListAsync(ct);
-        return ids.Count == 0 ? null : ids[0];
+        // Sin transacción el bloqueo se soltaría enseguida y un conteo podría cruzarse con el movimiento.
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Los movimientos de dinero se registran dentro de una transacción.");
+        }
+
+        var ids = cuentaIds.ToArray();
+        return db.Database.ExecuteSqlAsync(
+            $"SELECT id FROM cuentas_dinero WHERE local_id = {local.LocalId} AND id = ANY({ids}) ORDER BY id FOR KEY SHARE", ct);
     }
 
     public Task BloquearMovimientoAsync(string origen, Guid origenId, string tipo, CancellationToken ct) =>

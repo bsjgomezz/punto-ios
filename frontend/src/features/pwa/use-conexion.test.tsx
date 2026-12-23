@@ -85,7 +85,7 @@ describe("useConexion / ConexionProvider", () => {
     expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Guardar" })).toHaveAttribute("title", MOTIVO_SIN_CONEXION);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Sin conexión. Podés ver el stock; para cobrar, abrir o cerrar la caja o cargar gastos esperá a que vuelva internet.",
+      "Sin conexión. Podés ver el stock; para cobrar, contar la plata o cargar gastos esperá a que vuelva internet.",
     );
 
     enLinea = true;

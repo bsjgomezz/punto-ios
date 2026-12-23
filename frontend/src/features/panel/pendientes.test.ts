@@ -19,8 +19,8 @@ describe("leerPendientes", () => {
     expect(textos([{ codigo, cantidad: 4 }])).toEqual([[4, varios, href]]);
   });
 
-  it("la caja sin cerrar no lleva cantidad", () => {
-    expect(textos([{ codigo: "caja_sin_cerrar", cantidad: 1 }])).toEqual([[null, "La caja de un día anterior sigue abierta", "/caja"]]);
+  it("la caja sin cerrar, que manda un servidor anterior, no se muestra ni cuenta como desconocida", () => {
+    expect(leerPendientes({ pendientes: [{ codigo: "caja_sin_cerrar", cantidad: 1 }] })).toEqual({ renglones: [], hayDesconocidos: false });
   });
 
   it("respeta el orden del servidor y saltea los ceros y los códigos que no conoce", () => {

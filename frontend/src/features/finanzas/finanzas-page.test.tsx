@@ -410,7 +410,7 @@ describe("Cuánto quedó: más detalle", () => {
     ]);
     const aparte = d.getByRole("region", { name: "No entra en la cuenta" });
     expect(aparte).toHaveTextContent(`Retiros${m(170000)}`);
-    expect(aparte).toHaveTextContent(/Ajustes de caja− ?menos \$ 500,00 faltó/);
+    expect(aparte).toHaveTextContent(/Al contar la plata− ?menos \$ 500,00 faltó/);
     expect(aparte).toHaveTextContent(`Ventas anuladas${m(21000)}Fueron 2 en el mostrador.`);
   });
 

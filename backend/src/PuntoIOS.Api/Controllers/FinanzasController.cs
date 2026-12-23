@@ -31,7 +31,7 @@ public sealed class FinanzasController(
     /// <summary>
     /// Movimientos de dinero, paginados (por defecto el más nuevo primero). Filtros opcionales: <c>cuentaId</c>,
     /// <c>origen</c> (reparacion, sena, venta_celular, mostrador, pedido_web, compra, gasto, retiro, transferencia,
-    /// cierre), <c>desde</c> y <c>hasta</c> (días <c>yyyy-MM-dd</c> de Argentina, inclusive). Orden: <c>sortBy</c>
+    /// cierre, efectivo_inicial), <c>desde</c> y <c>hasta</c> (días <c>yyyy-MM-dd</c> de Argentina, inclusive). Orden: <c>sortBy</c>
     /// fecha|monto, <c>sortDirection</c> asc|desc. 400 <c>origen_invalido</c>, <c>rango_invalido</c> u <c>orden_invalido</c>.
     /// </summary>
     [HttpGet("movimientos")]

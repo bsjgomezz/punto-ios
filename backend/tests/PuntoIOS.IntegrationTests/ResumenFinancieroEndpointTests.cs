@@ -7,7 +7,6 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using PuntoIOS.Api.Controllers;
 using PuntoIOS.Application.Features.Accesorios;
-using PuntoIOS.Application.Features.Finanzas.Caja;
 using PuntoIOS.Application.Features.Finanzas.Gastos;
 using PuntoIOS.Application.Features.Finanzas.Resumen;
 using PuntoIOS.Application.Features.Pedidos;
@@ -19,7 +18,7 @@ namespace PuntoIOS.IntegrationTests;
 /// <summary>
 /// S33 (resumen y ganancias, ADR-0002) y S34 backend (CSV del libro): datos armados por la API (reparaciones con repuestos
 /// del stock, celular con seña y costo, mostrador con una anulada, pedido web, compra pagada, gastos, retiro,
-/// transferencia y cierre de caja con sobrante) y cifras exactas del resumen y del archivo. Costo en las líneas de
+/// transferencia y un conteo en el que sobró plata) y cifras exactas del resumen y del archivo. Costo en las líneas de
 /// mostrador y de pedidos web (migración <c>CostoEnLineasDeVenta</c>).
 /// </summary>
 public class ResumenFinancieroEndpointTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
@@ -125,13 +124,13 @@ public class ResumenFinancieroEndpointTests(PostgresFixture postgres) : IClassFi
     /// anulada), con costo 4.000 por unidad copiado en la línea; pedido web cobrado 48.500 (total 50.000), 2 unidades con
     /// costo 9.000 copiado al entregar. Otra seña de 50.000 sin venta. Compra pagada 20.000. Gastos:
     /// Alquiler 100.000 (banco), Servicios 15.000 y uno de Insumos 3.000 anulado (efectivo). Retiro 50.000. Transferencia
-    /// 10.000 de efectivo a banco. Caja abierta en 0 y cerrada con 700 de sobrante.
+    /// 10.000 de efectivo a banco. Se contó 0 al empezar y al final sobraron 700.
     /// </summary>
     private static async Task ArmarPeriodoAsync(TestApi api, HttpClient admin)
     {
         var efectivo = await AyudasFinanzas.CuentaIdAsync(api, "efectivo");
         var banco = await AyudasFinanzas.CuentaIdAsync(api, "banco");
-        var caja = await CreadoAsync<CajaDiariaDto>(admin.PostAsJsonAsync($"{Ruta}/caja/abrir", new AbrirCajaRequest(0m)));
+        await AyudasFinanzas.ContarAsync(admin, 0m, 0m);
 
         // Reparaciones.
         var (_, pantalla) = await AyudasCompras.ProductoConVarianteAsync(admin, "Pantalla iPhone 13", "repuesto", 3, 15_000m);
@@ -174,10 +173,8 @@ public class ResumenFinancieroEndpointTests(PostgresFixture postgres) : IClassFi
         await Ok(admin.PostAsJsonAsync(
             $"{Ruta}/transferencias", new RegistrarTransferenciaRequest(efectivo, banco, 10_000m, "Depósito")));
 
-        // Cierre con 700 de sobrante: esperado = ingresos − egresos en efectivo con la caja abierta.
-        var actual = (await admin.GetFromJsonAsync<CajaActualDto>($"{Ruta}/caja"))!;
-        Assert.Equal(90_000m, actual.Caja!.Esperado);
-        await Ok(admin.PostAsJsonAsync($"{Ruta}/caja/cerrar", new CerrarCajaRequest(caja.Id, 90_700m, "Vuelto de más")));
+        // Sobraron 700.
+        await AyudasFinanzas.ContarAsync(admin, 90_700m, 90_000m, "Vuelto de más");
     }
 
     [Fact]

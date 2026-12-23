@@ -27,7 +27,7 @@ afterEach(() => {
 
 describe("ParaHacerHoy", () => {
   it("muestra un renglón por pendiente, que abre la pantalla ya filtrada", async () => {
-    const fetchMock = stubApi(() => pendientes(["comprobantes_por_revisar", 3], ["pedidos_por_entregar", 1], ["caja_sin_cerrar", 1]));
+    const fetchMock = stubApi(() => pendientes(["comprobantes_por_revisar", 3], ["pedidos_por_entregar", 1]));
     render(<ParaHacerHoy />);
 
     const region = screen.getByRole("region", { name: "Para hacer hoy" });
@@ -35,7 +35,6 @@ describe("ParaHacerHoy", () => {
     expect(within(region).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["3 comprobantes para revisar", "/pedidos?pago=informado"],
       ["1 pedido pagado para entregar", "/pedidos?pendiente=entregar"],
-      ["La caja de un día anterior sigue abierta", "/caja"],
     ]);
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/v1\/panel\/pendientes$/);
     expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({ Authorization: "Bearer token-1" });
@@ -47,6 +46,15 @@ describe("ParaHacerHoy", () => {
     render(<ParaHacerHoy />);
     expect(screen.queryByText("Todo al día.")).not.toBeInTheDocument();
     expect(await screen.findByText("Todo al día.")).toBeInTheDocument();
+  });
+
+  it("con un servidor anterior que avisa de la caja sin cerrar, ese aviso no aparece y el resto sigue igual", async () => {
+    stubApi(() => pendientes(["caja_sin_cerrar", 1]), () => pendientes(["caja_sin_cerrar", 1], ["canjes_por_cotizar", 2]));
+    render(<ParaHacerHoy />);
+    expect(await screen.findByText("Todo al día.")).toBeInTheDocument();
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await screen.findByRole("link", { name: "2 canjes para cotizar" });
+    expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 
   it("si falla ofrece reintentar", async () => {

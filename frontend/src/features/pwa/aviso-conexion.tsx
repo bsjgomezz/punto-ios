@@ -4,7 +4,7 @@ import { useConexion, type EstadoConexion } from "./use-conexion";
 
 const TEXTOS: Record<Exclude<EstadoConexion, "en-linea">, string> = {
   "sin-internet":
-    "Sin conexión. Podés ver el stock; para cobrar, abrir o cerrar la caja o cargar gastos esperá a que vuelva internet.",
+    "Sin conexión. Podés ver el stock; para cobrar, contar la plata o cargar gastos esperá a que vuelva internet.",
   "sin-servidor": "No se puede conectar con el servidor del local. Revisá que la notebook esté prendida.",
 };
 

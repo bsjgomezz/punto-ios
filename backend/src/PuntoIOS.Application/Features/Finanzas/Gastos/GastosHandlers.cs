@@ -25,7 +25,6 @@ public sealed record EgresoManualDto(
     string? Nota,
     Guid? UsuarioId,
     DateTimeOffset RegistradoEn,
-    Guid? CajaId,
     bool Anulado,
     DateTimeOffset? AnuladoEn,
     Guid? AnuladoPorUsuarioId,
@@ -42,7 +41,6 @@ public sealed record EgresoManualDto(
             egreso.Descripcion,
             egreso.UsuarioId,
             egreso.CreadoEn,
-            egreso.CajaId,
             anulacion is not null,
             anulacion?.Fecha,
             anulacion?.UsuarioId,
@@ -173,7 +171,6 @@ public static class EgresosManuales
 /// elegida. Validaciones (400): <c>cuenta_obligatoria</c>, <c>categoria_invalida</c> (fuera del catálogo
 /// <see cref="CategoriasDeGasto"/>), <c>monto_invalido</c>, <c>nota_invalida</c> (más de 300), <c>fecha_invalida</c>
 /// (futura), <c>cuenta_inexistente</c>; 409 <c>cuenta_inactiva</c>. No valida el saldo (puede haber historia incompleta).
-/// En efectivo con la caja abierta queda asociado a la caja.
 /// </summary>
 public sealed class RegistrarGastoHandler(
     IFinanzasRepositorio finanzas,
@@ -364,7 +361,7 @@ public sealed class ListarEgresosManualesHandler(IFinanzasRepositorio finanzas)
 /// en el banco): egreso en la cuenta origen e ingreso en la destino, categoría "Transferencia", origen
 /// <c>transferencia</c> con el MISMO id (el de la transferencia), en una sola transacción. 400 <c>cuenta_obligatoria</c>,
 /// <c>cuentas_iguales</c>, <c>monto_invalido</c>, <c>nota_invalida</c>, <c>cuenta_inexistente</c>; 409
-/// <c>cuenta_inactiva</c>. No valida el saldo. Si una de las cuentas es la de la caja abierta, esa pata queda en la caja.
+/// <c>cuenta_inactiva</c>. No valida el saldo.
 /// </summary>
 public sealed class RegistrarTransferenciaHandler(
     IFinanzasRepositorio finanzas,
@@ -404,6 +401,8 @@ public sealed class RegistrarTransferenciaHandler(
                 var id = Guid.CreateVersion7();
                 const string origen = OrigenesDeMovimientoDeDinero.Transferencia;
                 const string categoria = CategoriasDeMovimientoDeDinero.Transferencia;
+                // Las dos cuentas juntas, por id: transferencias cruzadas las toman en el mismo orden.
+                await finanzas.CompartirCuentasAsync([origenId, destinoId], token);
                 var error = await registrador.RegistrarEgresoEnCuentaAsync(
                                 origenId, monto, categoria, origen, id, comando.Nota, usuarioId, ahora, token)
                             ?? await registrador.RegistrarIngresoEnCuentaAsync(

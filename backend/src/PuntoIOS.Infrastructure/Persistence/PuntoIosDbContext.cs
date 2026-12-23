@@ -86,7 +86,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<MovimientoDeDinero> MovimientosDeDinero => Set<MovimientoDeDinero>();
 
-    public DbSet<CajaDiaria> CajasDiarias => Set<CajaDiaria>();
+    public DbSet<ConteoDeEfectivo> ConteosDeEfectivo => Set<ConteoDeEfectivo>();
 
     public DbSet<RegistroAuditoria> Auditoria => Set<RegistroAuditoria>();
 
@@ -103,6 +103,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.HasSequence<long>(SolicitudDeCanjeConfiguration.SecuenciaNumero).StartsAt(1);
         modelBuilder.HasSequence<long>(CompraAProveedorConfiguration.SecuenciaNumero).StartsAt(1);
         modelBuilder.HasSequence<long>(VentaDeMostradorConfiguration.SecuenciaNumero).StartsAt(1);
+        modelBuilder.HasSequence<long>(MovimientoDeDineroConfiguration.SecuenciaOrden).StartsAt(1);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PuntoIosDbContext).Assembly);
 
         // Filtro por local aplicado de forma centralizada a toda entidad operativa.
@@ -130,7 +131,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<CuentaDeDinero>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<CuentaMetodoDePago>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<MovimientoDeDinero>().HasQueryFilter(m => m.LocalId == LocalActualId);
-        modelBuilder.Entity<CajaDiaria>().HasQueryFilter(c => c.LocalId == LocalActualId);
+        modelBuilder.Entity<ConteoDeEfectivo>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<RegistroAuditoria>().HasQueryFilter(r => r.LocalId == LocalActualId);
         modelBuilder.Entity<Notificacion>().HasQueryFilter(n => n.LocalId == LocalActualId);
     }

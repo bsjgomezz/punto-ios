@@ -2,8 +2,6 @@ using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Accesorios.Puertos;
 using PuntoIOS.Application.Features.Canjes.Puertos;
 using PuntoIOS.Application.Features.Celulares.Puertos;
-using PuntoIOS.Application.Features.Finanzas.Puertos;
-using PuntoIOS.Application.Features.Finanzas.Resumen;
 using PuntoIOS.Application.Features.Pedidos.Puertos;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Domain.Accesorios;
@@ -25,7 +23,6 @@ public static class CodigosDePendiente
     public const string CelularesSinCosto = "celulares_sin_costo";
     public const string RepuestosPorReponer = "repuestos_por_reponer";
     public const string AccesoriosPorReponer = "accesorios_por_reponer";
-    public const string CajaSinCerrar = "caja_sin_cerrar";
 }
 
 public sealed record PendienteDto(string Codigo, int Cantidad);
@@ -44,7 +41,6 @@ public sealed class ObtenerPendientesHandler(
     IOrdenReparacionRepositorio ordenes,
     ICelularRepositorio celulares,
     IProductoRepositorio productos,
-    ICajaRepositorio cajas,
     ICurrentUserAccessor usuarioActual,
     TimeProvider reloj)
 {
@@ -88,11 +84,5 @@ public sealed class ObtenerPendientesHandler(
             ct => productos.ContarAsync(new FiltroDeProductos(null, TiposDeAccesorio.Repuesto, null, StockBajo: true), ct)),
         new(CodigosDePendiente.AccesoriosPorReponer, [Permisos.AccesoriosStock],
             ct => productos.ContarAsync(new FiltroDeProductos(null, null, null, StockBajo: true, ExcluirRepuestos: true), ct)),
-        new(CodigosDePendiente.CajaSinCerrar, [Permisos.CajaOperar], ContarCajaSinCerrarAsync),
     ];
-
-    /// <summary>1 si la caja abierta (hay una sola por local) se abrió un día de Argentina anterior al de hoy.</summary>
-    private async Task<int> ContarCajaSinCerrarAsync(CancellationToken ct) =>
-        await cajas.ObtenerAbiertaAsync(ct) is { } caja
-        && RangoDelReporte.DiaDe(caja.AbiertaEn) < RangoDelReporte.DiaDe(reloj.GetUtcNow()) ? 1 : 0;
 }

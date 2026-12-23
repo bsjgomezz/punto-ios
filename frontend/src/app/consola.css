@@ -1215,7 +1215,7 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
 }
 
 /* F11 Finanzas */
-/* Caja diaria y gastos/retiros. Verde = entra plata o sobra; rojo = sale o falta (mismo idioma que el historial de stock). */
+/* Gastos y retiros. Los de Caja (caja-*) van más abajo, con los de Cuánto quedó. */
 .fin-aviso {
   margin: 0 0 1rem;
   padding: 0.6rem 0.8rem;
@@ -1225,83 +1225,18 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   font-size: 0.92rem;
 }
 .fin-texto { margin: 0; max-width: 62ch; color: var(--muted); }
-.fin-ingreso { color: #3ccf7a; }
 .fin-egreso { color: #f0646e; }
 
-.fin-caja { display: grid; gap: 1rem; }
-.fin-caja-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.fin-caja-cifra { min-width: 0; }
-.fin-etiqueta {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.fin-cifra {
-  margin: 0.15rem 0 0.35rem;
-  font-family: var(--font-bricolage), system-ui, sans-serif;
-  font-size: clamp(2.4rem, 7vw, 3.6rem);
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.03em;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-/* Desglose del esperado: inicial + ingresos − egresos, en tres celdas. */
-.fin-desglose {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
-  gap: 0.5rem;
-  margin: 0;
-}
-.fin-desglose > div {
-  padding: 0.65rem 0.85rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: rgb(12 10 20 / 0.45);
-}
-.fin-desglose dt { color: var(--muted); font-size: 0.85rem; }
-.fin-desglose dd { margin: 0.15rem 0 0; font-size: 1.1rem; font-weight: 600; white-space: nowrap; }
 .fin-nowrap { white-space: nowrap; }
 
-.fin-abrir { display: grid; gap: 0.85rem; max-width: 24rem; }
-
-.fin-movs { margin-top: 1.75rem; }
-.fin-movs .section-head { align-items: baseline; margin-bottom: 0.25rem; }
-.fin-movs .list-count { margin: 0; color: var(--muted); }
-
-/* Filas de movimientos y de gastos: fecha u hora, descripción, monto (con acción debajo). */
+/* Filas de gastos: fecha, descripción, monto (con acción debajo). */
 .fin-fila { grid-template-columns: minmax(4.5rem, 9rem) minmax(0, 1fr) auto; align-items: center; }
 .fin-fila .orden-info p { margin: 0; }
-.fin-monto { white-space: nowrap; }
 .fin-egreso-fila { align-items: center; }
 .fin-egreso-fila .control-fila-dato { display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; }
 .fin-btn-chico { min-height: 2.25rem; padding: 0.3rem 0.8rem; font-size: 0.88rem; }
 .fin-egreso-fila[data-anulado] .fin-tachable { text-decoration: line-through; color: var(--muted); }
 .fin-anulado-motivo { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.88rem; }
-
-/* Diferencia de caja: sobrante verde, faltante rojo, coincide neutro. */
-.fin-dif { font-weight: 700; white-space: nowrap; }
-.fin-dif[data-signo="sobrante"] { color: #3ccf7a; }
-.fin-dif[data-signo="faltante"] { color: #f0646e; }
-.fin-dif[data-signo="coincide"] { color: var(--text); }
-.fin-diferencia-viva { margin: 0; }
-
-.fin-resumen { display: grid; gap: 0.85rem; margin-bottom: 1.25rem; border-left: 3px solid var(--ok); }
-.estado-chip[data-estado="abierta"] { --chip: #3ccf7a; }
-
-/* Historial de cierres: tabla con dos renglones por celda donde hace falta. */
-.fin-celda-doble { display: grid; gap: 0.1rem; }
-.fin-celda-nota { min-width: 12rem; max-width: 22rem; white-space: normal !important; color: var(--muted); }
 
 /* Acciones de gastos: al lado del título en escritorio, debajo y a lo ancho en el celular. */
 .fin-acciones { justify-content: flex-end; }
@@ -1314,7 +1249,6 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
 
 /* Diálogos con formulario: mismo panel que la confirmación, con aire entre campos. */
 .fin-dialogo { margin: 0.75rem 0 1.25rem; }
-.fin-caja .fin-dialogo { margin: 0; }
 .fin-dialogo-form { display: grid; gap: 0.85rem; }
 .fin-dialogo-titulo { margin: 0; font-size: 1.05rem; }
 .fin-dialogo .field textarea { width: 100%; }
@@ -1326,39 +1260,10 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   .fin-fila { grid-template-columns: minmax(0, 1fr) auto; }
   .fin-fila > .control-fila-fecha { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.1rem 0.6rem; }
   .fin-fila > .control-fila-dato { justify-items: end; text-align: right; }
-  .fin-caja-head > .btn { width: 100%; }
-  .fin-desglose { grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
-  .fin-desglose > div { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0.8rem; }
-  .fin-desglose dd { margin: 0; }
   .fin-acciones { width: 100%; justify-content: stretch; }
   .fin-acciones .btn { flex: 1 1 auto; }
   .fin-pagina .control-filtros .field { max-width: none; min-width: 0; }
   .fin-egreso-fila > .control-fila-dato { grid-column: 1 / -1; justify-content: space-between; }
-}
-
-/* Historial de cierres en el celular: cada cierre es una tarjeta (fecha y diferencia arriba, montos en tres columnas). */
-@media (max-width: 640px) {
-  .fin-tabla-marco { overflow: visible; mask-image: none; -webkit-mask-image: none; padding-right: 0; }
-  .fin-tabla, .fin-tabla tbody { display: block; border-top: 0; }
-  .fin-tabla thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .fin-tabla tr {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.5rem 0.75rem;
-    margin-bottom: 0.5rem;
-    padding: 0.8rem 0.9rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: rgb(23 19 36 / 0.7);
-  }
-  .fin-tabla td { padding: 0; border: 0; white-space: normal; }
-  .fin-tabla .fin-td-fecha { grid-column: 1 / 3; }
-  .fin-tabla .fin-td-dif { grid-column: 3; justify-self: end; text-align: right; }
-  .fin-tabla .fin-td-quien { grid-column: 1 / -1; font-size: 0.9rem; }
-  .fin-tabla td[data-etiqueta] { display: grid; gap: 0.1rem; text-align: left; font-size: 0.92rem; }
-  .fin-tabla td[data-etiqueta]::before { content: attr(data-etiqueta); color: var(--muted); font-size: 0.78rem; }
-  .fin-tabla .fin-celda-nota { grid-column: 1 / -1; min-width: 0; max-width: none; font-size: 0.9rem; }
-  .fin-tabla .fin-celda-nota[data-vacia] { display: none; }
 }
 
 /* Cuánto quedó (/finanzas). La cuenta es lo único claro de la consola: un ticket de papel que se suma de arriba a abajo.
@@ -1634,6 +1539,70 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   .fin-tabla-resumen :is(th, td) { padding: 0; border: 0; }
   .fin-tabla-resumen td[data-etiqueta] { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
   .fin-tabla-resumen td[data-etiqueta]::before { content: attr(data-etiqueta); color: var(--muted); font-size: 0.9rem; font-weight: 400; }
+}
+
+/* Caja (/caja): cuánto tiene que haber, contar, lo que entró y salió y las cuentas anteriores. Verde = entra o sobra; rojo =
+   sale o falta, siempre con la palabra al lado. Comparte la grilla, los bloques y las listas de Cuánto quedó. */
+.caja-cajon { display: grid; gap: 1.1rem; container-type: inline-size; }
+.caja-etiqueta { margin: 0; color: var(--muted); font-size: 1.05rem; font-weight: 600; line-height: 1.3; }
+.caja-frase { margin: 0 0 0.35rem; font-size: 1.25rem; font-weight: 700; line-height: 1.3; }
+.caja-cifra {
+  margin: 0.1rem 0 0.5rem;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: clamp(1.7rem, 11.5cqi, 3.1rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.caja-calculando { color: var(--muted); font-size: 0.6em; font-weight: 600; letter-spacing: -0.01em; }
+.caja-origen { margin: 0; color: var(--muted); }
+.caja-frase ~ .caja-origen { margin-top: 0.6rem; }
+.caja-origen strong { color: var(--text); font-weight: 600; }
+.caja-boton { width: 100%; min-height: 3.25rem; font-size: 1.1rem; }
+.caja-dif { font-weight: 700; }
+.caja-dif[data-resultado="sobra"] { color: #3ccf7a; }
+.caja-dif[data-resultado="falta"] { color: #f0646e; }
+
+/* Contar: el campo grande, y el resultado con su lugar reservado para que nada salte mientras se escribe. */
+.caja-contar { display: grid; gap: 0.75rem; padding-top: 1.1rem; border-top: 1px solid var(--line-hi); }
+.caja-contar .field > label { font-size: 1.05rem; }
+.caja-contar .presupuesto-monto { display: flex; }
+.caja-contar .presupuesto-monto-input { width: 100%; min-height: 3.5rem; padding-left: 2.25rem; font-size: 1.6rem; }
+.caja-contar .presupuesto-monto-signo { font-size: 1.4rem; }
+.caja-contar textarea { width: 100%; }
+.caja-resultado { min-height: 2rem; margin: 0; font-size: 1.45rem; line-height: 2rem; }
+.caja-sugerencia { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.caja-sugerencia p { flex: 1 1 11rem; margin: 0; color: var(--muted); }
+.caja-contar .btn { min-height: 2.75rem; }
+.caja-botones { display: flex; gap: 0.6rem; }
+.caja-botones .btn { flex: 1 1 auto; }
+.caja-botones .btn[type="submit"] { flex-grow: 3; }
+.caja-botones .btn[aria-disabled] { opacity: 0.6; cursor: progress; }
+.caja-contar .fin-nota { margin: 0; }
+
+/* El margen deja lugar para la barra fija de arriba cuando recibe el foco. */
+.caja-guardado { scroll-margin-top: 5rem; border-left: 3px solid var(--ok); }
+.caja-guardado p { margin: 0; }
+.caja-nota { overflow-wrap: anywhere; }
+.caja-guardado .caja-nota { margin-top: 0.35rem; }
+
+.caja-hora { color: var(--muted); font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.caja-detalle { color: var(--muted); font-size: 0.88rem; }
+.plata-origenes .caja-movimiento { grid-template-columns: 8.5rem minmax(0, 1fr) auto; }
+.plata-origenes .caja-movimiento:last-child, .caja-cuentas li:last-child { padding-bottom: 0; }
+.caja-que { min-width: 0; overflow-wrap: anywhere; }
+.caja-que > span { display: block; }
+
+.caja-cuentas { padding-top: 0.75rem; }
+.caja-habia { color: var(--muted); font-size: 0.88rem; font-weight: 400; }
+.caja-como { color: var(--muted); font-size: 0.92rem; text-align: right; }
+.caja-cuentas .caja-nota { grid-column: 1 / -1; color: var(--muted); font-size: 0.92rem; }
+
+@media (max-width: 640px) {
+  /* La hora va arriba, en chico, y el nombre queda con todo el ancho que deja el monto. */
+  .plata-origenes .caja-movimiento { grid-template-columns: minmax(0, 1fr) auto; }
+  .caja-movimiento > .caja-hora { grid-column: 1 / -1; }
 }
 
 /* Venta por venta, en Cuánto quedó. Gráfico: violeta = en el local, verde agua = por la web, validados para daltonismo entre
@@ -2276,17 +2245,10 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   line-height: 1;
 }
 
-.hoy-luz,
 .hoy-aviso[data-al-dia]::before {
   width: 0.6rem;
   height: 0.6rem;
   border-radius: 50%;
-}
-
-.hoy-luz {
-  margin-left: 0.15rem;
-  background: var(--warn);
-  box-shadow: 0 0 0 3px rgb(255 182 72 / 0.18), 0 0 10px rgb(255 182 72 / 0.6);
 }
 
 .hoy-aviso {

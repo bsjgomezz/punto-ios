@@ -199,10 +199,11 @@ public class PagoPorTransferenciaEndpointTests(PostgresFixture postgres) : IClas
 
     private static async Task AssertProblemaAsync(HttpResponseMessage respuesta, HttpStatusCode estado, string codigo)
     {
-        Assert.Equal(
-            (estado, codigo),
-            (respuesta.StatusCode, (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("codigo").GetString()));
+        Assert.Equal((estado, codigo), (respuesta.StatusCode, await CodigoAsync(respuesta)));
     }
+
+    private static async Task<string?> CodigoAsync(HttpResponseMessage respuesta) =>
+        (await respuesta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("codigo").GetString();
 
     private static async Task<T> EnLaBaseAsync<T>(TestApi api, Func<PuntoIosDbContext, Task<T>> consulta)
     {
@@ -855,8 +856,8 @@ public class PagoPorTransferenciaEndpointTests(PostgresFixture postgres) : IClas
     }
 
     /// <summary>
-    /// El rechazo, la subida de otro comprobante y una confirmación con la pantalla vieja esperan el mismo pedido y entran en
-    /// ese orden: la confirmación no acepta el comprobante nuevo, que ese empleado nunca vio.
+    /// El rechazo, la subida de otro comprobante y una confirmación con la pantalla vieja esperan el mismo pedido. Entre
+    /// en el orden que entre, la confirmación no acepta el comprobante nuevo, que ese empleado nunca vio.
     /// </summary>
     [Fact]
     public async Task Confirmar_con_la_pantalla_vieja_no_acepta_el_comprobante_nuevo()
@@ -883,7 +884,12 @@ public class PagoPorTransferenciaEndpointTests(PostgresFixture postgres) : IClas
         var respuestas = await Task.WhenAll(acciones);
 
         Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (respuestas[0].StatusCode, respuestas[1].StatusCode));
-        await AssertProblemaAsync(respuestas[2], HttpStatusCode.Conflict, "comprobante_desactualizado");
+        // Con tres esperando el mismo pedido, PostgreSQL solo garantiza que el primero pase primero: la confirmación puede entrar
+        // entre el rechazo y la subida (todavía no hay pago informado) o al final (ya hay otro comprobante). Nunca se acepta.
+        Assert.Equal(HttpStatusCode.Conflict, respuestas[2].StatusCode);
+        Assert.Contains(await CodigoAsync(respuestas[2]), new[] { "pago_no_informado", "comprobante_desactualizado" });
+        await AssertProblemaAsync(
+            await ConfirmarAsync(gestion, id, viejo), HttpStatusCode.Conflict, "comprobante_desactualizado");
         await AssertProblemaAsync(
             await RechazarAsync(gestion, id, viejo), HttpStatusCode.Conflict, "comprobante_desactualizado");
         var pedido = await PedidoEnLaBaseAsync(api, id);

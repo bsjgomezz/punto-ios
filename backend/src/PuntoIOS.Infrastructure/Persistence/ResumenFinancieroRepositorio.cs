@@ -77,7 +77,7 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
     /// <summary>
     /// Reparaciones entregadas en el período: venta = monto cobrado (0 si no hubo cobro); costo = los repuestos del stock
     /// consumidos por la orden (movimientos <c>consumo_reparacion</c> con motivo "Orden N"), al costo unitario registrado
-    /// en el movimiento (null si la variante no tenía costo).
+    /// en el movimiento (null si la variante no tenía costo) y sin importe, porque el cobro no se reparte por repuesto.
     /// </summary>
     private async Task<IEnumerable<VentaDelPeriodo>> ReparacionesEntregadasAsync(
         DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct)
@@ -96,7 +96,7 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
                 .Where(m => m.Tipo == TiposDeMovimientoDeStock.ConsumoReparacion && m.Motivo != null && motivos.Contains(m.Motivo))
                 .Select(m => new { m.Motivo, m.Cantidad, m.CostoUnitario })
                 .ToListAsync(ct))
-            .ToLookup(m => m.Motivo!, m => new LineaDeCosto(m.Cantidad, m.CostoUnitario), StringComparer.Ordinal);
+            .ToLookup(m => m.Motivo!, m => new LineaDeCosto(m.Cantidad, m.CostoUnitario, null), StringComparer.Ordinal);
 
         return ordenes.Select(o => new VentaDelPeriodo(
             OrigenesDeMovimientoDeDinero.Reparacion,
@@ -128,7 +128,7 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
             v.VendidaEn,
             v.PrecioFinal,
             false,
-            [new LineaDeCosto(1, v.CostoTotalSnapshot)])
+            [new LineaDeCosto(1, v.CostoTotalSnapshot, v.PrecioFinal)])
         {
             Detalle = nombres is null
                 ? null
@@ -152,7 +152,7 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
     /// <summary>
     /// Ventas de mostrador registradas en el período: venta = total; anulada si hoy está anulada. Costo = el costo unitario
     /// copiado en cada línea al vender (ADR-0002) más el costo total copiado en la venta de cada celular; una línea o un celular
-    /// sin costo (null) va sin costo y el resumen lo advierte.
+    /// sin costo (null) queda aparte por su importe (<see cref="CuentaDeVenta"/>).
     /// </summary>
     private async Task<IEnumerable<VentaDelPeriodo>> VentasDeMostradorAsync(
         DateTimeOffset desde, DateTimeOffset hasta, bool conDetalle, CancellationToken ct)
@@ -175,7 +175,7 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
             v.RegistradaEn,
             v.Total,
             v.EstaAnulada,
-            v.Items.Select(i => new LineaDeCosto(i.Cantidad, i.EsCelular ? CostoDe(v, i) : i.CostoUnitario)).ToList())
+            v.Items.Select(i => new LineaDeCosto(i.Cantidad, i.EsCelular ? CostoDe(v, i) : i.CostoUnitario, i.Subtotal)).ToList())
         {
             Detalle = conDetalle
                 ? new DetalleDeVenta(
@@ -197,8 +197,8 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
     /// <summary>
     /// Pedidos web entregados en el período: venta = monto cobrado al entregar (el ingreso <c>pedido_web</c> del libro) o,
     /// si se entregó antes de S31 y no tiene cobro registrado, el total del pedido. Costo = el costo unitario copiado en
-    /// cada línea al entregar más el costo total copiado en la venta de cada celular del pedido (null = sin costo, se
-    /// advierte).
+    /// cada línea al entregar más el costo total copiado en la venta de cada celular del pedido (null = sin costo: queda
+    /// aparte por su importe en el pedido, aunque se haya cobrado de más o de menos).
     /// </summary>
     private async Task<IEnumerable<VentaDelPeriodo>> PedidosWebEntregadosAsync(
         DateTimeOffset desde, DateTimeOffset hasta, bool conDetalle, CancellationToken ct)
@@ -219,7 +219,7 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
             .ToDictionaryAsync(m => m.OrigenId, m => m.Monto, ct);
         var celulares = (await db.VentasCelular.AsNoTracking()
                 .Where(v => v.AnuladaEn == null && v.PedidoId != null && ids.Contains(v.PedidoId.Value))
-                .Select(v => new { PedidoId = v.PedidoId!.Value, v.CelularId, v.CostoTotalSnapshot })
+                .Select(v => new { PedidoId = v.PedidoId!.Value, v.CelularId, v.PrecioFinal, v.CostoTotalSnapshot })
                 .ToListAsync(ct))
             .ToLookup(v => v.PedidoId);
         return entregados.Select(p => new VentaDelPeriodo(
@@ -227,8 +227,8 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
             p.EntregadoEn!.Value,
             cobros.TryGetValue(p.Id, out var cobrado) ? cobrado : p.Total,
             false,
-            p.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario))
-                .Concat(celulares[p.Id].Select(v => new LineaDeCosto(1, v.CostoTotalSnapshot)))
+            p.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario, i.Subtotal))
+                .Concat(celulares[p.Id].Select(v => new LineaDeCosto(1, v.CostoTotalSnapshot, v.PrecioFinal)))
                 .ToList())
         {
             Detalle = conDetalle

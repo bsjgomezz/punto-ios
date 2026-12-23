@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import nextConfig from "../../../next.config";
 import {
   AJUSTES,
   SECCIONES,
@@ -8,6 +9,7 @@ import {
   pistaDeSeccion,
   seccionDe,
   seccionesPermitidas,
+  type Pestana,
 } from "./secciones";
 
 /** Los 19 accesos que tenía el panel antes de agruparlos, con el permiso que mostraba cada uno (null = siempre). */
@@ -36,6 +38,9 @@ const ACCESOS_DE_ANTES: [ruta: string, permiso: string | null][] = [
 /** La campanita de la barra lleva a Notificaciones en todas las pantallas: no tiene tarjeta. */
 const EN_LA_BARRA = ["/notificaciones"];
 
+/** Ventas y Finanzas son una sola pantalla: la dirección de antes lleva a la nueva (next.config.ts). */
+const REUNIDAS = ["/ventas"];
+
 /** Direcciones que antes se abrían desde adentro de otra pantalla, con el permiso de esa pantalla. */
 const DE_ADENTRO: [ruta: string, permiso: string | null][] = [
   ["/celulares/reservas", "celulares.ver"],
@@ -45,7 +50,7 @@ const DE_ADENTRO: [ruta: string, permiso: string | null][] = [
   ["/control/movimientos", "control.ver"],
 ];
 
-const ESPERADAS = [...ACCESOS_DE_ANTES.filter(([ruta]) => !EN_LA_BARRA.includes(ruta)), ...DE_ADENTRO];
+const ESPERADAS = [...ACCESOS_DE_ANTES.filter(([ruta]) => ![...EN_LA_BARRA, ...REUNIDAS].includes(ruta)), ...DE_ADENTRO];
 const todas = [...SECCIONES, AJUSTES];
 /** Lo que se abre desde las pestañas y desde los enlaces "Ver también" de una pantalla que sí es pestaña. */
 const alcanzables = (permisos: string[]) =>
@@ -75,7 +80,7 @@ describe("secciones del panel", () => {
         "Repuestos y compras",
         ["Repuestos /repuestos", "Compras /compras", "Proveedores /proveedores", "Uso /control/uso", "Movimientos /control/movimientos"],
       ],
-      ["Plata", ["Caja /caja", "Ventas /ventas", "Finanzas /finanzas", "Gastos /finanzas/gastos"]],
+      ["Plata", ["Caja /caja", "Cuánto quedó /finanzas", "Gastos /finanzas/gastos"]],
       ["Clientes", ["Clientes /clientes"]],
     ]);
     expect(AJUSTES.nombre).toBe("Ajustes");
@@ -87,6 +92,15 @@ describe("secciones del panel", () => {
     const ahora = todas.flatMap((s) => s.pestanas.map((p): [string, string | null] => [p.ruta, p.permiso]));
     const porRuta = (a: [string, unknown], b: [string, unknown]) => a[0].localeCompare(b[0]);
     expect([...ahora].sort(porRuta)).toEqual([...ESPERADAS].sort(porRuta));
+  });
+
+  it("las direcciones que se reunieron llevan a una pestaña con el mismo permiso", async () => {
+    const redirecciones = await nextConfig.redirects!();
+    const permisoDe = (ruta: string) => ACCESOS_DE_ANTES.find(([r]) => r === ruta)![1];
+    expect(redirecciones.map((r) => r.source)).toEqual(REUNIDAS);
+    for (const { source, destination } of redirecciones) {
+      expect(todas.flatMap((s): Pestana[] => [...s.pestanas]).find((p) => p.ruta === destination)?.permiso).toBe(permisoDe(source));
+    }
   });
 
   it.each([...new Set(ESPERADAS.map(([, permiso]) => permiso ?? "sin permisos"))])(
@@ -144,6 +158,7 @@ describe("secciones del panel", () => {
     expect(pista("Vender", ["ventas_mostrador.registrar", "celulares.ver", "accesorios.ver"])).toBe("Vender, reservas y ventas de hoy");
     expect(pista("Vender", ["celulares.ver", "accesorios.ver"])).toBe("Celulares, accesorios y reservas");
     expect(pista("Repuestos y compras", ["repuestos.ver"])).toBe("Repuestos");
+    expect(pista("Plata", ["caja.operar", "finanzas.ver"])).toBe("Caja, cuánto quedó y gastos");
     expect(pista("Clientes", [])).toBe("Buscar y registrar clientes");
   });
 

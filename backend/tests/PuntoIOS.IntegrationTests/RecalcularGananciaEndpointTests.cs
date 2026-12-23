@@ -104,13 +104,16 @@ public class RecalcularGananciaEndpointTests(PostgresFixture postgres) : IClassF
     private static async Task<VentaDelDiaDto> EnVentasAsync(HttpClient http, Guid id) =>
         Assert.Single((await http.GetFromJsonAsync<VentasDelDiaDto>($"{Finanzas}/ventas/dia?fecha={Texto(Dia)}"))!.Ventas, v => v.Id == id);
 
-    /// <summary>Costo y ganancia del día en Ventas y en el resumen, que tienen que coincidir si no falta ningún costo.</summary>
-    private static async Task<(decimal Costo, decimal Ganancia, int SinCosto, decimal CostoResumen, decimal BrutaResumen)> DelDiaAsync(HttpClient http)
+    /// <summary>Costo, ganancia y lo que queda sin costo en el día: Ventas y el resumen tienen que decir siempre lo mismo.</summary>
+    private static async Task<(decimal Costo, decimal Ganancia, int VentasSinCosto, decimal MontoSinCosto)> DelDiaAsync(HttpClient http)
     {
         var rango = $"desde={Texto(Dia)}&hasta={Texto(Dia)}";
         var ventas = (await http.GetFromJsonAsync<VentasDelPeriodoDto>($"{Finanzas}/ventas?{rango}"))!;
         var resumen = (await http.GetFromJsonAsync<ResumenFinancieroDto>($"{Finanzas}/resumen?{rango}"))!;
-        return (ventas.Costo, ventas.Ganancia, ventas.SinCosto.Cantidad, resumen.CostoDeLoVendido.Total, resumen.GananciaBruta);
+        Assert.Equal(
+            (ventas.Vendido, ventas.Costo, ventas.Ganancia, ventas.SinCosto.Monto),
+            (resumen.Ventas.Total, resumen.CostoDeLoVendido.Total, resumen.GananciaBruta, resumen.SinCosto.Monto));
+        return (ventas.Costo, ventas.Ganancia, ventas.SinCosto.Cantidad, ventas.SinCosto.Monto);
     }
 
     /// <summary>El libro, los saldos y la caja, tal como los ve quien abre Finanzas.</summary>
@@ -132,7 +135,7 @@ public class RecalcularGananciaEndpointTests(PostgresFixture postgres) : IClassF
         var ventaAMano = (await VentaAsync(api, aMano)).Id;
         var plata = await PlataAsync(admin);
 
-        Assert.Equal((0m, 0m, 2, 0m, 2_680_000m), await DelDiaAsync(admin));
+        Assert.Equal((0m, 0m, 2, 2_680_000m), await DelDiaAsync(admin));
         Assert.Equal([new CelularSinCosto(aMano, Nombre)], (await EnVentasAsync(admin, ventaAMano)).CelularesSinCosto);
         Assert.Equal(
             iphones.Order(), (await EnVentasAsync(admin, pedido)).CelularesSinCosto.Select(c => c.Id).Order());
@@ -141,7 +144,7 @@ public class RecalcularGananciaEndpointTests(PostgresFixture postgres) : IClassF
         await OkAsync(CostoAsync(admin, aMano, 600_000m));
         var costos = (await (await OkAsync(GastoAsync(admin, aMano, 20_000.50m))).Content.ReadFromJsonAsync<CostosCelularDto>())!;
         Assert.Equal((620_000.50m, 259_999.50m, true), (costos.CostoTotal, costos.GananciaEstimada, costos.Editables));
-        Assert.Equal((0m, 0m, 2, 0m, 2_680_000m), await DelDiaAsync(admin));
+        Assert.Equal((0m, 0m, 2, 2_680_000m), await DelDiaAsync(admin));
         await AssertConflictoAsync("costo_cambio", await RecalcularAsync(admin, aMano, 600_000m));
 
         var respuesta = await RecalcularAsync(admin, aMano, 620_000.50m);
@@ -151,12 +154,14 @@ public class RecalcularGananciaEndpointTests(PostgresFixture postgres) : IClassF
         var enVentas = await EnVentasAsync(admin, ventaAMano);
         Assert.Equal((620_000.50m, 259_999.50m, false), (enVentas.Costo, enVentas.Ganancia, enVentas.CostoFaltante));
         Assert.Empty(enVentas.CelularesSinCosto);
+        Assert.Equal((620_000.50m, 259_999.50m, 1, 1_800_000m), await DelDiaAsync(admin)); // sus 880.000 pasaron a la cuenta
 
-        // El pedido suma a la ganancia recién cuando sus dos iPhones tienen costo; el que falta sigue nombrado.
+        // El pedido suma a la ganancia el iPhone que ya tiene costo; el que falta queda aparte y sigue nombrado.
         await OkAsync(CostoAsync(admin, iphones[0], 700_000m));
         await OkAsync(RecalcularAsync(admin, iphones[0], 700_000m));
         var aMedias = await EnVentasAsync(admin, pedido);
-        Assert.Equal((null, true), (aMedias.Costo, aMedias.CostoFaltante));
+        Assert.Equal((700_000m, 200_000m, true, 900_000m), (aMedias.Costo, aMedias.Ganancia, aMedias.CostoFaltante, aMedias.MontoSinCosto));
+        Assert.Equal((1_320_000.50m, 459_999.50m, 1, 900_000m), await DelDiaAsync(admin));
         Assert.Equal([new CelularSinCosto(iphones[1], Nombre)], aMedias.CelularesSinCosto);
         await OkAsync(CostoAsync(admin, iphones[1], 950_000m)); // se vendió perdiendo
         await OkAsync(RecalcularAsync(admin, iphones[1], 950_000m));
@@ -165,7 +170,7 @@ public class RecalcularGananciaEndpointTests(PostgresFixture postgres) : IClassF
         Assert.Equal((1_650_000m, 150_000m, false), (completo.Costo, completo.Ganancia, completo.CostoFaltante));
         Assert.Empty(completo.CelularesSinCosto);
 
-        Assert.Equal((2_270_000.50m, 409_999.50m, 0, 2_270_000.50m, 409_999.50m), await DelDiaAsync(admin));
+        Assert.Equal((2_270_000.50m, 409_999.50m, 0, 0m), await DelDiaAsync(admin));
         var lista = (await admin.GetFromJsonAsync<PagedResult<VentaResumenDto>>($"{Celulares}/ventas"))!;
         Assert.Equal(259_999.50m, lista.Items.Single(v => v.CelularId == aMano).Ganancia);
         Assert.Equal(plata, await PlataAsync(admin));

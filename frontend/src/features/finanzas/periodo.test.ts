@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { describirRango, diasDelRango, rangoDePeriodo, validarRango } from "./periodo";
+import { PERIODOS, diasDelRango, rangoDePeriodo, validarRango } from "./periodo";
+
+describe("PERIODOS", () => {
+  it("son los cinco botones, en orden", () => {
+    expect(PERIODOS.map((p) => p.label)).toEqual(["Hoy", "7 días", "Este mes", "Mes pasado", "Elegir fechas"]);
+  });
+});
 
 describe("rangoDePeriodo", () => {
   it("calcula cada período desde el día de hoy", () => {
@@ -7,8 +13,7 @@ describe("rangoDePeriodo", () => {
     expect(rangoDePeriodo("este_mes", hoy)).toEqual({ desde: "2026-12-01", hasta: "2026-12-19" });
     expect(rangoDePeriodo("mes_pasado", hoy)).toEqual({ desde: "2026-11-01", hasta: "2026-11-30" });
     expect(rangoDePeriodo("ultimos_7", hoy)).toEqual({ desde: "2026-12-13", hasta: "2026-12-19" });
-    expect(rangoDePeriodo("ultimos_30", hoy)).toEqual({ desde: "2026-11-20", hasta: "2026-12-19" });
-    expect(rangoDePeriodo("este_anio", hoy)).toEqual({ desde: "2026-01-01", hasta: "2026-12-19" });
+    expect(rangoDePeriodo("hoy", hoy)).toEqual({ desde: "2026-12-19", hasta: "2026-12-19" });
   });
 
   it("el mes pasado cruza el año y respeta febrero bisiesto", () => {
@@ -26,12 +31,5 @@ describe("validarRango", () => {
     expect(validarRango("2025-01-01", "2026-01-02")).toBe("El rango puede tener hasta 366 días.");
     expect(validarRango("2026-03-10", "2026-03-01")).toBe("La fecha “desde” no puede ser posterior a “hasta”.");
     expect(validarRango("", "2026-03-01")).toBe("Elegí las dos fechas: desde y hasta.");
-  });
-});
-
-describe("describirRango", () => {
-  it("dice un día o un rango", () => {
-    expect(describirRango({ desde: "2026-12-19", hasta: "2026-12-19" })).toBe("El 19 dic 2026");
-    expect(describirRango({ desde: "2026-12-01", hasta: "2026-12-19" })).toBe("Del 1 dic 2026 al 19 dic 2026");
   });
 });

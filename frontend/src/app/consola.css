@@ -1361,17 +1361,171 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   .fin-tabla .fin-celda-nota[data-vacia] { display: none; }
 }
 
-/* Resumen de finanzas (/finanzas, S33/S34). Gráfico: azul = ventas, naranja = gastos (slots 1 y 2 de la paleta de dataviz,
-   validados contra el fondo de la consola); textos siempre en las tintas de texto, nunca en el color de la serie. */
-.fin-pagina {
-  --fin-serie-ventas: #338ced;
-  --fin-serie-gastos: #e76624;
-  --fin-fondo-grafico: #1b1629;
+/* Cuánto quedó (/finanzas). La cuenta es lo único claro de la consola: un ticket de papel que se suma de arriba a abajo.
+   Todo lo demás va en los bloques de siempre. Los textos van en las tintas de texto, nunca en el color de una serie. */
+.plata {
+  --papel: #ece7f8;
+  --tinta: #171324;
+  --tinta-suave: #564d6e;
+  --tinta-menos: #a8203c;
+  --gasto: #e76624;
 }
-.fin-filtros { justify-content: flex-start; align-items: flex-end; margin: 1.5rem 0 1rem; }
-.fin-filtros .fin-descargar { margin-left: auto; }
-.fin-resumen-cuerpo { display: grid; gap: 1rem; transition: opacity 0.15s ease; }
-.fin-resumen-cuerpo[aria-busy="true"] { opacity: 0.55; }
+.plata-periodo { display: grid; justify-items: start; gap: 0.75rem; margin: 1.25rem 0 1rem; }
+.plata-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.25rem; }
+.plata-arriba { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.plata-costado { display: grid; align-content: start; gap: 1rem; min-width: 0; }
+.plata-cifra { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.plata .form-error .btn { margin-top: 0.6rem; }
+.plata .fin-vacio .muted { display: block; color: var(--muted); }
+
+/* El ticket: papel con el borde de abajo cortado en dientes (la máscara) y la sombra por afuera. */
+.plata-ticket { min-width: 0; color: var(--tinta); filter: drop-shadow(0 18px 28px rgb(0 0 0 / 0.45)); container-type: inline-size; }
+.plata-ticket-papel {
+  --diente: 7px;
+  padding: 1.1rem 1.35rem calc(1.35rem + var(--diente));
+  border-radius: 6px 6px 0 0;
+  background: var(--papel);
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--diente)) 100% repeat-x;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--diente)) 100% repeat-x;
+  /* Con un alto que no cae justo en un píxel, la máscara deja una raya debajo de los dientes. */
+  clip-path: inset(0 0 1px);
+}
+.plata-ticket-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px dashed rgb(23 19 36 / 0.45);
+}
+.plata-ticket-cabeza h2 { margin: 0; font-size: 1rem; font-weight: 700; }
+.plata-ticket-cabeza p { margin: 0; color: var(--tinta-suave); font-size: 0.92rem; }
+.plata-renglones { display: grid; margin: 0; padding: 0.35rem 0 0; list-style: none; }
+.plata-renglon {
+  display: grid;
+  grid-template-columns: 0.9rem minmax(min-content, auto) minmax(0.5rem, 1fr) auto;
+  align-items: baseline;
+  column-gap: 0.4rem;
+  padding: 0.4rem 0;
+  line-height: 1.35;
+}
+.plata-op { grid-column: 1; font-size: 1.15rem; font-weight: 700; line-height: 1; }
+.plata-nombre { grid-column: 2; font-weight: 600; font-size: 1.05rem; }
+.plata-puntos { grid-column: 3; border-bottom: 2px dotted rgb(23 19 36 / 0.3); }
+.plata-monto { grid-column: 4; font-size: 1.05rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.plata-explicacion { grid-column: 2 / -1; color: var(--tinta-suave); font-size: 0.88rem; }
+.plata-enlace { display: block; margin-inline: -0.5rem; padding-inline: 0.5rem; border-radius: 6px; color: inherit; text-decoration: none; }
+.plata-enlace .plata-nombre { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+.plata-enlace:hover { background: rgb(124 77 255 / 0.13); }
+.plata-enlace:focus-visible { outline: 3px solid #5a2fd6; outline-offset: -2px; }
+
+/* El pie: la raya de la suma y lo que quedó. La cifra se achica con el ticket: 9 dígitos entran a 320 px. */
+.plata-final {
+  display: grid;
+  justify-items: end;
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 3px solid var(--tinta);
+}
+.plata-final-nombre { justify-self: start; font-size: 1.15rem; font-weight: 700; line-height: 1.2; }
+.plata-final-monto {
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: clamp(1.7rem, 10.6cqi, 2.9rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.plata-final[data-falto] { color: var(--tinta-menos); }
+.plata-calculando { color: var(--tinta-suave); font-size: 0.6em; font-weight: 600; letter-spacing: -0.01em; }
+
+/* A 320 px, un monto de 9 dígitos deja lugar justo para el nombre. */
+@container (max-width: 19rem) {
+  .plata-renglon { column-gap: 0.3rem; }
+  .plata-nombre, .plata-monto { font-size: 1rem; }
+}
+
+/* Al llegar los números el ticket se suma una vez: los montos de arriba a abajo, la raya y el resultado. */
+@media (prefers-reduced-motion: no-preference) {
+  .plata-ticket[aria-busy="false"] :is(.plata-monto, .plata-final-monto) { animation: plata-aparece 0.22s ease-out both; }
+  .plata-ticket[aria-busy="false"] li:nth-child(2) .plata-monto { animation-delay: 0.07s; }
+  .plata-ticket[aria-busy="false"] li:nth-child(3) .plata-monto { animation-delay: 0.14s; }
+  .plata-ticket[aria-busy="false"] li:nth-child(4) .plata-monto { animation-delay: 0.21s; }
+  .plata-ticket[aria-busy="false"] .plata-final-monto { animation-delay: 0.3s; }
+}
+@keyframes plata-aparece { from { opacity: 0; } }
+
+/* Lo que no tiene costo cargado: borde ámbar, sin color de alarma. */
+.plata-falta { padding: 0.8rem 1rem 1rem; }
+.plata-falta h2 { margin: 0 0 0.25rem; font-size: 1.05rem; font-weight: 700; }
+.plata-falta p + p { margin-top: 0.4rem; }
+
+/* De dónde salió: el nombre y lo que dejó; abajo, chico, cómo se llega a ese número. */
+.plata-origenes-cabeza { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.plata-origenes-cabeza > span { color: var(--muted); font-size: 0.88rem; }
+.plata-origenes { display: grid; margin: 0; padding: 0; list-style: none; }
+.plata-origenes li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.1rem 0.75rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+}
+.plata-origenes li:first-child { padding-top: 0; border-top: 0; }
+.plata-origen-nombre { font-weight: 600; }
+.plata-origen-dejo { font-weight: 700; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.plata-origen-cuenta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 1.1rem; color: var(--muted); font-size: 0.88rem; }
+.plata-origenes .plata-origen-total { padding-bottom: 0; border-top-color: var(--line-hi); }
+
+/* Más detalle: cerrado es un renglón. */
+.plata-detalle > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 1rem;
+  min-height: 2.75rem;
+  margin: -1.1rem -1.25rem -1.2rem;
+  padding: 0.85rem 1.25rem;
+  border-radius: var(--radius);
+  list-style: none;
+  cursor: pointer;
+}
+.plata-detalle > summary::-webkit-details-marker { display: none; }
+.plata-detalle > summary::after {
+  content: "";
+  grid-area: 1 / 2 / 3 / 3;
+  width: 0.6rem;
+  height: 0.6rem;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-25%) rotate(45deg);
+}
+.plata-detalle[open] > summary { margin-bottom: 0; }
+.plata-detalle[open] > summary::after { transform: translateY(25%) rotate(225deg); }
+.plata-detalle > summary:hover h2 { text-decoration: underline; text-underline-offset: 0.2em; }
+.plata-detalle > summary:focus-visible { outline-offset: -3px; }
+.plata-detalle h2 { margin: 0; font-size: 1.1rem; font-weight: 700; }
+.plata-detalle > summary span { color: var(--muted); font-size: 0.9rem; }
+.plata-detalle-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; padding-top: 0.75rem; }
+.plata-detalle-columnas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.75rem; }
+.plata-planilla { display: grid; justify-items: start; gap: 0.75rem; }
+.plata-planilla .fin-nota { margin: 0; }
+.plata-planilla .btn { min-height: 2.75rem; }
+
+@media (min-width: 860px) {
+  .plata-arriba { grid-template-columns: minmax(0, 25rem) minmax(0, 1fr); align-items: start; gap: 1.5rem; }
+}
+@media (max-width: 640px) {
+  .plata-periodo { justify-items: stretch; margin: 0.9rem 0 0.75rem; }
+  .plata-ticket-papel { padding: 0.9rem 1rem calc(1rem + var(--diente)); }
+  /* Cómo se llega a cada número: un renglón por monto, a la derecha, igual que en el ticket. */
+  .plata-origen-cuenta { display: grid; }
+  .plata-origen-cuenta > span { display: flex; justify-content: space-between; gap: 1rem; }
+  .plata-detalle > summary { margin: -0.95rem -0.9rem -1rem; padding-inline: 0.9rem; }
+  .plata-planilla .btn { width: 100%; }
+}
 
 .fin-bloque {
   min-width: 0;
@@ -1383,7 +1537,6 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
 }
 .fin-bloque-titulo { margin: 0 0 0.75rem; font-size: 1.05rem; font-weight: 600; }
 .fin-nota { margin: 0.75rem 0 0; color: var(--muted); font-size: 0.88rem; }
-.fin-dos-columnas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem; }
 
 /* Aviso discreto de costos faltantes: borde ámbar, sin color de alarma. */
 .fin-advertencia {
@@ -1394,9 +1547,6 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   font-size: 0.92rem;
 }
 .fin-advertencia p { margin: 0; }
-.fin-advertencia details { margin-top: 0.3rem; color: var(--muted); }
-.fin-advertencia summary { cursor: pointer; width: fit-content; }
-.fin-advertencia ul { margin: 0.35rem 0 0; padding-left: 1.1rem; }
 
 .fin-vacio {
   margin: 0;
@@ -1406,54 +1556,7 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   text-align: center;
 }
 
-/* Protagonista: la ganancia neta y, debajo, la cuenta que la explica. */
-.fin-hero .fin-cifra-neta { font-size: clamp(2.6rem, 8vw, 4rem); font-variant-numeric: proportional-nums; }
-.fin-tira {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 0.5rem 0;
-  margin: 1.1rem 0 0;
-  padding: 0.9rem 0 0;
-  border-top: 1px solid var(--line);
-  list-style: none;
-}
-.fin-tira-termino {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-areas: "op nombre" "op monto";
-  align-items: center;
-  column-gap: 0.65rem;
-  padding-right: 0.65rem;
-}
-@media (min-width: 641px) { .fin-tira-termino:not(:has(.fin-tira-op)) { column-gap: 0; } }
-.fin-tira-op {
-  grid-area: op;
-  color: var(--muted);
-  font-size: 1.35rem;
-  font-weight: 600;
-  line-height: 1;
-}
-.fin-tira-nombre { grid-area: nombre; color: var(--muted); font-size: 0.82rem; }
-.fin-tira-monto { grid-area: monto; font-size: 1.05rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.fin-tira-termino[data-resultado] .fin-tira-nombre { color: var(--text); font-weight: 600; }
-.fin-tira-termino[data-final] .fin-tira-monto { color: var(--violet); }
-
-/* Celular: la tira se lee como un ticket, un renglón por término y una raya antes de cada resultado. */
-@media (max-width: 640px) {
-  .fin-tira { display: grid; gap: 0; }
-  .fin-tira-termino {
-    grid-template-columns: 1.25rem minmax(0, 1fr) auto;
-    grid-template-areas: "op nombre monto";
-    padding: 0.4rem 0;
-  }
-  .fin-tira-op { font-size: 1.1rem; text-align: center; }
-  .fin-tira-nombre { font-size: 0.95rem; }
-  .fin-tira-monto { font-size: 1rem; text-align: right; }
-  .fin-tira-termino[data-resultado] { border-top: 1px solid var(--line); margin-top: 0.15rem; padding-top: 0.55rem; }
-}
-
-/* Gráfico de la serie diaria. */
+/* Marco, ejes y tooltip del gráfico de ventas por día. */
 .fin-grafico { position: relative; }
 .fin-grafico-leyenda {
   display: flex;
@@ -1466,23 +1569,12 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   font-size: 0.85rem;
 }
 .fin-grafico-leyenda li { display: inline-flex; align-items: center; gap: 0.4rem; }
-.fin-clave { display: inline-block; width: 14px; height: 2px; border-radius: 1px; vertical-align: middle; }
-.fin-clave[data-serie="ventas"] { background: var(--fin-serie-ventas); }
-.fin-clave[data-serie="gastos"] { background: var(--fin-serie-gastos); }
 .fin-grafico-marco { position: relative; width: 100%; border-radius: var(--radius-sm); outline-offset: 4px; }
 .fin-grafico-marco:focus-visible { outline: 2px solid var(--focus); }
 .fin-grafico-svg { display: block; overflow: visible; }
 .fin-eje-grilla { stroke: #2c2540; stroke-width: 1; shape-rendering: crispEdges; }
 .fin-eje-base { stroke: #4a3d6b; stroke-width: 1; shape-rendering: crispEdges; }
 .fin-eje-texto { fill: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.fin-linea { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.fin-linea[data-serie="ventas"], .fin-punto[data-serie="ventas"] { stroke: var(--fin-serie-ventas); }
-.fin-linea[data-serie="gastos"], .fin-punto[data-serie="gastos"] { stroke: var(--fin-serie-gastos); }
-.fin-punto { stroke: var(--fin-fondo-grafico) !important; stroke-width: 2; }
-.fin-punto[data-serie="ventas"] { fill: var(--fin-serie-ventas); }
-.fin-punto[data-serie="gastos"] { fill: var(--fin-serie-gastos); }
-.fin-cruz { stroke: var(--muted); stroke-width: 1; opacity: 0.6; shape-rendering: crispEdges; }
-.fin-grafico-hit { fill: transparent; cursor: crosshair; touch-action: pan-y; }
 .fin-tooltip {
   position: absolute;
   top: 0.25rem;
@@ -1499,7 +1591,6 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
 .fin-tooltip p { display: flex; align-items: center; gap: 0.45rem; margin: 0.15rem 0 0; white-space: nowrap; }
 .fin-tooltip strong { font-variant-numeric: tabular-nums; }
 .fin-tooltip .fin-tooltip-dia { margin: 0 0 0.25rem; color: var(--muted); font-size: 0.8rem; }
-.fin-tooltip-neta { padding-left: calc(14px + 0.45rem); }
 
 /* Gastos por categoría: barras horizontales, una tinta, la más grande primero. */
 .fin-barras { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
@@ -1511,7 +1602,7 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
 }
 .fin-barra-nombre { overflow-wrap: anywhere; font-size: 0.92rem; }
 .fin-barra { display: block; width: 100%; height: 12px; }
-.fin-barra-relleno { fill: var(--fin-serie-gastos); }
+.fin-barra-relleno { fill: var(--gasto); }
 .fin-barra-monto { white-space: nowrap; font-size: 0.92rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 @media (max-width: 640px) {
   .fin-barra-fila { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nombre monto" "barra barra"; gap: 0.3rem 0.75rem; }
@@ -1520,11 +1611,9 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   .fin-barra { grid-area: barra; }
 }
 
-/* Tablas del resumen (fuentes y cuentas). */
+/* Dónde está la plata: una fila por cuenta. */
 .fin-tabla-resumen { border-top: 0; }
-.fin-tabla-resumen tbody th, .fin-tabla-resumen tfoot th { font-weight: 500; }
-.fin-tabla-resumen tfoot :is(th, td) { border-bottom: 0; font-weight: 700; }
-.fin-tabla-resumen .num { white-space: nowrap; }
+.fin-tabla-resumen tbody th { font-weight: 600; }
 .fin-saldo { font-weight: 700; }
 
 /* Retiros y ajustes: aparte, cada uno con su explicación. */
@@ -1536,41 +1625,37 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
 .fin-aparte-texto { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 0.88rem; }
 
 @media (max-width: 640px) {
-  .fin-pagina .fin-filtros .field { flex: 1 1 9rem; }
-  .fin-pagina .fin-filtros .fin-campo-periodo { flex-basis: 100%; }
-  .fin-filtros .fin-descargar { width: 100%; margin-left: 0; }
   .fin-bloque { padding: 0.95rem 0.9rem 1rem; }
-  /* Tablas del resumen como tarjetas: el nombre arriba y los tres montos en columnas con su etiqueta. */
-  .fin-tabla-resumen, .fin-tabla-resumen :is(tbody, tfoot) { display: block; }
+  /* En el celular cada cuenta es un grupo: el nombre y abajo un renglón por monto, alineado a la derecha. */
+  .fin-tabla-resumen, .fin-tabla-resumen tbody { display: block; }
   .fin-tabla-resumen thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .fin-tabla-resumen tr {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.25rem 0.5rem;
-    padding: 0.6rem 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .fin-tabla-resumen tfoot tr { border-bottom: 0; }
+  .fin-tabla-resumen tr { display: grid; gap: 0.15rem; padding: 0.7rem 0; border-top: 1px solid var(--line); }
+  .fin-tabla-resumen tr:first-child { padding-top: 0; border-top: 0; }
   .fin-tabla-resumen :is(th, td) { padding: 0; border: 0; }
-  .fin-tabla-resumen th[scope="row"] { grid-column: 1 / -1; }
-  .fin-tabla-resumen td[data-etiqueta] { display: grid; gap: 0.05rem; text-align: left; font-size: 0.9rem; white-space: normal; }
-  .fin-tabla-resumen td[data-etiqueta]::before { content: attr(data-etiqueta); color: var(--muted); font-size: 0.75rem; font-weight: 400; }
+  .fin-tabla-resumen td[data-etiqueta] { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+  .fin-tabla-resumen td[data-etiqueta]::before { content: attr(data-etiqueta); color: var(--muted); font-size: 0.9rem; font-weight: 400; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fin-resumen-cuerpo { transition: none; }
-}
-
-/* Sección Ventas (/ventas). Reutiliza los bloques fin-* del resumen de finanzas. Gráfico: violeta = locales, verde agua =
-   web, validados para daltonismo entre sí y contra el fondo de la consola; además van separados por 2 px y con leyenda.
-   No son los colores de Finanzas (azul = ventas, naranja = gastos) porque no miden lo mismo. */
-.ven-pagina {
+/* Venta por venta, en Cuánto quedó. Gráfico: violeta = en el local, verde agua = por la web, validados para daltonismo entre
+   sí y contra el fondo de la consola; además van separados por 2 px y con leyenda. */
+.plata {
   --ven-locales: #8d63ff;
   --ven-web: #00b894;
 }
-.ven-filtros { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; margin: 1.5rem 0 1rem; }
+.ven-seccion { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; }
+.ven-seccion-cabeza { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1.5rem; }
+.ven-seccion-cabeza h2 {
+  margin: 0;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+/* Botones de una sola elección: el período de la pantalla y dónde se vendió. */
 .ven-opciones {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   padding: 0.25rem;
   border: 1px solid var(--line);
@@ -1595,12 +1680,10 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
 .ven-opcion:hover { color: var(--text); }
 .ven-opcion:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ven-opcion[aria-pressed="true"] { border-color: var(--violet); background: rgb(124 77 255 / 0.2); color: var(--text); }
-.ven-fechas { display: flex; flex-basis: 100%; gap: 0.75rem; }
+.ven-fechas { display: flex; gap: 0.75rem; }
 .ven-fechas .field { flex: 0 1 12rem; min-width: 0; }
 .ven-fechas .field input { width: 100%; min-width: 0; }
 
-.ven-pagina .fin-vacio .muted { display: block; }
-.ven-pagina .form-error .btn { margin-top: 0.6rem; }
 .ven-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .ven-monto { position: relative; white-space: nowrap; }
 .ven-monto[data-negativo] { color: var(--bad); }
@@ -1608,16 +1691,6 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
 .ven-clave[data-serie="locales"] { background: var(--ven-locales); }
 .ven-clave[data-serie="web"] { background: var(--ven-web); }
 .ven-sin-costo { color: var(--warn); font-weight: 600; }
-
-/* Protagonista: cuánto ganó. La cifra se achica con el bloque, así 8 cifras con signo entran en el celular. */
-.ven-hero { container-type: inline-size; }
-.ven-hero-linea { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; }
-.fin-hero .ven-cifra { font-size: clamp(1.9rem, 11.5cqi, 4rem); font-variant-numeric: proportional-nums; overflow-wrap: normal; }
-.ven-calculando { color: var(--muted); font-size: 0.55em; letter-spacing: -0.01em; }
-.ven-totales { display: flex; flex-wrap: wrap; gap: 0.35rem 1.75rem; margin: 0.6rem 0 0; }
-.ven-totales > div { display: flex; align-items: baseline; gap: 0.5rem; }
-.ven-totales dt { color: var(--muted); }
-.ven-totales dd { margin: 0; font-size: 1.1rem; font-weight: 600; white-space: nowrap; }
 
 /* Gráfico. pan-y: el dedo de costado recorre los días y para arriba o abajo desplaza la página; si el gráfico no entra,
    de costado lo desliza. */
@@ -1664,7 +1737,8 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
 .ven-dia-cargando-lista { position: absolute; inset: 0.75rem 0 auto; }
 .ven-dia-vacio { margin: 0.75rem 0 0; color: var(--muted); }
 .ven-dia-resumen { display: flex; flex-wrap: wrap; gap: 0.15rem 1.25rem; margin: 0.35rem 0 0.75rem; color: var(--muted); }
-.ven-dia-resumen strong { color: var(--text); }
+.ven-dia-resumen strong { color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ven-totales { margin: 0 0 1.1rem; }
 
 /* Las filas sobresalen 0,5rem a cada lado: su texto queda en línea con el título y el fondo de la abierta respira. */
 .ven-lista { margin: 0 -0.5rem; padding: 0; list-style: none; }
@@ -1699,6 +1773,7 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
 .ven-dato { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ven-dato-ganancia { font-weight: 700; }
 .ven-dato .ven-sin-costo { font-size: 0.9rem; }
+.ven-dato .ven-incompleta { display: block; font-size: 0.82rem; }
 /* En la computadora el nombre del dato ya está en el encabezado de la columna: queda solo para el lector de pantalla. */
 .ven-dato-nombre { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ven-dato { position: relative; }
@@ -1714,18 +1789,15 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
 .ven-cuenta-final dd { font-weight: 700; }
 .ven-cuenta-aviso { max-width: 30rem; margin: 0.6rem 0 0; color: var(--warn); font-size: 0.92rem; }
 .ven-enlace { min-height: 2.75rem; margin-top: 0.85rem; }
+.ven-enlace + .ven-enlace { margin-left: 0.6rem; }
 
 @media (max-width: 700px) {
   .ven-opciones { flex: 1 1 100%; }
   .ven-opcion { padding-inline: 0.4rem; }
   .ven-fechas .field { flex: 1 1 0; }
-  /* La fecha siempre en su renglón: si no, el bloque cambia de alto según lo larga que sea la cifra. */
-  .ven-hero-linea .fin-texto { flex-basis: 100%; }
-  .ven-totales { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 0.75rem; }
-  .ven-totales > div { display: block; }
-  .ven-totales dt { font-size: 0.85rem; }
-  .ven-totales dd { font-size: 1.05rem; }
   .ven-dia-resumen { margin-top: 0.75rem; }
+  .ven-totales { display: grid; margin-top: 0; }
+  .ven-totales > span { display: flex; justify-content: space-between; gap: 1rem; }
   .ven-dia-nav { flex: 1 1 100%; }
   .ven-vecino { flex: 1 1 0; }
   /* La venta en tres renglones: hora y canal, qué se vendió y los dos montos con su nombre. */
@@ -1745,10 +1817,16 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   .ven-dato-nombre { position: static; display: block; width: auto; height: auto; clip-path: none; color: var(--muted); font-size: 0.8rem; font-weight: 400; }
   .ven-cuenta { padding: 0.35rem 0.5rem 0.9rem; }
   .ven-enlace { width: 100%; }
+  .ven-enlace + .ven-enlace { margin-left: 0; }
 }
 @media (max-width: 370px) {
   .ven-opciones { gap: 0; }
   .ven-opcion { padding-inline: 0.3rem; font-size: 0.88rem; }
+  /* Dos montos de 9 dígitos no entran uno al lado del otro: uno por renglón, con su nombre a la izquierda. */
+  .ven-fila { grid-template-areas: "hora canal canal flecha" "desc desc desc desc" "vendido vendido vendido vendido" "ganancia ganancia ganancia ganancia"; }
+  .ven-dato { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 0.75rem; }
+  .ven-dato-nombre { font-size: 0.9rem; }
+  .ven-dato .ven-incompleta { flex-basis: 100%; }
 }
 
 /* F12 PWA ---------------------------------------------------------------------------------------------------------

@@ -1399,7 +1399,7 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
         Assert.Empty(resumen.Advertencias);
     }
 
-    /// <summary>Aunque tenga un gasto cargado: sin el costo de compra no se sabe la ganancia, y el resumen lo dice.</summary>
+    /// <summary>Aunque tenga un gasto cargado: sin el costo de compra queda aparte, y la funda del pedido sí da ganancia.</summary>
     [Fact]
     public async Task Un_iphone_sin_costo_lo_advierte_en_pedido_web()
     {
@@ -1417,6 +1417,7 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(((decimal?)null, (decimal?)null), (venta.CostoTotalSnapshot, venta.GananciaSnapshot));
         var resumen = await ResumenAsync(admin);
         Assert.Equal((875_000m, 9_000m), (resumen.Ventas.PedidosWeb, resumen.CostoDeLoVendido.PedidosWeb));
+        Assert.Equal((new SinCostoDto(1, 850_000m), 850_000m, 16_000m), (resumen.SinCosto, resumen.SinCostoPorFuente.PedidosWeb, resumen.GananciaBruta));
         var advertencia = Assert.Single(resumen.Advertencias);
         Assert.Equal(("costo_faltante", "pedido_web", 1), (advertencia.Codigo, advertencia.Fuente, advertencia.Cantidad));
     }

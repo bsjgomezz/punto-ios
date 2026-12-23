@@ -1,15 +1,12 @@
-import { formatearDia } from "@/features/compras/api";
-
-/** Períodos del resumen de `/finanzas`. Todos en días de Argentina (los calcula el caller con `hoyEnArgentina()`). */
-export type Periodo = "este_mes" | "mes_pasado" | "ultimos_7" | "ultimos_30" | "este_anio" | "personalizado";
+/** Períodos de Cuánto quedó. Todos en días de Argentina (los calcula el caller con `hoyEnArgentina()`). */
+export type Periodo = "hoy" | "ultimos_7" | "este_mes" | "mes_pasado" | "personalizado";
 
 export const PERIODOS: { id: Periodo; label: string }[] = [
+  { id: "hoy", label: "Hoy" },
+  { id: "ultimos_7", label: "7 días" },
   { id: "este_mes", label: "Este mes" },
   { id: "mes_pasado", label: "Mes pasado" },
-  { id: "ultimos_7", label: "Últimos 7 días" },
-  { id: "ultimos_30", label: "Últimos 30 días" },
-  { id: "este_anio", label: "Este año" },
-  { id: "personalizado", label: "Rango personalizado" },
+  { id: "personalizado", label: "Elegir fechas" },
 ];
 
 /** Igual que el backend (`RangoDelReporte.MaximoDeDias`). */
@@ -38,6 +35,8 @@ export const diasDelRango = (desde: string, hasta: string) => Math.round((aMs(ha
 export function rangoDePeriodo(periodo: Exclude<Periodo, "personalizado">, hoy: string): Rango {
   const [a, m] = hoy.split("-").map(Number);
   switch (periodo) {
+    case "hoy":
+      return { desde: hoy, hasta: hoy };
     case "este_mes":
       return { desde: `${hoy.slice(0, 7)}-01`, hasta: hoy };
     case "mes_pasado":
@@ -45,10 +44,6 @@ export function rangoDePeriodo(periodo: Exclude<Periodo, "personalizado">, hoy: 
       return { desde: aDia(Date.UTC(a, m - 2, 1)), hasta: aDia(Date.UTC(a, m - 1, 0)) };
     case "ultimos_7":
       return { desde: sumarDias(hoy, -6), hasta: hoy };
-    case "ultimos_30":
-      return { desde: sumarDias(hoy, -29), hasta: hoy };
-    case "este_anio":
-      return { desde: `${a}-01-01`, hasta: hoy };
   }
 }
 
@@ -61,9 +56,4 @@ export function validarRango(desde: string, hasta: string): string | null {
   if (desde > hasta) return "La fecha “desde” no puede ser posterior a “hasta”.";
   if (diasDelRango(desde, hasta) > MAXIMO_DE_DIAS) return `El rango puede tener hasta ${MAXIMO_DE_DIAS} días.`;
   return null;
-}
-
-/** "Del 1 dic 2026 al 19 dic 2026" o "El 19 dic 2026" si es un solo día. */
-export function describirRango({ desde, hasta }: Rango): string {
-  return desde === hasta ? `El ${formatearDia(desde)}` : `Del ${formatearDia(desde)} al ${formatearDia(hasta)}`;
 }

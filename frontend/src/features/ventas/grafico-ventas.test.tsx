@@ -46,12 +46,12 @@ describe("GraficoVentas", () => {
     dibujar();
     expect(barras("locales")).toHaveLength(2);
     expect(barras("web")).toHaveLength(2);
-    expect(document.querySelector(".fin-grafico-leyenda")).toHaveTextContent("LocalesWeb");
+    expect(document.querySelector(".fin-grafico-leyenda")).toHaveTextContent("En el localPor la web");
   });
 
   it("con un solo canal la leyenda nombra solo ese", () => {
     dibujar([dia("2026-12-01", { vendidoWeb: 10, cantidad: 1 }), dia("2026-12-02")], "web", "2026-12-01");
-    expect(document.querySelector(".fin-grafico-leyenda")?.textContent).toBe("Web");
+    expect(document.querySelector(".fin-grafico-leyenda")?.textContent).toBe("Por la web");
   });
 
   it("tocar cualquier parte de la columna elige ese día, también uno sin ventas", () => {
@@ -71,13 +71,13 @@ describe("GraficoVentas", () => {
     expect(tooltip()).toBeNull();
     fireEvent.pointerDown(zona(), { clientX: xDe(2), pointerType: "touch" });
     expect(tooltip()).toHaveTextContent("3 dic 2026");
-    expect(tooltip()).toHaveTextContent(`${m(950000)} vendido`);
-    expect(tooltip()).toHaveTextContent(`${m(100000)} local`);
-    expect(tooltip()).toHaveTextContent(`${m(850000)} web`);
-    expect(tooltip()).toHaveTextContent(`${m(239000)} ganancia`);
-    expect(tooltip()).toHaveTextContent("1 venta sin costo cargado");
+    expect(tooltip()).toHaveTextContent(`${m(950000)} vendiste`);
+    expect(tooltip()).toHaveTextContent(`${m(100000)} en el local`);
+    expect(tooltip()).toHaveTextContent(`${m(850000)} por la web`);
+    expect(tooltip()).toHaveTextContent(`${m(239000)} te dejó`);
+    expect(tooltip()).toHaveTextContent("1 venta con algo sin costo cargado");
     fireEvent.pointerMove(zona(), { clientX: xDe(0), pointerType: "touch" });
-    expect(tooltip()).toHaveTextContent(`${m(30000)} vendido`);
+    expect(tooltip()).toHaveTextContent(`${m(30000)} vendiste`);
     fireEvent.pointerMove(zona(), { clientX: xDe(1), pointerType: "touch" });
     expect(tooltip()).toHaveTextContent("Sin ventas");
     // El navegador toma el gesto para desplazar la página: se suelta.
@@ -98,10 +98,10 @@ describe("GraficoVentas", () => {
     fireEvent.focus(grafico());
     // Arranca en el día elegido.
     expect(grafico()).toHaveAccessibleDescription(expect.stringContaining("4 dic 2026"));
-    expect(grafico()).toHaveAccessibleDescription(expect.stringContaining(`ganancia menos ${formatearMonto(4000)}`));
+    expect(grafico()).toHaveAccessibleDescription(expect.stringContaining(`te dejó menos ${formatearMonto(4000)}`));
     fireEvent.keyDown(grafico(), { key: "ArrowLeft" });
-    expect(grafico()).toHaveAccessibleDescription(expect.stringContaining(`vendido ${formatearMonto(950000)}`));
-    expect(grafico()).toHaveAccessibleDescription(expect.stringContaining("1 venta sin costo cargado"));
+    expect(grafico()).toHaveAccessibleDescription(expect.stringContaining(`vendiste ${formatearMonto(950000)}`));
+    expect(grafico()).toHaveAccessibleDescription(expect.stringContaining("1 venta con algo sin costo cargado"));
     fireEvent.keyDown(grafico(), { key: "Enter" });
     expect(onElegir).toHaveBeenLastCalledWith("2026-12-03");
     fireEvent.keyDown(grafico(), { key: "Home" });
@@ -122,7 +122,7 @@ describe("GraficoVentas", () => {
     expect(filas[2]).toHaveTextContent(m(100000));
     expect(filas[2]).toHaveTextContent(m(850000));
     expect(filas[2]).toHaveTextContent(m(239000));
-    expect(filas[2]).toHaveTextContent("1 venta sin costo cargado");
+    expect(filas[2]).toHaveTextContent("1 venta con algo sin costo cargado");
     expect(filas[3]).toHaveTextContent(`menos ${m(4000)}`);
     expect(within(filas[1]).queryByRole("button")).toBeNull();
     const boton = within(filas[2]).getByRole("button", { name: /Ver las ventas del jue, 3 dic 2026/ });

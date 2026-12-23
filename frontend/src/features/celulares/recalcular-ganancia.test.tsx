@@ -199,7 +199,7 @@ describe("Celular vendido sin costo", () => {
     fireEvent.click(within(dialogo).getByRole("button", { name: "Sí, recalcular" }));
 
     const costos = await seccion();
-    await waitFor(() => expect(within(costos).getByRole("status")).toHaveTextContent("Listo: esta venta ya suma a la ganancia, en Ventas y en Finanzas."));
+    await waitFor(() => expect(within(costos).getByRole("status")).toHaveTextContent("Listo: este celular ya suma en “Cuánto quedó”."));
     expect(api.recalculos()).toEqual([{ costoTotal: 620000.5 }]);
     expect(costos).not.toHaveTextContent(AVISO);
     const totales = within(costos).getByLabelText("Totales");
@@ -212,7 +212,7 @@ describe("Celular vendido sin costo", () => {
     }
   });
 
-  it("de un pedido web no promete que ya suma: puede faltar el costo de otra cosa del pedido", async () => {
+  it("de un pedido web también suma, aunque falte el costo de otra cosa del pedido: cada renglón va por separado", async () => {
     const pedido = { id: "p1", numero: "PED-000012" };
     let ficha = vendido(cargados, { pedido });
     stubApi(() => ficha, {
@@ -225,12 +225,7 @@ describe("Celular vendido sin costo", () => {
     fireEvent.click(within(await abrirConfirmacion()).getByRole("button", { name: "Sí, recalcular" }));
 
     const costos = await seccion();
-    await waitFor(() =>
-      expect(within(costos).getByRole("status")).toHaveTextContent(
-        "Listo: la ganancia de este celular quedó calculada. En Ventas, el pedido suma a la ganancia cuando todo lo que lleva tiene costo.",
-      ),
-    );
-    expect(costos).not.toHaveTextContent("ya suma");
+    await waitFor(() => expect(within(costos).getByRole("status")).toHaveTextContent("Listo: este celular ya suma en “Cuánto quedó”."));
   });
 
   it("Volver no manda nada", async () => {
@@ -311,7 +306,7 @@ describe("Celular vendido sin costo", () => {
     expect(document.body).not.toHaveTextContent(/recalcular/i);
   });
 
-  it("desde Ventas (#costos) abre la ficha en la sección de costos", async () => {
+  it("desde Cuánto quedó (#costos) abre la ficha en la sección de costos", async () => {
     // jsdom no lo tiene: se agrega solo para esta prueba.
     const acercar = vi.fn();
     Element.prototype.scrollIntoView = acercar;

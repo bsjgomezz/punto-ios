@@ -42,8 +42,7 @@ describe("PestanasDeSeccion", () => {
     cleanup();
     montar("/caja", ["finanzas.ver"]);
     expect(enlaces("Plata")).toEqual([
-      ["Ventas", "/ventas", null],
-      ["Finanzas", "/finanzas", null],
+      ["Cuánto quedó", "/finanzas", null],
       ["Gastos", "/finanzas/gastos", null],
     ]);
   });

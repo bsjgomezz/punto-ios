@@ -27,9 +27,19 @@ gasto (y además su costo al venderla) y restaría los retiros personales de la 
    fuera del período. El contraasiento sí aparece en el flujo de la cuenta (es un movimiento real del libro).
 8. **Fórmulas.** Ganancia bruta = ventas − costo de lo vendido. Ganancia neta = bruta − gastos operativos (origen `gasto`,
    sin anulados). Flujo por cuenta = ingresos y egresos reales del libro en el período; saldo actual = todo el historial.
-9. **No se inventan costos.** Si un ítem vendido no tiene costo registrado, no suma al costo de lo vendido: se cuenta y se
-   devuelve una advertencia `costo_faltante` por fuente con la cantidad de ítems. La ganancia queda sobrestimada y el
-   resumen lo dice. A la venta de un celular se le puede completar el costo después, **una sola vez** (ver Consecuencias).
+9. **No se inventan costos: la ganancia se calcula por renglón** (cambiada el 22 dic 2026; antes el monto sin costo quedaba
+   dentro de la ganancia y la inflaba). Un renglón (cada accesorio, cada celular) sin costo cargado cuenta como vendido y
+   queda **aparte** (`sinCosto`): no suma ni resta en la ganancia; el resto de la venta sí. En las fórmulas de la regla 8,
+   ganancia bruta = ventas − sin costo − costo de lo vendido. Costo cero es un costo, no un faltante.
+   - **Monto sin costo de una venta:** si les falta a todos sus renglones, lo cobrado entero. Si no, la suma de los importes
+     de los renglones a los que les falta, con tope en lo cobrado. La diferencia entre lo cobrado y la suma de los renglones
+     (un descuento o un extra) queda del lado de la ganancia.
+   - **Reparaciones:** el cobro no se reparte por repuesto. Si a algún repuesto usado le falta el costo, el cobro entero va
+     aparte y los costos que sí tiene tampoco cuentan (si no, daría una pérdida que no existe). Sin repuestos del stock no
+     tiene costo y cuenta completa.
+   - Hay una sola cuenta (`CuentaDeVenta`) para el resumen y para Ventas. Sigue la advertencia `costo_faltante` por fuente
+     con la cantidad de renglones. Cambia cómo se ven los períodos pasados, no los datos: no hay migración.
+   - A la venta de un celular se le puede completar el costo después, **una sola vez** (ver Consecuencias).
 10. **Días de Argentina** (UTC−03:00, sin horario de verano): el período es de `desde` a `hasta` inclusive, hasta 366 días.
     Cada venta cae en el día de su fecha de reconocimiento; cada gasto, en el día de su fecha.
 
@@ -62,9 +72,10 @@ reacondicionamiento de celulares (entran al costo del celular al venderlo), tran
 - **Pendiente:** los repuestos "a comprar" de un presupuesto (sin variante del stock) no entran al costo de lo vendido; si
   se pagan como gasto (p. ej. "Insumos") ya restan en la neta. **Pendiente:** la seña retenida (el cliente no compró) queda
   como ingreso de dinero y no como venta.
-- **Sección Ventas (22 dic 2026).** Usa estas mismas ventas y costos, sin reparaciones, pero una venta con alguna línea sin
-  costo queda entera fuera del costo y de la ganancia (`sinCosto`). El resumen suma su monto y los costos que sí tiene
-  (regla 9): por eso, con costos faltantes, su ganancia bruta puede ser distinta.
+- **Sección Ventas (22 dic 2026).** Usa estas mismas ventas, costos y cuenta por renglón (regla 9), sin reparaciones. Las dos
+  cuentas coinciden al centavo, por día y por período: lo vendido, el costo y lo que queda sin costo en Ventas son los del
+  resumen menos los de reparaciones. Solo cambia qué cuenta la cantidad de `sinCosto`: ventas en Ventas, renglones en el
+  resumen.
 - **Costo de un celular ya vendido (22 dic 2026).** Un celular vendido sin costo admite cargar su costo de compra y sus
   gastos, y "Recalcular ganancia" los copia en su venta (a mano o de un pedido web) con la regla de siempre: compra +
   gastos, null sin costo de compra. Se completa una sola vez: una venta que ya tiene costo, aunque sea cero, no cambia por

@@ -17,9 +17,10 @@ public class VentasDelNegocioTests
     private static DateTimeOffset Hora(int hora, int minuto = 0, DateOnly? dia = null) =>
         new((dia ?? Dia).ToDateTime(new TimeOnly(hora, minuto)), TimeSpan.FromHours(-3));
 
+    /// <summary>Una venta con un renglón de una unidad por costo (null = sin cargar), todos del mismo importe.</summary>
     private static VentaDelPeriodo Venta(
         string fuente, decimal monto, DateTimeOffset fecha, decimal?[] costos, bool anulada = false, Guid? id = null) =>
-        new(fuente, fecha, monto, anulada, costos.Select(c => new LineaDeCosto(1, c)).ToList())
+        new(fuente, fecha, monto, anulada, costos.Select(c => new LineaDeCosto(1, c, monto / costos.Length)).ToList())
         {
             Detalle = new DetalleDeVenta(id ?? Guid.NewGuid(), fuente == Celular ? null : "V-000001", "Funda", null),
         };
@@ -31,14 +32,14 @@ public class VentasDelNegocioTests
         CalculadoraDeVentas.DelDia(Dia, canal, ventas);
 
     [Fact]
-    public void Los_totales_dejan_aparte_las_ventas_sin_costo_completo_y_las_anuladas()
+    public void Los_totales_dejan_aparte_los_renglones_sin_costo_y_las_anuladas()
     {
         VentaDelPeriodo[] ventas =
         [
-            new(Mostrador, Hora(10), 30_000m, false, [new LineaDeCosto(3, 7_000m)]),
+            new(Mostrador, Hora(10), 30_000m, false, [new LineaDeCosto(3, 7_000m, 30_000m)]),
             Venta(Celular, 900_000m, Hora(11), [620_000m]),
             Venta(Web, 850_000m, Hora(12), [600_000m, 9_000m]),
-            Venta(Mostrador, 25_000m, Hora(13), [4_000m, null]), // le falta el costo de una línea: va entera aparte
+            Venta(Mostrador, 25_000m, Hora(13), [4_000m, null]), // un renglón de 12.500 sin costo: solo ese va aparte
             Venta(Celular, 15_000m, Hora(14), [null]),
             Venta(Mostrador, 99_000m, Hora(15), [1_000m], anulada: true),
             Venta(Mostrador, 88_000m, Hora(15), [null], anulada: true),
@@ -47,13 +48,13 @@ public class VentasDelNegocioTests
         var todas = Periodo("todas", Dia, Dia, ventas);
 
         Assert.Equal((Dia, Dia, "todas"), (todas.Desde, todas.Hasta, todas.Canal));
-        Assert.Equal((1_820_000m, 1_250_000m, 530_000m, 5), (todas.Vendido, todas.Costo, todas.Ganancia, todas.Cantidad));
-        Assert.Equal(new VentasSinCostoDto(2, 40_000m), todas.SinCosto);
-        Assert.Equal(new DiaDeVentasDto(Dia, 970_000m, 850_000m, 530_000m, 5, 2), Assert.Single(todas.SerieDiaria));
+        Assert.Equal((1_820_000m, 1_254_000m, 538_500m, 5), (todas.Vendido, todas.Costo, todas.Ganancia, todas.Cantidad));
+        Assert.Equal(new VentasSinCostoDto(2, 27_500m), todas.SinCosto);
+        Assert.Equal(new DiaDeVentasDto(Dia, 970_000m, 850_000m, 538_500m, 5, 2), Assert.Single(todas.SerieDiaria));
 
         var locales = Periodo("locales", Dia, Dia, ventas);
-        Assert.Equal((970_000m, 641_000m, 289_000m, 4), (locales.Vendido, locales.Costo, locales.Ganancia, locales.Cantidad));
-        Assert.Equal(new DiaDeVentasDto(Dia, 970_000m, 0m, 289_000m, 4, 2), Assert.Single(locales.SerieDiaria));
+        Assert.Equal((970_000m, 645_000m, 297_500m, 4), (locales.Vendido, locales.Costo, locales.Ganancia, locales.Cantidad));
+        Assert.Equal(new DiaDeVentasDto(Dia, 970_000m, 0m, 297_500m, 4, 2), Assert.Single(locales.SerieDiaria));
 
         var web = Periodo("web", Dia, Dia, ventas);
         Assert.Equal((850_000m, 609_000m, 241_000m, 1), (web.Vendido, web.Costo, web.Ganancia, web.Cantidad));
@@ -97,39 +98,44 @@ public class VentasDelNegocioTests
     }
 
     [Fact]
-    public void El_acumulado_del_dia_va_en_orden_de_hora_y_la_venta_sin_costo_no_lo_mueve()
+    public void El_acumulado_del_dia_va_en_orden_de_hora_y_suma_solo_la_parte_conocida()
     {
         VentaDelPeriodo[] ventas =
         [
             Venta(Web, 850_000m, Hora(16, 40), [620_000m]),
             Venta(Mostrador, 30_000m, Hora(10, 12), [21_000m]),
             Venta(Mostrador, 25_000m, Hora(12), [4_000m, null]),
+            Venta(Mostrador, 7_000m, Hora(13), [null]),
             Venta(Celular, 900_000m, Hora(18), [800_000m]),
             Venta(Mostrador, 99_000m, Hora(11), [1_000m], anulada: true),
         ];
 
         var todas = DelDia("todas", ventas);
 
-        Assert.Equal((Dia, "todas", 1_805_000m, 339_000m), (todas.Fecha, todas.Canal, todas.Vendido, todas.Ganancia));
+        Assert.Equal((Dia, "todas", 1_812_000m, 347_500m), (todas.Fecha, todas.Canal, todas.Vendido, todas.Ganancia));
         Assert.Equal(
             [
-                (Mostrador, "locales", 21_000m, 9_000m, false, 0m, 9_000m),
-                (Mostrador, "locales", null, null, true, 9_000m, 9_000m),
-                (Web, "web", 620_000m, 230_000m, false, 9_000m, 239_000m),
-                (Celular, "locales", 800_000m, 100_000m, false, 239_000m, 339_000m),
+                (Mostrador, "locales", 21_000m, 9_000m, 0m, 0m, 9_000m),
+                (Mostrador, "locales", 4_000m, 8_500m, 12_500m, 9_000m, 17_500m),
+                (Mostrador, "locales", null, null, 7_000m, 17_500m, 17_500m),
+                (Web, "web", 620_000m, 230_000m, 0m, 17_500m, 247_500m),
+                (Celular, "locales", 800_000m, 100_000m, 0m, 247_500m, 347_500m),
             ],
             todas.Ventas.Select(Resumida).ToList());
+        Assert.Equal([false, true, true, false, false], todas.Ventas.Select(v => v.CostoFaltante));
 
         // El acumulado es el del canal pedido.
         var locales = DelDia("locales", ventas);
-        Assert.Equal((955_000m, 109_000m), (locales.Vendido, locales.Ganancia));
-        Assert.Equal([(0m, 9_000m), (9_000m, 9_000m), (9_000m, 109_000m)], locales.Ventas.Select(v => (v.GananciaAntes, v.GananciaDespues)).ToList());
+        Assert.Equal((962_000m, 117_500m), (locales.Vendido, locales.Ganancia));
+        Assert.Equal(
+            [(0m, 9_000m), (9_000m, 17_500m), (17_500m, 17_500m), (17_500m, 117_500m)],
+            locales.Ventas.Select(v => (v.GananciaAntes, v.GananciaDespues)).ToList());
         var web = Assert.Single(DelDia("web", ventas).Ventas);
         Assert.Equal((0m, 230_000m), (web.GananciaAntes, web.GananciaDespues));
     }
 
-    private static (string, string, decimal?, decimal?, bool, decimal, decimal) Resumida(VentaDelDiaDto v) =>
-        (v.Fuente, v.Canal, v.Costo, v.Ganancia, v.CostoFaltante, v.GananciaAntes, v.GananciaDespues);
+    private static (string, string, decimal?, decimal?, decimal, decimal, decimal) Resumida(VentaDelDiaDto v) =>
+        (v.Fuente, v.Canal, v.Costo, v.Ganancia, v.MontoSinCosto, v.GananciaAntes, v.GananciaDespues);
 
     [Fact]
     public void Una_venta_por_debajo_del_costo_baja_el_acumulado()

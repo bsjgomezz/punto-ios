@@ -52,19 +52,22 @@ public static class DescripcionDeVenta
         string.Join(", ", celulares.Concat(productos.Select(p => p.Cantidad > 1 ? $"{p.Nombre} × {p.Cantidad}" : p.Nombre)));
 }
 
-/// <summary>Ventas con algún costo sin cargar: suman a lo vendido, no al costo ni a la ganancia.</summary>
+/// <summary>
+/// <c>Cantidad</c>: ventas con algún renglón sin costo cargado. <c>Monto</c>: lo que queda aparte por esos renglones
+/// (<see cref="CuentaDeVenta"/>); suma a lo vendido, no al costo ni a la ganancia.
+/// </summary>
 public sealed record VentasSinCostoDto(int Cantidad, decimal Monto);
 
 /// <summary>
-/// Un día de la serie (día de Argentina). <c>Cantidad</c>: todas las ventas del día; <c>SinCosto</c>: cuántas de ellas no
-/// tienen el costo completo.
+/// Un día de la serie (día de Argentina). <c>Cantidad</c>: todas las ventas del día; <c>SinCosto</c>: cuántas de ellas
+/// tienen algún renglón sin costo.
 /// </summary>
 public sealed record DiaDeVentasDto(
     DateOnly Fecha, decimal VendidoLocales, decimal VendidoWeb, decimal Ganancia, int Cantidad, int SinCosto);
 
 /// <summary>
-/// Totales del período y del canal (<c>GET /finanzas/ventas</c>). <c>Costo</c> y <c>Ganancia</c> son los de las ventas con
-/// costo completo: siempre <c>Vendido − SinCosto.Monto − Costo = Ganancia</c>. La serie trae todos los días del rango.
+/// Totales del período y del canal (<c>GET /finanzas/ventas</c>). <c>Costo</c> y <c>Ganancia</c> son los de los
+/// renglones con costo: siempre <c>Vendido − SinCosto.Monto − Costo = Ganancia</c>. La serie trae todos los días del rango.
 /// </summary>
 public sealed record VentasDelPeriodoDto(
     DateOnly Desde,
@@ -80,9 +83,10 @@ public sealed record VentasDelPeriodoDto(
 /// <summary>
 /// Una venta del día. <c>Id</c>: el de la venta de mostrador, la venta de celular o el pedido, según <c>Fuente</c>
 /// (<c>mostrador</c>, <c>venta_celular</c>, <c>pedido_web</c>); <c>Canal</c>: <c>locales</c> o <c>web</c>; <c>CelularId</c>:
-/// solo en <c>venta_celular</c>. Con <c>CostoFaltante</c>, <c>Costo</c> y <c>Ganancia</c> son null y la venta no mueve el
-/// acumulado (<c>GananciaDespues</c> = <c>GananciaAntes</c>). <c>CelularesSinCosto</c>: los celulares de la venta a los que
-/// les falta el costo (vacío si no hay). Nunca lleva IMEI, número de serie ni datos del cliente.
+/// solo en <c>venta_celular</c>. Con <c>CostoFaltante</c> (a algún renglón le falta el costo), <c>MontoSinCosto</c> es lo que
+/// queda aparte y <c>Costo</c> y <c>Ganancia</c> son los del resto, que es lo que suma al acumulado; si no se conoce el costo
+/// de ninguno, los dos son null y la venta no lo mueve (<c>GananciaDespues</c> = <c>GananciaAntes</c>).
+/// <c>CelularesSinCosto</c>: los celulares de la venta a los que les falta el costo (vacío si no hay). Nunca lleva IMEI, número de serie ni datos del cliente.
 /// </summary>
 public sealed record VentaDelDiaDto(
     Guid Id,
@@ -95,6 +99,7 @@ public sealed record VentaDelDiaDto(
     decimal? Costo,
     decimal? Ganancia,
     bool CostoFaltante,
+    decimal MontoSinCosto,
     decimal GananciaAntes,
     decimal GananciaDespues,
     Guid? CelularId,
@@ -109,8 +114,8 @@ public sealed record VentasDelDiaDto(
 
 /// <summary>
 /// Cálculo puro de la sección Ventas sobre las mismas ventas que lee el resumen financiero (ADR-0002). Las anuladas no
-/// cuentan en nada. Si a una línea de una venta le falta el costo, la venta entera suma a lo vendido y queda fuera del costo
-/// y de la ganancia (el resumen, en cambio, suma el costo de las líneas que sí lo tienen).
+/// cuentan en nada. El costo, la ganancia y lo que queda aparte de cada una salen de <see cref="CuentaDeVenta"/>, igual que en
+/// el resumen: las dos cuentas coinciden.
 /// </summary>
 public static class CalculadoraDeVentas
 {
@@ -133,16 +138,14 @@ public static class CalculadoraDeVentas
                 dia = CanalesDeVenta.DeLaFuente(venta.Fuente) == CanalesDeVenta.Web
                     ? dia with { VendidoWeb = dia.VendidoWeb + venta.Monto, Cantidad = dia.Cantidad + 1 }
                     : dia with { VendidoLocales = dia.VendidoLocales + venta.Monto, Cantidad = dia.Cantidad + 1 };
-                if (CostoCompleto(venta) is { } suCosto)
+                var cuenta = CuentaDeVenta.De(venta);
+                costo += cuenta.Costo;
+                montoSinCosto += cuenta.SinCosto;
+                dia = dia with
                 {
-                    costo += suCosto;
-                    dia = dia with { Ganancia = dia.Ganancia + venta.Monto - suCosto };
-                }
-                else
-                {
-                    montoSinCosto += venta.Monto;
-                    dia = dia with { SinCosto = dia.SinCosto + 1 };
-                }
+                    Ganancia = dia.Ganancia + cuenta.Ganancia,
+                    SinCosto = dia.SinCosto + (cuenta.RenglonesSinCosto > 0 ? 1 : 0),
+                };
             }
 
             vendido += dia.VendidoLocales + dia.VendidoWeb;
@@ -168,10 +171,9 @@ public static class CalculadoraDeVentas
             .ThenBy(x => x.Detalle.Id);
         foreach (var (venta, detalle) in enOrden)
         {
-            var costo = CostoCompleto(venta);
-            var ganancia = venta.Monto - costo;
+            var cuenta = CuentaDeVenta.De(venta);
             var antes = acumulado;
-            acumulado += ganancia ?? 0m;
+            acumulado += cuenta.Ganancia;
             lista.Add(new VentaDelDiaDto(
                 detalle.Id,
                 venta.Fuente,
@@ -180,9 +182,10 @@ public static class CalculadoraDeVentas
                 detalle.Descripcion,
                 venta.Fecha,
                 venta.Monto,
-                costo,
-                ganancia,
-                costo is null,
+                cuenta.SeConoceAlgo ? cuenta.Costo : null,
+                cuenta.SeConoceAlgo ? cuenta.Ganancia : null,
+                cuenta.RenglonesSinCosto > 0,
+                cuenta.SinCosto,
                 antes,
                 acumulado,
                 detalle.CelularId,
@@ -197,10 +200,6 @@ public static class CalculadoraDeVentas
         var fuentes = CanalesDeVenta.FuentesDe(canal);
         return ventas.Where(v => !v.Anulada && fuentes.Contains(v.Fuente));
     }
-
-    /// <summary>Suma de los costos de la venta, o null si a alguna de sus líneas le falta.</summary>
-    private static decimal? CostoCompleto(VentaDelPeriodo venta) =>
-        venta.Costos.Any(c => c.CostoUnitario is null) ? null : venta.Costos.Sum(c => c.CostoUnitario!.Value * c.Cantidad);
 }
 
 /// <param name="Desde">Primer día (Argentina), obligatorio.</param>

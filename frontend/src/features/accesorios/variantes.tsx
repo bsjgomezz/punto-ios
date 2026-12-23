@@ -6,8 +6,11 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { montoEnRango } from "@/features/celulares/api";
 import type { Pagina } from "@/features/clientes/api";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
+import { PrecioFijo } from "@/features/precios/precio-fijo";
+import { guardarSinTocarElPrecio } from "@/features/precios/reglas";
 import { formatearMonto } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
+import { useAlSalir } from "@/lib/pantalla-conservada";
 import {
   LIMITES,
   TIPOS_DE_MOVIMIENTO,
@@ -24,7 +27,7 @@ import {
   type TipoDeMovimientoManual,
   type Variante,
 } from "./api";
-import { montoParaCampo, parsearMonto } from "./monto";
+import { montoParaCampo, parsearEntero, parsearMonto } from "./monto";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
 const MENSAJE_MONTO =
@@ -42,11 +45,8 @@ function fecha(iso: string) {
 
 const unidades = (n: number) => `${n} ${n === 1 ? "unidad" : "unidades"}`;
 
-/** Entero de un campo, o NaN si no lo es. */
-function entero(valor: string): number {
-  const n = Number(valor);
-  return valor !== "" && Number.isInteger(n) ? n : Number.NaN;
-}
+/** Entero de un campo, o NaN si no lo es ("1.000" son mil). */
+const entero = parsearEntero;
 
 function mensajeDeError(
   error: unknown,
@@ -69,6 +69,8 @@ type Props = {
   producto: Producto;
   /** Alta y edición de variantes (`accesorios.gestionar`, producto no archivado). */
   puedeGestionar: boolean;
+  /** `precios.definir`: sin él las variantes se editan menos el precio, y no se agregan (no pueden quedar sin precio). */
+  puedeDefinirPrecio: boolean;
   /** Movimientos de stock (`accesorios.stock`, producto no archivado). */
   puedeMoverStock: boolean;
   /** Columna y campos de costo (`accesorios.ver_costos` o `repuestos.ver_costos`). */
@@ -89,6 +91,7 @@ type Props = {
 export function VariantesAccesorio({
   producto,
   puedeGestionar,
+  puedeDefinirPrecio,
   puedeMoverStock,
   puedeVerCostos,
   puedeStockMinimo = false,
@@ -99,6 +102,7 @@ export function VariantesAccesorio({
 }: Props) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  useAlSalir(() => setMensaje(null));
 
   const variante =
     panel && panel.kind !== "agregar"
@@ -123,7 +127,7 @@ export function VariantesAccesorio({
     >
       <div className="section-head">
         <h2 className="client-form-title">Variantes</h2>
-        {puedeGestionar && panel?.kind !== "agregar" && (
+        {puedeGestionar && puedeDefinirPrecio && panel?.kind !== "agregar" && (
           <button
             type="button"
             className="btn btn-quiet"
@@ -137,6 +141,11 @@ export function VariantesAccesorio({
       {mensaje && (
         <p className="identity" data-state="ok" role="status">
           {mensaje}
+        </p>
+      )}
+      {puedeGestionar && !puedeDefinirPrecio && (
+        <p className="list-count">
+          Las variantes nuevas las agrega Gestión, porque llevan precio.
         </p>
       )}
 
@@ -263,6 +272,7 @@ export function VariantesAccesorio({
       {panel?.kind === "agregar" && (
         <VarianteForm
           productoId={producto.id}
+          puedeDefinirPrecio={puedeDefinirPrecio}
           puedeVerCostos={puedeVerCostos}
           puedeStockMinimo={puedeStockMinimo}
           onGuardado={(p, nombre) => listo(p, `Variante agregada: ${nombre}.`)}
@@ -274,6 +284,7 @@ export function VariantesAccesorio({
           key={variante.id}
           productoId={producto.id}
           inicial={variante}
+          puedeDefinirPrecio={puedeDefinirPrecio}
           puedeVerCostos={puedeVerCostos}
           puedeStockMinimo={puedeStockMinimo}
           onGuardado={(p, nombre) => listo(p, `Cambios guardados: ${nombre}.`)}
@@ -313,6 +324,7 @@ export function VariantesAccesorio({
 function VarianteForm({
   productoId,
   inicial,
+  puedeDefinirPrecio,
   puedeVerCostos,
   puedeStockMinimo,
   onGuardado,
@@ -320,6 +332,7 @@ function VarianteForm({
 }: {
   productoId: string;
   inicial?: Variante;
+  puedeDefinirPrecio: boolean;
   puedeVerCostos: boolean;
   puedeStockMinimo: boolean;
   onGuardado: (producto: Producto, nombre: string) => void;
@@ -334,6 +347,8 @@ function VarianteForm({
     montoParaCampo(inicial?.precio),
   );
   const [costoTexto, setCostoTexto] = useState(montoParaCampo(inicial?.costo));
+  // El de cuando se abrió: si la ficha se actualiza mientras tanto, lo escrito se sigue comparando con lo que se vio.
+  const [costoAlAbrir] = useState(costoTexto);
   const titulo = editando
     ? `Editar variante ${inicial.nombre}`
     : "Agregar variante";
@@ -346,8 +361,9 @@ function VarianteForm({
 
     const nombre = texto("nombre");
     const sku = texto("sku");
-    const precio = parsearMonto(precioTexto);
+    const precio = puedeDefinirPrecio ? parsearMonto(precioTexto) : inicial?.precio;
     const costo = puedeVerCostos ? parsearMonto(costoTexto) : undefined;
+    const tocoElCosto = costo !== parsearMonto(costoAlAbrir);
     // Sin el permiso el campo no está y no se manda: el backend deja el actual (0 en una variante nueva).
     const stockMinimo = !puedeStockMinimo
       ? undefined
@@ -370,7 +386,7 @@ function VarianteForm({
         `El precio tiene que ser mayor a cero, ${MENSAJE_MONTO}.`,
       );
     }
-    if (costo !== undefined && (!(costo > 0) || !montoEnRango(costo))) {
+    if (tocoElCosto && costo !== undefined && (!(costo > 0) || !montoEnRango(costo))) {
       return setError(`El costo tiene que ser mayor a cero, ${MENSAJE_MONTO}.`);
     }
     if (
@@ -388,15 +404,22 @@ function VarianteForm({
     setError(null);
     try {
       const token = await user.getIdToken();
+      const editar = (conPrecio: { precio?: number }) =>
+        actualizarVariante(token, productoId, inicial!.id, {
+          nombre,
+          sku,
+          ...conPrecio,
+          ...(puedeVerCostos && (tocoElCosto ? { costo: costo ?? null } : { actualizarCosto: false })),
+          ...(stockMinimo !== undefined ? { stockMinimo } : {}),
+          activa: datos.get("activa") === "on",
+        });
       const producto = editando
-        ? await actualizarVariante(token, productoId, inicial.id, {
-            nombre,
-            sku,
-            precio,
-            ...(puedeVerCostos ? { costo: costo ?? null } : {}),
-            ...(stockMinimo !== undefined ? { stockMinimo } : {}),
-            activa: datos.get("activa") === "on",
-          })
+        ? puedeDefinirPrecio
+          ? await editar({ precio })
+          : await guardarSinTocarElPrecio(
+              () => editar({ precio }),
+              () => editar({}),
+            )
         : await agregarVariante(token, productoId, {
             nombre,
             sku: sku || undefined,
@@ -457,13 +480,17 @@ function VarianteForm({
             }
           />
         </div>
-        <CampoMonto
-          id="variante-precio"
-          etiqueta="Precio"
-          valor={precioTexto}
-          onCambio={setPrecioTexto}
-          requerido
-        />
+        {puedeDefinirPrecio ? (
+          <CampoMonto
+            id="variante-precio"
+            etiqueta="Precio"
+            valor={precioTexto}
+            onCambio={setPrecioTexto}
+            requerido
+          />
+        ) : (
+          <PrecioFijo etiqueta="Precio" monto={inicial?.precio ?? null} />
+        )}
         {puedeVerCostos && (
           <CampoMonto
             id="variante-costo"

@@ -85,7 +85,7 @@ public class EfectivoEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         var efectivo = await AyudasFinanzas.CuentaIdAsync(api, "efectivo");
         var banco = await AyudasFinanzas.CuentaIdAsync(api, "banco");
         Assert.Equal(
-            """{"tieneQueHaber":0,"ultimoConteo":null,"entro":0,"salio":0,"movimientos":[],"cantidadDeMovimientos":0}""",
+            """{"tieneQueHaber":0,"ultimoConteo":null,"entro":0,"salio":0,"movimientos":[],"cantidadDeMovimientos":0,"hayMovimientosOcultos":false}""",
             await admin.GetStringAsync($"{Ruta}/efectivo"));
 
         // Antes de contar por primera vez cuenta todo el libro.

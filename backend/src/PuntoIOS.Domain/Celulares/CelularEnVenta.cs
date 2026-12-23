@@ -85,6 +85,18 @@ public sealed class CelularEnVenta
     /// <summary>Costo de compra en pesos (cero o más). Sensible: solo con el permiso celulares.ver_costos.</summary>
     public decimal? CostoCompra { get; private set; }
 
+    /// <summary>Las columnas de <see cref="PagoCompra"/>.</summary>
+    public string? PagoCompraForma { get; private set; }
+
+    public decimal? PagoCompraMonto { get; private set; }
+
+    public Guid? PagoCompraMovimientoId { get; private set; }
+
+    public DateTimeOffset? PagoCompraEn { get; private set; }
+
+    /// <summary>Cómo se pagó el equipo; null sin dato. Tan sensible como el costo.</summary>
+    public PagoDeCosto? PagoCompra => PagoDeCosto.Desde(PagoCompraForma, PagoCompraMonto, PagoCompraMovimientoId, PagoCompraEn);
+
     /// <summary>Código de <see cref="EstadosDeCelular"/>. Toda ficha nace en borrador.</summary>
     public string Estado { get; private set; } = EstadosDeCelular.Borrador;
 
@@ -254,6 +266,19 @@ public sealed class CelularEnVenta
     }
 
     /// <summary>
+    /// Anota cómo se pagó el costo de compra (null = sin dato). Se puede en cualquier estado: no cambia el costo. El caso de uso
+    /// registra la plata. Lanza <see cref="ArgumentException"/> si no hay costo o la plata puesta lo supera.
+    /// </summary>
+    public void AnotarPagoDeCompra(PagoDeCosto? pago)
+    {
+        PagoDeCosto.Validar(pago, CostoCompra);
+        PagoCompraForma = pago?.FormaDePago;
+        PagoCompraMonto = pago?.Monto;
+        PagoCompraMovimientoId = pago?.MovimientoId;
+        PagoCompraEn = pago?.PagadoEn;
+    }
+
+    /// <summary>
     /// Registra un gasto de reacondicionamiento de este celular. No se puede en archivado, ni en vendido salvo que su
     /// <paramref name="venta"/> no tenga costo.
     /// </summary>
@@ -390,6 +415,21 @@ public sealed class CelularEnVenta
         }
 
         Estado = EstadosDeCelular.Oculto;
+    }
+
+    /// <summary>
+    /// Transición del sistema: vendido → reservado, al deshacer su venta. Vuelve a quedar apartado para el pedido que lo vendió
+    /// (<paramref name="pedidoId"/>) o para su reserva con seña (null). Solo la usa <see cref="VentaDeCelular"/>.
+    /// </summary>
+    internal void VolverAReservado(Guid? pedidoId)
+    {
+        if (Estado != EstadosDeCelular.Vendido)
+        {
+            throw new InvalidOperationException("El celular no está vendido.");
+        }
+
+        Estado = EstadosDeCelular.Reservado;
+        ReservadoPorPedidoId = pedidoId;
     }
 
     /// <summary>Se puede agregar una foto más: la ficha es editable y no llegó al máximo.</summary>

@@ -232,14 +232,5 @@ public sealed class MiCuentaController(
         resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
 
     /// <summary>IP de la conexión, igual que en <see cref="PortalController"/> (clave del control de intentos del portal).</summary>
-    private string IpDelCliente()
-    {
-        var direccion = HttpContext.Connection.RemoteIpAddress;
-        if (direccion is null)
-        {
-            return ConsultarPortalHandler.IpDesconocida;
-        }
-
-        return (direccion.IsIPv4MappedToIPv6 ? direccion.MapToIPv4() : direccion).ToString();
-    }
+    private string IpDelCliente() => DireccionDelCliente.Clave(HttpContext);
 }

@@ -7,7 +7,7 @@ import { useAuth } from "./auth-provider";
 import { hayIngresoGooglePendiente } from "./ingreso-google";
 import { irConCargaCompleta } from "./navegacion";
 import { readRememberedEmail, writeRememberedEmail } from "./remembered-email";
-import { consultarSesion, destinoTrasIngresar, rutaInternaSegura, type Sesion } from "./use-sesion";
+import { consultarSesion, destinoDelCliente, destinoTrasIngresar, type Sesion } from "./use-sesion";
 
 const noSubscribe = () => () => {};
 
@@ -37,16 +37,9 @@ async function sesionTrasIngresar(token: string): Promise<Sesion | null> {
   }
 }
 
-/**
- * Un cliente vuelve a la página pública de donde vino (p. ej. `/tienda/carrito`, S23.10): solo rutas internas ("/…",
- * nunca "//…" ni con "\\"), que no sean del panel ni `/ingresar`. Si no, a su cuenta. El personal sigue igual.
- */
+/** Un cliente vuelve a la página pública de donde vino; el personal, a la pantalla del panel a la que iba. */
 export function destinoAlIngresar(sesion: Sesion, volver?: string | null): string {
-  if (sesion.tipo !== "cliente") return destinoTrasIngresar(sesion, volver);
-  if (!volver || !volver.startsWith("/") || volver.startsWith("//") || volver.includes("\\")) return "/mi-cuenta";
-  if (volver === "/ingresar" || volver.startsWith("/ingresar?") || volver.startsWith("/ingresar/")) return "/mi-cuenta";
-  if (rutaInternaSegura(volver) !== null) return "/mi-cuenta";
-  return volver;
+  return sesion.tipo === "cliente" ? destinoDelCliente(volver) : destinoTrasIngresar(sesion, volver);
 }
 
 export function LoginForm({ volver }: { volver?: string } = {}) {
@@ -179,7 +172,7 @@ export function LoginForm({ volver }: { volver?: string } = {}) {
     setEnviando("email");
     try {
       const token = registrando
-        ? await signUp(email, password, remember)
+        ? await signUp(email, password, remember, volver)
         : await signIn(email, password, remember);
       writeRememberedEmail(remember ? email : null);
       const sesion = await sesionTrasIngresar(token);

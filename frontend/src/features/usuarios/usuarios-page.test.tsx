@@ -43,6 +43,8 @@ const tecnico = {
   ultimoIngresoEn: null,
 };
 
+const otroAdmin = { ...dueno, id: "u-admin2", email: "paula@puntoios.com", nombre: "Paula" };
+
 const exEmpleado = { ...tecnico, id: "u-ex", email: "ex@puntoios.com", nombre: "Mario", activo: false, vinculado: true, ultimoIngresoEn: "2026-10-01T10:00:00Z" };
 
 function pagina(items: unknown[], totalCount = items.length, page = 1, totalPages = 1) {
@@ -226,15 +228,15 @@ describe("UsuariosPage", () => {
 
   it("muestra en la fila el error de último administrador", async () => {
     mocks.getIdToken.mockResolvedValue("t");
-    stubApi(GESTION, [dueno, tecnico], (_url, init) =>
+    stubApi(GESTION, [dueno, otroAdmin], (_url, init) =>
       init?.method === "PATCH"
         ? json({ title: "No se puede dejar el sistema sin un administrador activo.", codigo: "ultimo_administrador" }, 409)
         : undefined,
     );
     render(<UsuariosPage />);
-    await screen.findByRole("combobox", { name: "Rol de Gustavo" });
+    await screen.findByRole("combobox", { name: "Rol de Paula" });
 
-    const fila = screen.getByText(/Gustavo\s*\(vos\)/).closest("li")!;
+    const fila = screen.getByText("Paula").closest("li")!;
     fireEvent.click(within(fila).getByRole("button", { name: "Desactivar" }));
     fireEvent.click(within(fila).getByRole("button", { name: "Sí, desactivar" }));
 
@@ -324,7 +326,7 @@ describe("UsuariosPage", () => {
     expect(within(fila).getByRole("button", { name: "Desactivar" })).toBeInTheDocument();
   });
 
-  it("no ofrece eliminar la propia cuenta", async () => {
+  it("sobre uno mismo no ofrece cambiar el rol, desactivar ni eliminar", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     stubApi(GESTION, [dueno, tecnico]);
     render(<UsuariosPage />);
@@ -332,9 +334,47 @@ describe("UsuariosPage", () => {
 
     const propia = screen.getByText(/Gustavo\s*\(vos\)/).closest("li")!;
     const otra = screen.getByText("Lucía").closest("li")!;
-    expect(within(propia).queryByRole("button", { name: "Eliminar" })).not.toBeInTheDocument();
-    expect(within(propia).getByRole("button", { name: "Desactivar" })).toBeInTheDocument();
+    expect(within(propia).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(propia).queryByRole("combobox")).not.toBeInTheDocument();
+    expect(within(propia).getByText("Rol: Administrador")).toBeInTheDocument();
     expect(within(otra).getByRole("button", { name: "Eliminar" })).toBeInTheDocument();
+  });
+
+  it("quien no es Administrador no toca a uno ni puede dar ese rol, ni uno con más permisos que los suyos", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const conPermisos = [
+      { ...roles[0], esAdministrador: true },
+      { ...roles[1], esAdministrador: false, permisos: ["usuarios.ver"] },
+      { id: "r-ges", nombre: "Gestión", descripcion: "Finanzas.", esDeSistema: false, esAdministrador: false, permisos: ["finanzas.ver"] },
+    ];
+    stubApi(GESTION, [{ ...otroAdmin }, tecnico], (url) => {
+      if (url.includes("/api/v1/me")) return json({ ...me(GESTION), usuarioId: "u-enc", rol: "Encargado" });
+      return url.includes("/api/v1/roles") ? json(conPermisos) : undefined;
+    });
+    render(<UsuariosPage />);
+
+    const select = await screen.findByRole("combobox", { name: "Rol de Lucía" });
+    await waitFor(() => expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Técnico"]));
+    const admin = screen.getByText("Paula").closest("li")!;
+    expect(within(admin).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(admin).queryByRole("combobox")).not.toBeInTheDocument();
+    const alta = within(screen.getByRole("form", { name: "Registrar usuario" }));
+    expect(alta.queryByRole("option", { name: "Administrador" })).not.toBeInTheDocument();
+    expect(alta.queryByRole("option", { name: "Gestión" })).not.toBeInTheDocument();
+  });
+
+  it("explica por qué no pudo eliminar a un Administrador", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(GESTION, [dueno, tecnico], (_url, init) =>
+      init?.method === "DELETE" ? json({ title: "No.", codigo: "solo_administrador" }, 403) : undefined,
+    );
+    render(<UsuariosPage />);
+    await screen.findByRole("combobox", { name: "Rol de Lucía" });
+
+    const fila = screen.getByText("Lucía").closest("li")!;
+    fireEvent.click(within(fila).getByRole("button", { name: "Eliminar" }));
+    fireEvent.click(within(fila).getByRole("button", { name: "Sí, eliminar" }));
+    expect(await within(fila).findByRole("alert")).toHaveTextContent("Solo un Administrador puede eliminar a otro Administrador.");
   });
 });
 
@@ -368,7 +408,7 @@ describe("Cuentas de clientes", () => {
     return region;
   }
 
-  it("lista email, nombre y si verificó el email, con buscador", async () => {
+  it("lista email, nombre y si verificó el email, y sin verificar no ofrece pasarla a personal", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     stubApi(GESTION, [dueno], undefined, pagina([cuentaAna, cuentaBeto]));
     render(<UsuariosPage />);
@@ -379,9 +419,11 @@ describe("Cuentas de clientes", () => {
     expect(within(region).getByText("beto@gmail.com")).toBeInTheDocument();
     expect(within(region).getByText("Sin nombre")).toBeInTheDocument();
     expect(within(region).getByText("Verificó su email")).toBeInTheDocument();
-    expect(within(region).getByText("Todavía no verificó su email")).toBeInTheDocument();
+    expect(within(region).getByText(/^Todavía no verificó su email/)).toBeInTheDocument();
     expect(within(region).getByLabelText("Buscar cuenta de cliente")).toBeInTheDocument();
-    expect(within(region).getAllByRole("button", { name: "Pasar a personal" })).toHaveLength(2);
+    const deBeto = within(region).getByText("beto@gmail.com").closest("li")!;
+    expect(within(region).getAllByRole("button", { name: "Pasar a personal" })).toHaveLength(1);
+    expect(within(deBeto).queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("el buscador pide la primera página con el texto buscado", async () => {
@@ -414,9 +456,9 @@ describe("Cuentas de clientes", () => {
     expect(llamadasACuentas(fetchMock).some(([url]) => url.includes("pagina=2"))).toBe(true);
   });
 
-  it("el diálogo avisa del riesgo, avisa si no verificó el email y se cierra con Escape", async () => {
+  it("el diálogo avisa del riesgo y se cierra con Escape", async () => {
     mocks.getIdToken.mockResolvedValue("t");
-    const fetchMock = stubApi(GESTION, [dueno], undefined, pagina([cuentaBeto]));
+    const fetchMock = stubApi(GESTION, [dueno], undefined, pagina([cuentaAna]));
     render(<UsuariosPage />);
     const region = await seccion();
 
@@ -427,9 +469,6 @@ describe("Cuentas de clientes", () => {
     expect(dialogo.contains(document.activeElement)).toBe(true);
     expect(
       within(dialogo).getByText("Esta persona va a poder entrar al panel con los permisos del rol que elijas."),
-    ).toBeInTheDocument();
-    expect(
-      within(dialogo).getByText("Todavía no verificó su email: asegurate de que sea la persona correcta"),
     ).toBeInTheDocument();
     expect(llamadas(fetchMock, "POST")).toHaveLength(0);
 
@@ -473,6 +512,9 @@ describe("Cuentas de clientes", () => {
     ["cuenta_inexistente", 404, "Esa cuenta ya no existe. Recargá la lista para ver las cuentas actuales."],
     ["ya_es_personal", 409, "Esa persona ya es personal. Recargá la lista de usuarios."],
     ["rol_inexistente", 422, "Ese rol ya no existe. Elegí otro rol e intentá de nuevo."],
+    ["email_sin_verificar", 409, "Esa persona todavía no confirmó su email."],
+    ["solo_administrador", 403, "Solo un Administrador puede dar el rol Administrador."],
+    ["rol_con_mas_permisos", 403, "Ese rol tiene permisos que vos no tenés."],
   ])("explica el error %s al pasar a personal", async (codigo, status, mensaje) => {
     mocks.getIdToken.mockResolvedValue("t");
     stubApi(

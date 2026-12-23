@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import type { User } from "firebase/auth";
 import { CampoMonto } from "@/components/campo-monto";
 import { BuscadorDeCliente } from "@/features/celulares/buscador-cliente";
+import { LO_CAMBIA_GESTION } from "@/features/precios/reglas";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 import { OPCIONES_DE_GARANTIA, formatearMonto } from "@/features/reparaciones/api";
 import { LIMITES_VENTA, METODOS_DE_PAGO, type VentaDeMostrador } from "./api";
@@ -44,14 +45,17 @@ export function VentaActual({
   user,
   venta,
   puedeDescontar,
+  puedeDefinirPrecio,
   tituloRef,
   seccionRef,
   onCobrada,
 }: {
   user: User;
   venta: VentaEnCurso;
-  /** Bajar el precio de un accesorio. El de un celular lo cambia quien puede venderlo. */
+  /** Bajar el precio de un accesorio. */
   puedeDescontar: boolean;
+  /** `precios.definir`: vender un celular a otro precio que el publicado. */
+  puedeDefinirPrecio: boolean;
   tituloRef: Ref<HTMLHeadingElement>;
   seccionRef: Ref<HTMLElement>;
   onCobrada: (venta: VentaDeMostrador) => void;
@@ -101,7 +105,7 @@ export function VentaActual({
                 <Renglon
                   key={l.id}
                   linea={l}
-                  puedeCambiarPrecio={l.tipo === "celular" || puedeDescontar}
+                  puedeCambiarPrecio={l.tipo === "celular" ? puedeDefinirPrecio : puedeDescontar}
                   ocupado={cobrando}
                   onCantidad={(delta) => cambiar((v) => cambiarCantidad(v, l.id, delta))}
                   onPrecio={(precioTexto) => cambiar((v) => cambiarLinea(v, l.id, { precioTexto }))}
@@ -294,6 +298,8 @@ function Renglon({
         </button>
         {l.tipo === "accesorio" && cambiarPrecio}
       </div>
+
+      {l.tipo === "celular" && !puedeCambiarPrecio && <p className="client-meta">{LO_CAMBIA_GESTION}</p>}
 
       {conPrecio && (
         <div className="mostrador-precio">

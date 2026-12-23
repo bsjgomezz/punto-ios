@@ -108,21 +108,28 @@ internal sealed class ProductoRepositorio(PuntoIosDbContext db) : IProductoRepos
         db.Database.SqlQueryRaw<long>(
             $"SELECT nextval('{VarianteDeProductoConfiguration.SecuenciaSku}') AS \"Value\"").SingleAsync(ct);
 
-    /// <summary>Mismo mecanismo que los celulares: transacción y <c>SELECT … FOR UPDATE</c> sobre la fila del producto.</summary>
+    /// <summary>
+    /// Mismo mecanismo que los celulares: transacción y bloqueo de la fila del producto. Va <c>FOR NO KEY UPDATE</c>: dos
+    /// ediciones se esperan entre sí, pero no se traban con una venta, que ya tiene la variante y al guardar su movimiento toma
+    /// el producto por la clave foránea. Alcanza porque un producto no se borra ni cambia de clave.
+    /// </summary>
     public Task<T> EjecutarConProductoBloqueadoAsync<T>(
         Guid productoId, Func<CancellationToken, Task<T>> operacion, CancellationToken ct) =>
         EjecutarBloqueadoAsync(
-            token => db.Database.ExecuteSqlAsync($"SELECT id FROM productos WHERE id = {productoId} FOR UPDATE", token),
+            token => db.Database.ExecuteSqlAsync($"SELECT id FROM productos WHERE id = {productoId} FOR NO KEY UPDATE", token),
             operacion,
             ct);
 
-    /// <summary>Transacción y <c>SELECT … FOR UPDATE</c> sobre la fila de la variante (los movimientos de stock).</summary>
+    /// <summary>
+    /// Transacción y <c>SELECT … FOR NO KEY UPDATE</c> sobre la fila de la variante (los movimientos de stock): el mismo modo que
+    /// los pedidos, las compras y el mostrador, que no se traba con quien la guarda en su carrito.
+    /// </summary>
     public Task<T> EjecutarConVarianteBloqueadaAsync<T>(
         Guid varianteId, Func<CancellationToken, Task<T>> operacion, CancellationToken ct) =>
         EjecutarBloqueadoAsync(token => BloquearVarianteAsync(varianteId, token), operacion, ct);
 
     public Task BloquearVarianteAsync(Guid varianteId, CancellationToken ct) =>
-        db.Database.ExecuteSqlAsync($"SELECT id FROM variantes_producto WHERE id = {varianteId} FOR UPDATE", ct);
+        db.Database.ExecuteSqlAsync($"SELECT id FROM variantes_producto WHERE id = {varianteId} FOR NO KEY UPDATE", ct);
 
     public async Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct)
     {
@@ -133,7 +140,7 @@ internal sealed class ProductoRepositorio(PuntoIosDbContext db) : IProductoRepos
         }
 
         await db.Database.ExecuteSqlAsync(
-            $"SELECT id FROM variantes_producto WHERE id = ANY({ids}) ORDER BY id FOR UPDATE", ct);
+            $"SELECT id FROM variantes_producto WHERE id = ANY({ids}) ORDER BY id FOR NO KEY UPDATE", ct);
     }
 
     public async Task<IReadOnlyList<VarianteDeProducto>> ObtenerVariantesPorIdsAsync(

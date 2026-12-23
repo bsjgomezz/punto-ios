@@ -1,6 +1,6 @@
 import { formatearMonto } from "@/features/reparaciones/api";
 import { horaDeVenta } from "@/features/ventas/api";
-import { esIngreso, nombreDeOrigen, type MovimientoDeDinero } from "./api";
+import { HAY_MOVIMIENTOS_OCULTOS, esIngreso, nombreDeOrigen, type MovimientoDeDinero } from "./api";
 import { conMayuscula, diaEnPalabras } from "./conteo";
 import type { EfectivoLeido } from "./use-contar";
 
@@ -16,7 +16,7 @@ export function MovimientosDelEfectivo({ efectivo }: { efectivo: EfectivoLeido |
       </div>
       {!efectivo ? (
         <p className="fin-texto">Cargando…</p>
-      ) : efectivo.movimientos.length === 0 ? (
+      ) : efectivo.movimientos.length === 0 && efectivo.hayMovimientosOcultos ? null : efectivo.movimientos.length === 0 ? (
         <p className="fin-texto">
           {efectivo.ultimoConteo
             ? "Desde la última cuenta no entró ni salió plata en efectivo."
@@ -29,6 +29,7 @@ export function MovimientosDelEfectivo({ efectivo }: { efectivo: EfectivoLeido |
           ))}
         </ul>
       )}
+      {efectivo?.hayMovimientosOcultos && <p className="fin-texto">{HAY_MOVIMIENTOS_OCULTOS}</p>}
     </section>
   );
 }

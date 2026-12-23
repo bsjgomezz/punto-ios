@@ -83,7 +83,9 @@ const venta: Venta = {
 };
 
 const VER = ["celulares.ver"];
-const VENDER = ["celulares.ver", "celulares.vender"];
+const VENDER = ["celulares.ver", "celulares.vender", "precios.definir"];
+/** Como Recepción: vende, pero al precio que puso Gestión. */
+const SIN_PRECIOS = ["celulares.ver", "celulares.vender"];
 
 /** Monto como se lee en pantalla: el espacio duro de Intl queda como espacio común (así normaliza Testing Library). */
 const pesos = (monto: number) => formatearMonto(monto).replace(/\s/g, " ");
@@ -286,7 +288,7 @@ describe("Reserva y venta: disponible", () => {
     ["sena_invalida", 400, "La seña tiene que ser mayor a cero y no puede superar el precio del celular."],
     ["vencimiento_invalido", 400, "El vencimiento tiene que ser posterior a ahora y dentro de los 30 días"],
     ["ficha_anulada", 409, "La ficha de ese cliente está anulada por duplicada: buscá y elegí la ficha vigente."],
-    ["sin_precio", 409, 'El celular no tiene precio de venta: tocá "Editar datos" y cargalo antes de reservarlo o venderlo.'],
+    ["sin_precio", 409, "El celular no tiene precio de venta: hay que ponérselo antes de reservarlo o venderlo."],
     ["metodo_pago_requerido", 400, "Elegí el método de pago."],
   ])("reservar con %s deja el formulario abierto con un mensaje claro", async (codigo, status, mensaje) => {
     mocks.getIdToken.mockResolvedValue("t");
@@ -364,6 +366,44 @@ describe("Reserva y venta: disponible", () => {
     expect(cuerpo(fetchMock, "POST", "/c1/venta")).toEqual({ precioFinal: 850000, metodoPagoSaldo: "tarjeta_debito", garantia: "15_dias" });
   });
 
+  it("sin permiso de precios vende al publicado: el precio se lee, no es un campo", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi(SIN_PRECIOS, base, (url, init) => (init?.method === "POST" && url.endsWith("/c1/venta") ? json(base, 201) : undefined));
+    render(<CelularDetalle id="c1" />);
+
+    fireEvent.click(await within(await seccion()).findByRole("button", { name: "Vender" }));
+    const form = screen.getByRole("form", { name: "Vender celular" });
+    const precio = within(form).getByRole("group", { name: "Precio final" });
+    expect(precio).toHaveTextContent(`${pesos(900000)}El precio lo cambia Gestión.`);
+    expect(within(precio).queryByRole("textbox")).not.toBeInTheDocument();
+    fireEvent.change(within(form).getByLabelText("Método de pago del saldo"), { target: { value: "efectivo" } });
+    fireEvent.change(within(form).getByLabelText("Garantía"), { target: { value: "15_dias" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Revisar venta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sí, vender" }));
+    await waitFor(() => expect(llamada(fetchMock, "POST", "/c1/venta")).toBeDefined());
+    expect(cuerpo(fetchMock, "POST", "/c1/venta")).toMatchObject({ precioFinal: 900000 });
+  });
+
+  it("si el precio cambió con la ficha abierta dice cuál es y la vuelve a leer", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(SIN_PRECIOS, [base, { ...base, precioVenta: 950000 }], (url, init) =>
+      init?.method === "POST" && url.endsWith("/c1/venta")
+        ? json({ title: "El precio lo cambia Gestión.", codigo: "precio_no_permitido", precio: 950000 }, 403)
+        : undefined,
+    );
+    render(<CelularDetalle id="c1" />);
+
+    fireEvent.click(await within(await seccion()).findByRole("button", { name: "Vender" }));
+    const form = screen.getByRole("form", { name: "Vender celular" });
+    fireEvent.change(within(form).getByLabelText("Método de pago del saldo"), { target: { value: "efectivo" } });
+    fireEvent.change(within(form).getByLabelText("Garantía"), { target: { value: "15_dias" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Revisar venta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sí, vender" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(`El precio que corresponde es ${pesos(950000)}.`);
+    expect(await screen.findByText(pesos(950000))).toBeInTheDocument();
+  });
+
   it("vender sin reserva con un cliente elegido manda su ficha", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     const fetchMock = stubApi(VENDER, base, (url, init) => (init?.method === "POST" && url.endsWith("/c1/venta") ? json(base, 201) : undefined));
@@ -427,6 +467,16 @@ describe("Reserva y venta: reservado", () => {
     expect(await within(s).findByRole("button", { name: "Vender" })).toBeInTheDocument();
     expect(within(s).getByRole("button", { name: "Extender" })).toBeInTheDocument();
     expect(within(s).getByRole("button", { name: "Cancelar reserva" })).toBeInTheDocument();
+  });
+
+  it("sin permiso de precios, un reservado se vende al precio acordado aunque el publicado haya cambiado", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi(SIN_PRECIOS, { ...reservado(), precioVenta: 999000 });
+    render(<CelularDetalle id="c1" />);
+
+    fireEvent.click(await within(await seccion()).findByRole("button", { name: "Vender" }));
+    const precio = within(screen.getByRole("form", { name: "Vender celular" })).getByRole("group", { name: "Precio final" });
+    expect(precio).toHaveTextContent(`${pesos(900000)}Es el acordado en la reserva. El precio lo cambia Gestión.`);
   });
 
   it("vender con reserva: cliente y seña de la reserva, saldo en vivo y aviso si el precio queda debajo de la seña", async () => {
@@ -795,7 +845,10 @@ describe("Reserva y venta: pedido de la tienda", () => {
     render(<CelularDetalle id="c1" />);
 
     const s = await seccion();
-    expect(await within(s).findByRole("link", { name: "PED-000012" })).toHaveAttribute("href", "/pedidos/p12");
+    const enlace = await within(s).findByRole("link", { name: "PED-000012" });
+    expect(enlace).toHaveAttribute("href", "/pedidos/p12");
+    // Se nota que es un enlace: sin clase queda igual que el texto (el estilo base de Tailwind los iguala).
+    expect(enlace).toHaveClass("enlace-en-texto");
     expect(within(s).getByText(/^Reservado por el pedido/)).toHaveTextContent(/^Reservado por el pedido PED-000012\.$/);
     expect(within(s).getByText("Se entrega o se cancela desde ese pedido.")).toBeInTheDocument();
     sinAccionesAMano(s);

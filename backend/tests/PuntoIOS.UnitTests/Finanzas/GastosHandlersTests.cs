@@ -18,13 +18,13 @@ public class GastosHandlersTests
 
     private RegistradorDeMovimientosDeDinero Registrador() => new(_finanzas, new LocalFijo(LocalId));
 
-    private RegistrarGastoHandler Gasto() => new(_finanzas, Registrador(), new UsuarioFijo(UsuarioId), _reloj);
+    private RegistrarGastoHandler Gasto() => new(Operaciones.OperacionesEnMemoria.Nuevas(), _finanzas, Registrador(), new UsuarioFijo(UsuarioId), _reloj);
 
-    private RegistrarRetiroHandler Retiro() => new(_finanzas, Registrador(), new UsuarioFijo(UsuarioId), _reloj);
+    private RegistrarRetiroHandler Retiro() => new(Operaciones.OperacionesEnMemoria.Nuevas(), _finanzas, Registrador(), new UsuarioFijo(UsuarioId), _reloj);
 
     private AnularEgresoManualHandler Anular() => new(_finanzas, Registrador(), new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), _reloj);
 
-    private RegistrarTransferenciaHandler Transferir() => new(_finanzas, Registrador(), new UsuarioFijo(UsuarioId), _reloj);
+    private RegistrarTransferenciaHandler Transferir() => new(Operaciones.OperacionesEnMemoria.Nuevas(), _finanzas, Registrador(), new UsuarioFijo(UsuarioId), _reloj);
 
     private Guid Efectivo => _finanzas.Cuenta(CuentasDeDineroPorDefecto.Efectivo).Id;
 

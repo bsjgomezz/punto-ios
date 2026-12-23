@@ -3,7 +3,10 @@ using PuntoIOS.Domain.Identidad;
 
 namespace PuntoIOS.Infrastructure.Persistence;
 
-/// <summary>Aplica las migraciones y crea el administrador inicial si todavía no existe.</summary>
+/// <summary>
+/// Aplica las migraciones y crea el administrador inicial si todavía no hay ningún Administrador activo. Una vez que hay uno, el
+/// email de la configuración no crea a nadie: si lo eliminaron, reiniciar la API no le devuelve el acceso.
+/// </summary>
 public sealed class InicializadorBaseDeDatos(PuntoIosDbContext db, TimeProvider reloj)
 {
     public async Task EjecutarAsync(string? emailAdministradorInicial, CancellationToken ct = default)
@@ -16,7 +19,8 @@ public sealed class InicializadorBaseDeDatos(PuntoIosDbContext db, TimeProvider 
             return;
         }
 
-        if (await db.Usuarios.AnyAsync(u => u.Email == email, ct))
+        if (await db.Usuarios.AnyAsync(
+            u => u.Email == email || (u.Activo && u.RolId == RolesDeSistema.AdministradorId), ct))
         {
             return;
         }

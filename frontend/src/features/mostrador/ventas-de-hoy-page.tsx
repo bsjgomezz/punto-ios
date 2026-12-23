@@ -12,13 +12,13 @@ import { hoyEnArgentina } from "@/features/compras/api";
 import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 import { formatearMonto } from "@/features/reparaciones/api";
 import { FormularioDeAnulacion, useAnulacion } from "./anulacion";
-import { PERMISOS_MOSTRADOR, horaDe, listarVentas, nombreDeMetodo, type ListadoDeVentas, type VentaDeMostrador } from "./api";
+import { PERMISOS_MOSTRADOR, horaDe, listarVentasDeHoy, nombreDeMetodo, type ListadoDeVentas, type VentaDeMostrador } from "./api";
 import { Comprobante, mostrarComprobante } from "./comprobante";
 
 type Ventas =
   | { kind: "cargando" }
   /** `desdeLaFicha`: null si no se pudieron leer; el resto igual se ve. */
-  | { kind: "listo"; listado: ListadoDeVentas; desdeLaFicha: VentaResumen[] | null }
+  | { kind: "listo"; paginas: number; listado: ListadoDeVentas; desdeLaFicha: VentaResumen[] | null }
   | { kind: "error" };
 
 /**
@@ -52,6 +52,7 @@ export function VentasDeHoyPage() {
 
   const [ventas, setVentas] = useState<Ventas>({ kind: "cargando" });
   const [recarga, setRecarga] = useState(0);
+  const [paginas, setPaginas] = useState(1);
   const [comprobante, setComprobante] = useState<VentaDeMostrador | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const anulacion = useAnulacion((anulada) => {
@@ -67,18 +68,18 @@ export function VentasDeHoyPage() {
       .getIdToken()
       .then((token) =>
         Promise.all([
-          listarVentas(token, undefined, control.signal),
+          listarVentasDeHoy(token, paginas, control.signal),
           veCelulares ? vendidosDesdeLaFicha(token, control.signal).catch(() => null) : [],
         ]),
       )
       .then(([listado, desdeLaFicha]) => {
-        if (!control.signal.aborted) setVentas({ kind: "listo", listado, desdeLaFicha });
+        if (!control.signal.aborted) setVentas({ kind: "listo", paginas, listado, desdeLaFicha });
       })
       .catch(() => {
         if (!control.signal.aborted) setVentas({ kind: "error" });
       });
     return () => control.abort();
-  }, [user, veCelulares, recarga]);
+  }, [user, veCelulares, recarga, paginas]);
 
   const idDelComprobante = comprobante?.id;
   useEffect(() => {
@@ -133,7 +134,14 @@ export function VentasDeHoyPage() {
       )}
       {ventas.kind === "listo" && (
         <>
-          <Lista listado={ventas.listado} puedeAnular={puedeAnular} anulacion={anulacion} onVer={setComprobante} />
+          <Lista
+            listado={ventas.listado}
+            puedeAnular={puedeAnular}
+            anulacion={anulacion}
+            onVer={setComprobante}
+            cargandoMas={ventas.paginas < paginas}
+            onVerMas={() => setPaginas((n) => n + 1)}
+          />
           <DesdeLaFicha ventas={ventas.desdeLaFicha} />
         </>
       )}
@@ -146,11 +154,15 @@ function Lista({
   puedeAnular,
   anulacion,
   onVer,
+  cargandoMas,
+  onVerMas,
 }: {
   listado: ListadoDeVentas;
   puedeAnular: boolean;
   anulacion: ReturnType<typeof useAnulacion>;
   onVer: (venta: VentaDeMostrador) => void;
+  cargandoMas: boolean;
+  onVerMas: () => void;
 }) {
   return (
     <section aria-label="Ventas del mostrador" className="client-form no-imprimir">
@@ -172,7 +184,7 @@ function Lista({
       {ventas.items.length === 0 ? (
         <p className="list-count">Todavía no hay ventas hoy.</p>
       ) : (
-        <ul className="client-list" aria-label="Ventas del día">
+        <ul className="client-list" aria-label="Ventas del día" aria-busy={cargandoMas}>
           {ventas.items.map((v) => {
             const anulada = v.estado === "anulada";
             return (
@@ -218,6 +230,11 @@ function Lista({
             );
           })}
         </ul>
+      )}
+      {ventas.items.length < ventas.totalCount && (
+        <button type="button" className="btn btn-quiet vender-ver-mas" disabled={cargandoMas} onClick={onVerMas}>
+          {cargandoMas ? "Cargando…" : "Ver más"}
+        </button>
       )}
     </section>
   );

@@ -46,7 +46,7 @@ public interface IProductoRepositorio
     Task<long> ReservarNumeroSkuAsync(CancellationToken ct);
 
     /// <summary>
-    /// Ejecuta <paramref name="operacion"/> con el producto bloqueado en exclusiva (<c>SELECT … FOR UPDATE</c>): dos cambios
+    /// Ejecuta <paramref name="operacion"/> con el producto bloqueado (<c>SELECT … FOR NO KEY UPDATE</c>): dos cambios
     /// simultáneos sobre el mismo producto (estado, datos, variantes, fotos) corren uno después del otro, y lo que se guarde
     /// adentro se confirma junto al final. Contrato: todo se lee ADENTRO; al empezar, lo leído antes deja de estar seguido.
     /// </summary>
@@ -66,7 +66,7 @@ public interface IProductoRepositorio
     Task BloquearVarianteAsync(Guid varianteId, CancellationToken ct);
 
     /// <summary>
-    /// Bloquea en exclusiva las filas de las variantes indicadas (<c>SELECT … FOR UPDATE</c>), siempre en el mismo orden
+    /// Bloquea en exclusiva las filas de las variantes indicadas (<c>SELECT … FOR NO KEY UPDATE</c>), siempre en el mismo orden
     /// (por id) para que dos operaciones simultáneas que tocan varias variantes no se traben entre sí.
     /// </summary>
     Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct);

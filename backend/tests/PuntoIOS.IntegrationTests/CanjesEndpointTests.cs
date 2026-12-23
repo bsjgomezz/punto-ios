@@ -3,10 +3,12 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PuntoIOS.Api.Controllers;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Canjes;
+using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Notificaciones;
 using PuntoIOS.Infrastructure.Persistence;
@@ -242,6 +244,49 @@ public class CanjesEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         return (await respuesta.Content.ReadFromJsonAsync<SolicitudDeCanjeDto>())!;
     }
 
+    [Fact]
+    public async Task Al_cancelar_se_borran_las_imagenes_del_canje()
+    {
+        using var api = await CrearApiAsync();
+        var cliente = await ClienteAsync(api);
+        var canje = await CrearCanjeAsync(cliente);
+        var otro = await CrearCanjeAsync(cliente);
+        var raiz = api.Servicios.GetRequiredService<IConfiguration>()["Archivos:Carpeta"]!;
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(raiz, "canjes", canje.Id.ToString())).Length);
+
+        var cancelado = await cliente.PostAsync($"{RutaCanjes}/{canje.Id}/cancelar", null);
+
+        Assert.Equal(HttpStatusCode.OK, cancelado.StatusCode);
+        Assert.Empty((await cancelado.Content.ReadFromJsonAsync<SolicitudDeCanjeDto>())!.Imagenes);
+        Assert.Empty(Directory.GetFiles(Path.Combine(raiz, "canjes", canje.Id.ToString())));
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(raiz, "canjes", otro.Id.ToString())).Length);
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await cliente.GetAsync($"{RutaCanjes}/{canje.Id}/imagenes/{canje.Imagenes[0].Id}")).StatusCode);
+        var enElPanel = await api.ClienteAdministrador().GetAsync($"{RutaPanel}/{canje.Id}");
+        Assert.Equal(HttpStatusCode.OK, enElPanel.StatusCode);
+    }
+
+    [Fact]
+    public async Task Cancelar_y_volver_a_pedir_tiene_un_tope_diario_por_cuenta()
+    {
+        using var api = await CrearApiAsync();
+        var cliente = await ClienteAsync(api);
+        for (var i = 0; i < 6; i++)
+        {
+            var canje = await CrearCanjeAsync(cliente);
+            Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsync($"{RutaCanjes}/{canje.Id}/cancelar", null)).StatusCode);
+        }
+
+        using var formulario = FormularioDeCanje();
+        var septimo = await cliente.PostAsync(RutaCanjes, formulario);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, septimo.StatusCode);
+        Assert.Equal("demasiadas_solicitudes_hoy", (await ProblemaAsync(septimo)).GetProperty("codigo").GetString());
+        Assert.NotNull(septimo.Headers.RetryAfter);
+        await CrearCanjeAsync(await ClienteAsync(api, "uid-otra", "3498 65-4321"));
+    }
+
     /// <summary>Carga una oferta con el dominio (el panel llega en la Tarea 5).</summary>
     private static Task OfertarAsync(TestApi api, Guid id, decimal monto, DateOnly plazo) =>
         EnLaBaseAsync(api, async db =>
@@ -448,7 +493,14 @@ public class CanjesEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
 
         Assert.Equal(HttpStatusCode.OK, (await recepcion.GetAsync(RutaPanel)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await recepcion.GetAsync(imagen)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await OfertarPorElPanelAsync(recepcion, solicitud.Id, 1m, Pasado(1))).StatusCode);
+
+        // Cotizar es poner un precio: lo hace Gestión. Cerrar, sí.
+        Assert.Equal(
+            "precio_no_permitido",
+            (await ProblemaAsync(await OfertarPorElPanelAsync(recepcion, solicitud.Id, 1m, Pasado(1)))).GetProperty("codigo").GetString());
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await recepcion.PostAsJsonAsync($"{RutaPanel}/{solicitud.Id}/cerrar", new CerrarCanjeRequest("sin_acuerdo", null))).StatusCode);
     }
 
     [Fact]
@@ -499,5 +551,16 @@ public class CanjesEndpointTests(PostgresFixture postgres) : IClassFixture<Postg
         Assert.Equal([ana.Id], await BuscarAsync("3498123456"));
         Assert.Equal([otro.Id], await BuscarAsync("342 555-0001"));
         Assert.Empty(await BuscarAsync("no-existe"));
+    }
+
+    [Fact]
+    public async Task Si_la_base_falla_las_imagenes_del_canje_no_quedan_guardadas()
+    {
+        using var api = await CrearApiAsync();
+        var cliente = await ClienteAsync(api);
+        await AyudasArchivos.RomperAsync(api, AccionesAuditadas.Creado);
+
+        await AyudasArchivos.FallaSinDejarArchivosAsync(
+            api, () => cliente.PostAsync(RutaCanjes, FormularioDeCanje(fotos: [Jpeg, Jpeg])));
     }
 }

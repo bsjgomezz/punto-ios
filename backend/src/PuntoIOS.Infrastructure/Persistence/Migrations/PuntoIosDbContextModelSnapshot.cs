@@ -566,6 +566,24 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("otros_accesorios");
 
+                    b.Property<DateTimeOffset?>("PagoCompraEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pago_compra_en");
+
+                    b.Property<string>("PagoCompraForma")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("pago_compra_forma");
+
+                    b.Property<decimal?>("PagoCompraMonto")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("pago_compra_monto");
+
+                    b.Property<Guid?>("PagoCompraMovimientoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pago_compra_movimiento_id");
+
                     b.Property<decimal?>("PrecioVenta")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)")
@@ -585,12 +603,15 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("LocalId", "Imei")
                         .IsUnique()
-                        .HasFilter("estado <> 'archivado'");
+                        .HasDatabaseName("IX_celulares_en_venta_local_id_imei")
+                        .HasFilter("estado NOT IN ('archivado', 'vendido')");
 
                     b.HasIndex("LocalId", "Estado", "CreadoEn");
 
                     b.ToTable("celulares_en_venta", null, t =>
                         {
+                            t.HasCheckConstraint("CK_celulares_en_venta_pago_compra", "pago_compra_forma IS NULL OR (pago_compra_forma IN ('efectivo', 'transferencia', 'pendiente', 'sin_plata') AND costo_compra IS NOT NULL AND pago_compra_monto IS NOT NULL AND pago_compra_monto BETWEEN 0 AND costo_compra)");
+
                             t.HasCheckConstraint("CK_celulares_en_venta_reservado_por_pedido", "reservado_por_pedido_id IS NULL OR estado = 'reservado'");
                         });
                 });
@@ -687,13 +708,34 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("monto");
 
+                    b.Property<DateTimeOffset?>("PagoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pago_en");
+
+                    b.Property<string>("PagoForma")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("pago_forma");
+
+                    b.Property<decimal?>("PagoMonto")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("pago_monto");
+
+                    b.Property<Guid?>("PagoMovimientoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pago_movimiento_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CelularId");
 
                     b.HasIndex("LocalId", "CelularId");
 
-                    b.ToTable("gastos_reacondicionamiento", (string)null);
+                    b.ToTable("gastos_reacondicionamiento", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_gastos_reacondicionamiento_pago", "pago_forma IS NULL OR (pago_forma IN ('efectivo', 'transferencia', 'pendiente', 'sin_plata') AND pago_monto IS NOT NULL AND pago_monto BETWEEN 0 AND monto)");
+                        });
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Celulares.ReservaDeCelular", b =>
@@ -911,7 +953,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ReservaId")
                         .IsUnique()
-                        .HasFilter("reserva_id IS NOT NULL");
+                        .HasFilter("reserva_id IS NOT NULL AND anulada_en IS NULL");
 
                     b.HasIndex("VentaMostradorId");
 
@@ -1598,7 +1640,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_movimientos_dinero_monto", "monto > 0");
 
-                            t.HasCheckConstraint("CK_movimientos_dinero_origen", "origen IN ('reparacion','sena','venta_celular','mostrador','pedido_web','compra','gasto','retiro','transferencia','cierre','efectivo_inicial')");
+                            t.HasCheckConstraint("CK_movimientos_dinero_origen", "origen IN ('reparacion','sena','venta_celular','mostrador','pedido_web','compra','gasto','retiro','transferencia','cierre','efectivo_inicial','compra_celular','arreglo_celular')");
 
                             t.HasCheckConstraint("CK_movimientos_dinero_tipo", "tipo IN ('ingreso','egreso','transferencia','ajuste_cierre')");
                         });
@@ -1860,7 +1902,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             Codigo = "finanzas.retiros",
-                            Descripcion = "Cargar retiros personales (queda registrado)"
+                            Descripcion = "Ver y cargar los retiros personales (queda registrado)"
                         },
                         new
                         {
@@ -1881,6 +1923,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             Codigo = "ventas_mostrador.anular",
                             Descripcion = "Anular una venta de mostrador con motivo (devuelve el stock; queda registrado)"
+                        },
+                        new
+                        {
+                            Codigo = "precios.definir",
+                            Descripcion = "Poner y cambiar precios"
+                        },
+                        new
+                        {
+                            Codigo = "entregas.anular",
+                            Descripcion = "Deshacer entregas y ventas ya cobradas (queda registrado)"
                         });
                 });
 
@@ -2253,6 +2305,16 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "precios.definir"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "entregas.anular"
+                        },
+                        new
+                        {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
                             PermisoCodigo = "clientes.ver"
                         },
@@ -2660,6 +2722,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
                             PermisoCodigo = "ventas_mostrador.anular"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "precios.definir"
                         },
                         new
                         {
@@ -2915,6 +2982,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "ventas_mostrador.anular"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "precios.definir"
                         });
                 });
 
@@ -3183,6 +3255,41 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.ToTable("notificaciones", (string)null);
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Operaciones.OperacionRegistrada", b =>
+                {
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<Guid>("OperacionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operacion_id");
+
+                    b.Property<DateTimeOffset>("CreadaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creada_en");
+
+                    b.Property<string>("Huella")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("huella");
+
+                    b.Property<Guid>("ResultadoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resultado_id");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("tipo");
+
+                    b.HasKey("LocalId", "OperacionId");
+
+                    b.ToTable("operaciones_registradas", (string)null);
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Pedidos.CelularDeCarrito", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3270,6 +3377,10 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ClienteId")
                         .HasColumnType("uuid")
                         .HasColumnName("cliente_id");
+
+                    b.Property<Guid?>("CobroId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cobro_id");
 
                     b.Property<DateTimeOffset>("CreadoEn")
                         .HasColumnType("timestamp with time zone")
@@ -3587,6 +3698,10 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ClienteId")
                         .HasColumnType("uuid")
                         .HasColumnName("cliente_id");
+
+                    b.Property<Guid?>("CobroId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cobro_id");
 
                     b.PrimitiveCollection<List<string>>("ComponentesAfectados")
                         .IsRequired()
@@ -4425,6 +4540,15 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Operaciones.OperacionRegistrada", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Pedidos.CelularDeCarrito", b =>

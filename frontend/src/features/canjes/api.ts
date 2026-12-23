@@ -81,7 +81,8 @@ export function obtenerModelos(signal?: AbortSignal): Promise<ModeloDeIphone[]> 
 }
 
 /**
- * 400 con `codigo` (y `campo` para `captura`/`fotos`), 409 `perfil_incompleto` (`campos`) o `demasiadas_solicitudes`.
+ * 400 con `codigo` (y `campo` para `captura`/`fotos`), 409 `perfil_incompleto` (`campos`) o `demasiadas_solicitudes` (abiertas),
+ * 429 `demasiadas_solicitudes_hoy` (6 en 24 horas, contando las canceladas).
  * Los opcionales vacíos no viajan.
  */
 export function crearSolicitudDeCanje(token: string, datos: DatosDeSolicitud): Promise<Canje> {

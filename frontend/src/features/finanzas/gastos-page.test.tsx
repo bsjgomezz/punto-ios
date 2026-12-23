@@ -74,6 +74,9 @@ const posts = (fetchMock: ReturnType<typeof stubApi>, parte: string) =>
     .filter(([url, init]) => String(url).includes(parte) && (init as RequestInit | undefined)?.method === "POST")
     .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
 
+/** Un uuid: el id de operación que acompaña a cada carga. */
+const operacionId = expect.stringMatching(/^[0-9a-f-]{36}$/);
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -102,12 +105,43 @@ describe("GastosPage", () => {
 
     await waitFor(() =>
       expect(posts(fetchMock, "/api/v1/finanzas/gastos")).toEqual([
-        { fecha: "2026-12-18", cuentaId: "cta-ban", categoria: "Servicios", monto: 32000, nota: "Luz de noviembre" },
+        { fecha: "2026-12-18", cuentaId: "cta-ban", categoria: "Servicios", monto: 32000, nota: "Luz de noviembre", operacionId },
       ]),
     );
     expect(await screen.findByText("Gasto cargado.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("si se corta la conexión, reintentar manda el mismo id; al abrirlo de nuevo es otro", async () => {
+    let cortes = 1;
+    const fetchMock = stubApi(TODOS, (url, init) => {
+      if (!url.endsWith("/api/v1/finanzas/gastos") || init?.method !== "POST") return undefined;
+      return cortes-- > 0 ? problema(503, "", "Sin servicio") : json(gasto(), 201);
+    });
+    const cargar = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Cargar gasto" }));
+      const dialogo = within(screen.getByRole("dialog", { name: "Cargar gasto" }));
+      await dialogo.findByRole("option", { name: "Banco" });
+      await dialogo.findByRole("option", { name: "Servicios" });
+      fireEvent.change(dialogo.getByLabelText("Cuenta"), { target: { value: "cta-ban" } });
+      fireEvent.change(dialogo.getByLabelText("Categoría"), { target: { value: "Servicios" } });
+      fireEvent.change(dialogo.getByLabelText("Monto"), { target: { value: "32.000" } });
+      fireEvent.click(dialogo.getByRole("button", { name: "Cargar gasto" }));
+      return dialogo;
+    };
+
+    render(<GastosPage />);
+    const dialogo = await cargar();
+    expect(await dialogo.findByRole("alert")).toHaveTextContent("No sabemos si llegó a guardarse.");
+    fireEvent.click(dialogo.getByRole("button", { name: "Cargar gasto" }));
+    await screen.findByText("Gasto cargado.");
+    await cargar();
+    await waitFor(() => expect(posts(fetchMock, "/api/v1/finanzas/gastos")).toHaveLength(3));
+
+    const ids = posts(fetchMock, "/api/v1/finanzas/gastos").map((p) => p.operacionId);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  }, 15_000);
 
   it("no deja cargar un gasto con fecha futura ni sin cuenta", async () => {
     const fetchMock = stubApi(TODOS);
@@ -147,16 +181,16 @@ describe("GastosPage", () => {
     expect(screen.getByRole("dialog", { name: "Cargar gasto" })).toBeInTheDocument();
   });
 
-  it("sin finanzas.retiros no ofrece registrar retiros ni anularlos", async () => {
-    stubApi(["finanzas.ver", "finanzas.gastos"], undefined, [gasto({ categoria: "Retiro por gasto personal" })]);
+  it("sin finanzas.retiros la pantalla es solo de gastos: ni los nombra ni los pide", async () => {
+    const fetchMock = stubApi(["finanzas.ver", "finanzas.gastos"], undefined, [gasto()]);
     render(<GastosPage />);
 
     expect(await screen.findByRole("button", { name: "Cargar gasto" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Registrar retiro" })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("tab", { name: "Retiros" }));
-    await screen.findByText("Retiro por gasto personal");
-    expect(screen.queryByRole("button", { name: /^Anular/ })).not.toBeInTheDocument();
+    expect(await screen.findByText("Luz de noviembre")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Gastos" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/retir/i);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/finanzas/retiros"))).toBe(false);
   });
 
   it("con finanzas.retiros registra el retiro con la aclaración de que no es gasto", async () => {
@@ -176,7 +210,7 @@ describe("GastosPage", () => {
 
     await waitFor(() =>
       expect(posts(fetchMock, "/api/v1/finanzas/retiros")).toEqual([
-        { fecha: hoyEnArgentina(), cuentaId: "cta-efe", monto: 10000, nota: null },
+        { fecha: hoyEnArgentina(), cuentaId: "cta-efe", monto: 10000, nota: null, operacionId },
       ]),
     );
     expect(await screen.findByText("Retiro registrado.")).toBeInTheDocument();
@@ -247,7 +281,7 @@ describe("GastosPage", () => {
 
     await waitFor(() =>
       expect(posts(fetchMock, "/transferencias")).toEqual([
-        { cuentaOrigenId: "cta-efe", cuentaDestinoId: "cta-ban", monto: 100000, nota: null },
+        { cuentaOrigenId: "cta-efe", cuentaDestinoId: "cta-ban", monto: 100000, nota: null, operacionId },
       ]),
     );
     expect(await screen.findByText(/Transferencia registrada: .* de Efectivo a Banco\./)).toBeInTheDocument();
@@ -283,6 +317,6 @@ describe("GastosPage", () => {
   it("sin finanzas.ver no muestra la pantalla", async () => {
     stubApi(["caja.operar"]);
     render(<GastosPage />);
-    expect(await screen.findByText("Tu rol no permite ver los gastos y retiros.")).toBeInTheDocument();
+    expect(await screen.findByText("Tu rol no permite ver los gastos.")).toBeInTheDocument();
   });
 });

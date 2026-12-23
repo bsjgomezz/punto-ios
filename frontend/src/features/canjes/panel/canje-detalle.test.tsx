@@ -18,7 +18,7 @@ import type { CanjePanel, OfertaDeCanje } from "../api";
 import { CanjeDetalle } from "./canje-detalle";
 
 const VER = ["canjes.ver"];
-const GESTION = ["canjes.ver", "canjes.gestionar"];
+const GESTION = ["canjes.ver", "canjes.gestionar", "precios.definir"];
 
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
 // Sin Blob de jsdom en el cuerpo: el Response de Node no lo sabe leer.
@@ -212,6 +212,18 @@ describe("CanjeDetalle: ficha", () => {
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 
+  it("en una solicitud que canceló el cliente dice que sus fotos se borraron, no que faltan", async () => {
+    const fetchMock = stubServidor(VER, {
+      [DETALLE]: () => json(canje({ estado: "cancelada", canceladaEn: "2026-12-20T16:00:00Z", imagenes: [] })),
+    });
+
+    await cargar(fetchMock);
+
+    const imagenes = within(screen.getByRole("region", { name: "Imágenes" }));
+    expect(imagenes.getByText("El cliente canceló la solicitud y sus fotos se borraron.")).toBeInTheDocument();
+    expect(imagenes.queryByText(/no subió fotos|Sin captura/)).not.toBeInTheDocument();
+  });
+
   it("copia el IMEI completo con el botón", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -394,6 +406,15 @@ describe("CanjeDetalle: oferta", () => {
     await screen.findByText("Aceptada");
     expect(llamadas(fetchMock, DETALLE)).toHaveLength(2);
     expect(screen.queryByLabelText("Monto (en pesos)")).not.toBeInTheDocument();
+  });
+
+  it("sin permiso de precios no ofrece cargar la oferta y dice quién la pone; cerrar sigue igual", async () => {
+    const fetchMock = stubServidor(["canjes.ver", "canjes.gestionar"], { [DETALLE]: () => json(nueva()) });
+
+    await cargar(fetchMock);
+    expect(await screen.findByText("Las ofertas las pone Gestión.")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Cargar oferta" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cerrar solicitud" })).toBeEnabled();
   });
 
   it("con 403 al ofertar dice que el rol no permite gestionar canjes", async () => {

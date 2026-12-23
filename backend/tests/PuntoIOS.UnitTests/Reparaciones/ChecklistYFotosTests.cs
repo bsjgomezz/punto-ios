@@ -36,7 +36,7 @@ public class ChecklistYFotosTests
     }
 
     private RecibirEquipoHandler Recibir() =>
-        new(_ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]), new CifradoDePrueba(),
+        new(Operaciones.OperacionesEnMemoria.Nuevas(), _ordenes, _clientes, _dispositivos, _auditoria, new DirectorioFijo([]), new CifradoDePrueba(),
             new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
             Notificadores.SinDestinatarios(_clientes, _dispositivos));
 

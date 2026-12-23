@@ -24,8 +24,9 @@ internal sealed class ConteoDeEfectivoRepositorio(PuntoIosDbContext db, ILocalAc
             .OrderByDescending(c => c.Orden)
             .FirstOrDefaultAsync(ct);
 
-    public async Task<TotalesDeEfectivo> TotalesDesdeAsync(Guid cuentaId, ConteoDeEfectivo? conteo, CancellationToken ct) =>
-        await Desde(cuentaId, conteo)
+    public async Task<TotalesDeEfectivo> TotalesDesdeAsync(
+        Guid cuentaId, ConteoDeEfectivo? conteo, IReadOnlyCollection<string> ocultos, CancellationToken ct) =>
+        await Desde(cuentaId, conteo, ocultos)
             .GroupBy(_ => 1)
             .Select(g => new TotalesDeEfectivo(
                 // Mismo signo que MovimientoDeDinero.EfectoSobreSaldo, como el saldo.
@@ -36,8 +37,8 @@ internal sealed class ConteoDeEfectivoRepositorio(PuntoIosDbContext db, ILocalAc
         ?? new TotalesDeEfectivo(0m, 0m, 0);
 
     public async Task<IReadOnlyList<MovimientoDeDinero>> MovimientosDesdeAsync(
-        Guid cuentaId, ConteoDeEfectivo? conteo, int maximo, CancellationToken ct) =>
-        await Desde(cuentaId, conteo).OrderByDescending(m => m.Fecha).ThenByDescending(m => m.Orden).Take(maximo).ToListAsync(ct);
+        Guid cuentaId, ConteoDeEfectivo? conteo, IReadOnlyCollection<string> ocultos, int maximo, CancellationToken ct) =>
+        await Desde(cuentaId, conteo, ocultos).OrderByDescending(m => m.Fecha).ThenByDescending(m => m.Orden).Take(maximo).ToListAsync(ct);
 
     public void Agregar(ConteoDeEfectivo conteo) => db.ConteosDeEfectivo.Add(conteo);
 
@@ -63,9 +64,11 @@ internal sealed class ConteoDeEfectivoRepositorio(PuntoIosDbContext db, ILocalAc
     }
 
     /// <summary>Lo registrado después del conteo, sin su ajuste (que toma su orden junto con él).</summary>
-    private IQueryable<MovimientoDeDinero> Desde(Guid cuentaId, ConteoDeEfectivo? conteo)
+    private IQueryable<MovimientoDeDinero> Desde(Guid cuentaId, ConteoDeEfectivo? conteo, IReadOnlyCollection<string> ocultos)
     {
-        var movimientos = db.MovimientosDeDinero.AsNoTracking().Where(m => m.CuentaId == cuentaId);
+        var origenesOcultos = ocultos.ToList();
+        var movimientos = db.MovimientosDeDinero.AsNoTracking()
+            .Where(m => m.CuentaId == cuentaId && !origenesOcultos.Contains(m.Origen));
         if (conteo is null)
         {
             return movimientos;

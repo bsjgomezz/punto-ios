@@ -20,11 +20,17 @@ public static class PedidosErrores
     /// <summary>409 al pedir con celulares en el carrito que no son exactamente los que mostraba la pantalla.</summary>
     public const string CarritoDesactualizado = "carrito_desactualizado";
 
+    /// <summary>403 al pedir un celular con el email de la cuenta sin confirmar. No reserva nada.</summary>
+    public const string EmailSinConfirmar = "email_sin_confirmar";
+
     /// <summary>409: con los del carrito superaría los celulares reservados sin pagar que admite una cuenta.</summary>
     public const string DemasiadosCelulares = "demasiados_celulares";
 
     /// <summary>409: algún celular del carrito ya no se vende (lo reservó o compró otro, se ocultó).</summary>
     public const string CelularesNoDisponibles = "celulares_no_disponibles";
+
+    /// <summary>429: ya se hicieron demasiados pedidos con celulares en el día con ese teléfono o desde esa conexión.</summary>
+    public const string DemasiadosPedidosDeCelulares = "demasiados_pedidos_de_celulares";
 
     public const string SinStockSuficiente = "sin_stock_suficiente";
     public const string PreciosCambiaron = "precios_cambiaron";
@@ -116,6 +122,12 @@ public static class PedidosErrores
             CarritoDesactualizado,
             "Tu carrito cambió. Actualizá la página, revisalo y confirmá de nuevo.");
 
+    internal static Error FaltaConfirmarElEmail() =>
+        new(
+            TipoError.Prohibido,
+            EmailSinConfirmar,
+            "Confirmá tu email para reservar el iPhone: abrí el enlace que te mandamos por correo.");
+
     /// <summary><c>maximo</c>: los celulares reservados sin pagar que admite una cuenta.</summary>
     internal static Error MuchosCelulares() =>
         new(
@@ -123,6 +135,14 @@ public static class PedidosErrores
             DemasiadosCelulares,
             $"Podés tener hasta {PedidoDeTienda.MaximoCelularesSinPagarPorCuenta} iPhones reservados sin pagar. Sacá uno del carrito, o esperá a que confirmemos el pago del que ya pediste.",
             new Dictionary<string, object?> { ["maximo"] = PedidoDeTienda.MaximoCelularesSinPagarPorCuenta });
+
+    /// <summary>No dice si el tope fue el del teléfono o el de la conexión: a quien lo busca no hay que ayudarlo.</summary>
+    internal static Error MuchosPedidosDeCelulares(TimeSpan espera) =>
+        new(
+            TipoError.DemasiadasSolicitudes,
+            DemasiadosPedidosDeCelulares,
+            "Por hoy ya se hicieron muchos pedidos de iPhone con tus datos. Escribinos por WhatsApp y te lo reservamos nosotros.",
+            new Dictionary<string, object?> { [Error.ClaveReintentarEnSegundos] = Math.Max(1, (int)Math.Ceiling(espera.TotalSeconds)) });
 
     /// <summary>
     /// <c>celulares</c>: cada uno que ya no se vende, con su nombre. Uno que no se puede nombrar (nunca se publicó o está

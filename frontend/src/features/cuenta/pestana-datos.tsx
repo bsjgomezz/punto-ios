@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useAlSalir } from "@/lib/pantalla-conservada";
 import {
   LIMITES_PERFIL,
   MENSAJES_DE_CAMPO,
@@ -63,6 +64,7 @@ export function PestanaDatos({
   const [guardando, setGuardando] = useState(false);
   const [guardado, setGuardado] = useState(false);
   const [provincias, setProvincias] = useState<Provincia[] | null>(null);
+  useAlSalir(() => setGuardado(false));
   const campos = useRef<Partial<Record<CampoPerfil, HTMLInputElement | HTMLSelectElement | null>>>({});
 
   useEffect(() => {

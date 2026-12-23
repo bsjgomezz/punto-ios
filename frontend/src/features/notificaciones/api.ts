@@ -1,3 +1,4 @@
+import { rutaPropia } from "@/lib/ruta-propia";
 import { apiGet, apiPost } from "@/lib/api/client";
 import type { Pagina } from "@/features/clientes/api";
 
@@ -11,6 +12,7 @@ export type TipoNotificacion =
   | "estado_cambiado"
   | "equipo_recibido"
   | "comentario_nuevo"
+  | "entrega_deshecha"
   | (string & {});
 
 export type Notificacion = {
@@ -53,12 +55,9 @@ export function marcarTodasLeidas(token: string): Promise<{ marcadas: number }> 
   return apiPost<{ marcadas: number }>("/api/v1/notificaciones/leidas", token, {});
 }
 
-/**
- * Solo se navega a rutas internas: si el enlace no empieza con una sola `/` (externo, `//host`,
- * `javascript:`…) se manda a la lista de notificaciones.
- */
+/** Solo se navega a rutas de este sitio: cualquier otra cosa (externo, `//host`, `javascript:`…) va a la lista. */
 export function enlaceSeguro(enlace: string | null | undefined): string {
-  return typeof enlace === "string" && enlace.startsWith("/") && !enlace.startsWith("//") ? enlace : "/notificaciones";
+  return rutaPropia(enlace) ?? "/notificaciones";
 }
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];

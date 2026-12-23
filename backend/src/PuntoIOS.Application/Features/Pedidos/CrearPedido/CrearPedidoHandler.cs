@@ -14,7 +14,8 @@ namespace PuntoIOS.Application.Features.Pedidos.CrearPedido;
 /// Pedido nuevo desde el carrito. <c>Entrega</c>: retiro o envio. <c>Direccion</c>: obligatoria con envío (5 a 200).
 /// <c>Nota</c>: opcional (hasta 500). <c>TotalVisto</c>: el total que vio el cliente, para detectar cambios de precio.
 /// <c>FormaDePago</c>: whatsapp o transferencia (null o vacío = whatsapp). <c>CelularesVistos</c>: los celulares que
-/// mostraba la pantalla al confirmar (null = ninguno, como una página de antes que no los conoce).
+/// mostraba la pantalla al confirmar (null = ninguno, como una página de antes que no los conoce). <c>Ip</c>: la conexión
+/// desde la que pide, para el tope diario. <c>EmailConfirmado</c>: lo que dice el token con el que pide.
 /// </summary>
 public sealed record CrearPedidoCommand(
     string Uid,
@@ -23,7 +24,9 @@ public sealed record CrearPedidoCommand(
     string? Nota,
     decimal? TotalVisto,
     string? FormaDePago = null,
-    IReadOnlyList<Guid>? CelularesVistos = null);
+    IReadOnlyList<Guid>? CelularesVistos = null,
+    string Ip = "",
+    bool EmailConfirmado = false);
 
 /// <summary>
 /// La cuenta de cliente pasa su carrito a pedido (<c>POST /mi-cuenta/pedidos</c>). Todo corre en una transacción con la
@@ -32,9 +35,11 @@ public sealed record CrearPedidoCommand(
 /// <c>cuenta_inexistente</c>; 400 <c>entrega_invalida</c> / <c>direccion_invalida</c> / <c>nota_invalida</c> /
 /// <c>total_invalido</c> / <c>forma_de_pago_invalida</c>; 409 <c>transferencia_no_disponible</c> (el local no cargó sus
 /// datos bancarios), <c>perfil_incompleto</c> (con <c>campos</c>), <c>carrito_vacio</c>, <c>demasiados_pedidos</c> (3
-/// activos), <c>carrito_desactualizado</c> (los celulares del carrito no son exactamente los vistos),
+/// activos), <c>carrito_desactualizado</c> (los celulares del carrito no son exactamente los vistos); 403
+/// <c>email_sin_confirmar</c> (hay celulares y el email de la cuenta no está confirmado); 409
 /// <c>demasiados_celulares</c> (con <c>maximo</c>), <c>celulares_no_disponibles</c> (con <c>celulares</c>; nunca se piden
-/// solo los accesorios), <c>sin_stock_suficiente</c> (con <c>items</c>) y <c>precios_cambiaron</c>. Si todo
+/// solo los accesorios), <c>sin_stock_suficiente</c> (con <c>items</c>) y <c>precios_cambiaron</c>. Con celulares, además 429
+/// <c>demasiados_pedidos_de_celulares</c> si en 24 horas ya hubo muchos con ese teléfono o desde esa conexión. Si todo
 /// está bien reserva el stock y los celulares, crea el pedido pendiente (vence a las
 /// <see cref="PedidosOptions.HorasDeReserva"/> horas), vacía el carrito, lo audita (<c>creado</c>, y <c>reservado</c> en cada
 /// celular) y avisa a quienes tienen pedidos.gestionar.
@@ -45,6 +50,7 @@ public sealed class CrearPedidoHandler(
     IAuditoriaRepositorio auditoria,
     NotificadorDePedidos notificador,
     ILocalActual local,
+    ITopeDiarioPorConexion topePorConexion,
     PedidosOptions opciones,
     TimeProvider reloj)
 {
@@ -93,7 +99,8 @@ public sealed class CrearPedidoHandler(
         var cuentaId = cuenta.Id;
         return await pedidos.EjecutarEnTransaccionAsync(
             token => CrearAsync(
-                cuentaId, entrega, comando.Direccion, comando.Nota, totalVisto, formaDePago, comando.CelularesVistos ?? [], token),
+                cuentaId, entrega, comando.Direccion, comando.Nota, totalVisto, formaDePago, comando.CelularesVistos ?? [], comando.Ip,
+                comando.EmailConfirmado, token),
             ct);
     }
 
@@ -105,6 +112,8 @@ public sealed class CrearPedidoHandler(
         decimal totalVisto,
         string formaDePago,
         IReadOnlyList<Guid> celularesVistos,
+        string ip,
+        bool emailConfirmado,
         CancellationToken ct)
     {
         await pedidos.BloquearCuentaAsync(cuentaId, ct);
@@ -147,12 +156,30 @@ public sealed class CrearPedidoHandler(
             return Resultado<PedidoDto>.Falla(PedidosErrores.CarritoCambiado());
         }
 
+        // Un iPhone queda apartado horas: solo para quien confirmó que el email es suyo. Los accesorios no lo piden.
+        if (celularIds.Count > 0 && !emailConfirmado)
+        {
+            return Resultado<PedidoDto>.Falla(PedidosErrores.FaltaConfirmarElEmail());
+        }
+
         // Con la cuenta bloqueada nadie más le suma reservados: dos pedidos a la vez no pasan el tope entre los dos.
         if (celularIds.Count > 0
             && await pedidos.ContarCelularesSinPagarAsync(cuentaId, ct) + celularIds.Count
                 > PedidoDeTienda.MaximoCelularesSinPagarPorCuenta)
         {
             return Resultado<PedidoDto>.Falla(PedidosErrores.MuchosCelulares());
+        }
+
+        if (celularIds.Count > 0)
+        {
+            var hoy = reloj.GetUtcNow();
+            var delTelefono = await pedidos.ListarPedidosConCelularesDelTelefonoAsync(cuenta.Telefono!, hoy.AddDays(-1), ct);
+            var maximo = Math.Max(1, opciones.PedidosConCelularPorDiaPorTelefono);
+            if (delTelefono.Count >= maximo)
+            {
+                return Resultado<PedidoDto>.Falla(
+                    PedidosErrores.MuchosPedidosDeCelulares(delTelefono[^maximo].AddDays(1) - hoy));
+            }
         }
 
         var enTienda = await ReservasDePedido.BloquearCelularesAsync(pedidos, celularIds, ct);
@@ -202,6 +229,13 @@ public sealed class CrearPedidoHandler(
         if (total != totalVisto)
         {
             return Resultado<PedidoDto>.Falla(PedidosErrores.Precios(total));
+        }
+
+        // Lo último antes de reservar: un pedido que no se llega a hacer no gasta un lugar de la conexión.
+        if (celulares.Count > 0
+            && topePorConexion.Tomar(ip, Math.Max(1, opciones.PedidosConCelularPorDiaPorIp)) is { } espera)
+        {
+            return Resultado<PedidoDto>.Falla(PedidosErrores.MuchosPedidosDeCelulares(espera));
         }
 
         foreach (var item in carrito)

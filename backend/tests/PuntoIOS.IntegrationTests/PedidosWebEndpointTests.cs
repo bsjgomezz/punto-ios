@@ -199,14 +199,19 @@ public class PedidosWebEndpointTests(PostgresFixture postgres) : IClassFixture<P
         using var api = await TestApi.CrearAsync(postgres);
         var admin = api.ClienteAdministrador();
         var orden = await AyudasOrdenes.OrdenAsync(admin);
+        var enPlazo = await AyudasOrdenes.OrdenAsync(admin);
+        await AyudasOrdenes.LlevarAsync(admin, (await AyudasOrdenes.OrdenAsync(admin)).Id, EstadosDeReparacion.ListoParaRetirar);
         await using (var scope = api.Servicios.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<PuntoIosDbContext>();
-            await db.Database.ExecuteSqlRawAsync(
-                "UPDATE ordenes_reparacion SET estado = {0}, plazo_retiro_desde = {1} WHERE id = {2}",
-                EstadosDeReparacion.ListoParaRetirar,
-                DateTimeOffset.UtcNow.AddDays(-31),
-                orden.Id);
+            foreach (var (id, dias) in new[] { (orden.Id, 31), (enPlazo.Id, 29) })
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "UPDATE ordenes_reparacion SET estado = {0}, plazo_retiro_desde = {1} WHERE id = {2}",
+                    EstadosDeReparacion.ListoParaRetirar,
+                    DateTimeOffset.UtcNow.AddDays(-dias),
+                    id);
+            }
         }
 
         var respuesta = await admin.GetAsync("/api/v1/reparaciones?plazoVencido=true");

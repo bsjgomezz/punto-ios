@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { formatearMonto } from "@/features/reparaciones/api";
 import { MontoConSigno } from "@/features/ventas/monto-con-signo";
-import type { ResumenFinanciero } from "./api";
+import { HAY_MOVIMIENTOS_OCULTOS, type ResumenFinanciero } from "./api";
 import { DescargarPlanilla } from "./descargar-planilla";
 
 /**
@@ -13,13 +13,13 @@ export function MasDetalle({ resumen, desde, hasta }: { resumen: ResumenFinancie
     <details className="fin-bloque plata-detalle">
       <summary>
         <h2>Más detalle</h2>
-        <span>Dónde está la plata, en qué gastaste, retiros y planilla</span>
+        <span>Dónde está la plata, en qué gastaste, lo que va aparte y la planilla</span>
       </summary>
       <div className="plata-detalle-cuerpo">
         {resumen && (
           <>
             <Parte id="cuentas" titulo="Dónde está la plata">
-              <Cuentas cuentas={resumen.cuentas} />
+              <Cuentas resumen={resumen} />
             </Parte>
             <div className="plata-detalle-columnas">
               <Parte id="gastos" titulo="En qué gastaste">
@@ -51,7 +51,7 @@ function Parte({ id, titulo, children }: { id: string; titulo: string; children:
   );
 }
 
-function Cuentas({ cuentas }: { cuentas: ResumenFinanciero["cuentas"] }) {
+function Cuentas({ resumen: { cuentas, retiros, hayMovimientosOcultos } }: { resumen: ResumenFinanciero }) {
   if (cuentas.length === 0) return <p className="muted">No hay cuentas de dinero cargadas.</p>;
   return (
     <>
@@ -87,7 +87,10 @@ function Cuentas({ cuentas }: { cuentas: ResumenFinanciero["cuentas"] }) {
           ))}
         </tbody>
       </table>
-      <p className="fin-nota">Entró y salió: en estas fechas, contando compras y retiros. Hay ahora: el saldo de hoy.</p>
+      <p className="fin-nota">
+        Entró y salió: en estas fechas, contando compras{retiros === null ? "" : " y retiros"}. Hay ahora: el saldo de hoy.
+      </p>
+      {hayMovimientosOcultos && <p className="fin-nota">{HAY_MOVIMIENTOS_OCULTOS}</p>}
     </>
   );
 }
@@ -132,11 +135,22 @@ function Aparte({ resumen: r }: { resumen: ResumenFinanciero }) {
   const { cantidad, monto } = r.ventasAnuladas;
   return (
     <dl className="fin-aparte">
-      <div>
-        <dt>Retiros</dt>
-        <dd className="fin-aparte-monto">{formatearMonto(r.retiros)}</dd>
-        <dd className="fin-aparte-texto">Lo que sacaste para vos. Sale de las cuentas, pero no es un gasto del negocio.</dd>
-      </div>
+      {typeof r.pusisteEnEquipos === "number" && (
+        <div>
+          <dt>Pusiste en equipos</dt>
+          <dd className="fin-aparte-monto">{formatearMonto(r.pusisteEnEquipos)}</dd>
+          <dd className="fin-aparte-texto">
+            Lo que pagaste por celulares y arreglos. No es un gasto: cuenta como costo cuando el celular se vende.
+          </dd>
+        </div>
+      )}
+      {r.retiros !== null && (
+        <div>
+          <dt>Retiros</dt>
+          <dd className="fin-aparte-monto">{formatearMonto(r.retiros)}</dd>
+          <dd className="fin-aparte-texto">Lo que sacaste para vos. Sale de las cuentas, pero no es un gasto del negocio.</dd>
+        </div>
+      )}
       <div>
         <dt>Al contar la plata</dt>
         <dd className="fin-aparte-monto">

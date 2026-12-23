@@ -5,7 +5,8 @@ namespace PuntoIOS.Infrastructure.Archivos;
 /// <summary>
 /// Guarda los archivos en una carpeta del equipo donde corre la API (configurable con Archivos:Carpeta).
 /// Por defecto usa la carpeta de datos del usuario, fuera del proyecto, para que no se borre al compilar.
-/// Esa carpeta hay que incluirla en los backups.
+/// Esa carpeta hay que incluirla en los backups. Las imágenes se guardan sin ubicación ni otros metadatos
+/// (<see cref="LimpiadorDeImagenes"/>), vengan de donde vengan.
 /// </summary>
 public sealed class AlmacenEnDisco : IAlmacenDeArchivos
 {
@@ -24,11 +25,15 @@ public sealed class AlmacenEnDisco : IAlmacenDeArchivos
         var destino = RutaCompleta(ruta);
         Directory.CreateDirectory(Path.GetDirectoryName(destino)!);
 
+        using var memoria = new MemoryStream();
+        await contenido.CopyToAsync(memoria, ct);
+        var limpio = LimpiadorDeImagenes.Limpiar(memoria.ToArray());
+
         // Se escribe a un temporal y se renombra: nunca queda un archivo a medio guardar.
         var temporal = destino + ".tmp";
         await using (var archivo = new FileStream(temporal, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
         {
-            await contenido.CopyToAsync(archivo, ct);
+            await archivo.WriteAsync(limpio, ct);
         }
 
         File.Move(temporal, destino, overwrite: false);

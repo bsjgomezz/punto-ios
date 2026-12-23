@@ -292,14 +292,16 @@ public class MaquinaDeEstadosTests
     }
 
     [Fact]
-    public void Cancelar_no_borra_el_desbloqueo()
+    public void Cancelar_tambien_borra_el_desbloqueo()
     {
         var orden = Orden(TiposDeDesbloqueo.Pin, "cifrado");
 
         orden.Ejecutar(AccionDeEstado.Cancelar, Ahora);
 
         Assert.Equal(EstadosDeReparacion.Cancelado, orden.Estado);
-        Assert.True(orden.TieneDesbloqueo);
+        Assert.False(orden.TieneDesbloqueo);
+        Assert.Null(orden.DesbloqueoTipo);
+        Assert.Null(orden.DesbloqueoCifrado);
     }
 
     [Theory]

@@ -15,6 +15,10 @@ public static class CategoriasDeMovimientoDeDinero
     public const string PedidoWeb = "Pedido web";
     public const string Mercaderia = "Mercadería";
 
+    /// <summary>Lo que se pagó por un celular en venta o por arreglarlo: costo del equipo, nunca gasto operativo.</summary>
+    public const string CompraDeCelular = "Compra de celular";
+    public const string ArregloDeCelular = "Arreglo de celular";
+
     /// <summary>Retiro por gasto personal (S32): categoría separada, nunca entra en los gastos operativos.</summary>
     public const string RetiroPersonal = "Retiro por gasto personal";
 

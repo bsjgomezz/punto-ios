@@ -4,7 +4,10 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using PuntoIOS.Api.Controllers;
 using PuntoIOS.Application.Features.Accesorios;
 using PuntoIOS.Application.Features.Finanzas.Gastos;
@@ -226,7 +229,8 @@ public class ResumenFinancieroEndpointTests(PostgresFixture postgres) : IClassFi
         var json = JsonSerializer.Deserialize<JsonElement>(texto);
         Assert.Equal(
             ["desde", "hasta", "ventas", "ventasAnuladas", "costoDeLoVendido", "gananciaBruta", "gastosOperativos", "gananciaNeta",
-             "retiros", "ajustesDeCaja", "cuentas", "serieDiaria", "advertencias", "sinCosto", "sinCostoPorFuente"],
+             "retiros", "ajustesDeCaja", "cuentas", "serieDiaria", "advertencias", "sinCosto", "sinCostoPorFuente",
+             "pusisteEnEquipos", "hayMovimientosOcultos"],
             json.EnumerateObject().Select(p => p.Name).ToList());
         Assert.Equal(Dia(desde), json.GetProperty("serieDiaria")[0].GetProperty("fecha").GetString());
         Assert.Equal(1_033_500m, json.GetProperty("ventas").GetProperty("total").GetDecimal());
@@ -313,11 +317,16 @@ public class ResumenFinancieroEndpointTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         Assert.Equal("text/csv", respuesta.Content.Headers.ContentType!.MediaType);
         Assert.Equal("utf-8", respuesta.Content.Headers.ContentType.CharSet);
-        Assert.Equal($"movimientos-{Dia(desde)}_{Dia(hasta)}.csv", respuesta.Content.Headers.ContentDisposition!.FileName?.Trim('"'));
+        var nombre = $"Punto iOS - plata del {desde:dd-MM-yyyy} al {hasta:dd-MM-yyyy}.csv";
+        Assert.Equal(nombre, respuesta.Content.Headers.ContentDisposition!.FileName?.Trim('"'));
+        Assert.Equal(nombre, respuesta.Content.Headers.ContentDisposition.FileNameStar);
+        // El navegador solo deja leer ese nombre desde el panel (otro origen) si CORS expone el encabezado.
+        var cors = api.Servicios.GetRequiredService<IOptions<CorsOptions>>().Value;
+        Assert.Contains("Content-Disposition", cors.GetPolicy(cors.DefaultPolicyName)!.ExposedHeaders);
         var bytes = await respuesta.Content.ReadAsByteArrayAsync();
         Assert.Equal([0xEF, 0xBB, 0xBF], bytes[..3]);
         var lineas = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3).Split("\r\n");
-        Assert.Equal("Fecha;Cuenta;Tipo;Origen;Categoría;Descripción;Ingreso;Egreso", lineas[0]);
+        Assert.Equal("Fecha;Cuenta;Tipo;Origen;Categoría;Descripción;Entró;Salió", lineas[0]);
         Assert.Equal("", lineas[^1]);
         var filas = lineas[1..^1];
         Assert.Equal(5, filas.Length); // reparación con débito, saldo del celular, compra, alquiler y transferencia
@@ -336,11 +345,11 @@ public class ResumenFinancieroEndpointTests(PostgresFixture postgres) : IClassFi
             libro.Select(m => (m.Origen, m.Tipo, m.Monto)).ToList());
         Assert.Equal(
             [
-                $"Banco;ingreso;reparacion;Reparación;{libro[0].Descripcion};20000,00;",
-                $"Banco;ingreso;venta_celular;Venta celular;{libro[1].Descripcion};800000,00;",
-                $"Banco;egreso;compra;Mercadería;{libro[2].Descripcion};;20000,00",
-                "Banco;egreso;gasto;Alquiler;\"Alquiler; diciembre \"\"local\"\"\";;100000,00",
-                "Banco;ingreso;transferencia;Transferencia;Depósito;10000,00;",
+                $"Banco;Entró;Reparación;Reparación;{libro[0].Descripcion};20000,00;",
+                $"Banco;Entró;Venta de celular;Venta celular;{libro[1].Descripcion};800000,00;",
+                $"Banco;Salió;Compra;Mercadería;{libro[2].Descripcion};;20000,00",
+                "Banco;Salió;Gasto;Alquiler;\"Alquiler; diciembre \"\"local\"\"\";;100000,00",
+                "Banco;Entró;Transferencia;Transferencia;Depósito;10000,00;",
             ],
             filas.Select(f => f[17..]).ToList());
         Assert.All(libro.Take(3), m => Assert.DoesNotContain(';', m.Descripcion ?? string.Empty));

@@ -7,13 +7,29 @@ import type { NextConfig } from "next";
  */
 const versionApp = (process.env.PUNTOIOS_VERSION ||= Date.now().toString(36));
 
+/*
+ * Cabeceras de seguridad de todas las páginas. La CSP solo lleva lo que no puede romper nada: que otro sitio no meta la app en
+ * un marco, sin plugins, sin cambiar la base de los enlaces y sin mandar formularios afuera. No restringe scripts, conexiones
+ * ni marcos (Firebase, Google, el backend y los scripts del <head> los necesitan) y no se manda Cross-Origin-Opener-Policy:
+ * cortaría la ventana de Google.
+ */
+const CABECERAS_DE_SEGURIDAD = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" },
+];
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  poweredByHeader: false,
   cacheComponents: true,
   env: { PUNTOIOS_VERSION: versionApp },
-  // Portal público: el link lleva el código del cliente, así que no se filtra por Referer, no se indexa ni se cachea.
   async headers() {
     return [
+      // Menos /__/*: es el ingreso con Google, lo sirve Firebase por el proxy de abajo y va tal cual.
+      { source: "/((?!__/).*)", headers: CABECERAS_DE_SEGURIDAD },
+      // Portal público: el link lleva el código del cliente, así que no se filtra por Referer, no se indexa ni se cachea.
+      // Después de la general: si dos reglas dan la misma cabecera, vale la última.
       {
         source: "/seguimiento/:path*",
         headers: [

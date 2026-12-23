@@ -53,6 +53,12 @@ public interface IVentaDeMostradorRepositorio
     Task<IReadOnlyDictionary<Guid, CelularEnVenta>> ObtenerCelularesAsync(IEnumerable<Guid> celularIds, CancellationToken ct);
 
     /// <summary>
+    /// De esos celulares vendidos, los que volvieron al local: tienen otra ficha con el mismo IMEI en stock, o una posterior que
+    /// ya se vendió de nuevo. Una ficha archivada no cuenta.
+    /// </summary>
+    Task<IReadOnlySet<Guid>> ObtenerRecompradosAsync(IReadOnlyCollection<Guid> celularIds, CancellationToken ct);
+
+    /// <summary>
     /// Las ventas de celulares que se hicieron con esas ventas de mostrador, también las anuladas: es el detalle propio de cada
     /// venta (comprobante y anulación). No sirve para sumar ni para saber si un celular está vendido. Quedan seguidas.
     /// </summary>
@@ -78,5 +84,6 @@ public interface IVentaDeMostradorRepositorio
     /// </summary>
     Task BloquearVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct);
 
+    /// <summary>Lanza <see cref="Common.Exceptions.ConflictoDeImeiException"/> si un celular vuelve al stock con un IMEI que ya está.</summary>
     Task GuardarCambiosAsync(CancellationToken ct);
 }

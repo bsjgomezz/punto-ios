@@ -98,10 +98,10 @@ export function AccesorioForm({
         descripcion: texto("descripcion") || undefined,
         modelosCompatibles: lista,
       });
+      // El formulario se cierra o se va a la ficha: el botón queda apagado hasta entonces, para no guardar dos veces.
       onGuardado(producto);
     } catch (e) {
       setError(mensajeDeError(e, editando, singular));
-    } finally {
       setEnviando(false);
     }
   }

@@ -149,7 +149,7 @@ public sealed record CambiarEstadoPedidoCommand(
 /// <c>stock_insuficiente</c> y no cambia nada. Cada ítem entregado guarda una copia del costo de su variante en ese
 /// momento (costo de lo vendido del resumen financiero). Entregar exige el cobro (S31): <c>MontoCobrado</c> y <c>MetodoPago</c>; si
 /// falta alguno, 409 <c>cobro_requerido</c>; monto no positivo o con más de 2 decimales, 400 <c>monto_invalido</c>; método
-/// que no existe, 400 <c>metodo_pago_invalido</c>. El cobro queda como ingreso "Pedido web" en el libro de dinero, en la
+/// que no existe, 400 <c>metodo_pago_invalido</c>; otro monto que el total sin precios.definir, 403 <c>precio_no_permitido</c>. El cobro queda como ingreso "Pedido web" en el libro de dinero, en la
 /// cuenta que el mapa asigna al método, y si el pago no estaba registrado el pedido queda pagado con ese medio. Cancelar
 /// libera la reserva y deja a devolver uno pagado. Con un comprobante sin revisar no se entrega ni se cancela: 409
 /// <c>pago_por_revisar</c>. Todo queda auditado en <c>pedido</c> (y cada
@@ -248,6 +248,12 @@ public sealed class CambiarEstadoPedidoHandler(
         if (estado is EstadosDePedido.Entregado or EstadosDePedido.Cancelado && pedido.EstadoDePago == EstadosDePago.Informado)
         {
             return Resultado<PedidoDeTienda>.Falla(PedidosErrores.PagoSinRevisar());
+        }
+
+        if (estado == EstadosDePedido.Entregado
+            && ReglaDePrecios.Exigir(usuarioActual, comando.MontoCobrado, pedido.Total) is { } sinPermiso)
+        {
+            return Resultado<PedidoDeTienda>.Falla(sinPermiso);
         }
 
         var ahora = reloj.GetUtcNow();
@@ -393,7 +399,7 @@ public sealed class CambiarEstadoPedidoHandler(
             montoCobrado,
             CategoriasDeMovimientoDeDinero.PedidoWeb,
             OrigenesDeMovimientoDeDinero.PedidoWeb,
-            pedido.Id,
+            pedido.OrigenDelCobro,
             $"Pedido web {pedido.Numero}",
             usuarioId,
             ahora,

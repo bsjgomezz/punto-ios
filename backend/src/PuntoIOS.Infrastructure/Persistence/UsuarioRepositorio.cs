@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Npgsql;
 using PuntoIOS.Application.Common.Exceptions;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Domain.Identidad;
+using PuntoIOS.Domain.Notificaciones;
 
 namespace PuntoIOS.Infrastructure.Persistence;
 
@@ -42,31 +44,29 @@ internal sealed class UsuarioRepositorio(PuntoIosDbContext db) : IUsuarioReposit
     public void Agregar(Usuario usuario) => db.Usuarios.Add(usuario);
 
     /// <summary>
-    /// Lista única de las columnas que guardan el id de un usuario en un registro del negocio. Solo
-    /// <c>ordenes_reparacion.tecnico_usuario_id</c> tiene clave foránea; el resto son columnas sueltas, así que
-    /// toda tabla nueva con un "…UsuarioId" tiene que sumarse acá. <c>notificaciones.usuario_id</c> queda afuera a
-    /// propósito: es la bandeja del propio usuario y se borra con él. Se ignora el filtro por local porque el
-    /// usuario es del sistema entero, no de un local.
+    /// Mira todas las columnas que guardan el id de un usuario. La lista sale del modelo (las propiedades "…UsuarioId" de cada
+    /// tabla), así una tabla nueva queda incluida sola. <c>notificaciones</c> queda afuera a propósito: es la bandeja del
+    /// propio usuario y se borra con él. Los ids que viajan dentro de una columna JSON (las ofertas de un canje, los
+    /// comprobantes) siempre dejan además su registro en la auditoría. No se filtra por local porque el usuario es del sistema
+    /// entero, no de un local.
     /// </summary>
-    public async Task<bool> TieneActividadAsync(Guid usuarioId, CancellationToken ct) =>
-        await db.OrdenesReparacion.IgnoreQueryFilters()
-            .AnyAsync(o => o.TecnicoUsuarioId == usuarioId || o.CreadoPorUsuarioId == usuarioId, ct)
-        || await db.Clientes.IgnoreQueryFilters().AnyAsync(c => c.CreadoPorUsuarioId == usuarioId, ct)
-        || await db.Dispositivos.IgnoreQueryFilters().AnyAsync(d => d.CreadoPorUsuarioId == usuarioId, ct)
-        || await db.FotosOrden.IgnoreQueryFilters()
-            .AnyAsync(f => f.CreadoPorUsuarioId == usuarioId || f.EliminadaPorUsuarioId == usuarioId, ct)
-        || await db.VersionesPresupuesto.IgnoreQueryFilters()
-            .AnyAsync(
-                v => v.CreadoPorUsuarioId == usuarioId
-                    || v.RespondidoPorUsuarioId == usuarioId
-                    || v.EliminadaPorUsuarioId == usuarioId,
-                ct)
-        || await db.Auditoria.IgnoreQueryFilters().AnyAsync(r => r.UsuarioId == usuarioId, ct)
-        || await db.Proveedores.IgnoreQueryFilters().AnyAsync(p => p.CreadoPorUsuarioId == usuarioId, ct)
-        || await db.CelularesEnVenta.IgnoreQueryFilters().AnyAsync(c => c.CreadoPorUsuarioId == usuarioId, ct)
-        || await db.FotosCelular.IgnoreQueryFilters()
-            .AnyAsync(f => f.CreadoPorUsuarioId == usuarioId || f.EliminadaPorUsuarioId == usuarioId, ct)
-        || await db.GastosReacondicionamiento.IgnoreQueryFilters().AnyAsync(g => g.CreadoPorUsuarioId == usuarioId, ct);
+    public async Task<bool> TieneActividadAsync(Guid usuarioId, CancellationToken ct)
+    {
+        var consultas =
+            from entidad in db.Model.GetEntityTypes()
+            where !entidad.IsMappedToJson() && entidad.ClrType != typeof(Notificacion) && entidad.GetTableName() is not null
+            let tabla = StoreObjectIdentifier.Table(entidad.GetTableName()!, entidad.GetSchema())
+            from propiedad in entidad.GetProperties()
+            where propiedad.Name.EndsWith("UsuarioId", StringComparison.Ordinal)
+            select $"EXISTS (SELECT 1 FROM \"{tabla.Name}\" WHERE \"{propiedad.GetColumnName(tabla)}\" = {{0}})";
+
+        // Los nombres salen del modelo, nunca de lo que mandó alguien; el id va como parámetro.
+#pragma warning disable EF1002
+        return await db.Database
+            .SqlQueryRaw<bool>($"SELECT {string.Join(" OR ", consultas)} AS \"Value\"", usuarioId)
+            .SingleAsync(ct);
+#pragma warning restore EF1002
+    }
 
     public async Task EliminarAsync(Usuario usuario, CancellationToken ct)
     {
@@ -78,6 +78,25 @@ internal sealed class UsuarioRepositorio(PuntoIosDbContext db) : IUsuarioReposit
     }
 
     public Task GuardarCambiosAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+
+    /// <summary>
+    /// El turno lo da la fila del rol Administrador: no se borra nunca, y bloquearla no molesta a quien solo lee ni a la clave
+    /// foránea de los usuarios.
+    /// </summary>
+    public Task<T> EjecutarConAccesosBloqueadosAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct)
+    {
+        var estrategia = db.Database.CreateExecutionStrategy();
+        return estrategia.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaccion = await db.Database.BeginTransactionAsync(ct);
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT id FROM roles WHERE id = {RolesDeSistema.AdministradorId} FOR NO KEY UPDATE", ct);
+            var resultado = await operacion(ct);
+            await transaccion.CommitAsync(ct);
+            return resultado;
+        });
+    }
 }
 
 internal sealed class RolRepositorio(PuntoIosDbContext db) : IRolRepositorio

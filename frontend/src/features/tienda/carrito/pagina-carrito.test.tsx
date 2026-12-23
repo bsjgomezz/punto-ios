@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderConservada } from "@/lib/pantalla-conservada.test-utils";
 
 const mocks = vi.hoisted(() => ({
   sesion: { estado: "sin-sesion" as string, sesion: null as unknown, recargar: () => undefined },
@@ -210,6 +211,47 @@ describe("PaginaCarrito: contenido", () => {
     expect(llamadasA(fetchMock, "POST", "/api/v1/publico/accesorios/carrito").length).toBeGreaterThanOrEqual(3);
   });
 
+  it("si no se puede cambiar un producto, el error sale en su fila", async () => {
+    comoCliente();
+    const otro = itemDeEjemplo({ varianteId: "v3", productoNombre: "Cable USB-C", varianteNombre: "1 m" });
+    servidorDeCliente([carritoDe([itemDeEjemplo(), otro])], { "PUT /api/v1/mi-cuenta/carrito": () => json({}, 500) });
+    renderPagina();
+
+    fireEvent.change(await screen.findByRole("combobox", { name: /Cable USB-C/ }), { target: { value: "4" } });
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("No pudimos actualizar el carrito.");
+    expect(alerta.closest("li")).toHaveTextContent("Cable USB-C");
+    // Después de los botones: no los corre ni los tapa.
+    expect(screen.getByRole("button", { name: /^Quitar Cable USB-C/ }).nextElementSibling).toBe(alerta);
+  });
+
+  it.each([
+    ["un accesorio", carritoDe([itemDeEjemplo()]), /^Quitar Funda/],
+    ["un iPhone", carritoDe([], [celularDeEjemplo()]), /^Quitar iPhone 13/],
+  ])("si no se puede quitar lo único que hay (%s), vuelve con el error en su fila", async (_, carrito, quitar) => {
+    comoCliente();
+    servidorDeCliente([carrito], { "PUT /api/v1/mi-cuenta/carrito": () => json({}, 500) });
+    renderPagina();
+
+    fireEvent.click(await screen.findByRole("button", { name: quitar }));
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("No pudimos actualizar el carrito.");
+    expect(alerta.closest("li")).toContainElement(screen.getByRole("button", { name: quitar }));
+  });
+
+  it("si lo quitado no vuelve a la lista porque tampoco se pudo releer, el error se muestra igual", async () => {
+    comoCliente();
+    const lecturas = [json(carritoDe([itemDeEjemplo()]))];
+    stubServidor({ "GET /api/v1/mi-cuenta/carrito": () => lecturas.shift() ?? json({}, 500) });
+    renderPagina();
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Quitar Funda/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos actualizar el carrito.");
+  });
+
   it("si no puede cargar el carrito avisa y permite reintentar", async () => {
     enNavegador([{ varianteId: "v2", cantidad: 2 }]);
     const respuestas = [json({}, 500), json(carritoDe([itemDeEjemplo()]))];
@@ -282,6 +324,22 @@ describe("PaginaCarrito: hacer el pedido", () => {
     const whatsapp = screen.getByRole("link", { name: "Escribinos por WhatsApp por el pedido PED-000012" });
     expect(new URL(whatsapp.getAttribute("href")!).searchParams.get("text")).toBe("Hola, hice el pedido PED-000012.");
     expect(screen.getByRole("link", { name: "Ver mis compras" })).toHaveAttribute("href", "/mi-cuenta?pestana=compras");
+  });
+
+  it("al volver al carrito más tarde se ve el carrito, no la confirmación del pedido anterior", async () => {
+    comoCliente();
+    servidorDeCliente([carritoDe([itemDeEjemplo()])], { "POST /api/v1/mi-cuenta/pedidos": () => json(pedidoDeEjemplo(), 201) });
+    const { irse, volver } = renderConservada(() => (
+      <CarritoProvider>
+        <PaginaCarrito />
+      </CarritoProvider>
+    ));
+    await confirmar();
+    await screen.findByRole("heading", { level: 1, name: "Recibimos tu pedido PED-000012" });
+    irse();
+    volver();
+    expect(await screen.findByRole("heading", { level: 1, name: "Tu carrito" })).toBeInTheDocument();
+    expect(screen.queryByText(/Recibimos tu pedido/)).not.toBeInTheDocument();
   });
 
   it("con envío pide la dirección antes de enviar", async () => {
@@ -639,6 +697,20 @@ describe("PaginaCarrito: iPhones", () => {
     fireEvent.click(screen.getByRole("button", { name: "Quitar iPhone 13 128 GB Azul" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Confirmar pedido" })).toBeEnabled());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("el tope de pedidos con iPhone por día muestra lo que dice el servidor, no cuántos minutos esperar", async () => {
+    const title = "Hiciste muchos pedidos con iPhone hoy. Escribinos por WhatsApp y te ayudamos.";
+    comoCliente();
+    servidorDeCliente([carritoDe([itemDeEjemplo()])], {
+      [`POST ${PEDIDOS}`]: () => problema(429, "demasiados_pedidos_de_celulares", { title, reintentarEnSegundos: 80000 }),
+    });
+    renderPagina();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Confirmar pedido" }));
+    const aviso = await screen.findByRole("alert");
+    expect(aviso).toHaveTextContent(title);
+    expect(aviso).not.toHaveTextContent("Probá de nuevo en");
   });
 
   it("demasiados_celulares muestra el motivo y enlaza a Mis compras", async () => {

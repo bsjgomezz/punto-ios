@@ -109,7 +109,8 @@ public class NotificacionTests
     [Fact]
     public void Cada_tipo_del_catalogo_se_puede_usar()
     {
-        Assert.Equal(14, TiposDeNotificacion.Todos.Count);
+        Assert.Equal(15, TiposDeNotificacion.Todos.Count);
+        Assert.Contains(TiposDeNotificacion.EntregaDeshecha, TiposDeNotificacion.Todos);
         Assert.Contains(TiposDeNotificacion.ComentarioNuevo, TiposDeNotificacion.Todos);
         Assert.Contains(TiposDeNotificacion.CanjeNuevo, TiposDeNotificacion.Todos);
         Assert.Contains(TiposDeNotificacion.CanjeRespondido, TiposDeNotificacion.Todos);

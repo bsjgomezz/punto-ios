@@ -14,11 +14,11 @@ import { varianteDeEjemplo } from "./ejemplos.test-utils";
 const sinEspacios = (texto: string) => texto.replace(/\s/g, " ");
 
 describe("accesorio", () => {
-  it("el precio dice 'desde' solo si las variantes cuestan distinto, en pesos sin centavos", () => {
+  it("el precio dice 'desde' solo si las variantes cuestan distinto, y lleva los centavos si los hay", () => {
     expect(precioDeTarjeta({ precioDesde: 8000, precioHasta: 12500 })).toEqual({ desde: true, monto: expect.any(String) });
     expect(sinEspacios(precioDeTarjeta({ precioDesde: 8000, precioHasta: 12500 }).monto)).toBe("$ 8.000");
     expect(precioDeTarjeta({ precioDesde: 8000.4, precioHasta: 8000.4 }).desde).toBe(false);
-    expect(sinEspacios(precioDeTarjeta({ precioDesde: 8000.4, precioHasta: 8000.4 }).monto)).toBe("$ 8.000");
+    expect(sinEspacios(precioDeTarjeta({ precioDesde: 8000.4, precioHasta: 8000.4 }).monto)).toBe("$ 8.000,40");
   });
 
   it("disponibilidad pública sin cantidades; un valor desconocido no promete stock", () => {

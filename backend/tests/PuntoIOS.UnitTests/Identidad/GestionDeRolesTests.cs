@@ -1,3 +1,4 @@
+using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Identidad.ActualizarRol;
 using PuntoIOS.Application.Features.Identidad.CrearRol;
 using PuntoIOS.Application.Features.Identidad.EliminarRol;
@@ -13,6 +14,13 @@ public class GestionDeRolesTests
     private static readonly Guid LocalId = Guid.CreateVersion7();
     private static readonly Guid UsuarioId = Guid.CreateVersion7();
     private static readonly DateTimeOffset Ahora = new(2026, 11, 30, 3, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Quien edita los roles: tiene todos los permisos, así que los puede dar.</summary>
+    private sealed class AdministradorFijo : ICurrentUserAccessor
+    {
+        public CurrentUser? GetCurrentUser() =>
+            new("uid", "a@b.com", true, null, UsuarioId, RolesDeSistema.Administrador, [.. Permisos.Catalogo.Keys]);
+    }
 
     [Fact]
     public void Normalizar_nombre_ignora_mayusculas_acentos_y_espacios()
@@ -73,7 +81,7 @@ public class GestionDeRolesTests
         var roles = new RolRepositorioEnMemoria(Roles.Administrador());
         var auditoria = new AuditoriaRepoEnMemoria();
         var handler = new CrearRolHandler(
-            roles, auditoria, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora));
+            roles, auditoria, new LocalFijo(LocalId), new AdministradorFijo(), new RelojFijo(Ahora));
 
         var creado = await handler.HandleAsync(
             new CrearRolCommand("  Ventas Época ", "Vende", [Permisos.ClientesVer]), CancellationToken.None);
@@ -102,7 +110,7 @@ public class GestionDeRolesTests
         var roles = new RolRepositorioEnMemoria(administrador);
         var auditoria = new AuditoriaRepoEnMemoria();
         var handler = new ActualizarRolHandler(
-            roles, auditoria, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora));
+            roles, auditoria, new LocalFijo(LocalId), new AdministradorFijo(), new RelojFijo(Ahora));
 
         var sinPermiso = await handler.HandleAsync(
             new ActualizarRolCommand(
@@ -133,7 +141,7 @@ public class GestionDeRolesTests
         var repoConcurrente = new RolRepositorioEnMemoria(otro) { FallaPorConcurrencia = true };
         var concurrente = await new ActualizarRolHandler(
                 repoConcurrente, new AuditoriaRepoEnMemoria(), new LocalFijo(LocalId),
-                new UsuarioFijo(UsuarioId), new RelojFijo(Ahora))
+                new AdministradorFijo(), new RelojFijo(Ahora))
             .HandleAsync(
                 new ActualizarRolCommand(otro.Id, "Otra", "Cambio", [Permisos.ClientesVer], "0"),
                 CancellationToken.None);
@@ -151,7 +159,7 @@ public class GestionDeRolesTests
         var roles = new RolRepositorioEnMemoria(administrador, tecnico, configurable);
         var auditoria = new AuditoriaRepoEnMemoria();
         var handler = new EliminarRolHandler(
-            roles, auditoria, new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora));
+            roles, auditoria, new LocalFijo(LocalId), new AdministradorFijo(), new RelojFijo(Ahora));
 
         var admin = await handler.HandleAsync(new EliminarRolCommand(administrador.Id), CancellationToken.None);
         Assert.Equal("rol_administrador_protegido", admin.Error!.Codigo);

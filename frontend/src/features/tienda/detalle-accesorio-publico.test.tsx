@@ -150,13 +150,14 @@ describe("DetalleAccesorioPublico", () => {
     expect(botones).toHaveLength(2);
     fireEvent.click(botones[0]);
 
-    expect(await screen.findByText(/Agregado al carrito/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ver carrito" })).toHaveAttribute("href", "/tienda/carrito");
+    // También en la página y en la barra: en el celular la página queda fuera de la pantalla.
+    expect(await screen.findAllByText(/Agregado al carrito/)).toHaveLength(2);
+    for (const enlace of screen.getAllByRole("link", { name: "Ver carrito" })) expect(enlace).toHaveAttribute("href", "/tienda/carrito");
     expect(JSON.parse(localStorage.getItem(CLAVE_CARRITO)!)).toEqual([{ varianteId: "v2", cantidad: 2 }]);
 
     // Volver a agregar no pasa el tope de la variante.
     fireEvent.click(screen.getAllByRole("button", { name: "Agregar al carrito" })[1]);
-    await screen.findByText(/Agregado al carrito/);
+    await screen.findAllByText(/Agregado al carrito/);
     expect(JSON.parse(localStorage.getItem(CLAVE_CARRITO)!)).toEqual([{ varianteId: "v2", cantidad: 2 }]);
   });
 
@@ -189,8 +190,54 @@ describe("DetalleAccesorioPublico", () => {
     await screen.findByRole("heading", { level: 1 });
     fireEvent.click(screen.getAllByRole("button", { name: "Agregar al carrito" })[0]);
 
-    expect(await screen.findByText(/Tu carrito ya tiene 20 productos distintos/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Tu carrito ya tiene 20 productos distintos/)).length).toBeGreaterThan(0);
     expect(JSON.parse(localStorage.getItem(CLAVE_CARRITO)!)).toHaveLength(20);
+  });
+
+  it("si no se pudo agregar, el error también está en la barra del celular, pegado al botón, cada uno en su región", async () => {
+    localStorage.setItem(
+      CLAVE_CARRITO,
+      JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ varianteId: `otra-${i}`, cantidad: 1 }))),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/carrito") ? json({ items: [], total: 0, hayProblemas: false }) : json(detalleDeEjemplo()),
+      ),
+    );
+    render(<DetalleAccesorioPublico id="a1" />);
+    await screen.findByRole("heading", { level: 1 });
+    const barra = document.querySelector<HTMLElement>(".cat-barra-movil")!;
+    // Montada desde antes, para que el lector de pantalla anuncie lo que aparece.
+    const enLaBarra = within(barra).getByRole("status");
+    expect(enLaBarra).toBeEmptyDOMElement();
+
+    fireEvent.click(within(barra).getByRole("button", { name: "Agregar al carrito" }));
+
+    expect(await within(barra).findByText(/Tu carrito ya tiene 20 productos distintos/)).toBeInTheDocument();
+    expect(enLaBarra).toHaveClass("tie-barra-error");
+    // La de la página se oculta en el celular (tienda.css) y la barra, en escritorio: se ve y se anuncia una sola.
+    const enLaPagina = document.querySelector(".cat-detalle-info .form-error")!;
+    expect(enLaPagina).toHaveClass("tie-solo-en-pagina");
+    expect(enLaBarra.querySelector(".tie-solo-en-pagina")).toBeNull();
+
+    // Al cambiar de opción el error de antes ya no corresponde.
+    fireEvent.click(screen.getByRole("radio", { name: "iPhone 15 · Lila" }));
+    expect(enLaBarra).toBeEmptyDOMElement();
+  });
+
+  it("lo agregado se avisa arriba de la barra, y en la página queda la copia que el celular oculta", async () => {
+    stubFetch(json(detalleDeEjemplo()));
+    render(<DetalleAccesorioPublico id="a1" />);
+    await screen.findByRole("heading", { level: 1 });
+    const barra = document.querySelector<HTMLElement>(".cat-barra-movil")!;
+    fireEvent.click(within(barra).getByRole("button", { name: "Agregar al carrito" }));
+
+    await screen.findAllByText(/Agregado al carrito/);
+    expect(within(barra).getByRole("status")).toHaveTextContent("Agregado al carrito. Ver carrito");
+    const enLaPagina = screen.getAllByText(/Agregado al carrito/).filter((p) => !barra.contains(p));
+    expect(enLaPagina).toHaveLength(1);
+    expect(enLaPagina[0].closest(".tie-solo-en-pagina")).not.toBeNull();
   });
 
   it("si el accesorio no está publicado lo dice y lleva a la tienda", async () => {

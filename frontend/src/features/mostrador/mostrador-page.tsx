@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BackLink } from "@/components/back-link";
 import { Marca } from "@/components/marca";
 import { useAuth } from "@/features/auth/auth-provider";
+import { PERMISO_DEFINIR_PRECIOS } from "@/features/auth/permisos";
 import { usePermisosDeSesion } from "@/features/auth/permisos-de-sesion";
 import { SessionBar } from "@/features/auth/session-bar";
 import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
@@ -45,6 +46,7 @@ function Vender() {
   const { user } = useAuth();
   const permisos = usePermisosDeSesion() ?? [];
   const vendeCelulares = permisos.includes(PERMISO_VENDER_CELULARES);
+  const puedeDefinirPrecio = permisos.includes(PERMISO_DEFINIR_PRECIOS);
   const venta = useVentaEnCurso(user?.uid);
 
   // Una pantalla que Next conserva oculta ve la dirección de otra.
@@ -157,7 +159,7 @@ function Vender() {
 
           <div className="vender-productos no-imprimir">
             {nuevo ? (
-              <FormularioNuevo producto={nuevo} onCerrar={() => setNuevo(null)} />
+              <FormularioNuevo producto={nuevo} puedeDefinirPrecio={puedeDefinirPrecio} onCerrar={() => setNuevo(null)} />
             ) : (
               <section aria-label="Elegir productos">
                 <Buscador
@@ -209,6 +211,7 @@ function Vender() {
               user={user}
               venta={venta}
               puedeDescontar={permisos.includes(PERMISOS_MOSTRADOR.descuento)}
+              puedeDefinirPrecio={puedeDefinirPrecio}
               tituloRef={tituloDeVenta}
               seccionRef={seccionDeVenta}
               onCobrada={() => {

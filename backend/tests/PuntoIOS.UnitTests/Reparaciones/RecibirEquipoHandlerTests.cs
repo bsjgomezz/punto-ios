@@ -35,8 +35,9 @@ public class RecibirEquipoHandlerTests
         _dispositivos.Dispositivos.Add(_iphoneDeAna);
     }
 
-    private RecibirEquipoHandler Crear() =>
+    private RecibirEquipoHandler Crear(DateTimeOffset? ahora = null) =>
         new(
+            Operaciones.OperacionesEnMemoria.Nuevas(),
             _ordenes,
             _clientes,
             _dispositivos,
@@ -45,7 +46,7 @@ public class RecibirEquipoHandlerTests
             new CifradoDePrueba(),
             new LocalFijo(LocalId),
             new UsuarioFijo(UsuarioId),
-            new RelojFijo(Ahora),
+            new RelojFijo(ahora ?? Ahora),
             Notificadores.SinDestinatarios(_clientes, _dispositivos));
 
     private RecibirEquipoCommand Comando(
@@ -84,6 +85,19 @@ public class RecibirEquipoHandlerTests
         Assert.Equal("Recepción 1", resultado.Valor.CreadoPor);
         Assert.Equal("•••••••••••7518", resultado.Valor.Equipo.ImeiSerieEnmascarado);
         Assert.Equal(AccionesAuditadas.Creado, Assert.Single(_auditoria.Registros).Accion);
+    }
+
+    [Theory]
+    [InlineData("2026-11-07T12:00:00Z", 7, true)]
+    [InlineData("2026-11-07T12:00:00Z", 6, false)]
+    [InlineData("2026-11-08T01:30:00Z", 7, true)] // En Argentina todavía es 7, 22:30.
+    [InlineData("2026-11-08T01:30:00Z", 6, false)]
+    [InlineData("2026-11-08T03:00:00Z", 7, false)] // Recién empezó el 8.
+    public async Task La_fecha_estimada_se_compara_con_el_dia_de_argentina(string ahora, int dia, bool vale)
+    {
+        var resultado = await Crear(DateTimeOffset.Parse(ahora)).HandleAsync(Comando(fecha: new DateOnly(2026, 11, dia)), default);
+
+        Assert.Equal(vale ? null : "fecha_invalida", resultado.Error?.Codigo);
     }
 
     [Fact]

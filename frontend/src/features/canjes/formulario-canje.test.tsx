@@ -397,6 +397,26 @@ describe("FormularioCanje", () => {
     expect(screen.getByRole("link", { name: "Ver mis canjes" })).toHaveAttribute("href", "/mi-cuenta?pestana=canjes");
   });
 
+  it("el tope por día muestra lo que dice el servidor, no cuántos minutos esperar", async () => {
+    const title = "Ya mandaste 6 solicitudes hoy. Escribinos por WhatsApp.";
+    stubServidor({ [RUTA_CREAR]: () => problema(429, "demasiadas_solicitudes_hoy", { title, reintentarEnSegundos: 80000 }) });
+    await renderCargado();
+    completar();
+
+    enviar();
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(screen.queryByText(/Probá de nuevo en/)).not.toBeInTheDocument();
+  });
+
+  it("si es demasiado grande lo dice, en vez de culpar a la conexión", async () => {
+    stubServidor({ [RUTA_CREAR]: () => problema(413, "cuerpo_muy_grande", { title: "Lo que mandaste es demasiado grande." }) });
+    await renderCargado();
+    completar();
+
+    enviar();
+    expect(await screen.findByText("Lo que mandaste es demasiado grande.")).toBeInTheDocument();
+  });
+
   it("un 429 explica el límite y otro error pide reintentar", async () => {
     stubServidor({ [RUTA_CREAR]: () => problema(429, "demasiadas_consultas", { reintentarEnSegundos: 90 }) });
     await renderCargado();

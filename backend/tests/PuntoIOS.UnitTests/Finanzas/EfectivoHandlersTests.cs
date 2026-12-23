@@ -4,7 +4,9 @@ using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Application.Features.Finanzas.Efectivo;
 using PuntoIOS.Application.Features.Finanzas.Puertos;
 using PuntoIOS.Domain.Finanzas;
+using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Reparaciones;
+using PuntoIOS.UnitTests.Celulares;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
 
@@ -25,9 +27,10 @@ internal sealed class ConteoRepoEnMemoria(FinanzasRepoEnMemoria finanzas) : ICon
     public Task<ConteoDeEfectivo?> ObtenerUltimoAsync(Guid cuentaId, CancellationToken ct) =>
         Task.FromResult<ConteoDeEfectivo?>(_conteos.LastOrDefault(c => c.Conteo.CuentaId == cuentaId).Conteo);
 
-    public Task<TotalesDeEfectivo> TotalesDesdeAsync(Guid cuentaId, ConteoDeEfectivo? conteo, CancellationToken ct)
+    public Task<TotalesDeEfectivo> TotalesDesdeAsync(
+        Guid cuentaId, ConteoDeEfectivo? conteo, IReadOnlyCollection<string> ocultos, CancellationToken ct)
     {
-        var movimientos = Desde(cuentaId, conteo).ToList();
+        var movimientos = Desde(cuentaId, conteo).Where(m => !ocultos.Contains(m.Origen)).ToList();
         return Task.FromResult(new TotalesDeEfectivo(
             movimientos.Where(m => m.EfectoSobreSaldo > 0).Sum(m => m.Monto),
             movimientos.Where(m => m.EfectoSobreSaldo < 0).Sum(m => m.Monto),
@@ -35,9 +38,9 @@ internal sealed class ConteoRepoEnMemoria(FinanzasRepoEnMemoria finanzas) : ICon
     }
 
     public Task<IReadOnlyList<MovimientoDeDinero>> MovimientosDesdeAsync(
-        Guid cuentaId, ConteoDeEfectivo? conteo, int maximo, CancellationToken ct) =>
+        Guid cuentaId, ConteoDeEfectivo? conteo, IReadOnlyCollection<string> ocultos, int maximo, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<MovimientoDeDinero>>(
-            Desde(cuentaId, conteo).Reverse().OrderByDescending(m => m.Fecha).Take(maximo).ToList());
+            Desde(cuentaId, conteo).Where(m => !ocultos.Contains(m.Origen)).Reverse().OrderByDescending(m => m.Fecha).Take(maximo).ToList());
 
     public void Agregar(ConteoDeEfectivo conteo) => _conteos.Add((conteo, finanzas.Movimientos.Count));
 
@@ -75,10 +78,14 @@ public class EfectivoHandlersTests
     private async Task<ConteoDto> ContadoAsync(decimal contado, decimal esperado, string? nota = null) =>
         (await ContarAsync(contado, esperado, nota)).Valor!;
 
+    /// <summary>El efectivo como lo ve quien tiene esos permisos (sin ninguno, no ve los retiros ni lo pagado por equipos).</summary>
+    private Task<EfectivoDto> EfectivoQueVeAsync(params string[] permisos) =>
+        new ObtenerEfectivoHandler(_conteos, _finanzas, _directorio, new UsuarioConPermisos(UsuarioId, permisos)).HandleAsync(default);
+
     /// <summary>El efectivo, comprobando siempre que la cuenta cierre.</summary>
     private async Task<EfectivoDto> EfectivoAsync()
     {
-        var efectivo = await new ObtenerEfectivoHandler(_conteos, _finanzas, _directorio).HandleAsync(default);
+        var efectivo = await EfectivoQueVeAsync();
         Assert.Equal(efectivo.TieneQueHaber, (efectivo.UltimoConteo?.Contado ?? 0m) + efectivo.Entro - efectivo.Salio);
         Assert.Equal(efectivo.TieneQueHaber, _finanzas.Movimientos.Where(m => m.CuentaId == Efectivo).Sum(m => m.EfectoSobreSaldo));
         return efectivo;
@@ -97,6 +104,40 @@ public class EfectivoHandlersTests
         Assert.Null(await Registrador().RegistrarEgresoEnCuentaAsync(
             Efectivo, monto, CategoriasDeGasto.Insumos, OrigenesDeMovimientoDeDinero.Gasto, Guid.NewGuid(), null, null,
             fecha ?? _reloj.Ahora, default, _reloj.Ahora));
+
+    [Fact]
+    public async Task Los_retiros_y_lo_pagado_por_equipos_solo_los_ve_quien_puede_y_lo_que_tiene_que_haber_no_cambia()
+    {
+        await CobroAsync(1_000m);
+        foreach (var (monto, origen) in new[]
+        {
+            (100m, OrigenesDeMovimientoDeDinero.Retiro), (200m, OrigenesDeMovimientoDeDinero.CompraCelular),
+            (50m, OrigenesDeMovimientoDeDinero.ArregloCelular),
+        })
+        {
+            Assert.Null(await Registrador().RegistrarEgresoEnCuentaAsync(
+                Efectivo, monto, "Categoría", origen, Guid.NewGuid(), null, null, _reloj.Ahora, default));
+        }
+
+        foreach (var (permisos, salio, cantidad, ocultos) in new[]
+        {
+            (Array.Empty<string>(), 0m, 1, true),
+            ([Permisos.FinanzasRetiros], 100m, 2, true),
+            ([Permisos.CelularesVerCostos], 250m, 3, true),
+            ([Permisos.FinanzasRetiros, Permisos.CelularesVerCostos], 350m, 4, false),
+        })
+        {
+            var efectivo = await EfectivoQueVeAsync(permisos);
+            Assert.Equal((650m, 1_000m, salio), (efectivo.TieneQueHaber, efectivo.Entro, efectivo.Salio));
+            Assert.Equal(
+                (cantidad, cantidad, ocultos),
+                (efectivo.CantidadDeMovimientos, efectivo.Movimientos.Count, efectivo.HayMovimientosOcultos));
+        }
+
+        // Si solo hubo un retiro después de contar, repetir el mismo conteo no es el mismo: se cuenta de nuevo.
+        await ContadoAsync(650m, 650m);
+        Assert.False((await EfectivoQueVeAsync()).HayMovimientosOcultos);
+    }
 
     [Fact]
     public async Task Sin_conteo_cuenta_todo_el_libro_en_efectivo()
@@ -197,7 +238,7 @@ public class EfectivoHandlersTests
         Assert.Equal("nota_invalida", (await ContarAsync(1m, 0m, new string('x', 301))).Error!.Codigo);
         _finanzas.Cuentas.RemoveAll(c => c.EsEfectivo);
         Assert.Equal("cuenta_efectivo_inexistente", (await ContarAsync(1m, 0m)).Error!.Codigo);
-        var sinCuenta = await new ObtenerEfectivoHandler(_conteos, _finanzas, _directorio).HandleAsync(default);
+        var sinCuenta = await EfectivoQueVeAsync();
         Assert.Equal((0m, (ConteoDto?)null, 0), (sinCuenta.TieneQueHaber, sinCuenta.UltimoConteo, sinCuenta.CantidadDeMovimientos));
         Assert.Empty(_conteos.Conteos);
         Assert.Equal(0, _finanzas.Guardados);

@@ -78,6 +78,39 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("CarritoProvider si no se pudo saber de quién es la cuenta (503, 429 o sin internet)", () => {
+  it("no dice que el carrito está vacío: da error y Reintentar vuelve a preguntar por la sesión", async () => {
+    const recargar = vi.fn();
+    mocks.sesion = { estado: "error", sesion: null, recargar };
+    mocks.user = { uid: "uid-ana", getIdToken: () => Promise.resolve("token-ana") };
+    localStorage.setItem(CLAVE_CARRITO, JSON.stringify([{ varianteId: "v2", cantidad: 2 }]));
+    const fetchMock = stubServidor({});
+    render(
+      <CarritoProvider>
+        <Sonda />
+      </CarritoProvider>,
+    );
+    expect(texto("detalle")).toBe("error");
+    expect(texto("unidades")).toBe("?");
+    await act(() => sonda.actual!.recargar());
+    expect(recargar).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("lo que se agrega mientras tanto queda en el navegador, para sumarlo a la cuenta después", async () => {
+    mocks.sesion = { estado: "error", sesion: null, recargar: () => undefined };
+    mocks.user = { uid: "uid-ana", getIdToken: () => Promise.resolve("token-ana") };
+    stubServidor({});
+    render(
+      <CarritoProvider>
+        <Sonda />
+      </CarritoProvider>,
+    );
+    await act(async () => expect(await sonda.actual!.agregar("v2", 1, 5)).toEqual({ ok: true }));
+    expect(JSON.parse(localStorage.getItem(CLAVE_CARRITO)!)).toEqual([{ varianteId: "v2", cantidad: 1 }]);
+  });
+});
+
 describe("CarritoProvider sin sesión de cliente", () => {
   it("usa el carrito del navegador y pide precios y problemas a la tienda pública", async () => {
     localStorage.setItem(CLAVE_CARRITO, JSON.stringify([{ varianteId: "v2", cantidad: 2 }]));

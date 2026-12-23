@@ -1,8 +1,12 @@
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Security;
+using PuntoIOS.Application.Features.Celulares.Costos;
 using PuntoIOS.Application.Features.Celulares.Puertos;
+using PuntoIOS.Application.Features.Finanzas;
 using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Locales;
+using PuntoIOS.UnitTests.Clientes;
+using PuntoIOS.UnitTests.Finanzas;
 
 namespace PuntoIOS.UnitTests.Celulares;
 
@@ -70,15 +74,33 @@ internal sealed class CelularRepoEnMemoria : ICelularRepositorio
             items.Skip(pagina.Skip).Take(pagina.PageSize).ToList(), pagina.Page, pagina.PageSize, items.Count));
     }
 
-    public Task<CelularEnVenta?> ObtenerNoArchivadoPorImeiAsync(string imeiNormalizado, Guid? excluirId, CancellationToken ct) =>
+    public Task<CelularEnVenta?> ObtenerEnStockPorImeiAsync(string imeiNormalizado, Guid? excluirId, CancellationToken ct) =>
         Task.FromResult(Celulares.FirstOrDefault(c =>
-            c.Imei == imeiNormalizado && c.Estado != EstadosDeCelular.Archivado && c.Id != excluirId));
+            c.Imei == imeiNormalizado
+            && c.Estado is not (EstadosDeCelular.Archivado or EstadosDeCelular.Vendido)
+            && c.Id != excluirId));
+
+    public Task<VentaDeCelular?> ObtenerVentaAnteriorAsync(CelularEnVenta celular, CancellationToken ct) =>
+        Task.FromResult(Ventas
+            .Where(v => !v.EstaAnulada && v.CelularId != celular.Id && v.VendidaEn <= celular.CreadoEn)
+            .Where(v => Celulares.Any(c => c.Id == v.CelularId && c.Imei == celular.Imei))
+            .MaxBy(v => v.VendidaEn));
 
     public Task<T> EjecutarConCelularBloqueadoAsync<T>(Guid celularId, Func<CancellationToken, Task<T>> operacion, CancellationToken ct)
     {
         Bloqueos++;
         return operacion(ct);
     }
+
+    public Task<T> EjecutarConCelularBloqueadoAsync<T>(
+        Guid celularId,
+        Func<CancellationToken, Task<T>> operacion,
+        Func<Func<CancellationToken, Task<T>>, CancellationToken, Task<T>> antes,
+        CancellationToken ct) =>
+        antes(token => EjecutarConCelularBloqueadoAsync(celularId, operacion, token), ct);
+
+    public Task<IReadOnlySet<Guid>> ObtenerRecompradosAsync(IReadOnlyCollection<Guid> celularIds, CancellationToken ct) =>
+        Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>());
 
     public void Agregar(CelularEnVenta celular) => Celulares.Add(celular);
 
@@ -193,6 +215,13 @@ internal sealed class CelularRepoEnMemoria : ICelularRepositorio
         Guardados++;
         return Task.CompletedTask;
     }
+}
+
+/// <summary>La plata de los costos sobre un libro en memoria, para las pruebas que no la miran.</summary>
+internal static class PagosDePrueba
+{
+    public static PagosDeCostos Nuevos() =>
+        new(new RegistradorDeMovimientosDeDinero(new FinanzasRepoEnMemoria(Guid.NewGuid()), new LocalFijo(Guid.NewGuid())), TimeProvider.System);
 }
 
 /// <summary>Usuario autenticado con los permisos indicados (para lo que depende de celulares.ver_costos).</summary>

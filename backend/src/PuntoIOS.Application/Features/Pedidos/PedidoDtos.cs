@@ -301,7 +301,7 @@ public sealed record PedidoPanelDto(
                 p.NombreCliente,
                 p.TelefonoCliente,
                 p.LocalidadCliente,
-                p.ProvinciaCliente,
+                Provincias.Nombre(p.ProvinciaCliente),
                 cuenta?.Email is { Length: > 0 } email ? email : null),
             p.FormaDePago,
             p.EstadoDePago,

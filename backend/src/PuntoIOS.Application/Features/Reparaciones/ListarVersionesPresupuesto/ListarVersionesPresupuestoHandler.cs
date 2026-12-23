@@ -9,7 +9,7 @@ namespace PuntoIOS.Application.Features.Reparaciones.ListarVersionesPresupuesto;
 /// <summary>
 /// Todas las versiones de presupuesto de la orden (también las eliminadas, marcadas con <c>EliminadaEn</c>), de la más
 /// nueva a la más vieja, con el nombre de quién las creó, de quién registró la respuesta y de quién la eliminó.
-/// El costo de los repuestos solo viaja con <c>presupuestos.gestionar</c> (S30a).
+/// El costo de los repuestos solo viaja con <c>repuestos.ver_costos</c> (S30a).
 /// </summary>
 public sealed class ListarVersionesPresupuestoHandler(
     IOrdenReparacionRepositorio ordenes,
@@ -33,7 +33,7 @@ public sealed class ListarVersionesPresupuestoHandler(
                 .Distinct(),
             ct);
         var incluirCostos =
-            usuarioActual.GetCurrentUser()?.Permisos?.Contains(Permisos.PresupuestosGestionar) == true;
+            usuarioActual.GetCurrentUser()?.Permisos?.Contains(Permisos.RepuestosVerCostos) == true;
         return Resultado<IReadOnlyList<VersionDePresupuestoDto>>.Ok(
             versiones.Select(v => VersionDePresupuestoDto.Desde(v, nombres, incluirCostos)).ToList());
     }

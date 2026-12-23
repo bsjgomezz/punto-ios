@@ -18,6 +18,7 @@ using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Finanzas;
 using PuntoIOS.UnitTests.Identidad;
 using PuntoIOS.UnitTests.Reparaciones;
+using PuntoIOS.UnitTests.Operaciones;
 
 namespace PuntoIOS.UnitTests.Celulares;
 
@@ -176,14 +177,14 @@ public class CelularReservadoPorPedidoHandlersTests
     {
         var celular = ReservadoPorPedido();
 
-        var costo = await new CambiarCostoCompraHandler(_celulares, _auditoria, _local, _usuario, _reloj)
+        var costo = await new CambiarCostoCompraHandler(_celulares, _auditoria, _local, _usuario, _reloj, OperacionesEnMemoria.Nuevas(), PagosDePrueba.Nuevos())
             .HandleAsync(new CambiarCostoCompraCommand(celular.Id, 300_000m), default);
-        var gasto = await new AgregarGastoHandler(_celulares, _auditoria, _local, _usuario, _reloj)
+        var gasto = await new AgregarGastoHandler(_celulares, _auditoria, _local, _usuario, _reloj, OperacionesEnMemoria.Nuevas(), PagosDePrueba.Nuevos())
             .HandleAsync(new AgregarGastoCommand(celular.Id, "Batería", 20_000m), default);
 
         Assert.True(costo.EsExitoso);
         Assert.Equal((320_000m, true), (gasto.Valor!.CostoTotal, gasto.Valor.Editables));
-        var quitado = await new EliminarGastoHandler(_celulares, _auditoria, _local, _usuario, _reloj)
+        var quitado = await new EliminarGastoHandler(_celulares, _auditoria, _local, _usuario, _reloj, PagosDePrueba.Nuevos())
             .HandleAsync(celular.Id, Assert.Single(_celulares.Gastos).Id, default);
         Assert.True(quitado.EsExitoso);
         Assert.Equal((EstadosDeCelular.Reservado, (Guid?)Pedido), (celular.Estado, celular.ReservadoPorPedidoId));

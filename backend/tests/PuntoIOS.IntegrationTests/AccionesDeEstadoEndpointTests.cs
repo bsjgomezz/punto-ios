@@ -338,6 +338,23 @@ public class AccionesDeEstadoEndpointTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
+    public async Task Al_cancelar_se_borra_el_desbloqueo_de_la_base()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        var orden = await OrdenAsync(admin, desbloqueoTipo: "pin", desbloqueoValor: "246810");
+
+        Assert.Equal(HttpStatusCode.OK, (await CancelarAsync(admin, orden.Id)).StatusCode);
+
+        await using var scope = api.Servicios.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PuntoIosDbContext>();
+        var guardada = await db.OrdenesReparacion.AsNoTracking().SingleAsync(o => o.Id == orden.Id);
+        Assert.Null(guardada.DesbloqueoCifrado);
+        Assert.Null(guardada.DesbloqueoTipo);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync($"{Ruta}/{orden.Id}/desbloqueo", null)).StatusCode);
+    }
+
+    [Fact]
     public async Task Lista_los_nueve_estados_con_su_nombre()
     {
         using var api = await TestApi.CrearAsync(postgres);

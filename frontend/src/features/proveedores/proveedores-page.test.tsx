@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderConservada } from "@/lib/pantalla-conservada.test-utils";
 
 const mocks = vi.hoisted(() => {
   const getIdToken = vi.fn();
@@ -65,6 +66,20 @@ describe("ProveedoresPage", () => {
     const baja = await screen.findByRole("listitem", { name: "Celu Parts" });
     expect(within(baja).getByText("Dado de baja")).toHaveAttribute("data-estado", "inactivo");
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("incluirInactivos=true"))).toBe(true);
+  });
+
+  it("al volver sin internet, el proveedor que se estaba editando sigue ahí", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    let caido = false;
+    stubApi(["compras.ver", "compras.gestionar"], () => (caido ? json({ title: "x" }, 503) : undefined));
+    const { irse, volver } = renderConservada(() => <ProveedoresPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar Repuestos Rosario" }));
+    fireEvent.change(screen.getByLabelText(/^Teléfono/), { target: { value: "341 999" } });
+    irse();
+    caido = true;
+    volver();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByLabelText(/^Teléfono/)).toHaveValue("341 999");
   });
 
   it("da de alta un proveedor con nombre, teléfono y nota", async () => {

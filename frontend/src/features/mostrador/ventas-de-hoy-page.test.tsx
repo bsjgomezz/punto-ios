@@ -66,7 +66,7 @@ function montar({
         hoy = hoy.map((v) => (v.id === id ? { ...v, estado: "anulada" } : v));
         return json(hoy.find((v) => v.id === id));
       }
-      if (url.pathname.endsWith("/mostrador/ventas")) return falla() ? json({}, 500) : json(listado(hoy));
+      if (url.pathname.endsWith("/mostrador/ventas")) return falla() ? json({}, 500) : json(listado(hoy, Number(url.searchParams.get("page"))));
       if (url.pathname.endsWith("/celulares/ventas")) {
         if (desdeLaFicha === "falla") return json({}, 500);
         return json({ items: desdeLaFicha, page: 1, pageSize: 100, totalCount: desdeLaFicha.length, totalPages: 1 });
@@ -102,6 +102,24 @@ describe("Ventas de hoy", () => {
     expect(screen.getByRole("list", { name: "Total por método de pago" })).toHaveTextContent(`Efectivo ${pesos(940000)}`);
     expect(screen.getByText("2 ventas")).toBeInTheDocument();
   });
+
+  it("con más de 50 ventas, 'Ver más' muestra las que faltan y anular no las esconde", async () => {
+    const muchas = Array.from({ length: 63 }, (_, i) => venta({ id: `v${i}`, numero: `V-${String(63 - i).padStart(6, "0")}` }));
+    montar({ ventas: muchas });
+    const lista = await delDia();
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(50);
+    expect(screen.getByText("63 ventas")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver más" }));
+    await waitFor(() => expect(within(lista).getAllByRole("listitem")).toHaveLength(63));
+    expect(screen.queryByRole("button", { name: "Ver más" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(lista).getByRole("button", { name: "Anular V-000001" }));
+    fireEvent.change(screen.getByLabelText(/Motivo/), { target: { value: "Se arrepintió" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Anular (y devolver stock|la venta)$/ }));
+    await waitFor(() => expect(lista).toHaveTextContent("Anulada"));
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(63);
+  }, 15_000);
 
   it("sin ventas lo dice", async () => {
     montar();

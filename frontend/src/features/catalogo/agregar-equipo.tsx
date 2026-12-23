@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useCarritoOpcional } from "@/features/tienda/carrito/carrito-provider";
 import type { EquipoPublico } from "./api";
 import { nombreCompleto } from "./equipo";
+import { ErrorALaVista } from "./error-a-la-vista";
 // En este orden: tienda.css (botón de agregar, barra del celular y aviso) se apoya en catalogo.css.
 import "./catalogo.css";
 import "@/features/tienda/tienda.css";
@@ -123,7 +124,7 @@ export function AvisoDeAgregado({ estado, enFicha = false }: { estado: EstadoDeA
     <div className="tie-aviso-carrito" role="status">
       {aviso === "agregado" && <p className="tie-agregado">Agregado al carrito.</p>}
       {aviso !== null && aviso !== "agregado" && (
-        <p className={enFicha ? "form-error tie-error-en-pagina" : "form-error"}>{aviso.error}</p>
+        <ErrorALaVista className={enFicha ? "tie-solo-en-pagina" : undefined}>{aviso.error}</ErrorALaVista>
       )}
       {aviso === null && enFicha && enElCarrito && <p className="tie-agregado">Ya está en tu carrito.</p>}
     </div>
@@ -131,13 +132,15 @@ export function AvisoDeAgregado({ estado, enFicha = false }: { estado: EstadoDeA
 }
 
 /**
- * El error de agregar, pegado arriba de la barra del celular: ahí está el botón, y el aviso de la página queda fuera de la
- * pantalla. Según el ancho, tienda.css oculta este (con la barra) o el de la página: se ve y se anuncia uno solo.
+ * El error de agregar un equipo o un accesorio, pegado arriba de la barra del celular: ahí está el botón, y el aviso de la
+ * página queda fuera de la pantalla. Según el ancho, tienda.css oculta este (con la barra) o el de la página
+ * (`tie-solo-en-pagina`): se ve y se anuncia uno solo. La región queda siempre montada, como la de la página.
+ * `children`: lo que se avisa ahí mismo cuando salió bien.
  */
-export function ErrorEnLaBarra({ estado: { aviso } }: { estado: EstadoDeAgregar }) {
+export function ErrorEnLaBarra({ mensaje, children }: { mensaje: string | null; children?: ReactNode }) {
   return (
     <div className="tie-barra-error" role="status">
-      {aviso !== null && aviso !== "agregado" && <p className="form-error">{aviso.error}</p>}
+      {mensaje !== null ? <p className="form-error">{mensaje}</p> : children}
     </div>
   );
 }

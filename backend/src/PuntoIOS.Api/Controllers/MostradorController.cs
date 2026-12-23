@@ -19,13 +19,15 @@ public sealed record CelularDeVentaRequest(Guid? CelularId, decimal? Precio = nu
 /// Venta de mostrador. <c>Items</c>: accesorios, sin repetir variante; puede faltar si hay celulares. <c>Celulares</c>: sin
 /// repetir; exige celulares.vender. Entre los dos, de 1 a 50. <c>MetodoPago</c>: efectivo, transferencia_bancaria,
 /// tarjeta_debito o tarjeta_credito. <c>ClienteId</c>: ficha opcional. <c>Nota</c>: hasta 300.
+/// <c>OperacionId</c>: id del envío, para no registrarlo dos veces (opcional; con otro contenido, 409 <c>operacion_repetida</c>).
 /// </summary>
 public sealed record RegistrarVentaRequest(
     List<ItemDeVentaRequest>? Items,
     string? MetodoPago,
     Guid? ClienteId = null,
     string? Nota = null,
-    List<CelularDeVentaRequest>? Celulares = null);
+    List<CelularDeVentaRequest>? Celulares = null,
+    Guid? OperacionId = null);
 
 public sealed record AnularVentaRequest(string? Motivo);
 
@@ -125,7 +127,8 @@ public sealed class MostradorController(
                 request.MetodoPago,
                 request.ClienteId,
                 request.Nota,
-                request.Celulares?.Select(c => c is null ? null! : new CelularDeVentaPedido(c.CelularId, c.Precio, c.Garantia)).ToList()),
+                request.Celulares?.Select(c => c is null ? null! : new CelularDeVentaPedido(c.CelularId, c.Precio, c.Garantia)).ToList(),
+                request.OperacionId),
             ct);
         return resultado.EsExitoso
             ? CreatedAtAction(nameof(Obtener), new { id = resultado.Valor!.Id }, resultado.Valor)

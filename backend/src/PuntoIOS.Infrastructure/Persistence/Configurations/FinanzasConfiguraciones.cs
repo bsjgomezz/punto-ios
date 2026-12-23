@@ -53,7 +53,7 @@ internal sealed class MovimientoDeDineroConfiguration : IEntityTypeConfiguration
             t.HasCheckConstraint("CK_movimientos_dinero_tipo", "tipo IN ('ingreso','egreso','transferencia','ajuste_cierre')");
             t.HasCheckConstraint(
                 "CK_movimientos_dinero_origen",
-                "origen IN ('reparacion','sena','venta_celular','mostrador','pedido_web','compra','gasto','retiro','transferencia','cierre','efectivo_inicial')");
+                "origen IN ('reparacion','sena','venta_celular','mostrador','pedido_web','compra','gasto','retiro','transferencia','cierre','efectivo_inicial','compra_celular','arreglo_celular')");
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();

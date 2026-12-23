@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useSesion } from "@/features/auth/use-sesion";
 import { BotonWhatsApp } from "@/features/catalogo/boton-whatsapp";
 import { obtenerPerfil, type PerfilDto } from "@/features/cuenta/api";
+import { useAlSalir } from "@/lib/pantalla-conservada";
+import { useParametroPropio } from "@/lib/parametro-propio";
 import { linkDeWhatsApp } from "@/lib/whatsapp";
 import { listarMisCanjes, obtenerModelos, type Canje, type EstadoDeCanje, type ModeloDeIphone } from "./api";
 import { BLOQUEOS, FormularioCanje, type Bloqueo } from "./formulario-canje";
@@ -26,7 +27,7 @@ type Carga =
  * formulario de cotización del cliente.
  */
 export function PlanCanje() {
-  const equipo = useSearchParams().get("equipo");
+  const equipo = useParametroPropio("/plan-canje", "equipo");
   const { estado, recargar } = useSesion();
   const { user } = useAuth();
 
@@ -69,7 +70,7 @@ export function PlanCanje() {
     );
   }
 
-  return <CanjeDelCliente user={user} equipo={equipo} />;
+  return <CanjeDelCliente key={user.uid} user={user} equipo={equipo} />;
 }
 
 function CanjeDelCliente({ user, equipo }: { user: User; equipo: string | null }) {
@@ -77,8 +78,11 @@ function CanjeDelCliente({ user, equipo }: { user: User; equipo: string | null }
   const [intento, setIntento] = useState(0);
   const [creada, setCreada] = useState<Canje | null>(null);
   const obtenerToken = useCallback(() => user.getIdToken(), [user]);
+  // Next conserva la pantalla: al volver, el "Recibimos tu solicitud" de antes no deja pedir otra.
+  useAlSalir(() => setCreada(null));
 
-  // Perfil, modelos y canjes abiertos, en paralelo.
+  // Perfil, modelos y canjes abiertos, en paralelo. Se vuelve a pedir al volver a la pantalla: si falla, queda el formulario
+  // con lo escrito.
   useEffect(() => {
     const control = new AbortController();
     obtenerToken()
@@ -96,7 +100,7 @@ function CanjeDelCliente({ user, equipo }: { user: User; equipo: string | null }
           setCarga({ tipo: "listo", perfil, modelos, abiertas });
         },
         () => {
-          if (!control.signal.aborted) setCarga({ tipo: "error" });
+          if (!control.signal.aborted) setCarga((previa) => (previa.tipo === "listo" ? previa : { tipo: "error" }));
         },
       );
     return () => control.abort();

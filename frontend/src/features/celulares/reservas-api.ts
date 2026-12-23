@@ -1,5 +1,6 @@
 import type { Pagina } from "@/features/clientes/api";
 import { textoDeVencimiento } from "@/features/pedidos/api";
+import { rechazoDePrecio } from "@/features/precios/reglas";
 import { ApiError, apiGet, apiPost, apiPut } from "@/lib/api/client";
 import type { Celular } from "./api";
 
@@ -72,6 +73,8 @@ export type Venta = {
   ganancia?: number | null;
   /** Pedido del que salió la venta; null en una venta a mano y ausente en una API anterior. */
   pedido?: PedidoDelCelular | null;
+  /** Venta de mostrador en la que se cobró; null si se vendió desde su ficha y ausente en una API anterior. */
+  ventaMostradorId?: string | null;
 };
 
 /** Datos del equipo que suman los resúmenes de reservas y ventas. */
@@ -84,11 +87,7 @@ export type EquipoDeResumen = {
 };
 
 export type ReservaResumen = Reserva & EquipoDeResumen;
-export type VentaResumen = Venta &
-  EquipoDeResumen & {
-    /** Venta de mostrador en la que se cobró; null si se vendió desde su ficha y ausente en una API anterior. */
-    ventaMostradorId?: string | null;
-  };
+export type VentaResumen = Venta & EquipoDeResumen;
 
 export type AjustesReservas = { porcentajeSena: number; horasDeReserva: number };
 
@@ -218,7 +217,7 @@ const MENSAJES: Record<string, { mensaje: string; recargar?: boolean }> = {
     mensaje: "El celular ya no está disponible: se reservó, se vendió o venció su reserva mientras tanto. Actualizamos la ficha.",
     recargar: true,
   },
-  sin_precio: { mensaje: 'El celular no tiene precio de venta: tocá "Editar datos" y cargalo antes de reservarlo o venderlo.' },
+  sin_precio: { mensaje: "El celular no tiene precio de venta: hay que ponérselo antes de reservarlo o venderlo." },
   sena_invalida: { mensaje: "La seña tiene que ser mayor a cero y no puede superar el precio del celular." },
   vencimiento_invalido: {
     mensaje: `El vencimiento tiene que ser posterior a ahora y dentro de los ${LIMITES_RESERVA.diasMaximos} días desde que se hizo la reserva.`,
@@ -244,6 +243,9 @@ const MENSAJES: Record<string, { mensaje: string; recargar?: boolean }> = {
 /** Traduce un error de las acciones de reserva y venta a un mensaje claro (por `codigo`, luego por estado HTTP). */
 export function errorDeReserva(error: unknown, porDefecto: string): ErrorDeReserva {
   if (!(error instanceof ApiError)) return { mensaje: porDefecto, recargar: false };
+  // El precio cambió con la ficha abierta: se cierra el formulario y se vuelve a leer.
+  const precio = rechazoDePrecio(error);
+  if (precio) return { mensaje: `${precio.mensaje} Actualizamos la ficha.`, recargar: true, codigo: "precio_no_permitido" };
   if (error.status === 403) return { mensaje: "Tu rol no permite reservar ni vender celulares.", recargar: false };
   const codigo = typeof error.problem?.codigo === "string" ? error.problem.codigo : undefined;
   const conocido = codigo ? MENSAJES[codigo] : undefined;

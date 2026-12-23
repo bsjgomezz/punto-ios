@@ -24,7 +24,10 @@ using PuntoIOS.Domain.Reparaciones;
 
 namespace PuntoIOS.Api.Controllers;
 
-/// <summary>Equipo que entra al taller: uno ya registrado (<c>DispositivoId</c>) o uno nuevo (<c>EquipoNuevo</c>).</summary>
+/// <summary>
+/// Equipo que entra al taller: uno ya registrado (<c>DispositivoId</c>) o uno nuevo (<c>EquipoNuevo</c>).
+/// <c>OperacionId</c>: id del envío, para no registrarlo dos veces (opcional; con otro contenido, 409 <c>operacion_repetida</c>).
+/// </summary>
 public sealed record RecibirEquipoRequest(
     Guid ClienteId,
     Guid? DispositivoId,
@@ -36,7 +39,8 @@ public sealed record RecibirEquipoRequest(
     DateOnly? FechaEstimadaEntrega = null,
     string? DesbloqueoTipo = null,
     string? DesbloqueoValor = null,
-    ChecklistRequest? Checklist = null);
+    ChecklistRequest? Checklist = null,
+    Guid? OperacionId = null);
 
 /// <summary>Checklist de ingreso: <c>Items</c> es código → true/false (lo no revisado no se manda).</summary>
 public sealed record ChecklistRequest(Dictionary<string, bool>? Items, int? SaludBateria, string? Notas);
@@ -63,8 +67,8 @@ public sealed record ActualizarDatosTecnicosRequest(
 /// sin ella queda "Mano de obra"), sin marca, calidad ni proveedor. Repuesto <b>a comprar</b> (sin <c>VarianteId</c>):
 /// descripción, <c>Marca</c> y <c>ProveedorId</c> (de GET /api/v1/proveedores) obligatorios; <c>Calidad</c> opcional.
 /// Repuesto <b>del stock</b> (S30a): <c>VarianteId</c> + <c>Cantidad</c> (1 a 20); el servidor copia la descripción y el
-/// costo del inventario y no exige marca ni proveedor. <c>CostoUnitario</c> es interno (solo lo ve quien gestiona
-/// presupuestos) y lo usa el cálculo del precio sugerido.
+/// costo del inventario y no exige marca ni proveedor. <c>CostoUnitario</c> es interno (solo lo ve quien tiene
+/// <c>repuestos.ver_costos</c>) y lo usa el cálculo del precio sugerido: si lo manda vacío quien no lo ve, se conserva el guardado.
 /// </summary>
 public sealed record ItemPresupuestoRequest(
     string? Descripcion,
@@ -88,10 +92,11 @@ public sealed record ResponderPresupuestoRequest(bool Aprobado);
 
 /// <summary>
 /// Ajustes del local para el precio del presupuesto (S30a-bis). <c>Bloqueado</c>: null = no cambiarlo (solo quien tiene
-/// <c>presupuestos.ajustes_bloquear</c> puede prenderlo o apagarlo).
+/// <c>presupuestos.ajustes_bloquear</c> puede prenderlo o apagarlo). <c>MultiplicadorRepuesto</c>: null = no cambiarlo (solo
+/// lo ve y lo cambia quien tiene <c>repuestos.ver_costos</c>).
 /// </summary>
 public sealed record AjustesDePresupuestoRequest(
-    decimal MultiplicadorRepuesto, decimal ManoDeObraBase, bool? Bloqueado = null);
+    decimal? MultiplicadorRepuesto, decimal ManoDeObraBase, bool? Bloqueado = null);
 
 /// <summary>
 /// Entrega del equipo: código de garantía, monto cobrado y método de pago. Reparado (listo para retirar): los tres
@@ -183,7 +188,8 @@ public sealed class ReparacionesController(
                 request.Checklist is { } c
                     ? new ChecklistIngreso(
                         (c.Items ?? []).Select(i => new ItemChecklist(i.Key, i.Value)).ToList(), c.SaludBateria, c.Notas)
-                    : null),
+                    : null,
+                request.OperacionId),
             ct);
 
         return resultado.EsExitoso
@@ -370,7 +376,7 @@ public sealed class ReparacionesController(
 
     /// <summary>
     /// Ajustes del local para el precio del presupuesto (S30a-bis): multiplicador de los repuestos, mano de obra base y si
-    /// los montos están bloqueados. Si nunca se guardaron, devuelve los valores iniciales (2.00, $20.000, sin bloquear).
+    /// los montos están bloqueados. El multiplicador va en null sin <c>repuestos.ver_costos</c>. Si nunca se guardaron, devuelve los valores iniciales (2.00, $20.000, sin bloquear).
     /// </summary>
     [HttpGet("presupuesto/ajustes")]
     [Authorize(Policy = Permisos.PresupuestosGestionar)]

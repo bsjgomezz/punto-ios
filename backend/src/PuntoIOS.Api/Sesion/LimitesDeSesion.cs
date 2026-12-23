@@ -2,6 +2,7 @@ using System.Net;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using PuntoIOS.Api.Seguridad;
 
 namespace PuntoIOS.Api.Sesion;
 
@@ -20,8 +21,6 @@ public static class LimitesDeSesion
 
     public const string DemasiadasConsultas = "demasiadas_consultas";
 
-    private const string IpDesconocida = "desconocida";
-
     public static IServiceCollection AddLimitesDeSesion(this IServiceCollection services)
     {
         services.AddOptions<SesionOptions>().BindConfiguration(SesionOptions.Seccion);
@@ -34,8 +33,7 @@ public static class LimitesDeSesion
 
     private static RateLimitPartition<string> PorIp(HttpContext http)
     {
-        var direccion = http.Connection.RemoteIpAddress;
-        var ip = direccion is null ? IpDesconocida : (direccion.IsIPv4MappedToIPv6 ? direccion.MapToIPv4() : direccion).ToString();
+        var ip = DireccionDelCliente.Clave(http);
         return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = Math.Max(

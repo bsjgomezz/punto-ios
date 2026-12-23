@@ -88,6 +88,8 @@ export type NuevaCompra = {
   items: { varianteId: string; cantidad: number; costoUnitario: number }[];
   /** Cuenta de dinero con la que se pagó (opcional): registra un egreso "Mercadería" por el total. */
   cuentaPagoId?: string;
+  /** Id del envío (`EnvioUnico`): repetirlo no registra dos veces. Con otro contenido, 409 `operacion_repetida`. */
+  operacionId?: string;
 };
 
 export type FiltrosCompras = { proveedorId: string; desde: string; hasta: string; estado: string; page: number };

@@ -93,22 +93,25 @@ public sealed class InformarPagoHandler(
         }
 
         var comprobante = ComprobanteDePago.Registrar(pedido.Id, extension, tipoContenido, archivo.Length, ahora);
-        archivo.Position = 0;
-        await almacen.GuardarAsync(comprobante.Ruta, archivo, ct);
-
-        var (estadoAnterior, formaAnterior) = (pedido.EstadoDePago, pedido.FormaDePago);
-        pedido.InformarPago(comprobante, ahora);
-        var cambios = new List<CambioDeCampo> { new("estado_de_pago", estadoAnterior, pedido.EstadoDePago) };
-        if (pedido.FormaDePago != formaAnterior)
+        return await almacen.BorrarSiFallaAsync([comprobante.Ruta], async () =>
         {
-            cambios.Add(new CambioDeCampo("forma_de_pago", formaAnterior, pedido.FormaDePago));
-        }
+            archivo.Position = 0;
+            await almacen.GuardarAsync(comprobante.Ruta, archivo, ct);
 
-        auditoria.Agregar(RegistroAuditoria.Registrar(
-            pedido.LocalId, EntidadesAuditadas.Pedido, pedido.Id, AccionesAuditadas.PagoInformado, null, ahora, cambios));
-        await notificador.PagoInformadoAsync(pedido, ahora, ct);
-        await pedidos.GuardarCambiosAsync(ct);
-        return Resultado<PedidoDto>.Ok(PedidoDto.Desde(pedido, datosDelLocal, ahora));
+            var (estadoAnterior, formaAnterior) = (pedido.EstadoDePago, pedido.FormaDePago);
+            pedido.InformarPago(comprobante, ahora);
+            var cambios = new List<CambioDeCampo> { new("estado_de_pago", estadoAnterior, pedido.EstadoDePago) };
+            if (pedido.FormaDePago != formaAnterior)
+            {
+                cambios.Add(new CambioDeCampo("forma_de_pago", formaAnterior, pedido.FormaDePago));
+            }
+
+            auditoria.Agregar(RegistroAuditoria.Registrar(
+                pedido.LocalId, EntidadesAuditadas.Pedido, pedido.Id, AccionesAuditadas.PagoInformado, null, ahora, cambios));
+            await notificador.PagoInformadoAsync(pedido, ahora, ct);
+            await pedidos.GuardarCambiosAsync(ct);
+            return Resultado<PedidoDto>.Ok(PedidoDto.Desde(pedido, datosDelLocal, ahora));
+        });
     }
 }
 

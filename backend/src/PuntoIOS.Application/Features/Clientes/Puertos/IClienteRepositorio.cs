@@ -27,7 +27,7 @@ public interface IClienteRepositorio
     Task<PagedResult<Cliente>> BuscarAsync(string? texto, PageRequest pagina, CancellationToken ct);
 
     /// <summary>
-    /// Transacción que empieza bloqueando (<c>SELECT ... FOR UPDATE</c>, en orden de id) las fichas
+    /// Transacción que empieza bloqueando (en orden de id) las fichas
     /// <paramref name="clienteIds"/> y las cuentas web <paramref name="cuentaIds"/> más las vinculadas con esas fichas, y
     /// después ejecuta <paramref name="operacion"/> (S23.8b: anular y crear, vincular y desvincular la cuenta web). Antes de
     /// bloquear se limpia el seguimiento de entidades: la operación tiene que leer todo adentro. Si la operación lanza una
@@ -38,6 +38,13 @@ public interface IClienteRepositorio
         IReadOnlyCollection<Guid> cuentaIds,
         Func<CancellationToken, Task<T>> operacion,
         CancellationToken ct);
+
+    /// <summary>
+    /// Toma la ficha en modo compartido (<c>FOR SHARE</c>) hasta el fin de la transacción de quien llama: espera a quien la
+    /// esté anulando o editando y no deja que la anulen mientras tanto; dos que la comparten no se esperan. La ficha se lee
+    /// después.
+    /// </summary>
+    Task CompartirFichaAsync(Guid clienteId, CancellationToken ct);
 
     void Agregar(Cliente cliente);
 

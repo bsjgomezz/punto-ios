@@ -36,7 +36,7 @@ export function CelularDePedido({ celular, cargarFoto, ampliable = false, numero
       </span>
       <span className="cuenta-compra-item-nombre" style={{ minWidth: 0 }}>
         {nombreDelEquipo(celular)}
-        {numero !== undefined && ` (${numero})`}
+        {numero !== undefined && ` (${numero})`}{" "}
         <span className="cuenta-compra-item-variante">{detalleCorto(celular)}</span>
       </span>
     </span>

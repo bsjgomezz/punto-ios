@@ -2,6 +2,7 @@ using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
+using PuntoIOS.Application.Features.Identidad.Comun;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Identidad;
@@ -14,6 +15,8 @@ public sealed record CrearUsuarioDesdeCuentaCommand(Guid CuentaId, Guid RolId, s
 /// <summary>
 /// Pasa una cuenta de cliente a personal creando el usuario ya vinculado a su uid de Firebase y su email.
 /// La cuenta se conserva: si el usuario se elimina o desactiva, esa persona vuelve a ser cliente.
+/// Con el email sin verificar responde 409 <c>email_sin_verificar</c>: cualquiera puede abrir una cuenta con un email ajeno,
+/// y acá quedaría adentro sin haber demostrado que es suyo. El rol lo limita <see cref="ReglasDeAcceso"/>.
 /// </summary>
 public sealed class CrearUsuarioDesdeCuentaHandler(
     ICuentaClienteRepositorio cuentas,
@@ -24,9 +27,10 @@ public sealed class CrearUsuarioDesdeCuentaHandler(
     ICurrentUserAccessor usuarioActual,
     TimeProvider reloj)
 {
-    public async Task<Resultado<UsuarioDto>> HandleAsync(
-        CrearUsuarioDesdeCuentaCommand comando,
-        CancellationToken ct)
+    public Task<Resultado<UsuarioDto>> HandleAsync(CrearUsuarioDesdeCuentaCommand comando, CancellationToken ct) =>
+        usuarios.EjecutarConAccesosBloqueadosAsync(token => CrearAsync(comando, token), ct);
+
+    private async Task<Resultado<UsuarioDto>> CrearAsync(CrearUsuarioDesdeCuentaCommand comando, CancellationToken ct)
     {
         var cuenta = await cuentas.ObtenerPorIdAsync(comando.CuentaId, ct);
         if (cuenta is null)
@@ -40,6 +44,12 @@ public sealed class CrearUsuarioDesdeCuentaHandler(
         {
             return Resultado<UsuarioDto>.Falla(
                 TipoError.EntidadNoProcesable, "rol_inexistente", "El rol indicado no existe.");
+        }
+
+        var quien = await ReglasDeAcceso.QuienCambiaAsync(usuarios, usuarioActual, ct);
+        if (ReglasDeAcceso.ExigirParaDar(rol, quien) is { } prohibido)
+        {
+            return Resultado<UsuarioDto>.Falla(prohibido);
         }
 
         // Se comprueba otra vez contra la base, aunque la cuenta viniera de un listado que ya excluía al personal.
@@ -57,6 +67,14 @@ public sealed class CrearUsuarioDesdeCuentaHandler(
                 TipoError.EntidadNoProcesable, "email_obligatorio", "La cuenta no tiene email y no se puede dar de alta como personal.");
         }
 
+        if (!cuenta.EmailVerificado)
+        {
+            return Resultado<UsuarioDto>.Falla(
+                TipoError.Conflicto,
+                "email_sin_verificar",
+                "Esa persona todavía no verificó su email. Pedile que lo verifique y vuelva a entrar antes de darle acceso.");
+        }
+
         var nombre = NormalizarNombre(comando.Nombre) ?? NormalizarNombre(cuenta.Nombre) ?? cuenta.Email;
         if (string.IsNullOrWhiteSpace(nombre))
         {
@@ -68,6 +86,8 @@ public sealed class CrearUsuarioDesdeCuentaHandler(
         var usuario = Usuario.Registrar(cuenta.Email, nombre, rol, ahora);
         usuario.VincularFirebase(cuenta.FirebaseUid, ahora);
         usuarios.Agregar(usuario);
+        new AuditoriaDeUsuario(auditoria, local, usuarioActual, reloj)
+            .Registrar(usuario.Id, null, AuditoriaDeUsuario.Foto.De(usuario));
 
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         auditoria.Agregar(RegistroAuditoria.Registrar(
@@ -79,7 +99,7 @@ public sealed class CrearUsuarioDesdeCuentaHandler(
             ahora,
             [
                 new CambioDeCampo("cuenta", cuenta.FirebaseUid, usuario.Id.ToString()),
-                new CambioDeCampo("email", cuenta.Email, usuario.Email),
+                new CambioDeCampo("email", null, AuditoriaDeUsuario.EnmascararEmail(usuario.Email)),
                 new CambioDeCampo("rol", null, rol.Nombre),
                 new CambioDeCampo("nombre", cuenta.Nombre, usuario.Nombre),
             ]));

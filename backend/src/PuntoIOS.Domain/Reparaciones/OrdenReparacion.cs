@@ -4,7 +4,8 @@ namespace PuntoIOS.Domain.Reparaciones;
 
 /// <summary>
 /// Orden de reparación: un equipo de un cliente que entra al taller. El número es correlativo y lo asigna la base.
-/// El código de desbloqueo se guarda cifrado (lo cifra la capa de aplicación) y se borra al entregar el equipo.
+/// El código de desbloqueo se guarda cifrado (lo cifra la capa de aplicación) y se borra al entregar el equipo o al
+/// cancelar la orden.
 /// </summary>
 public sealed class OrdenReparacion
 {
@@ -112,6 +113,15 @@ public sealed class OrdenReparacion
 
     /// <summary>Momento en que se registró la entrega (cobro y garantía). Null hasta entregar.</summary>
     public DateTimeOffset? EntregadoEn { get; private set; }
+
+    /// <summary>
+    /// Id del cobro de la entrega en el libro de dinero desde que se deshizo una; null = el de la orden. Un movimiento del libro
+    /// nunca se borra, así que cada entrega nueva necesita el suyo.
+    /// </summary>
+    public Guid? CobroId { get; private set; }
+
+    /// <summary>El id con el que el cobro de la entrega (el vigente o el próximo) figura en el libro.</summary>
+    public Guid OrigenDelCobro => CobroId ?? Id;
 
     /// <summary>
     /// Informe del técnico al elegir "No realizarlo" (no hay solución). Lo ve el cliente en el portal junto a una disculpa
@@ -257,8 +267,8 @@ public sealed class OrdenReparacion
 
     /// <summary>
     /// Pasa la orden a otro estado si la transición está permitida (<see cref="MaquinaDeEstados"/>). Mantiene el plazo de
-    /// retiro (<see cref="PlazoRetiroDesde"/>) con <paramref name="ahora"/>, la hora del servidor. Al entregar el equipo se
-    /// borra el código de desbloqueo. Quién y cuándo lo registra la auditoría. Las acciones con datos propios ("No
+    /// retiro (<see cref="PlazoRetiroDesde"/>) con <paramref name="ahora"/>, la hora del servidor. Al entregar el equipo o
+    /// cancelar la orden se borra el código de desbloqueo: ya no hace falta. Quién y cuándo lo registra la auditoría. Las acciones con datos propios ("No
     /// realizarlo" con su informe, la entrega con su cobro) validan esos datos antes de llamar acá.
     /// </summary>
     public void CambiarEstado(string nuevoEstado, DateTimeOffset ahora)
@@ -274,7 +284,7 @@ public sealed class OrdenReparacion
         }
 
         AplicarEstado(nuevoEstado, ahora);
-        if (nuevoEstado == EstadosDeReparacion.Entregado)
+        if (nuevoEstado is EstadosDeReparacion.Entregado or EstadosDeReparacion.Cancelado)
         {
             BorrarDesbloqueo();
         }
@@ -548,7 +558,30 @@ public sealed class OrdenReparacion
         EntregadoEn = ahora;
     }
 
-    /// <summary>Borra el código de desbloqueo. Se llama al entregar el equipo.</summary>
+    /// <summary>
+    /// Deshace la entrega: la orden vuelve a esperar el retiro, sin garantía ni cobro y con un plazo nuevo desde
+    /// <paramref name="ahora"/>. <paramref name="devolucion"/>: se había devuelto sin reparar. El código de desbloqueo ya se borró y
+    /// los repuestos usados siguen usados. El próximo cobro va al libro con otro id. Es una transición del sistema: no está en
+    /// <see cref="MaquinaDeEstados"/>. Lanza <see cref="InvalidOperationException"/> si no está entregada.
+    /// </summary>
+    public void DeshacerEntrega(bool devolucion, DateTimeOffset ahora)
+    {
+        if (Estado != EstadosDeReparacion.Entregado)
+        {
+            throw new InvalidOperationException("Solo se deshace la entrega de una orden entregada.");
+        }
+
+        AplicarEstado(devolucion ? EstadosDeReparacion.DevolucionSinReparar : EstadosDeReparacion.ListoParaRetirar, ahora);
+        GarantiaCodigo = null;
+        GarantiaDias = null;
+        GarantiaVenceEn = null;
+        MontoCobrado = null;
+        MetodoPago = null;
+        EntregadoEn = null;
+        CobroId = Guid.CreateVersion7();
+    }
+
+    /// <summary>Borra el código de desbloqueo. Se llama al entregar el equipo o cancelar la orden.</summary>
     public void BorrarDesbloqueo()
     {
         DesbloqueoTipo = null;

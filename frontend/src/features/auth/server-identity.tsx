@@ -1,29 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { sendEmailVerification, type User } from "firebase/auth";
+import { type User } from "firebase/auth";
 import { esFalloDeRed, guardarCopiaIdentidad, leerCopiaIdentidad } from "@/features/pwa/copia-identidad";
 import { ApiError, apiGet } from "@/lib/api/client";
 import { useAuth } from "./auth-provider";
+import { describirErrorDelCorreo, mandarCorreoDeConfirmacion } from "./confirmar-email";
 import type { UsuarioActual } from "./use-me";
 
 
 type State =
   | { kind: "checking" }
-  | { kind: "ok"; email: string | null; rol: string | null }
+  | { kind: "ok" }
   | { kind: "sin-conexion"; email: string | null; rol: string | null }
   | { kind: "rejected" }
   | { kind: "forbidden" }
   | { kind: "unreachable" };
 
 type Envio = { kind: "inicial" } | { kind: "enviando" } | { kind: "enviado" } | { kind: "error"; mensaje: string };
-
-function describirErrorDeEnvio(error: unknown): string {
-  const code = typeof error === "object" && error !== null && "code" in error ? String((error as { code: unknown }).code) : "";
-  if (code === "auth/too-many-requests") return "Ya pediste varios emails seguidos. Esperá unos minutos y probá de nuevo.";
-  if (code === "auth/network-request-failed") return "No hay conexión con el servicio de acceso. Revisá tu internet.";
-  return "No se pudo enviar el email de verificación. Probá de nuevo en unos minutos.";
-}
 
 /** Cuenta con email y contraseña que todavía no verificó su email: el backend la rechaza con 403. */
 function emailSinVerificar(user: User | null): user is User {
@@ -37,10 +31,10 @@ function AvisoEmailSinVerificar({ user }: { user: User }) {
   async function enviar() {
     setEnvio({ kind: "enviando" });
     try {
-      await sendEmailVerification(user);
+      await mandarCorreoDeConfirmacion(user);
       setEnvio({ kind: "enviado" });
     } catch (error) {
-      setEnvio({ kind: "error", mensaje: describirErrorDeEnvio(error) });
+      setEnvio({ kind: "error", mensaje: describirErrorDelCorreo(error) });
     }
   }
 
@@ -68,7 +62,10 @@ function AvisoEmailSinVerificar({ user }: { user: User }) {
   );
 }
 
-/** Confirma que el servidor reconoce la sesión (valida el token de Firebase). */
+/**
+ * Pregunta al servidor si reconoce la sesión y guarda la identidad para ver el stock sin internet. Solo habla si algo anda mal:
+ * que esté todo bien no es noticia para quien usa el panel.
+ */
 export function ServerIdentity() {
   const { user } = useAuth();
   const [state, setState] = useState<State>({ kind: "checking" });
@@ -82,7 +79,7 @@ export function ServerIdentity() {
       .then((token) => apiGet<UsuarioActual>("/api/v1/me", token, controller.signal))
       .then((me) => {
         guardarCopiaIdentidad(user.uid, me);
-        setState({ kind: "ok", email: me.email, rol: me.rol });
+        setState({ kind: "ok" });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -106,18 +103,16 @@ export function ServerIdentity() {
     return <AvisoEmailSinVerificar user={user} />;
   }
 
+  if (state.kind === "ok" || state.kind === "checking") return null;
+
   const text =
-    state.kind === "ok"
-      ? `El servidor reconoce tu sesión${state.email ? ` (${state.email})` : ""}${state.rol ? ` como ${state.rol}` : ""}.`
-      : state.kind === "sin-conexion"
-        ? `Sin conexión con el servidor: se usa tu sesión guardada${state.email ? ` (${state.email})` : ""}. Solo podés ver el stock.`
+    state.kind === "sin-conexion"
+      ? `Sin conexión con el servidor: se usa tu sesión guardada${state.email ? ` (${state.email})` : ""}. Solo podés ver el stock.`
       : state.kind === "forbidden"
         ? "Tu cuenta todavía no está habilitada en Punto iOS. Pedile al administrador que te registre con este email."
         : state.kind === "rejected"
-        ? "El servidor no reconoce tu sesión. Cerrá sesión y volvé a ingresar."
-        : state.kind === "unreachable"
-          ? "No se pudo consultar al servidor. Verificá que el backend esté corriendo."
-          : "Verificando con el servidor…";
+          ? "El servidor no reconoce tu sesión. Cerrá sesión y volvé a ingresar."
+          : "No hay conexión con el servidor. Probá de nuevo en unos minutos.";
 
   return (
     <p className="identity" data-state={state.kind} role="status">

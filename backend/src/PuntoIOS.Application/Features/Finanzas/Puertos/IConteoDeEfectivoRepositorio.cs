@@ -21,11 +21,13 @@ public interface IConteoDeEfectivoRepositorio
 
     Task<ConteoDeEfectivo?> ObtenerUltimoAsync(Guid cuentaId, CancellationToken ct);
 
-    Task<TotalesDeEfectivo> TotalesDesdeAsync(Guid cuentaId, ConteoDeEfectivo? conteo, CancellationToken ct);
+    /// <summary><paramref name="ocultos"/>: orígenes que no se suman ni se cuentan (<see cref="MovimientosOcultos"/>).</summary>
+    Task<TotalesDeEfectivo> TotalesDesdeAsync(
+        Guid cuentaId, ConteoDeEfectivo? conteo, IReadOnlyCollection<string> ocultos, CancellationToken ct);
 
-    /// <summary>El más nuevo primero, hasta <paramref name="maximo"/>.</summary>
+    /// <summary>El más nuevo primero, hasta <paramref name="maximo"/> y sin los de orígenes <paramref name="ocultos"/>.</summary>
     Task<IReadOnlyList<MovimientoDeDinero>> MovimientosDesdeAsync(
-        Guid cuentaId, ConteoDeEfectivo? conteo, int maximo, CancellationToken ct);
+        Guid cuentaId, ConteoDeEfectivo? conteo, IReadOnlyCollection<string> ocultos, int maximo, CancellationToken ct);
 
     /// <summary>Agrega el conteo a la unidad de trabajo.</summary>
     void Agregar(ConteoDeEfectivo conteo);

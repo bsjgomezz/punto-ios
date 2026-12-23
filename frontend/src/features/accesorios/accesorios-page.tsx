@@ -18,6 +18,7 @@ import {
 } from "@/features/pwa/copia-stock";
 import { useConexion } from "@/features/pwa/use-conexion";
 import { ApiError } from "@/lib/api/client";
+import { useAlSalirUnaVez } from "@/lib/pantalla-conservada";
 import {
   ESTADOS_DE_ACCESORIO,
   TIPOS_SIN_REPUESTO,
@@ -64,6 +65,7 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+  const alSalir = useAlSalirUnaVez();
 
   const { filtro, soltar } = useLlegadaFiltrada(seccion.ruta, LLEGADAS, (llegada) => {
     setTexto("");
@@ -240,7 +242,10 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
           singular={singular}
           tipoFijo={seccion.tipoFijo}
           guardar={(t, datos) => crearAccesorio(t, datos)}
-          onGuardado={(producto) => router.push(`${seccion.ruta}/${producto.id}`)}
+          onGuardado={(producto) => {
+            alSalir(() => setCargando(false));
+            router.push(`${seccion.ruta}/${producto.id}`);
+          }}
           onCancelar={() => setCargando(false)}
         />
       )}
@@ -328,7 +333,7 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
       )}
       {resultado?.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo cargar la lista. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo cargar la lista. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
       {!resultado && (

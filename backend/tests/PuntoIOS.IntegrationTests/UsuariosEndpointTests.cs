@@ -8,6 +8,7 @@ using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Celulares;
 using PuntoIOS.Application.Features.Clientes;
 using PuntoIOS.Application.Features.Identidad;
+using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Notificaciones;
@@ -33,14 +34,14 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(esperados.Order(StringComparer.Ordinal), roles.Select(r => r.Nombre).Order(StringComparer.Ordinal));
         Assert.All(roles, r => Assert.True(r.EsDeSistema));
         Assert.Equal(Permisos.Catalogo.Count, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
-        Assert.Equal(52, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
-        Assert.Equal(Permisos.Catalogo.Count - 1, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
-        Assert.Equal(51, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
+        Assert.Equal(54, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos.Count);
+        Assert.Equal(Permisos.Catalogo.Count - 2, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
+        Assert.Equal(52, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos.Count);
 
-        // Admin2: todo el catálogo excepto la gestión de roles (S23.7).
+        // Admin2: todo el catálogo excepto la gestión de roles (S23.7) y deshacer entregas cobradas, que son del Administrador.
         var todos = Permisos.Catalogo.Keys.Order(StringComparer.Ordinal).ToList();
         Assert.Equal(todos, roles.Single(r => r.Id == RolesDeSistema.AdministradorId).Permisos);
-        Assert.Equal(todos.Except([Permisos.RolesGestionar]), roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos);
+        Assert.Equal(todos.Except([Permisos.RolesGestionar, Permisos.EntregasAnular]), roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos);
         Assert.Contains(Permisos.RolesVer, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos);
         Assert.DoesNotContain(Permisos.RolesGestionar, roles.Single(r => r.Id == RolesDeSistema.Admin2Id).Permisos);
 
@@ -51,14 +52,21 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
             todos.Except(new[]
             {
                 Permisos.UsuariosVer, Permisos.UsuariosGestionar, Permisos.RolesVer, Permisos.RolesGestionar,
-                Permisos.FinanzasRetiros, Permisos.TiendaConfigurar,
+                Permisos.FinanzasRetiros, Permisos.TiendaConfigurar, Permisos.EntregasAnular,
             }),
             gestion.Permisos);
-        Assert.Equal(Permisos.Catalogo.Count - 6, gestion.Permisos.Count);
-        Assert.Equal(46, gestion.Permisos.Count);
+        Assert.Equal(Permisos.Catalogo.Count - 7, gestion.Permisos.Count);
+        Assert.Equal(47, gestion.Permisos.Count);
         Assert.Contains(Permisos.FinanzasVer, gestion.Permisos);
         Assert.Contains(Permisos.FinanzasGastos, gestion.Permisos);
         Assert.Contains(Permisos.CajaOperar, gestion.Permisos);
+        Assert.Contains(Permisos.PreciosDefinir, gestion.Permisos);
+        foreach (var rolId in new[] { RolesDeSistema.RecepcionVentasId, RolesDeSistema.TecnicoId })
+        {
+            Assert.DoesNotContain(Permisos.PreciosDefinir, roles.Single(r => r.Id == rolId).Permisos);
+            Assert.DoesNotContain(Permisos.EntregasAnular, roles.Single(r => r.Id == rolId).Permisos);
+        }
+
         Assert.DoesNotContain(Permisos.UsuariosVer, gestion.Permisos);
         Assert.DoesNotContain(Permisos.UsuariosGestionar, gestion.Permisos);
         Assert.DoesNotContain(Permisos.RolesVer, gestion.Permisos);
@@ -252,16 +260,16 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
             new ActualizarUsuarioRequest(RolesDeSistema.GestionId, null));
         Assert.Equal(HttpStatusCode.OK, degradado.StatusCode);
 
-        // Queda un solo Administrador activo: nadie más puede degradarlo ni darlo de baja.
+        // Queda un solo Administrador activo: Admin2 no puede degradarlo ni darlo de baja.
         var sinAdmin = await admin2.PatchAsJsonAsync($"/api/v1/usuarios/{outroAdmin.Id}",
             new ActualizarUsuarioRequest(RolesDeSistema.GestionId, null));
-        Assert.Equal(HttpStatusCode.Conflict, sinAdmin.StatusCode);
-        Assert.Equal("ultimo_administrador", await CodigoAsync(sinAdmin));
+        Assert.Equal(HttpStatusCode.Forbidden, sinAdmin.StatusCode);
+        Assert.Equal("solo_administrador", await CodigoAsync(sinAdmin));
 
         var baja = await admin2.PatchAsJsonAsync($"/api/v1/usuarios/{outroAdmin.Id}",
             new ActualizarUsuarioRequest(null, false));
-        Assert.Equal(HttpStatusCode.Conflict, baja.StatusCode);
-        Assert.Equal("ultimo_administrador", await CodigoAsync(baja));
+        Assert.Equal(HttpStatusCode.Forbidden, baja.StatusCode);
+        Assert.Equal("solo_administrador", await CodigoAsync(baja));
     }
 
     private static async Task<UsuarioDto> BuscarAsync(HttpClient admin, string email) =>
@@ -387,6 +395,97 @@ public class UsuariosEndpointTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("usuario_con_historial", await CodigoAsync(response));
         Assert.Contains((await admin.GetFromJsonAsync<PagedResult<UsuarioDto>>("/api/v1/usuarios"))!.Items, u => u.Id == usuario.Id);
+    }
+
+    /// <summary>
+    /// Todas las tablas que guardan quién hizo algo cuentan como actividad, también las que se agreguen: la lista sale del
+    /// modelo. Cada una se prueba sola, sin nada en la auditoría.
+    /// </summary>
+    [Fact]
+    public async Task Cualquier_registro_con_el_id_del_usuario_cuenta_como_actividad()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        await using var scope = api.Servicios.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PuntoIosDbContext>();
+        var usuarios = scope.ServiceProvider.GetRequiredService<IUsuarioRepositorio>();
+
+        var columnas = await db.Database.SqlQuery<string>($"""
+            SELECT table_name || '.' || column_name AS "Value" FROM information_schema.columns
+            WHERE table_schema = 'public' AND column_name LIKE '%usuario_id' AND table_name <> 'notificaciones'
+            """).ToListAsync();
+        Assert.Contains("movimientos_dinero.usuario_id", columnas);
+        Assert.Contains("conteos_de_efectivo.usuario_id", columnas);
+
+        // Sin las claves foráneas ni las obligatorias alcanza con una fila que tenga solo ese dato.
+        await db.Database.OpenConnectionAsync();
+        await db.Database.ExecuteSqlRawAsync("SET session_replication_role = replica");
+        foreach (var columna in columnas)
+        {
+            var (tabla, campo) = (columna.Split('.')[0], columna.Split('.')[1]);
+            var id = Guid.NewGuid();
+            Assert.False(await usuarios.TieneActividadAsync(id, default));
+
+            await using var transaccion = await db.Database.BeginTransactionAsync();
+            var obligatorias = await db.Database.SqlQuery<string>($"""
+                SELECT column_name AS "Value" FROM information_schema.columns
+                WHERE table_name = {tabla} AND is_nullable = 'NO' AND column_name <> {campo}
+                """).ToListAsync();
+#pragma warning disable EF1002 // Los nombres salen del esquema de la base de prueba.
+            foreach (var obligatoria in obligatorias)
+            {
+                await db.Database.ExecuteSqlRawAsync($"ALTER TABLE \"{tabla}\" DROP CONSTRAINT IF EXISTS \"PK_{tabla}\" CASCADE");
+                await db.Database.ExecuteSqlRawAsync($"ALTER TABLE \"{tabla}\" ALTER COLUMN \"{obligatoria}\" DROP NOT NULL");
+            }
+
+            await db.Database.ExecuteSqlRawAsync($"INSERT INTO \"{tabla}\" (\"{campo}\") VALUES ('{id}')");
+#pragma warning restore EF1002
+            Assert.True(await usuarios.TieneActividadAsync(id, default), columna);
+            await transaccion.RollbackAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Un_usuario_que_conto_la_plata_o_cargo_un_gasto_no_se_elimina()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        var admin = api.ClienteAdministrador();
+        var cajero = api.Cliente(await api.RegistrarUsuarioAsync("caja@x.com", RolesDeSistema.GestionId));
+        Assert.Equal(HttpStatusCode.Created, (await cajero.PostAsJsonAsync(
+            "/api/v1/finanzas/efectivo/conteos", new { contado = 1000m, esperado = 0m })).StatusCode);
+        await using (var scope = api.Servicios.CreateAsyncScope())
+        {
+            // Sin su rastro en la auditoría, así cuenta solo el conteo.
+            var db = scope.ServiceProvider.GetRequiredService<PuntoIosDbContext>();
+            db.Auditoria.RemoveRange(await db.Auditoria.IgnoreQueryFilters().ToListAsync());
+            await db.SaveChangesAsync();
+        }
+
+        var borrado = await admin.DeleteAsync($"/api/v1/usuarios/{(await BuscarAsync(admin, "caja@x.com")).Id}");
+
+        Assert.Equal(HttpStatusCode.Conflict, borrado.StatusCode);
+        Assert.Equal("usuario_con_historial", await CodigoAsync(borrado));
+    }
+
+    [Fact]
+    public async Task La_semilla_no_vuelve_a_crear_al_administrador_si_ya_hay_uno_activo()
+    {
+        using var api = await TestApi.CrearAsync(postgres);
+        await api.RegistrarUsuarioAsync("nuevo-dueno@x.com", RolesDeSistema.AdministradorId);
+        await using var scope = api.Servicios.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PuntoIosDbContext>();
+        var inicializador = scope.ServiceProvider.GetRequiredService<InicializadorBaseDeDatos>();
+        db.Usuarios.Remove(await db.Usuarios.SingleAsync(u => u.Email == TestApi.EmailAdministrador));
+        await db.SaveChangesAsync();
+
+        // El primero ya no está (lo eliminaron) y hay otro: reiniciar la API no lo trae de vuelta.
+        await inicializador.EjecutarAsync(TestApi.EmailAdministrador);
+        Assert.False(await db.Usuarios.AnyAsync(u => u.Email == TestApi.EmailAdministrador));
+
+        // Sin ningún Administrador activo sí, para no quedarse afuera.
+        (await db.Usuarios.SingleAsync(u => u.Email == "nuevo-dueno@x.com")).Desactivar();
+        await db.SaveChangesAsync();
+        await inicializador.EjecutarAsync(TestApi.EmailAdministrador);
+        Assert.True(await db.Usuarios.AnyAsync(u => u.Email == TestApi.EmailAdministrador && u.Activo));
     }
 
     [Fact]

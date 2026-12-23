@@ -83,6 +83,11 @@ internal sealed class PedidoRepoEnMemoria(CelularRepoEnMemoria? celulares = null
         Task.FromResult(_celulares.Celulares.Count(c => Pedidos.Any(p => p.Id == c.ReservadoPorPedidoId
             && p.CuentaClienteId == cuentaClienteId && p.EstaActivo && p.EstadoDePago != EstadosDePago.Pagado)));
 
+    public Task<IReadOnlyList<DateTimeOffset>> ListarPedidosConCelularesDelTelefonoAsync(
+        string telefono, DateTimeOffset desde, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<DateTimeOffset>>(
+            [.. Pedidos.Where(p => p.CreadoEn > desde && p.Celulares.Count > 0 && p.TelefonoCliente == telefono).Select(p => p.CreadoEn).Order()]);
+
     public Task<FotoCelular?> ObtenerFotoDeCelularAsync(Guid celularId, Guid fotoId, CancellationToken ct) =>
         Task.FromResult(_celulares.Fotos.FirstOrDefault(f => f.CelularId == celularId && f.Id == fotoId));
 

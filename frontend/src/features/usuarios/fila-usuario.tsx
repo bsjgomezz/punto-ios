@@ -17,7 +17,9 @@ const formatoFecha = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", tim
 
 type Props = {
   usuario: Usuario;
+  /** Los que puede dar quien mira. */
   roles: Rol[];
+  /** Puede cambiar a este usuario: nunca a sí mismo, ni a un Administrador si no lo es. */
   puedeGestionar: boolean;
   esVos: boolean;
   onActualizado: (usuario: Usuario) => void;
@@ -25,8 +27,7 @@ type Props = {
 };
 
 /**
- * Un usuario de la lista, con cambio de rol, activación y eliminación si el rol lo permite.
- * La propia cuenta no se puede eliminar.
+ * Un usuario de la lista, con cambio de rol, activación y eliminación si se lo puede cambiar.
  */
 export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualizado, onEliminado }: Props) {
   const { user } = useAuth();
@@ -49,7 +50,7 @@ export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualiza
       setError(
         e instanceof ApiError && e.problem?.title
           ? e.problem.title
-          : "No se pudo guardar el cambio. Verificá que el backend esté corriendo e intentá de nuevo.",
+          : "No se pudo guardar el cambio. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.",
       );
     } finally {
       setGuardando(false);
@@ -132,19 +133,17 @@ export function FilaUsuario({ usuario, roles, puedeGestionar, esVos, onActualiza
               Activar
             </button>
           )}
-          {!esVos && (
-            <button
-              type="button"
-              className="btn btn-quiet"
-              disabled={guardando}
-              onClick={() => {
-                setError(null);
-                setConfirmandoEliminar(true);
-              }}
-            >
-              Eliminar
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn btn-quiet"
+            disabled={guardando}
+            onClick={() => {
+              setError(null);
+              setConfirmandoEliminar(true);
+            }}
+          >
+            Eliminar
+          </button>
         </div>
       )}
 

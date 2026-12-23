@@ -1,8 +1,11 @@
+using System.Globalization;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
+using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
+using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Reparaciones;
 
@@ -11,9 +14,10 @@ namespace PuntoIOS.Application.Features.Reparaciones.AjustesDelPresupuesto;
 /// <summary>
 /// Ajustes de precio del presupuesto del local (S30a-bis). <c>PuedeCambiar</c> y <c>PuedeBloquear</c> le dicen al
 /// frontend qué puede hacer el usuario: cambiar los valores, o además bloquear/desbloquear la regulación.
+/// <c>MultiplicadorRepuesto</c>: null sin <c>repuestos.ver_costos</c> (con el precio a la vista, deja calcular el costo).
 /// </summary>
 public sealed record AjustesDePresupuestoDto(
-    decimal MultiplicadorRepuesto,
+    decimal? MultiplicadorRepuesto,
     decimal ManoDeObraBase,
     bool Bloqueado,
     string? ActualizadoPor,
@@ -21,9 +25,9 @@ public sealed record AjustesDePresupuestoDto(
     bool PuedeCambiar,
     bool PuedeBloquear);
 
-/// <summary>Valores nuevos de los ajustes. El bloqueo se cambia solo con <c>presupuestos.ajustes_bloquear</c>.</summary>
+/// <summary>Valores nuevos de los ajustes. <c>MultiplicadorRepuesto</c> null = dejar el que está. El bloqueo se cambia solo con <c>presupuestos.ajustes_bloquear</c>.</summary>
 public sealed record ActualizarAjustesDePresupuestoCommand(
-    decimal MultiplicadorRepuesto, decimal ManoDeObraBase, bool? Bloqueado);
+    decimal? MultiplicadorRepuesto, decimal ManoDeObraBase, bool? Bloqueado);
 
 /// <summary>Armado común de los ajustes, con los nombres y los permisos del usuario actual.</summary>
 internal static class ArmadorDeAjustes
@@ -42,7 +46,7 @@ internal static class ArmadorDeAjustes
 
         var puedeBloquear = Tiene(usuarioActual, Permisos.PresupuestosAjustesBloquear);
         return new AjustesDePresupuestoDto(
-            ajustes.MultiplicadorRepuesto,
+            Tiene(usuarioActual, Permisos.RepuestosVerCostos) ? ajustes.MultiplicadorRepuesto : null,
             ajustes.ManoDeObraBase,
             ajustes.Bloqueado,
             nombre,
@@ -74,10 +78,12 @@ public sealed class ObtenerAjustesDePresupuestoHandler(
 /// Cambia los ajustes del local (S30a-bis). <c>presupuestos.ajustes_bloquear</c> cambia siempre, incluso bloqueado, y
 /// prende o apaga el bloqueo. <c>presupuestos.ajustes</c> cambia los valores solo si no está bloqueado y no puede tocar
 /// el bloqueo (403 <c>sin_permiso_bloqueo</c> si lo intenta); con los ajustes bloqueados, 409
-/// <c>ajustes_bloqueados</c>.
+/// <c>ajustes_bloqueados</c>. El multiplicador lo cambia solo quien lo ve (<c>repuestos.ver_costos</c>; si no, 403
+/// <c>sin_permiso_costos</c>). Lo que cambió queda en la auditoría del local, con el valor de antes.
 /// </summary>
 public sealed class ActualizarAjustesDePresupuestoHandler(
     IOrdenReparacionRepositorio ordenes,
+    IAuditoriaRepositorio auditoria,
     IDirectorioDeUsuarios directorio,
     ILocalActual local,
     ICurrentUserAccessor usuarioActual,
@@ -87,6 +93,7 @@ public sealed class ActualizarAjustesDePresupuestoHandler(
     public const string AjustesBloqueados = "ajustes_bloqueados";
     public const string SinPermisoBloqueo = "sin_permiso_bloqueo";
     public const string SinPermiso = "sin_permiso_ajustes";
+    public const string SinPermisoCostos = "sin_permiso_costos";
 
     public async Task<Resultado<AjustesDePresupuestoDto>> HandleAsync(
         ActualizarAjustesDePresupuestoCommand comando, CancellationToken ct)
@@ -97,6 +104,13 @@ public sealed class ActualizarAjustesDePresupuestoHandler(
         {
             return Resultado<AjustesDePresupuestoDto>.Falla(
                 TipoError.Prohibido, SinPermiso, "No tenés permiso para cambiar los ajustes del presupuesto.");
+        }
+
+        // Se rechaza cualquier valor, también el que ya está: si no, probando de a uno se lo podría averiguar.
+        if (comando.MultiplicadorRepuesto is not null && !ArmadorDeAjustes.Tiene(usuarioActual, Permisos.RepuestosVerCostos))
+        {
+            return Resultado<AjustesDePresupuestoDto>.Falla(
+                TipoError.Prohibido, SinPermisoCostos, "No tenés permiso para cambiar el multiplicador de los repuestos.");
         }
 
         var ajustes = await ordenes.ObtenerAjustesPresupuestoAsync(ct)
@@ -123,10 +137,11 @@ public sealed class ActualizarAjustesDePresupuestoHandler(
 
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         var ahora = reloj.GetUtcNow();
+        var antes = (ajustes.MultiplicadorRepuesto, ajustes.ManoDeObraBase, ajustes.Bloqueado);
         try
         {
             ajustes.Actualizar(
-                comando.MultiplicadorRepuesto,
+                comando.MultiplicadorRepuesto ?? ajustes.MultiplicadorRepuesto,
                 comando.ManoDeObraBase,
                 comando.Bloqueado ?? ajustes.Bloqueado,
                 usuarioId,
@@ -139,11 +154,27 @@ public sealed class ActualizarAjustesDePresupuestoHandler(
         }
 
         ordenes.GuardarAjustesPresupuesto(ajustes);
+        var cambios = new[]
+        {
+            new CambioDeCampo("multiplicador_repuesto", Numero(antes.MultiplicadorRepuesto), Numero(ajustes.MultiplicadorRepuesto)),
+            new CambioDeCampo("mano_de_obra_base", Numero(antes.ManoDeObraBase), Numero(ajustes.ManoDeObraBase)),
+            new CambioDeCampo("bloqueado", SiONo(antes.Bloqueado), SiONo(ajustes.Bloqueado)),
+        }.Where(c => c.Anterior != c.Nuevo).ToList();
+        if (cambios.Count > 0)
+        {
+            auditoria.Agregar(RegistroAuditoria.Registrar(
+                local.LocalId, EntidadesAuditadas.Local, local.LocalId, AccionesAuditadas.Editado, usuarioId, ahora, cambios));
+        }
+
         await ordenes.GuardarCambiosAsync(ct);
 
         return Resultado<AjustesDePresupuestoDto>.Ok(
             await ArmadorDeAjustes.ArmarAsync(ajustes, directorio, usuarioActual, ct));
     }
+
+    private static string Numero(decimal valor) => valor.ToString("0.00", CultureInfo.InvariantCulture);
+
+    private static string SiONo(bool valor) => valor ? "si" : "no";
 
     private static string MensajeSinParametro(ArgumentException ex)
     {

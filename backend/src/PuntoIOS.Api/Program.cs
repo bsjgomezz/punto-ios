@@ -1,8 +1,7 @@
-using System.Net;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Net.Http.Headers;
 using PuntoIOS.Api.Authentication;
 using PuntoIOS.Api.Canjes;
 using PuntoIOS.Api.CatalogoPublico;
@@ -13,6 +12,7 @@ using PuntoIOS.Api.MiCuenta;
 using PuntoIOS.Api.Celulares;
 using PuntoIOS.Api.Pedidos;
 using PuntoIOS.Api.PedidosWeb;
+using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Api.Sesion;
 using PuntoIOS.Infrastructure;
 using PuntoIOS.Api.Plazos;
@@ -22,7 +22,7 @@ DotEnv.LoadForDevelopment();
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddTextosSinControles();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddHttpContextAccessor();
@@ -34,7 +34,9 @@ builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy => policy
         .WithOrigins(allowedOrigins)
         .AllowAnyHeader()
-        .AllowAnyMethod()));
+        .AllowAnyMethod()
+        // Sin esto el navegador no deja leer el nombre de los archivos que se descargan (la planilla de plata).
+        .WithExposedHeaders(HeaderNames.ContentDisposition)));
 
 // Autenticación: Firebase ID Token (JWT). Las claves públicas se descargan de Google.
 builder.Services
@@ -86,6 +88,7 @@ builder.Services.AddPoliticasDeAutorizacion();
 builder.Services.AddInfrastructure(
     sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("Default"),
     sp => sp.GetRequiredService<IConfiguration>()["Archivos:Carpeta"]);
+builder.Services.AddClavesDeCifrado(builder.Configuration);
 builder.Services.AddCasosDeUso();
 builder.Services.AddOptions<PlazosDeRetiroOptions>().BindConfiguration(PlazosDeRetiroOptions.Seccion);
 builder.Services.AddHostedService<VigilanteDePlazosDeRetiro>();
@@ -107,6 +110,8 @@ if (string.IsNullOrWhiteSpace(app.Configuration["Firebase:ProjectId"]))
     app.Logger.LogWarning("Falta Firebase:ProjectId: todas las solicitudes autenticadas serán rechazadas.");
 }
 
+app.AvisarSiLasClavesQuedanSinProteger();
+
 // Aplica migraciones y crea el administrador inicial (Seed:AdminEmail). Se activa por configuración.
 if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 {
@@ -115,37 +120,18 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
         .EjecutarAsync(app.Configuration["Seed:AdminEmail"]);
 }
 
-if (app.Environment.IsDevelopment())
+// Lo primero: un error de cualquier paso que sigue responde sin mostrar el detalle.
+app.UseErroresSinDetalle();
+
+// El mapa de la API, solo si se pide (OpenApi:Habilitado). No depende del entorno: la PC del local corre en Development.
+if (app.Configuration.GetValue<bool>("OpenApi:Habilitado"))
 {
     app.MapOpenApi();
 }
 
-// Detrás de un proxy inverso (nginx, Caddy...): toma la IP real del cliente de X-Forwarded-For. Apagado por defecto
-// para que nadie pueda falsear su IP mandando ese encabezado (el portal limita y bloquea por IP). Solo se confía en
-// proxies de loopback y en los que se listen en Proxy:ProxiesConfiables (IPs separadas por coma). Va antes de
-// CORS y de la autenticación para que todo lo que sigue vea la IP y el esquema reales.
-if (app.Configuration.GetValue<bool>("Proxy:ConfiarEnEncabezadosReenviados"))
-{
-    var reenviados = new ForwardedHeadersOptions
-    {
-        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-    };
-    var proxies = (app.Configuration["Proxy:ProxiesConfiables"] ?? string.Empty)
-        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    foreach (var proxy in proxies)
-    {
-        if (IPAddress.TryParse(proxy, out var direccion))
-        {
-            reenviados.KnownProxies.Add(direccion);
-        }
-        else
-        {
-            app.Logger.LogWarning("Proxy:ProxiesConfiables tiene una IP inválida que se ignora: {Proxy}", proxy);
-        }
-    }
-
-    app.UseForwardedHeaders(reenviados);
-}
+// La IP real detrás de un proxy inverso. Va antes de CORS y de la autenticación para que todo lo que sigue vea la IP y el
+// esquema reales.
+app.UseProxyDeConfianza();
 
 if (app.Configuration.GetValue<bool>("Https:Redirect"))
 {
@@ -153,6 +139,10 @@ if (app.Configuration.GetValue<bool>("Https:Redirect"))
 }
 
 app.UseCors();
+
+// Después de CORS, así el navegador también puede leer estos rechazos.
+app.UseTopesDelCuerpo();
+app.UseTextosSinControles();
 
 // Límites por IP de los endpoints que los piden (catálogo público). Después de CORS, así un 429 también lleva sus
 // encabezados y el navegador puede leerlo.

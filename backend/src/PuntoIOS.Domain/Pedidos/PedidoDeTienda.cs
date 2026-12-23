@@ -200,6 +200,15 @@ public sealed class PedidoDeTienda
 
     public DateTimeOffset? EntregadoEn { get; private set; }
 
+    /// <summary>
+    /// Id del cobro de la entrega en el libro de dinero desde que se deshizo una; null = el de el pedido. Un movimiento del libro
+    /// nunca se borra, así que cada entrega nueva necesita el suyo.
+    /// </summary>
+    public Guid? CobroId { get; private set; }
+
+    /// <summary>El id con el que el cobro de la entrega (el vigente o el próximo) figura en el libro.</summary>
+    public Guid OrigenDelCobro => CobroId ?? Id;
+
     public Guid? EntregadoPorUsuarioId { get; private set; }
 
     public DateTimeOffset? CanceladoEn { get; private set; }
@@ -548,6 +557,37 @@ public sealed class PedidoDeTienda
         {
             MarcarPagado(MediosDePago.DesdeMetodoDeCobro(metodoDeCobro), usuarioId, ahora);
         }
+    }
+
+    /// <summary>
+    /// Deshace la entrega: vuelve a preparado, que no vence (el caso de uso aparta otra vez los celulares y el stock y devuelve la
+    /// plata). El pago queda como estaba antes de entregar: el que se registró al entregar se borra y uno confirmado antes sigue.
+    /// El próximo cobro va al libro con otro id. Lanza <see cref="InvalidOperationException"/> si no está entregado.
+    /// </summary>
+    public void DeshacerEntrega(DateTimeOffset ahora)
+    {
+        if (Estado != EstadosDePedido.Entregado)
+        {
+            throw new InvalidOperationException("Solo se deshace la entrega de un pedido entregado.");
+        }
+
+        if (EstadoDePago == EstadosDePago.Pagado && PagadoEn == EntregadoEn)
+        {
+            // Al entregar, el pago solo podía estar sin pagar o con el último comprobante rechazado.
+            EstadoDePago = Comprobantes.Count > 0 && Comprobantes[^1].Estado == EstadosDeComprobante.Rechazado
+                ? EstadosDePago.Rechazado
+                : EstadosDePago.SinPagar;
+            MedioDePago = null;
+            PagadoEn = null;
+            PagoRegistradoPorUsuarioId = null;
+        }
+
+        Estado = EstadosDePedido.Preparado;
+        PreparadoEn ??= ahora;
+        EntregadoEn = null;
+        EntregadoPorUsuarioId = null;
+        Items = Items.Select(i => i with { CostoUnitario = null }).ToList();
+        CobroId = Guid.CreateVersion7();
     }
 
     /// <summary>

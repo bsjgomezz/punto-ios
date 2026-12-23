@@ -36,10 +36,11 @@ Para apagar: Ctrl+C en las dos ventanas. Con la PC apagada no funciona nada, tam
 
 - En la propia laptop con Tailscale activo, la dirección `.ts.net` resuelve a una IP privada de Tailscale; algunos
   navegadores bloquean que una página pública la llame. Desde otros dispositivos funciona normal.
-- El portal limita intentos por IP. Detrás del túnel todas las consultas llegan desde 127.0.0.1, así que el límite es
-  compartido entre todos los clientes. Revisarlo antes de publicar el portal para uso masivo.
-- El catálogo público (`/`) también limita por IP (60 consultas y 300 fotos por minuto, sección `CatalogoPublico`): detrás
-  del túnel ese cupo es compartido por todas las visitas. Si el catálogo empieza a responder 429, subir los valores
-  (`CatalogoPublico__ConsultasPorMinutoPorIp`, `CatalogoPublico__FotosPorMinutoPorIp`) o activar
-  `Proxy:ConfiarEnEncabezadosReenviados`.
+- El portal limita intentos por IP. Detrás del túnel las consultas llegan desde 127.0.0.1, pero en Development se lee la IP
+  real que manda Tailscale (`Proxy:ConfiarEnEncabezadosReenviados`): cada cliente tiene su propio límite.
+- El catálogo público (`/`) también limita por IP (60 consultas y 300 fotos por minuto, sección `CatalogoPublico`): si el
+  catálogo empieza a responder 429, revisar que `Proxy:ConfiarEnEncabezadosReenviados` siga prendido o subir los valores
+  (`CatalogoPublico__ConsultasPorMinutoPorIp`, `CatalogoPublico__FotosPorMinutoPorIp`).
+- PostgreSQL solo escucha en la propia PC (`127.0.0.1`). La próxima vez que corra `iniciar.cmd` Docker recrea el contenedor con
+  ese cambio; los datos quedan en su volumen. Si la API tarda en conectar, usar `Host=127.0.0.1` en lugar de `localhost`.
 - Plan a futuro (Fase 13): backend y base en un servidor (Azure o Railway) para que funcione con la PC apagada.

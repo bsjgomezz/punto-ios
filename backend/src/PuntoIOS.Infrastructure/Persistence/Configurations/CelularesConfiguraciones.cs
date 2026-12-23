@@ -11,11 +11,22 @@ namespace PuntoIOS.Infrastructure.Persistence.Configurations;
 /// <summary>Catálogo de celulares (módulo propio): fichas de celulares en venta, sus fotos y sus gastos de reacondicionamiento.</summary>
 internal sealed class CelularEnVentaConfiguration : IEntityTypeConfiguration<CelularEnVenta>
 {
+    public const string IndiceImei = "IX_celulares_en_venta_local_id_imei";
+
     public void Configure(EntityTypeBuilder<CelularEnVenta> builder)
     {
         // Solo un celular reservado puede estar a nombre de un pedido de la tienda.
-        builder.ToTable("celulares_en_venta", t => t.HasCheckConstraint(
-            "CK_celulares_en_venta_reservado_por_pedido", "reservado_por_pedido_id IS NULL OR estado = 'reservado'"));
+        builder.ToTable("celulares_en_venta", t =>
+        {
+            t.HasCheckConstraint(
+                "CK_celulares_en_venta_reservado_por_pedido", "reservado_por_pedido_id IS NULL OR estado = 'reservado'");
+
+            // Sin costo no hay pago, y nunca se puso más plata que lo que costó.
+            t.HasCheckConstraint(
+                "CK_celulares_en_venta_pago_compra",
+                "pago_compra_forma IS NULL OR (pago_compra_forma IN ('efectivo', 'transferencia', 'pendiente', 'sin_plata') "
+                + "AND costo_compra IS NOT NULL AND pago_compra_monto IS NOT NULL AND pago_compra_monto BETWEEN 0 AND costo_compra)");
+        });
         builder.HasKey(c => c.Id);
         builder.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(c => c.LocalId).HasColumnName("local_id");
@@ -34,6 +45,11 @@ internal sealed class CelularEnVentaConfiguration : IEntityTypeConfiguration<Cel
         // Pesos con 2 decimales, igual que los montos del presupuesto.
         builder.Property(c => c.PrecioVenta).HasColumnName("precio_venta").HasPrecision(12, 2);
         builder.Property(c => c.CostoCompra).HasColumnName("costo_compra").HasPrecision(12, 2);
+        builder.Property(c => c.PagoCompraForma).HasColumnName("pago_compra_forma").HasMaxLength(20);
+        builder.Property(c => c.PagoCompraMonto).HasColumnName("pago_compra_monto").HasPrecision(12, 2);
+        builder.Property(c => c.PagoCompraMovimientoId).HasColumnName("pago_compra_movimiento_id");
+        builder.Property(c => c.PagoCompraEn).HasColumnName("pago_compra_en");
+        builder.Ignore(c => c.PagoCompra);
         builder.Property(c => c.Estado).HasColumnName("estado").HasMaxLength(20).IsRequired();
         builder.Property(c => c.ReservadoPorPedidoId).HasColumnName("reservado_por_pedido_id");
         builder.Property(c => c.CreadoPorUsuarioId).HasColumnName("creado_por_usuario_id");
@@ -43,11 +59,12 @@ internal sealed class CelularEnVentaConfiguration : IEntityTypeConfiguration<Cel
         builder.Ignore(c => c.EsEditable);
         builder.Ignore(c => c.AdmiteCambiosDeCostos);
 
-        // Un IMEI no puede repetirse en el local entre los celulares que no están archivados: la base lo garantiza aunque
-        // dos personas carguen a la vez. Un archivado libera su IMEI (al restaurarlo se vuelve a controlar).
+        // Un IMEI no puede repetirse en el local entre los celulares en stock: la base lo garantiza aunque dos personas carguen
+        // a la vez. Un archivado y un vendido liberan su IMEI (al restaurarlo o anular su venta se vuelve a controlar).
         builder.HasIndex(c => new { c.LocalId, c.Imei })
             .IsUnique()
-            .HasFilter("estado <> 'archivado'");
+            .HasFilter("estado NOT IN ('archivado', 'vendido')")
+            .HasDatabaseName(IndiceImei);
         builder.HasIndex(c => new { c.LocalId, c.Estado, c.CreadoEn });
         builder.HasIndex(c => c.ReservadoPorPedidoId);
 
@@ -86,7 +103,10 @@ internal sealed class GastoReacondicionamientoConfiguration : IEntityTypeConfigu
 {
     public void Configure(EntityTypeBuilder<GastoReacondicionamiento> builder)
     {
-        builder.ToTable("gastos_reacondicionamiento");
+        builder.ToTable("gastos_reacondicionamiento", t => t.HasCheckConstraint(
+            "CK_gastos_reacondicionamiento_pago",
+            "pago_forma IS NULL OR (pago_forma IN ('efectivo', 'transferencia', 'pendiente', 'sin_plata') "
+            + "AND pago_monto IS NOT NULL AND pago_monto BETWEEN 0 AND monto)"));
         builder.HasKey(g => g.Id);
         builder.Property(g => g.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(g => g.LocalId).HasColumnName("local_id");
@@ -96,6 +116,11 @@ internal sealed class GastoReacondicionamientoConfiguration : IEntityTypeConfigu
         builder.Property(g => g.Monto).HasColumnName("monto").HasPrecision(12, 2);
         builder.Property(g => g.CreadoEn).HasColumnName("creado_en");
         builder.Property(g => g.CreadoPorUsuarioId).HasColumnName("creado_por_usuario_id");
+        builder.Property(g => g.PagoForma).HasColumnName("pago_forma").HasMaxLength(20);
+        builder.Property(g => g.PagoMonto).HasColumnName("pago_monto").HasPrecision(12, 2);
+        builder.Property(g => g.PagoMovimientoId).HasColumnName("pago_movimiento_id");
+        builder.Property(g => g.PagoEn).HasColumnName("pago_en");
+        builder.Ignore(g => g.Pago);
 
         builder.HasIndex(g => new { g.LocalId, g.CelularId });
         builder.HasOne<Local>().WithMany().HasForeignKey(g => g.LocalId).OnDelete(DeleteBehavior.Restrict);
@@ -207,7 +232,9 @@ internal sealed class VentaDeCelularConfiguration : IEntityTypeConfiguration<Ven
 
         builder.HasIndex(v => v.CelularId).IsUnique().HasFilter("anulada_en IS NULL");
         builder.HasIndex(v => new { v.LocalId, v.VendidaEn });
-        builder.HasIndex(v => v.ReservaId).IsUnique().HasFilter("reserva_id IS NOT NULL");
+
+        // Una sola venta vigente por reserva: al deshacerla, la reserva se puede vender de nuevo.
+        builder.HasIndex(v => v.ReservaId).IsUnique().HasFilter("reserva_id IS NOT NULL AND anulada_en IS NULL");
         builder.HasIndex(v => v.ClienteId);
         builder.HasIndex(v => v.PedidoId);
         builder.HasIndex(v => v.VentaMostradorId);

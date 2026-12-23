@@ -79,7 +79,15 @@ export function BotonNuevo({ opciones, onElegir }: { opciones: ProductoNuevo[]; 
 }
 
 /** El formulario de alta de siempre; al guardar va a la ficha nueva. */
-export function FormularioNuevo({ producto, onCerrar }: { producto: ProductoNuevo; onCerrar: () => void }) {
+export function FormularioNuevo({
+  producto,
+  puedeDefinirPrecio,
+  onCerrar,
+}: {
+  producto: ProductoNuevo;
+  puedeDefinirPrecio: boolean;
+  onCerrar: () => void;
+}) {
   const router = useRouter();
   const caja = useRef<HTMLDivElement>(null);
 
@@ -97,6 +105,7 @@ export function FormularioNuevo({ producto, onCerrar }: { producto: ProductoNuev
         <CelularForm
           titulo="Cargar celular"
           etiquetaGuardar="Guardar celular"
+          puedeDefinirPrecio={puedeDefinirPrecio}
           guardar={(t, datos, imei) => crearCelular(t, { ...datos, imei })}
           onGuardado={(celular) => abrirFicha(`/celulares/${celular.id}`)}
           onCancelar={onCerrar}

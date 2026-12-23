@@ -39,6 +39,9 @@ let pedidos: Pedido[] = [];
 const pedidosA = (ruta: string, metodo = "GET") => pedidos.filter((p) => p.metodo === metodo && p.url.pathname === `/api/v1${ruta}`);
 const consultas = (ruta: string) => pedidosA(ruta).map((p) => p.url.searchParams.get("q"));
 const cobros = () => pedidosA("/mostrador/ventas", "POST").map((p) => p.cuerpo);
+/** El id de operación de cada cobro. */
+const operaciones = () => cobros().map((c) => (c as { operacionId?: string }).operacionId);
+const operacionId = expect.stringMatching(/^[0-9a-f-]{36}$/);
 
 function servidor({ accesorios, celulares, cobrar, leerVenta: leer, anular, crear, clientes }: Servidor = {}) {
   vi.stubGlobal(
@@ -150,6 +153,7 @@ describe("vender un iPhone y una funda juntos", () => {
         items: [{ varianteId: "v1", cantidad: 1 }],
         celulares: [{ celularId: iphone.celularId, precio: 900000, garantia: "30_dias" }],
         metodoPago: "tarjeta_debito",
+        operacionId,
       },
     ]);
     expect(papel).toHaveTextContent("1 × iPhone 13 128 GBGarantía: 30 días, hasta el 21/1/2027");
@@ -356,8 +360,27 @@ describe("buscar", () => {
 });
 
 describe("esta venta", () => {
-  it("el precio de un accesorio se cambia solo con permiso; el de un celular, quien lo vende", async () => {
-    montar();
+  it("sin permiso de precios el del celular se lee; si Gestión lo cambió mientras tanto, queda el nuevo para cobrar", async () => {
+    const respuestas = [
+      () => json({ title: "El precio lo cambia Gestión.", codigo: "precio_no_permitido", celularId: iphone.celularId, precio: 950000 }, 403),
+      () => json(venta(), 201),
+    ];
+    montar({ cobrar: () => respuestas.shift()!() });
+    await agregar(`${IPHONE} · Azul`);
+    expect(within(renglon(IPHONE)).getByText("El precio lo cambia Gestión.")).toBeInTheDocument();
+    expect(within(renglon(IPHONE)).queryByRole("button", { name: /^Cambiar precio/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Garantía del celular"), { target: { value: "30_dias" } });
+    tocar("Efectivo");
+    fireEvent.click(botonCobrar(900000));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(`Gestión cambió el precio de ${IPHONE}. Revisá el total y cobrá de nuevo.`);
+    fireEvent.click(botonCobrar(950000));
+    await comprobante();
+    expect(cobros().map((c) => (c as { celulares: { precio: number }[] }).celulares[0].precio)).toEqual([900000, 950000]);
+  });
+
+  it("el precio de un accesorio y el de un celular se cambian cada uno con su permiso", async () => {
+    montar({ permisos: [...VENDEDOR, "precios.definir"] });
     await agregar(FUNDA);
     await agregar(`${IPHONE} · Azul`);
     expect(within(renglon(FUNDA)).queryByRole("button", { name: /^Cambiar precio/ })).not.toBeInTheDocument();
@@ -380,7 +403,7 @@ describe("esta venta", () => {
     fireEvent.change(precio, { target: { value: "9.000" } });
     fireEvent.click(botonCobrar(9000));
     await comprobante();
-    expect(cobros()).toEqual([{ items: [{ varianteId: "v1", cantidad: 1, precioUnitario: 9000 }], metodoPago: "efectivo" }]);
+    expect(cobros()).toEqual([{ items: [{ varianteId: "v1", cantidad: 1, precioUnitario: 9000 }], metodoPago: "efectivo", operacionId }]);
   });
 
   it("ofrece los cinco métodos de pago y pide elegir uno", async () => {
@@ -421,7 +444,8 @@ describe("esta venta", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     fireEvent.click(botonCobrar(10000));
     await comprobante();
-    expect(cobros()[1]).toEqual({ items: [{ varianteId: "v1", cantidad: 1 }], metodoPago: "efectivo" });
+    expect(cobros()[1]).toEqual({ items: [{ varianteId: "v1", cantidad: 1 }], metodoPago: "efectivo", operacionId });
+    expect(operaciones()[1]).not.toBe(operaciones()[0]);
   });
 
   it("si no alcanza el stock dice cuánto queda en el renglón", async () => {
@@ -462,6 +486,43 @@ describe("esta venta", () => {
     expect(within(aviso).getByRole("link", { name: "Ver las ventas de hoy" })).toHaveAttribute("href", "/mostrador/ventas");
     expect(renglon(FUNDA)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Cobrar/ })).toBeEnabled();
+  });
+
+  it("después de un corte, cobrar de nuevo manda la misma operación y la venta siguiente es otra", async () => {
+    let cortes = 1;
+    montar({ cobrar: () => (cortes-- > 0 ? Promise.reject(new TypeError("Failed to fetch")) : json(venta(), 201)) });
+    await agregar(FUNDA);
+    tocar("Efectivo");
+    tocar(/^Cobrar/);
+    expect(await screen.findByRole("alert")).toHaveTextContent("si ya estaba, no se registra dos veces");
+    tocar(/^Cobrar/);
+    await comprobante();
+    await agregar(FUNDA);
+    tocar("Efectivo");
+    tocar(/^Cobrar/);
+    await waitFor(() => expect(operaciones()).toHaveLength(3));
+    expect(operaciones()[1]).toBe(operaciones()[0]);
+    expect(operaciones()[2]).not.toBe(operaciones()[0]);
+  });
+
+  it("si la venta en duda sí se había registrado y se cobra otra cosa, lo avisa", async () => {
+    let respuesta: () => Response | Promise<Response> = () => json({}, 500);
+    montar({ cobrar: () => respuesta() });
+    await agregar(FUNDA);
+    tocar("Efectivo");
+    tocar(/^Cobrar/);
+    await screen.findByRole("alert");
+    tocar("Débito");
+    respuesta = () => json({ title: "x", codigo: "operacion_repetida" }, 409);
+    tocar(/^Cobrar/);
+    const aviso = await screen.findByRole("alert");
+    expect(aviso).toHaveTextContent("Una venta anterior que había quedado en duda sí se registró.");
+    expect(within(aviso).getByRole("link", { name: "Ver las ventas de hoy" })).toBeInTheDocument();
+    respuesta = () => json(venta(), 201);
+    tocar(/^Cobrar/);
+    await comprobante();
+    expect(operaciones()[1]).toBe(operaciones()[0]);
+    expect(operaciones()[2]).not.toBe(operaciones()[0]);
   });
 
   it.each(["sin-internet", "sin-servidor"] as const)("%s: Cobrar queda desactivado con el motivo y vuelve solo", async (conexion) => {

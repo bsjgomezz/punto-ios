@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import type { User } from "firebase/auth";
 import { EncabezadoPublico } from "@/features/catalogo/encabezado-publico";
 import { PiePublico } from "@/features/catalogo/pie-publico";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SesionNoVerificada } from "@/features/auth/sesion-no-verificada";
 import { useSesion } from "@/features/auth/use-sesion";
+import { useParametroPropio } from "@/lib/parametro-propio";
 import { CabeceraIdentidad } from "./cabecera-identidad";
 import { PestanaCanjes } from "./pestana-canjes";
 import { PestanaCompras } from "./pestana-compras";
@@ -64,6 +65,7 @@ export function MiCuenta() {
 
   return (
     <PaginaCuenta
+      key={user.uid}
       user={user}
       esPersonal={estado === "personal"}
       nombreSesion={sesion?.nombre ?? user.displayName ?? null}
@@ -86,8 +88,14 @@ function PaginaCuenta({
   emailSesion: string;
   onCerrarSesion: () => void;
 }) {
-  const parametros = useSearchParams();
-  const [pestana, setPestana] = useState<Pestana>(() => pestanaDe(parametros.get("pestana")));
+  // Next conserva la pantalla: al llegar por otro enlace ("Ver mis compras") hay que seguir la dirección.
+  const pedida = pestanaDe(useParametroPropio("/mi-cuenta", "pestana"));
+  const [pestana, setPestana] = useState<Pestana>(pedida);
+  const [aplicada, setAplicada] = useState<Pestana>(pedida);
+  if (pedida !== aplicada) {
+    setAplicada(pedida);
+    setPestana(pedida);
+  }
   const [estado, setEstado] = useState<EstadoPerfil>({ tipo: "cargando" });
   const [intento, setIntento] = useState(0);
 
@@ -103,11 +111,19 @@ function PaginaCuenta({
         },
         (error: unknown) => {
           if (control.signal.aborted) return;
-          setEstado(codigoDeError(error) === "cuenta_inexistente" ? { tipo: "sin-cuenta" } : { tipo: "error", error });
+          if (codigoDeError(error) === "cuenta_inexistente") return setEstado({ tipo: "sin-cuenta" });
+          // Al volver a la pantalla se lee de nuevo: si falla, queda la cuenta que ya estaba, con lo escrito.
+          setEstado((previo) => (previo.tipo === "listo" ? previo : { tipo: "error", error }));
         },
       );
     return () => control.abort();
   }, [obtenerToken, intento]);
+
+  /** La pestaña elegida queda en la dirección: recargar o volver la abre, y cualquier enlace a otra se nota. */
+  function elegirPestana(id: Pestana) {
+    setPestana(id);
+    window.history.replaceState(null, "", `/mi-cuenta?pestana=${id}`);
+  }
 
   const fijarPerfil = useCallback((perfil: PerfilDto) => setEstado({ tipo: "listo", perfil }), []);
 
@@ -164,7 +180,7 @@ function PaginaCuenta({
       <CuentaConPerfil
         perfil={estado.perfil}
         pestana={pestana}
-        onPestana={setPestana}
+        onPestana={elegirPestana}
         obtenerToken={obtenerToken}
         onPerfil={fijarPerfil}
         onSinVincular={refrescarPerfil}
@@ -213,10 +229,10 @@ function CuentaConPerfil({
   // Las compras y los canjes se piden recién la primera vez que se abre su pestaña; después quedan montadas como las otras.
   const [comprasVisitada, setComprasVisitada] = useState(pestana === "compras");
   const [canjesVisitada, setCanjesVisitada] = useState(pestana === "canjes");
+  if (pestana === "compras" && !comprasVisitada) setComprasVisitada(true);
+  if (pestana === "canjes" && !canjesVisitada) setCanjesVisitada(true);
 
   function elegir(id: Pestana, enfocar: boolean) {
-    if (id === "compras") setComprasVisitada(true);
-    if (id === "canjes") setCanjesVisitada(true);
     onPestana(id);
     if (enfocar) botones.current[id]?.focus();
   }

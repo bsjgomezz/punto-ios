@@ -1,5 +1,7 @@
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Common.Results;
+using PuntoIOS.Application.Common.Security;
+using PuntoIOS.Application.Features.Accesorios;
 using PuntoIOS.Application.Features.Control;
 using PuntoIOS.Application.Features.Control.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
@@ -9,11 +11,13 @@ namespace PuntoIOS.Application.Features.Control.Movimientos;
 
 /// <summary>
 /// Historial de movimientos de stock (S30c). Repuestos siempre; accesorios solo si el caller lo pidió (tiene permiso).
-/// Filtros por tipo, usuario y fechas. Paginado, del más reciente al más antiguo.
+/// Filtros por tipo, usuario y fechas. Paginado, del más reciente al más antiguo. El costo va en null
+/// sin el permiso de costos de ese tipo de producto (<c>repuestos.ver_costos</c> o <c>accesorios.ver_costos</c>).
 /// </summary>
 public sealed class ListarMovimientosControlHandler(
     IControlRepositorio control,
-    IDirectorioDeUsuarios directorio)
+    IDirectorioDeUsuarios directorio,
+    ICurrentUserAccessor usuarioActual)
 {
     public const int DiasMaximos = 366;
 
@@ -63,7 +67,7 @@ public sealed class ListarMovimientosControlHandler(
             m.Cantidad,
             m.StockResultante,
             m.Motivo,
-            m.CostoUnitario,
+            AccesoPorTipo.PuedeVerCostos(usuarioActual, m.TipoProducto) ? m.CostoUnitario : null,
             m.ProductoId,
             m.ProductoNombre,
             m.TipoProducto,

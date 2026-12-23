@@ -1,8 +1,8 @@
 using PuntoIOS.Application.Common.Results;
-using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Identidad.ActualizarUsuario;
 using PuntoIOS.Application.Features.Identidad.RegistrarUsuario;
 using PuntoIOS.Domain.Identidad;
+using PuntoIOS.UnitTests.Clientes;
 
 namespace PuntoIOS.UnitTests.Identidad;
 
@@ -13,18 +13,28 @@ public class GestionDeUsuariosTests
     private readonly Rol _admin = Roles.Administrador();
     private readonly Rol _tecnico = Roles.Tecnico();
     private readonly UsuarioRepositorioEnMemoria _repo = new();
+    private readonly AuditoriaRepoEnMemoria _auditoria = new();
+    private readonly LocalFijo _local = new(Guid.CreateVersion7());
+    private readonly Usuario _jefe;
+
+    /// <summary>Quien hace los cambios es, salvo que la prueba diga otra cosa, un Administrador activo.</summary>
+    public GestionDeUsuariosTests()
+    {
+        _jefe = Usuario.Registrar("jefe@x.com", "Jefe", _admin, Ahora);
+        _repo.Usuarios.Add(_jefe);
+    }
 
     private RegistrarUsuarioHandler Registrar() =>
-        new(_repo, new RolRepositorioEnMemoria(_admin, _tecnico), new RelojFijo(Ahora));
+        new(_repo, new RolRepositorioEnMemoria(_admin, _tecnico), _auditoria, _local, new UsuarioFijo(_jefe.Id), new RelojFijo(Ahora));
 
     private ActualizarUsuarioHandler Actualizar(Guid? usuarioActual = null) =>
-        new(_repo, new RolRepositorioEnMemoria(_admin, _tecnico), new UsuarioActualFijo(usuarioActual));
-
-    private sealed class UsuarioActualFijo(Guid? usuarioId) : ICurrentUserAccessor
-    {
-        public CurrentUser? GetCurrentUser() =>
-            new("uid", "a@b.com", true, null, usuarioId, RolesDeSistema.Administrador);
-    }
+        new(
+            _repo,
+            new RolRepositorioEnMemoria(_admin, _tecnico),
+            _auditoria,
+            _local,
+            new UsuarioFijo(usuarioActual ?? _jefe.Id),
+            new RelojFijo(Ahora));
 
     [Fact]
     public async Task Registrar_crea_el_usuario_con_email_normalizado()
@@ -35,7 +45,7 @@ public class GestionDeUsuariosTests
         Assert.Equal("ana@taller.com", resultado.Valor!.Email);
         Assert.Equal(RolesDeSistema.Tecnico, resultado.Valor.Rol);
         Assert.False(resultado.Valor.Vinculado);
-        Assert.Single(_repo.Usuarios);
+        Assert.Single(_repo.Usuarios, u => u != _jefe);
     }
 
     [Theory]
@@ -47,7 +57,7 @@ public class GestionDeUsuariosTests
         var resultado = await Registrar().HandleAsync(new RegistrarUsuarioCommand(email, "Ana", _tecnico.Id), default);
 
         Assert.Equal(TipoError.Validacion, resultado.Error!.Tipo);
-        Assert.Empty(_repo.Usuarios);
+        Assert.Same(_jefe, Assert.Single(_repo.Usuarios));
     }
 
     [Fact]
@@ -60,7 +70,7 @@ public class GestionDeUsuariosTests
         var duplicado = await Registrar().HandleAsync(new RegistrarUsuarioCommand("A@B.com", "Otra", _tecnico.Id), default);
 
         Assert.Equal(TipoError.Conflicto, duplicado.Error!.Tipo);
-        Assert.Single(_repo.Usuarios);
+        Assert.Single(_repo.Usuarios, u => u != _jefe);
     }
 
     [Fact]
@@ -85,16 +95,18 @@ public class GestionDeUsuariosTests
     }
 
     [Fact]
-    public async Task No_se_puede_desactivar_ni_degradar_al_ultimo_administrador_activo()
+    public async Task Un_administrador_ya_desactivado_no_saca_al_que_queda()
     {
+        // Otro Administrador que ya no está activo no cuenta, y tampoco puede hacer el cambio: el que queda es el último.
         var admin = Usuario.Registrar("admin@x.com", "Admin", _admin, Ahora);
         _repo.Usuarios.Add(admin);
+        _jefe.Desactivar();
 
         var desactivar = await Actualizar().HandleAsync(new ActualizarUsuarioCommand(admin.Id, null, false), default);
         var degradar = await Actualizar().HandleAsync(new ActualizarUsuarioCommand(admin.Id, _tecnico.Id, null), default);
 
-        Assert.Equal("ultimo_administrador", desactivar.Error!.Codigo);
-        Assert.Equal("ultimo_administrador", degradar.Error!.Codigo);
+        Assert.Equal("solo_administrador", desactivar.Error!.Codigo);
+        Assert.Equal("solo_administrador", degradar.Error!.Codigo);
         Assert.True(admin.Activo);
         Assert.Equal(RolesDeSistema.AdministradorId, admin.RolId);
     }
@@ -131,7 +143,7 @@ public class GestionDeUsuariosTests
     }
 
     [Fact]
-    public async Task El_ultimo_administrador_por_rol_no_se_puede_degradar_aunque_haya_admin2()
+    public async Task Un_admin2_no_degrada_a_un_administrador_aunque_tenga_todos_los_permisos()
     {
         var admin = Usuario.Registrar("admin@x.com", "Admin", _admin, Ahora);
         var rolAdmin2 = new Rol(RolesDeSistema.Admin2Id, RolesDeSistema.Admin2, "Todo", true);
@@ -146,7 +158,8 @@ public class GestionDeUsuariosTests
         var resultado = await Actualizar(segundo.Id).HandleAsync(
             new ActualizarUsuarioCommand(admin.Id, _tecnico.Id, null), default);
 
-        Assert.Equal("ultimo_administrador", resultado.Error!.Codigo);
+        Assert.Equal(TipoError.Prohibido, resultado.Error!.Tipo);
+        Assert.Equal("solo_administrador", resultado.Error.Codigo);
         Assert.Equal(RolesDeSistema.AdministradorId, admin.RolId);
     }
 }

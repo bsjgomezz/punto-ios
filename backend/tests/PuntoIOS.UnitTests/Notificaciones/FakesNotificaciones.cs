@@ -1,4 +1,5 @@
 using PuntoIOS.Application.Common.Pagination;
+using PuntoIOS.Application.Features.Accesorios.Stock;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Notificaciones;
@@ -68,6 +69,9 @@ internal sealed class DestinatariosEnMemoria : IDestinatariosDeNotificaciones
         Task.FromResult<IReadOnlyList<Guid>>(
             Usuarios.Where(u => u.Activo && u.Permisos.Contains(permiso)).Select(u => u.Id).ToList());
 
+    public Task<IReadOnlyList<Guid>> AdministradoresAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Guid>>(Usuarios.Where(u => u.Activo).Select(u => u.Id).ToList());
+
     public Task<IReadOnlyList<Guid>> SoloActivosAsync(IEnumerable<Guid> usuarioIds, CancellationToken ct)
     {
         var ids = usuarioIds.ToHashSet();
@@ -81,4 +85,7 @@ internal static class Notificadores
     /// <summary>Notificador sin usuarios a quienes avisar: para las pruebas que no miran los avisos.</summary>
     public static NotificadorDeReparaciones SinDestinatarios(IClienteRepositorio clientes, IDispositivoRepositorio dispositivos) =>
         new(new NotificacionRepoEnMemoria(), new DestinatariosEnMemoria(), clientes, dispositivos);
+
+    /// <summary>Aviso de stock bajo sin usuarios a quienes avisar.</summary>
+    public static NotificadorDeStockBajo DeStockSinDestinatarios() => new(new NotificacionRepoEnMemoria(), new DestinatariosEnMemoria());
 }

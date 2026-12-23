@@ -67,6 +67,16 @@ public interface IOrdenReparacionRepositorio
     Task<T> EjecutarConOrdenBloqueadaAsync<T>(Guid ordenId, Func<CancellationToken, Task<T>> operacion, CancellationToken ct);
 
     /// <summary>
+    /// Igual que la anterior, pero <paramref name="antes"/> corre primero, en la misma transacción y sin nada bloqueado: es donde
+    /// se reserva el id de operación. Recibe lo que tiene que correr con la orden ya bloqueada.
+    /// </summary>
+    Task<T> EjecutarConOrdenBloqueadaAsync<T>(
+        Guid ordenId,
+        Func<CancellationToken, Task<T>> operacion,
+        Func<Func<CancellationToken, Task<T>>, CancellationToken, Task<T>> antes,
+        CancellationToken ct);
+
+    /// <summary>
     /// Ejecuta <paramref name="operacion"/> dentro de una transacción: todo lo que guarde con <see cref="GuardarCambiosAsync"/>
     /// (aunque sean varios guardados) se confirma junto al final, o nada si algo falla. A diferencia de
     /// <see cref="EjecutarConOrdenBloqueadaAsync{T}"/> no bloquea ninguna fila ni descarta lo pendiente de guardar: sirve

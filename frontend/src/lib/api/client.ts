@@ -8,10 +8,26 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly problem?: ProblemDetails,
   ) {
-    super(problem?.title ?? `El servidor respondió ${status}.`);
+    super(problem?.title ?? (status === 413 ? "Lo que mandaste es demasiado grande." : `El servidor respondió ${status}.`));
     this.name = "ApiError";
   }
 }
+
+/**
+ * Rechazos que puede dar cualquier pantalla y que no se arreglan reintentando: demasiado grande (413) o con caracteres que no
+ * se pueden usar (`texto_invalido`). El texto para mostrar, o null si es otra cosa. Para los mensajes que, si no reconocen el
+ * código, le echan la culpa a la conexión.
+ */
+export function rechazoDelEnvio(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  return error.status === 413 || error.problem?.codigo === "texto_invalido" ? error.message : null;
+}
+
+/**
+ * Sin los caracteres de control que a veces trae un texto pegado (menos el tab y el salto de línea): en una dirección o en un
+ * filtro no buscan nada, y el servidor rechaza el pedido entero (400 `texto_invalido`).
+ */
+const sinControles = (path: string) => path.replace(/%(?:0[0-8bcef]|1[0-9a-f]|7f|c2%[89][0-9a-f])/gi, "");
 
 async function request<T>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
@@ -24,7 +40,7 @@ async function request<T>(
   const headers: Record<string, string> = token === null ? {} : { Authorization: `Bearer ${token}` };
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(`${API_BASE_URL}${sinControles(path)}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),

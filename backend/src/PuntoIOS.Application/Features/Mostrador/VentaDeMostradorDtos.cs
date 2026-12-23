@@ -226,6 +226,15 @@ public static class ErroresDeMostrador
             $"No se puede anular: ya no figura vendido por esta venta: {string.Join(", ", celulares.Select(c => c.Nombre))}.",
             new Dictionary<string, object?> { ["celulares"] = celulares });
 
+    /// <summary>Al anular: el celular volvió al local (recompra o canje) y tiene otra ficha con el mismo IMEI.</summary>
+    public static Error CelularRecomprado(IReadOnlyList<CelularConProblemaDto> celulares) =>
+        new(
+            TipoError.Conflicto,
+            "celular_recomprado",
+            "No se puede anular: después de esta venta el equipo volvió al local y tiene otra ficha con el mismo IMEI: "
+            + $"{string.Join(", ", celulares.Select(c => c.Nombre))}. Si esa ficha se cargó por error, archivala y probá de nuevo.",
+            new Dictionary<string, object?> { ["celulares"] = celulares });
+
     public static Error SinPermisoCelulares() =>
         new(TipoError.Prohibido, "sin_permiso_celulares", "No tenés permiso para vender celulares.");
 

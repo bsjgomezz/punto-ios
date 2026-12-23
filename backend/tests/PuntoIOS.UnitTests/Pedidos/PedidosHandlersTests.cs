@@ -16,6 +16,7 @@ using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Notificaciones;
 using PuntoIOS.Domain.Pedidos;
+using PuntoIOS.Infrastructure.Pedidos;
 using PuntoIOS.UnitTests.Accesorios;
 using PuntoIOS.UnitTests.Celulares;
 using PuntoIOS.UnitTests.Clientes;
@@ -93,7 +94,7 @@ public class PedidosHandlersTests
         _pedidos.Carrito.Add(ItemDeCarrito.Crear((cuenta ?? _cuenta).Id, variante.Id, cantidad, Ahora.AddSeconds(_pedidos.Carrito.Count)));
 
     private CrearPedidoHandler Crear() =>
-        new(_cuentas, _pedidos, _auditoria, new NotificadorDePedidos(_notificaciones, _destinatarios), new LocalFijo(LocalId), _opciones, _reloj);
+        new(_cuentas, _pedidos, _auditoria, new NotificadorDePedidos(_notificaciones, _destinatarios), new LocalFijo(LocalId), new TopeDiarioPorConexionEnMemoria(_reloj), _opciones, _reloj);
 
     private CambiarEstadoPedidoHandler CambiarEstado() =>
         new(
@@ -101,7 +102,7 @@ public class PedidosHandlersTests
             _cuentas,
             _auditoria,
             new NotificadorDeStockBajo(_notificaciones, _destinatarios),
-            new UsuarioConPermisos(Gestor, Permisos.PedidosVer, Permisos.PedidosGestionar),
+            new UsuarioConPermisos(Gestor, Permisos.PedidosVer, Permisos.PedidosGestionar, Permisos.PreciosDefinir),
             _reloj,
             new RegistradorDeMovimientosDeDinero(_finanzas, new LocalFijo(LocalId)),
             new CelularRepoEnMemoria());
@@ -585,7 +586,7 @@ public class PedidosHandlersTests
             _auditoria,
             new NotificadorDeStockBajo(_notificaciones, _destinatarios),
             new LocalFijo(LocalId),
-            new UsuarioConPermisos(Gestor, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock),
+            new UsuarioConPermisos(Gestor, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock, Permisos.PreciosDefinir),
             _reloj);
 
         var reservado = await handler.HandleAsync(

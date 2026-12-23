@@ -17,7 +17,6 @@ import {
   getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
-  sendEmailVerification,
   sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
@@ -29,7 +28,9 @@ import {
 } from "firebase/auth";
 import { conservarVentaDe } from "@/features/mostrador/venta-guardada";
 import { borrarCopiasDelUsuario } from "@/features/pwa/copia-stock";
+import { olvidarBorradorDelPedido } from "@/features/tienda/carrito/borrador-del-pedido";
 import { getFirebaseAuth } from "@/lib/firebase/client";
+import { mandarCorreoDeConfirmacion } from "./confirmar-email";
 import {
   borrarMarcaIngresoGoogle,
   interpretarMarca,
@@ -59,8 +60,11 @@ type AuthContextValue = {
   /** `remember`: true mantiene la sesión abierta en este dispositivo; false la cierra al cerrar el navegador. */
   /** Devuelve el ID Token flamante para poder consultar el tipo de sesión justo después de ingresar. */
   signIn: (email: string, password: string, remember: boolean) => Promise<string>;
-  /** Crea la cuenta con email y contraseña, deja la sesión abierta y manda el correo de verificación. */
-  signUp: (email: string, password: string, remember: boolean) => Promise<string>;
+  /**
+   * Crea la cuenta con email y contraseña, deja la sesión abierta y manda el correo de verificación. `volver`: a dónde lleva el
+   * enlace del correo después de confirmar (p. ej. al carrito).
+   */
+  signUp: (email: string, password: string, remember: boolean, volver?: string | null) => Promise<string>;
   /**
    * Con Google no hay registro aparte: si la cuenta no existe, Firebase la crea al ingresar.
    * En la compu abre una ventana y devuelve el ID Token. En celulares y en la app instalada (o si la ventana se
@@ -152,12 +156,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const credencial = await signInWithEmailAndPassword(auth, email, password);
         return credencial.user.getIdToken();
       },
-      signUp: async (email, password, remember) => {
+      signUp: async (email, password, remember, volver = null) => {
         if (!auth) throw new Error(configError ?? "Firebase no está disponible.");
         await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
         const credencial = await createUserWithEmailAndPassword(auth, email, password);
         // Si el correo no sale (cuota, red), la cuenta igual queda creada: el aviso del panel permite reenviarlo.
-        await sendEmailVerification(credencial.user).catch(() => undefined);
+        await mandarCorreoDeConfirmacion(credencial.user, volver).catch(() => undefined);
         return credencial.user.getIdToken();
       },
       signInWithGoogle: async (remember, volver = null) => {
@@ -206,6 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Privacidad (F12, S35d): el stock y la identidad guardados para verlos sin internet se van con la sesión.
         const uid = auth?.currentUser?.uid ?? session.user?.uid;
         if (uid) borrarCopiasDelUsuario(uid);
+        olvidarBorradorDelPedido();
         if (auth) await firebaseSignOut(auth);
       },
     }),

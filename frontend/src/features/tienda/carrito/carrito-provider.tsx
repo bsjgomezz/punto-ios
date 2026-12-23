@@ -42,8 +42,12 @@ export type EstadoDetalle =
   | { tipo: "error" }
   | { tipo: "listo"; carrito: CarritoDto; actualizando: boolean };
 
-/** `cargando` mientras no se sabe el tipo de sesión; `servidor` solo con sesión de cuenta de cliente. */
-export type ModoCarrito = "cargando" | "local" | "servidor";
+/**
+ * `cargando` mientras no se sabe el tipo de sesión; `servidor` solo con sesión de cuenta de cliente; `sin-verificar` si hay una
+ * sesión abierta pero el servidor no contestó de quién es (503, 429, sin internet): su carrito puede tener cosas, así que no
+ * se muestra vacío ni el del navegador como si fuera ese.
+ */
+export type ModoCarrito = "cargando" | "local" | "servidor" | "sin-verificar";
 
 export type ResultadoAgregarAlCarrito = { ok: true } | { ok: false; mensaje: string };
 
@@ -173,7 +177,8 @@ type EstadoServidor = {
 export function CarritoProvider({ children }: { children: ReactNode }) {
   const { estado: sesion, recargar: recargarSesion } = useSesion();
   const { user } = useAuth();
-  const modo: ModoCarrito = sesion === "cliente" && user ? "servidor" : sesion === "cargando" ? "cargando" : "local";
+  const modo: ModoCarrito =
+    sesion === "cliente" && user ? "servidor" : sesion === "cargando" ? "cargando" : sesion === "error" ? "sin-verificar" : "local";
   const uid = user ? (user.uid ?? "cliente") : null;
 
   // ----- Navegador -----
@@ -252,6 +257,7 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
       setIntentoLocal((n) => n + 1);
       return;
     }
+    if (modo === "sin-verificar") return recargarSesion();
     if (modo !== "servidor" || !uid) return;
     const numero = ++secuencia.current;
     setServidor((previo) => (previo.uid === uid ? { ...previo, error: false, esperando: numero } : previo));
@@ -260,7 +266,7 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
     } catch {
       setServidor((previo) => ({ ...previo, uid, error: true, esperando: previo.aplicado }));
     }
-  }, [modo, uid, obtenerToken, aplicar]);
+  }, [modo, uid, obtenerToken, aplicar, recargarSesion]);
 
   const agregar = useCallback(
     async (varianteId: string, cantidad: number, tope: number = MAX_CANTIDAD): Promise<ResultadoAgregarAlCarrito> => {
@@ -390,6 +396,9 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
   if (modo === "cargando") {
     detalle = { tipo: "cargando" };
     unidades = sumarUnidades(lineasLocales, celularesLocales);
+  } else if (modo === "sin-verificar") {
+    detalle = { tipo: "error" };
+    unidades = null;
   } else if (modo === "local") {
     unidades = sumarUnidades(lineasLocales, celularesLocales);
     if (localVacio) detalle = { tipo: "listo", carrito: CARRITO_VACIO, actualizando: false };

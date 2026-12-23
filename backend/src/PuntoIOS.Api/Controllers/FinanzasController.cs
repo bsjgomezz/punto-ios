@@ -10,7 +10,8 @@ namespace PuntoIOS.Api.Controllers;
 
 /// <summary>
 /// Finanzas (S31, S33, S34): cuentas de dinero con su saldo, libro de movimientos, resumen de ganancias, exportación del
-/// libro a CSV y sección Ventas. Solo lectura; exige finanzas.ver.
+/// libro a CSV y sección Ventas. Solo lectura; exige finanzas.ver. Los retiros personales, solo con finanzas.retiros, y lo
+/// pagado por equipos, solo con celulares.ver_costos: a los demás se les dice que hay movimientos que no ven, nada más.
 /// </summary>
 [ApiController]
 [Route("api/v1/finanzas")]
@@ -31,11 +32,11 @@ public sealed class FinanzasController(
     /// <summary>
     /// Movimientos de dinero, paginados (por defecto el más nuevo primero). Filtros opcionales: <c>cuentaId</c>,
     /// <c>origen</c> (reparacion, sena, venta_celular, mostrador, pedido_web, compra, gasto, retiro, transferencia,
-    /// cierre, efectivo_inicial), <c>desde</c> y <c>hasta</c> (días <c>yyyy-MM-dd</c> de Argentina, inclusive). Orden: <c>sortBy</c>
+    /// cierre, efectivo_inicial, compra_celular, arreglo_celular), <c>desde</c> y <c>hasta</c> (días <c>yyyy-MM-dd</c> de Argentina, inclusive). Orden: <c>sortBy</c>
     /// fecha|monto, <c>sortDirection</c> asc|desc. 400 <c>origen_invalido</c>, <c>rango_invalido</c> u <c>orden_invalido</c>.
     /// </summary>
     [HttpGet("movimientos")]
-    public async Task<ActionResult<PagedResult<MovimientoDeDineroDto>>> Movimientos(
+    public async Task<ActionResult<PaginaDeMovimientosDto>> Movimientos(
         [FromQuery] Guid? cuentaId,
         [FromQuery] string? origen,
         [FromQuery] DateOnly? desde,
@@ -95,7 +96,7 @@ public sealed class FinanzasController(
     /// <summary>
     /// Exporta los movimientos del período (y de la cuenta, si se indica) a CSV para Excel (S34): UTF-8 con BOM, separador
     /// <c>;</c>, coma decimal, fechas <c>dd/MM/yyyy HH:mm</c> de Argentina; archivo
-    /// <c>movimientos-AAAA-MM-DD_AAAA-MM-DD.csv</c>. Mismos códigos 400 que el resumen.
+    /// <c>Punto iOS - plata del DD-MM-AAAA al DD-MM-AAAA.csv</c>. Mismos códigos 400 que el resumen.
     /// </summary>
     [HttpGet("movimientos/exportar")]
     public async Task<IActionResult> ExportarMovimientos(

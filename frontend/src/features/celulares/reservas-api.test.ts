@@ -68,7 +68,7 @@ describe("errores de reserva y venta", () => {
 
   it.each([
     ["celular_no_disponible", "El celular ya no está disponible: se reservó, se vendió o venció su reserva mientras tanto. Actualizamos la ficha.", true],
-    ["sin_precio", 'El celular no tiene precio de venta: tocá "Editar datos" y cargalo antes de reservarlo o venderlo.', false],
+    ["sin_precio", "El celular no tiene precio de venta: hay que ponérselo antes de reservarlo o venderlo.", false],
     ["sena_invalida", "La seña tiene que ser mayor a cero y no puede superar el precio del celular.", false],
     ["vencimiento_invalido", "El vencimiento tiene que ser posterior a ahora y dentro de los 30 días desde que se hizo la reserva.", false],
     ["reserva_inexistente", "La reserva ya no existe. Actualizamos la ficha.", true],

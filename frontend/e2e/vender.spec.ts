@@ -194,6 +194,8 @@ test("un iPhone y una funda se cobran juntos, con garantía y un solo comprobant
       items: [{ varianteId: FUNDA.varianteId, cantidad: 1 }],
       celulares: [{ celularId: IPHONE.celularId, precio: 900000, garantia: "30_dias" }],
       metodoPago: "transferencia_bancaria",
+      // Lo que evita cobrar dos veces si se reintenta.
+      operacionId: expect.any(String),
     },
   ]);
   await expect(venta).toContainText("Tocá Agregar en lo que se lleva el cliente.");

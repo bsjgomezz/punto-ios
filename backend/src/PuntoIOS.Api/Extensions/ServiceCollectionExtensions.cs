@@ -125,8 +125,6 @@ public static class ServiceCollectionExtensions
     {
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<ICurrentUserAccessor, HttpContextCurrentUserAccessor>();
-        services.AddDataProtection().SetApplicationName("PuntoIOS");
-        services.AddSingleton<ICifradoDeDatos, CifradoConDataProtection>();
         services.AddScoped<IdentificarUsuarioHandler>();
         services.AddScoped<ObtenerUsuarioActualHandler>();
         services.AddScoped<ListarUsuariosHandler>();
@@ -179,6 +177,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ResponderPresupuestoHandler>();
         services.AddScoped<EliminarPresupuestoHandler>();
         services.AddScoped<EntregarOrdenHandler>();
+        services.AddScoped<PuntoIOS.Application.Features.Reparaciones.DeshacerEntrega.DeshacerEntregaDeOrdenHandler>();
+        services.AddScoped<PuntoIOS.Application.Features.Entregas.NotificadorDeEntregasDeshechas>();
         services.AddScoped<EnviarPresupuestoHandler>();
         services.AddScoped<ObtenerAjustesDePresupuestoHandler>();
         services.AddScoped<ActualizarAjustesDePresupuestoHandler>();
@@ -217,6 +217,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CambiarCostoCompraHandler>();
         services.AddScoped<AgregarGastoHandler>();
         services.AddScoped<EliminarGastoHandler>();
+        services.AddScoped<CambiarPagoDeCostoHandler>();
+        services.AddScoped<PagosDeCostos>();
 
         // Reservas y ventas de celulares (Fase 9): las opciones del vigilante de vencidas (sección "ReservasDeCelulares")
         // y el vigilante los registra AddReservasDeCelulares.
@@ -230,6 +232,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ListarReservasHandler>();
         services.AddScoped<VencerReservasHandler>();
         services.AddScoped<VenderCelularHandler>();
+        services.AddScoped<DeshacerVentaHandler>();
         services.AddScoped<RecalcularGananciaHandler>();
         services.AddScoped<ListarVentasHandler>();
 
@@ -244,6 +247,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ActualizarVarianteHandler>();
         services.AddScoped<NotificadorDeStockBajo>();
         services.AddScoped<RegistradorDeMovimientosDeDinero>();
+        services.AddScoped<PuntoIOS.Application.Common.Operaciones.OperacionesUnicas>();
         services.AddScoped<ListarCuentasHandler>();
         services.AddScoped<ListarMovimientosDeDineroHandler>();
         services.AddScoped<ObtenerResumenFinancieroHandler>();
@@ -326,6 +330,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ListarPedidosHandler>();
         services.AddScoped<ObtenerPedidoHandler>();
         services.AddScoped<CambiarEstadoPedidoHandler>();
+        services.AddScoped<PuntoIOS.Application.Features.Pedidos.DeshacerEntrega.DeshacerEntregaDePedidoHandler>();
         services.AddScoped<ConfirmarPagoHandler>();
         services.AddScoped<RechazarComprobanteHandler>();
         services.AddScoped<RegistrarPagoHandler>();

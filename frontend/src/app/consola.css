@@ -8,6 +8,7 @@
   --bg: #0c0a14;
   --surface: #171324;
   --surface-2: #201a31;
+  --campo: #0c0a14;
   --line: #2f2742;
   --line-hi: #4a3d6b;
   --muted: #a59cbd;
@@ -19,13 +20,38 @@
   --panel-fondo: linear-gradient(180deg, rgb(32 26 49 / 0.92), rgb(23 19 36 / 0.92));
 }
 
-/* ---------- fondo del panel: grilla de puntos + resplandor arriba (quieto) ---------- */
-body:not(:has(.cat-pagina)) {
+/* ---------- fondo del panel ----------
+   Se mira durante todo el día: ni negro puro ni dibujos detrás de los textos. Un ciruela oscuro, parejo, con una luz suave
+   arriba, como la lámpara del banco de trabajo, y las tarjetas un escalón más claras para encontrarlas de un vistazo.
+   Los colores van acá y no en :root para no tocar la tienda pública. La tienda que Next conserva escondida ("display: none")
+   al pasar al panel no cuenta como a la vista. */
+html:not(:has(.cat-pagina:not([style*="display: none"], [style*="display: none"] *))) {
+  --bg: #1b1824;
+  --campo: #13101a;
+  --surface: #262130;
+  --surface-2: #302a3d;
+  --line: #40384f;
+  --line-hi: #5c5074;
+  --muted: #b7afc8;
+  --panel-borde: linear-gradient(180deg, var(--line-hi), var(--line) 38%, var(--line));
+  --panel-fondo: linear-gradient(180deg, var(--surface-2), var(--surface));
+}
+
+/* En una capa fija aparte: "background-attachment: fixed" no anda en iPhone y obliga a repintar al desplazar. */
+body:not(:has(.cat-pagina:not([style*="display: none"], [style*="display: none"] *))) {
+  background: none;
+}
+
+body:not(:has(.cat-pagina:not([style*="display: none"], [style*="display: none"] *)))::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
   background:
-    radial-gradient(90% 40rem at 50% -12rem, rgb(124 77 255 / 0.2), transparent 70%),
-    radial-gradient(circle at 1px 1px, rgb(160 123 255 / 0.13) 1px, transparent 1.4px) 0 0 / 22px 22px,
+    radial-gradient(70rem 34rem at 50% -14rem, rgb(176 150 255 / 0.13), transparent 72%),
+    linear-gradient(180deg, transparent 55%, rgb(12 10 18 / 0.28)),
     var(--bg);
-  background-attachment: fixed;
+  pointer-events: none;
 }
 
 /* ---------- superficies con borde iluminado ---------- */
@@ -81,7 +107,7 @@ body:not(:has(.cat-pagina)) {
 
 .btn-quiet {
   border-color: var(--line);
-  background: rgb(32 26 49 / 0.55);
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
 }
 
@@ -99,7 +125,7 @@ body:not(:has(.cat-pagina)) {
 .search select {
   border-radius: var(--radius-sm);
   border-color: var(--line);
-  background: rgb(12 10 20 / 0.7);
+  background: color-mix(in srgb, var(--campo) 75%, transparent);
   box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.45);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -125,7 +151,7 @@ body:not(:has(.cat-pagina)) {
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background-color: rgb(12 10 20 / 0.7);
+  background-color: color-mix(in srgb, var(--campo) 75%, transparent);
   color: var(--text);
   font: inherit;
   box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.45);
@@ -163,8 +189,8 @@ body:not(:has(.cat-pagina)) {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: rgb(12 10 20 / 0.9);
-  box-shadow: 0 0 0 100vmax rgb(12 10 20 / 0.9), 0 1px 0 100vmax rgb(74 61 107 / 0.45);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--bg) 92%, transparent), 0 1px 0 100vmax rgb(74 61 107 / 0.45);
   clip-path: inset(0 -100vmax);
   pointer-events: none;
 }
@@ -214,7 +240,7 @@ body:not(:has(.cat-pagina)) {
   padding-inline: 0.9rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: rgb(23 19 36 / 0.7);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
 }
 
 .client-row:has(> a:hover),
@@ -664,7 +690,7 @@ html[data-animaciones="off"] .btn:active:not(:disabled) {
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: rgb(23 19 36 / 0.7);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
 }
 .vender-producto-datos { display: grid; gap: 0.1rem; min-width: 0; line-height: 1.35; }
 .vender-producto-datos .client-name .client-meta { font-family: var(--font-figtree), system-ui, sans-serif; font-weight: 400; white-space: nowrap; }
@@ -834,7 +860,7 @@ html[data-animaciones="off"] .btn:active:not(:disabled) {
   padding: 0.75rem 0.9rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: rgb(23 19 36 / 0.7);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
 }
 .mostrador-venta-datos { display: grid; gap: 0.1rem; min-width: 0; }
 .mostrador-venta-acciones { display: flex; gap: 0.5rem; }
@@ -946,7 +972,7 @@ html[data-animaciones="off"] .btn:active:not(:disabled) {
 .control-card.es-sin-tecnico {
   opacity: 0.8;
   border: 1px dashed var(--line-hi);
-  background: rgb(23 19 36 / 0.6);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
 }
 .control-card-head {
   display: flex;
@@ -1128,7 +1154,7 @@ html[data-animaciones="off"] .btn:active:not(:disabled) {
   padding: 0.65rem 0.85rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: rgb(23 19 36 / 0.7);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
 }
 .control-resumen-nombre {
   font-weight: 600;
@@ -1488,7 +1514,7 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--line-hi);
   border-radius: var(--radius-sm);
-  background: rgb(23 19 36 / 0.96);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
   box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.9);
   font-size: 0.85rem;
   pointer-events: none;
@@ -2131,7 +2157,7 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   padding: 0.25rem;
   border: 1px solid var(--line);
   border-radius: calc(var(--radius-sm) + 0.25rem);
-  background: rgb(23 19 36 / 0.7);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
 }
 
 .seccion-pestana {

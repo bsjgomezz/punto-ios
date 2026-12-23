@@ -1,9 +1,19 @@
 import type { User } from "firebase/auth";
+import { rechazoDePrecio } from "@/features/precios/reglas";
 import { ApiError } from "@/lib/api/client";
+import { EnvioUnico, quedoEnDuda } from "@/lib/envio-unico";
 import { registrarVenta, type ItemSinStock, type VentaDeMostrador } from "./api";
 import { mensajeDeError } from "./mensajes";
 import { armarPedido, nombreDeLinea, problemaDe, type Problema, type VentaEnCurso } from "./venta-en-curso";
 import { VENTA_VACIA, cambiarVenta, leerVenta } from "./venta-guardada";
+
+/** El id de operación de la venta en curso, que vive fuera de las pantallas igual que ella. Es de una cuenta. */
+let envioActual: { uid: string; envio: EnvioUnico } | null = null;
+
+function envioDe(uid: string): EnvioUnico {
+  if (envioActual?.uid !== uid) envioActual = { uid, envio: new EnvioUnico() };
+  return envioActual.envio;
+}
 
 /** Anota en cada renglón lo que el servidor dice que falta, para que se pueda arreglar sin perder el resto. */
 function marcarFaltantes(venta: VentaEnCurso, error: unknown): VentaEnCurso {
@@ -14,6 +24,15 @@ function marcarFaltantes(venta: VentaEnCurso, error: unknown): VentaEnCurso {
     return {
       ...venta,
       lineas: venta.lineas.map((l) => (l.tipo === "accesorio" ? { ...l, disponible: quedan.get(l.id) ?? l.disponible } : l)),
+    };
+  }
+  // Gestión cambió el precio publicado con la venta abierta: vale el de ahora.
+  const nuevo = rechazoDePrecio(error)?.precio ?? null;
+  if (nuevo !== null) {
+    const { celularId } = error.problem ?? {};
+    return {
+      ...venta,
+      lineas: venta.lineas.map((l) => (l.tipo === "celular" && l.id === celularId ? { ...l, precio: nuevo, precioTexto: "" } : l)),
     };
   }
   if (codigo === "celulares_no_disponibles" && Array.isArray(celulares)) {
@@ -28,16 +47,28 @@ function marcarFaltantes(venta: VentaEnCurso, error: unknown): VentaEnCurso {
 
 /** Qué decir cuando el servidor no registró la venta. `venta` ya tiene marcados los faltantes. */
 function problemaDelServidor(venta: VentaEnCurso, error: unknown): Problema {
-  if (!(error instanceof ApiError) || error.status >= 500) {
+  if (quedoEnDuda(error)) {
     return {
-      mensaje: "Se cortó la conexión y no sabemos si la venta quedó registrada. Fijate en Ventas de hoy antes de cobrar otra vez.",
+      mensaje:
+        "Se cortó la conexión y no sabemos si la venta quedó registrada. Tocá Cobrar de nuevo: si ya estaba, no se registra dos veces.",
       dudosa: true,
     };
   }
-  const { codigo, varianteId, celularId } = error.problem ?? {};
+  const { codigo, varianteId, celularId } = (error as ApiError).problem ?? {};
+  if (codigo === "operacion_repetida") {
+    return {
+      mensaje:
+        "Una venta anterior que había quedado en duda sí se registró. Fijate en Ventas de hoy; si esta es otra, tocá Cobrar de nuevo.",
+      dudosa: true,
+    };
+  }
   const linea = venta.lineas.find((l) => l.id === (celularId ?? varianteId));
   if (linea && (codigo === "variante_no_disponible" || codigo === "variante_inexistente")) {
     return { mensaje: `${nombreDeLinea(linea)} ya no se vende. Quitalo para seguir.`, linea: linea.id };
+  }
+  const precio = rechazoDePrecio(error);
+  if (precio && linea && precio.precio !== null) {
+    return { mensaje: `Gestión cambió el precio de ${nombreDeLinea(linea)}. Revisá el total y cobrá de nuevo.`, linea: linea.id };
   }
   return problemaDe(venta) ?? { mensaje: mensajeDeError(error), linea: linea?.id };
 }
@@ -70,7 +101,7 @@ export async function cobrar(user: User): Promise<VentaDeMostrador | null> {
     return null;
   }
   try {
-    const comprobante = await registrarVenta(token, armarPedido(venta));
+    const comprobante = await envioDe(uid).enviar(armarPedido(venta), (pedido) => registrarVenta(token, pedido));
     terminar(() => ({ ...VENTA_VACIA, comprobante }));
     return comprobante;
   } catch (error) {

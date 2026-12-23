@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useAuth } from "./auth-provider";
 import { AvisoConexion } from "@/features/pwa/aviso-conexion";
 import { ContenidoSinConexion } from "@/features/pwa/contenido-sin-conexion";
 import { useConexion } from "@/features/pwa/use-conexion";
+import { permisosVigentes } from "./permisos";
 import { PermisosDeSesionContext } from "./permisos-de-sesion";
 import { SesionNoVerificada } from "./sesion-no-verificada";
 import { useSesion } from "./use-sesion";
@@ -21,8 +23,11 @@ export function RequirePersonal({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { estado, sesion, recargar } = useSesion();
+  const { user } = useAuth();
   const conexion = useConexion();
   const sinConexion = estado === "personal" && sesion?.tipo === "personal" && sesion.sinConexion === true;
+
+  const permisos = useMemo(() => (sesion?.tipo === "personal" ? permisosVigentes(sesion) : null), [sesion]);
 
   useEffect(() => {
     if (estado === "sin-sesion") {
@@ -69,8 +74,9 @@ export function RequirePersonal({ children }: { children: ReactNode }) {
   return (
     <>
       <AvisoConexion />
-      <PermisosDeSesionContext.Provider value={sesion?.tipo === "personal" ? sesion.permisos : null}>
-        {children}
+      <PermisosDeSesionContext.Provider value={permisos}>
+        {/* Otra persona: la pantalla se monta de nuevo, sin nada de lo que cargó o escribió la anterior. */}
+        <Fragment key={user?.uid}>{children}</Fragment>
       </PermisosDeSesionContext.Provider>
     </>
   );

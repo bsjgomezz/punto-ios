@@ -25,6 +25,14 @@ internal sealed class CanjeRepositorio(PuntoIosDbContext db) : ICanjeRepositorio
     public Task<SolicitudDeCanje?> ObtenerDeLaCuentaAsync(Guid id, Guid cuentaClienteId, CancellationToken ct) =>
         db.SolicitudesCanje.FirstOrDefaultAsync(s => s.Id == id && s.CuentaClienteId == cuentaClienteId, ct);
 
+    public async Task<IReadOnlyList<DateTimeOffset>> ListarCreadasDesdeAsync(
+        Guid cuentaClienteId, DateTimeOffset desde, CancellationToken ct) =>
+        await db.SolicitudesCanje
+            .Where(s => s.CuentaClienteId == cuentaClienteId && s.CreadaEn > desde)
+            .OrderBy(s => s.CreadaEn)
+            .Select(s => s.CreadaEn)
+            .ToListAsync(ct);
+
     public Task<int> ContarAbiertasAsync(Guid cuentaClienteId, CancellationToken ct) =>
         db.SolicitudesCanje.CountAsync(
             s => s.CuentaClienteId == cuentaClienteId

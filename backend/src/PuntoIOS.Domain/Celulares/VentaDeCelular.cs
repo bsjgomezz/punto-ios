@@ -75,7 +75,9 @@ public sealed class VentaDeCelular
 
     public Guid? VendidaPorUsuarioId { get; private set; }
 
-    /// <summary>Cuándo se anuló (junto con su venta de mostrador), o null si está vigente.</summary>
+    /// <summary>
+    /// Cuándo se anuló (con su venta de mostrador, al deshacer la entrega de su pedido o desde la ficha), o null si está vigente.
+    /// </summary>
     public DateTimeOffset? AnuladaEn { get; private set; }
 
     public bool EstaAnulada => AnuladaEn is not null;
@@ -219,6 +221,50 @@ public sealed class VentaDeCelular
         }
 
         celular.DeshacerVenta();
+        AnuladaEn = ahora;
+    }
+
+    /// <summary>
+    /// Anula la venta al deshacer la entrega del pedido que la hizo: el celular vuelve a quedar reservado por ese pedido. Lanza
+    /// <see cref="InvalidOperationException"/> si no salió de un pedido, ya estaba anulada o el celular no es el suyo o no está
+    /// vendido.
+    /// </summary>
+    public void DeshacerDelPedido(CelularEnVenta celular, DateTimeOffset ahora)
+    {
+        ArgumentNullException.ThrowIfNull(celular);
+        if (PedidoId is null || EstaAnulada || celular.Id != CelularId)
+        {
+            throw new InvalidOperationException("Solo se deshace una vez la venta de un celular hecha por un pedido.");
+        }
+
+        celular.VolverAReservado(PedidoId);
+        AnuladaEn = ahora;
+    }
+
+    /// <summary>
+    /// Anula una venta hecha desde la ficha. Directa: el celular queda oculto para volver a publicarlo. Con reserva
+    /// (<paramref name="reserva"/>, la suya): la reserva vuelve a estar activa, con la seña como antes de vender, y el celular,
+    /// reservado para ese cliente. Lanza <see cref="InvalidOperationException"/> si salió de un pedido o del mostrador, ya estaba
+    /// anulada, la reserva no es la suya o el celular no es el suyo o no está vendido.
+    /// </summary>
+    public void DeshacerDeLaFicha(CelularEnVenta celular, ReservaDeCelular? reserva, DateTimeOffset ahora)
+    {
+        ArgumentNullException.ThrowIfNull(celular);
+        if (PedidoId is not null || VentaMostradorId is not null || EstaAnulada || celular.Id != CelularId || reserva?.Id != ReservaId)
+        {
+            throw new InvalidOperationException("Solo se deshace una vez la venta de un celular hecha desde su ficha.");
+        }
+
+        if (reserva is null)
+        {
+            celular.DeshacerVenta();
+        }
+        else
+        {
+            celular.VolverAReservado(null);
+            reserva.Reabrir(ahora);
+        }
+
         AnuladaEn = ahora;
     }
 

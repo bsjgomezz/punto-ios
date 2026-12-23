@@ -2,6 +2,7 @@ using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
 using PuntoIOS.Application.Features.Accesorios.Puertos;
+using PuntoIOS.Application.Features.Accesorios.Stock;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
@@ -53,7 +54,8 @@ public sealed class CambiarEstadoOrdenHandler(
     ILocalActual local,
     ICurrentUserAccessor usuarioActual,
     TimeProvider reloj,
-    NotificadorDeReparaciones notificador)
+    NotificadorDeReparaciones notificador,
+    NotificadorDeStockBajo avisosDeStock)
 {
     public const string TransicionInvalida = "transicion_invalida";
     public const string YaEnEstado = "ya_en_estado";
@@ -165,7 +167,7 @@ public sealed class CambiarEstadoOrdenHandler(
             // S30a: se consumen los repuestos reservados al aprobar. Se valida el stock físico de todos antes de tocar
             // nada; si falta alguno, la orden no avanza (409 repuesto_sin_stock).
             var faltantes = await new ReservasDeRepuestos(ordenes, productos, notificador)
-                .ConsumirAsync(orden, usuarioId, ahora, ct);
+                .ConsumirAsync(orden, avisosDeStock, usuarioId, ahora, ct);
             if (faltantes.Count > 0)
             {
                 return Resultado<OrdenReparacion>.Falla(

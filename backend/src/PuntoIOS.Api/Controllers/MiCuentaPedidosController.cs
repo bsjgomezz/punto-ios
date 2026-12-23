@@ -161,7 +161,8 @@ public sealed class MiCuentaPedidosController(
     /// <c>transferencia_no_disponible</c>, <c>perfil_incompleto</c> (con <c>campos</c>), <c>carrito_vacio</c>,
     /// <c>demasiados_pedidos</c>, <c>carrito_desactualizado</c>, <c>demasiados_celulares</c> (con <c>maximo</c>),
     /// <c>celulares_no_disponibles</c> (con <c>celulares</c>), <c>sin_stock_suficiente</c> (con <c>items</c>) o
-    /// <c>precios_cambiaron</c>.
+    /// <c>precios_cambiaron</c>. Con un iPhone, 403 <c>email_sin_confirmar</c> si el token no trae el email verificado (uno
+    /// de antes de confirmarlo no alcanza: hay que renovarlo). 429 <c>demasiadas_consultas</c>, o <c>demasiados_pedidos_de_celulares</c> por el tope diario.
     /// </summary>
     [HttpPost("pedidos")]
     [EnableRateLimiting(LimitesDePedidos.Creacion)]
@@ -181,7 +182,9 @@ public sealed class MiCuentaPedidosController(
                 request?.Nota,
                 request?.TotalVisto,
                 request?.FormaDePago,
-                request?.CelularesVistos),
+                request?.CelularesVistos,
+                DireccionDelCliente.Clave(HttpContext),
+                FirebaseClaims.Leer(User)?.EmailVerified == true),
             ct);
         return resultado.EsExitoso
             ? CreatedAtAction(nameof(Pedido), new { id = resultado.Valor!.Id }, resultado.Valor)

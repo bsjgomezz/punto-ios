@@ -64,6 +64,8 @@ internal sealed class PedidoDeTiendaConfiguration : IEntityTypeConfiguration<Ped
         builder.Property(p => p.PreparadoEn).HasColumnName("preparado_en");
         builder.Property(p => p.PreparadoPorUsuarioId).HasColumnName("preparado_por_usuario_id");
         builder.Property(p => p.EntregadoEn).HasColumnName("entregado_en");
+        builder.Property(p => p.CobroId).HasColumnName("cobro_id");
+        builder.Ignore(p => p.OrigenDelCobro);
         builder.Property(p => p.EntregadoPorUsuarioId).HasColumnName("entregado_por_usuario_id");
         builder.Property(p => p.CanceladoEn).HasColumnName("cancelado_en");
         builder.Property(p => p.CanceladoPor).HasColumnName("cancelado_por").HasMaxLength(20);

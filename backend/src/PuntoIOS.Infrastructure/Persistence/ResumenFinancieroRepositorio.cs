@@ -16,6 +16,12 @@ namespace PuntoIOS.Infrastructure.Persistence;
 /// </summary>
 internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResumenFinancieroRepositorio
 {
+    private static readonly string[] OrigenesQueSeAnulan =
+    [
+        OrigenesDeMovimientoDeDinero.Gasto, OrigenesDeMovimientoDeDinero.Retiro, OrigenesDeMovimientoDeDinero.CompraCelular,
+        OrigenesDeMovimientoDeDinero.ArregloCelular,
+    ];
+
     public async Task<DatosDelResumen> ObtenerDatosAsync(DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct)
     {
         var ventas = await ObtenerVentasAsync(desde, hasta, CalculadoraDeResumenFinanciero.Fuentes, conDetalle: false, ct);
@@ -25,17 +31,17 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
             .OrderBy(m => m.Fecha).ThenBy(m => m.Id)
             .ToListAsync(ct);
 
-        // Gastos y retiros del período anulados: su contraasiento (ingreso con el mismo origen e id) puede ser posterior.
+        // Gastos, retiros y pagos de equipos del período dados vuelta: su contraasiento (ingreso con el mismo origen e id) puede
+        // ser posterior.
         var egresosManuales = movimientos
-            .Where(m => m.Tipo == TiposDeMovimientoDeDinero.Egreso
-                        && (m.Origen == OrigenesDeMovimientoDeDinero.Gasto || m.Origen == OrigenesDeMovimientoDeDinero.Retiro))
+            .Where(m => m.Tipo == TiposDeMovimientoDeDinero.Egreso && OrigenesQueSeAnulan.Contains(m.Origen))
             .Select(m => m.OrigenId)
             .ToList();
         var anulados = egresosManuales.Count == 0
             ? []
             : await db.MovimientosDeDinero.AsNoTracking()
                 .Where(m => m.Tipo == TiposDeMovimientoDeDinero.Ingreso
-                            && (m.Origen == OrigenesDeMovimientoDeDinero.Gasto || m.Origen == OrigenesDeMovimientoDeDinero.Retiro)
+                            && OrigenesQueSeAnulan.Contains(m.Origen)
                             && egresosManuales.Contains(m.OrigenId))
                 .Select(m => m.OrigenId)
                 .ToListAsync(ct);
@@ -212,10 +218,11 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
         }
 
         var ids = entregados.Select(p => p.Id).ToList();
+        var origenesDelCobro = entregados.Select(p => p.OrigenDelCobro).ToList();
         var cobros = await db.MovimientosDeDinero.AsNoTracking()
             .Where(m => m.Origen == OrigenesDeMovimientoDeDinero.PedidoWeb
                         && m.Tipo == TiposDeMovimientoDeDinero.Ingreso
-                        && ids.Contains(m.OrigenId))
+                        && origenesDelCobro.Contains(m.OrigenId))
             .ToDictionaryAsync(m => m.OrigenId, m => m.Monto, ct);
         var celulares = (await db.VentasCelular.AsNoTracking()
                 .Where(v => v.AnuladaEn == null && v.PedidoId != null && ids.Contains(v.PedidoId.Value))
@@ -225,7 +232,7 @@ internal sealed class ResumenFinancieroRepositorio(PuntoIosDbContext db) : IResu
         return entregados.Select(p => new VentaDelPeriodo(
             OrigenesDeMovimientoDeDinero.PedidoWeb,
             p.EntregadoEn!.Value,
-            cobros.TryGetValue(p.Id, out var cobrado) ? cobrado : p.Total,
+            cobros.TryGetValue(p.OrigenDelCobro, out var cobrado) ? cobrado : p.Total,
             false,
             p.Items.Select(i => new LineaDeCosto(i.Cantidad, i.CostoUnitario, i.Subtotal))
                 .Concat(celulares[p.Id].Select(v => new LineaDeCosto(1, v.CostoTotalSnapshot, v.PrecioFinal)))

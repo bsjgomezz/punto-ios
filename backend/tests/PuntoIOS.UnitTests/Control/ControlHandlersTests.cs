@@ -6,6 +6,8 @@ using PuntoIOS.Application.Features.Control.Movimientos;
 using PuntoIOS.Application.Features.Control.Puertos;
 using PuntoIOS.Application.Features.Control.Tablero;
 using PuntoIOS.Application.Features.Identidad.Puertos;
+using PuntoIOS.Domain.Identidad;
+using PuntoIOS.UnitTests.Celulares;
 
 namespace PuntoIOS.UnitTests.Control;
 
@@ -76,10 +78,12 @@ public class ControlHandlersTests
         Assert.Equal(0, resultado.Valor.TotalAtrasadas);
     }
 
+    private static readonly UsuarioConPermisos QuienVeCostos = new(Tecnicos.Ana, Permisos.RepuestosVerCostos);
+
     [Fact]
     public async Task Consumos_rechaza_rango_invalido()
     {
-        var handler = new ListarConsumosControlHandler(new FakeControlRepositorio(), new FakeDirectorio());
+        var handler = new ListarConsumosControlHandler(new FakeControlRepositorio(), new FakeDirectorio(), QuienVeCostos);
         var resultado = await handler.HandleAsync(
             new ListarConsumosControlQuery(new DateOnly(2026, 12, 10), new DateOnly(2026, 12, 1), null, new PageRequest(1, 20)),
             CancellationToken.None);
@@ -100,7 +104,7 @@ public class ControlHandlersTests
                 ],
                 1, 20, 2)
         };
-        var handler = new ListarConsumosControlHandler(repo, new FakeDirectorio());
+        var handler = new ListarConsumosControlHandler(repo, new FakeDirectorio(), QuienVeCostos);
 
         var resultado = await handler.HandleAsync(
             new ListarConsumosControlQuery(null, null, null, new PageRequest(1, 20)),
@@ -117,7 +121,7 @@ public class ControlHandlersTests
     [Fact]
     public async Task Movimientos_rechaza_tipo_invalido()
     {
-        var handler = new ListarMovimientosControlHandler(new FakeControlRepositorio(), new FakeDirectorio());
+        var handler = new ListarMovimientosControlHandler(new FakeControlRepositorio(), new FakeDirectorio(), QuienVeCostos);
         var resultado = await handler.HandleAsync(
             new ListarMovimientosControlQuery("inventado", null, null, null, false, new PageRequest(1, 20)),
             CancellationToken.None);
@@ -135,7 +139,7 @@ public class ControlHandlersTests
                 [new MovimientoStockFila(Guid.NewGuid(), Ahora, "consumo_reparacion", 1, 4, "Orden 1", 50m, Guid.NewGuid(), "Pantalla", "repuesto", Guid.NewGuid(), "OLED", "REP-1", Tecnicos.Ana)],
                 1, 20, 1)
         };
-        var handler = new ListarMovimientosControlHandler(repo, new FakeDirectorio());
+        var handler = new ListarMovimientosControlHandler(repo, new FakeDirectorio(), QuienVeCostos);
 
         var resultado = await handler.HandleAsync(
             new ListarMovimientosControlQuery("consumo_reparacion", Tecnicos.Ana, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 15), true, new PageRequest(1, 20)),

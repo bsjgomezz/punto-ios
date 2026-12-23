@@ -70,10 +70,13 @@ public interface ICelularRepositorio
     Task<int> ContarAsync(FiltroDeCelulares filtro, CancellationToken ct);
 
     /// <summary>
-    /// Celular no archivado con ese IMEI normalizado (sin contar <paramref name="excluirId"/>), si existe. Un archivado no
-    /// cuenta como repetido: la base lo garantiza con un índice único parcial.
+    /// Celular en stock con ese IMEI normalizado (sin contar <paramref name="excluirId"/>), si existe. Un archivado y un
+    /// vendido no cuentan como repetidos: la base lo garantiza con un índice único parcial.
     /// </summary>
-    Task<CelularEnVenta?> ObtenerNoArchivadoPorImeiAsync(string imeiNormalizado, Guid? excluirId, CancellationToken ct);
+    Task<CelularEnVenta?> ObtenerEnStockPorImeiAsync(string imeiNormalizado, Guid? excluirId, CancellationToken ct);
+
+    /// <summary>La última venta vigente de otra ficha con el mismo IMEI, anterior a esta: el equipo ya se vendió antes.</summary>
+    Task<VentaDeCelular?> ObtenerVentaAnteriorAsync(CelularEnVenta celular, CancellationToken ct);
 
     /// <summary>
     /// Ejecuta <paramref name="operacion"/> con el celular bloqueado en exclusiva: dos cambios simultáneos sobre el mismo
@@ -81,6 +84,17 @@ public interface ICelularRepositorio
     /// Contrato: el celular y sus fotos se leen ADENTRO; al empezar, lo leído antes deja de estar seguido.
     /// </summary>
     Task<T> EjecutarConCelularBloqueadoAsync<T>(Guid celularId, Func<CancellationToken, Task<T>> operacion, CancellationToken ct);
+
+    /// <summary>
+    /// Igual que <see cref="EjecutarConCelularBloqueadoAsync{T}"/>, pero <paramref name="antes"/> corre primero, en la misma
+    /// transacción y sin nada bloqueado: es donde se reserva el id de operación, que va antes que cualquier otro bloqueo.
+    /// <paramref name="antes"/> recibe lo que tiene que correr con el celular ya bloqueado.
+    /// </summary>
+    Task<T> EjecutarConCelularBloqueadoAsync<T>(
+        Guid celularId,
+        Func<CancellationToken, Task<T>> operacion,
+        Func<Func<CancellationToken, Task<T>>, CancellationToken, Task<T>> antes,
+        CancellationToken ct);
 
     void Agregar(CelularEnVenta celular);
 
@@ -128,7 +142,7 @@ public interface ICelularRepositorio
 
     /// <summary>
     /// De los celulares indicados, los que están ocultos por una venta caída: el último cambio de estado que quedó en la
-    /// auditoría fue la cancelación o el vencimiento de su reserva, o la anulación de su venta de mostrador. Al volver a publicarlo (o al ocultarlo a mano después)
+    /// auditoría fue la cancelación o el vencimiento de su reserva, o la anulación de su venta. Al volver a publicarlo (o al ocultarlo a mano después)
     /// el último cambio pasa a ser otro y deja de figurar.
     /// </summary>
     Task<IReadOnlySet<Guid>> ObtenerConVentaCaidaAsync(IEnumerable<Guid> celularIds, CancellationToken ct);
@@ -141,6 +155,12 @@ public interface ICelularRepositorio
 
     /// <summary>La venta vigente del celular (hay a lo sumo una sin anular), o null. Las anuladas no se devuelven.</summary>
     Task<VentaDeCelular?> ObtenerVentaAsync(Guid celularId, CancellationToken ct);
+
+    /// <summary>
+    /// De esos celulares vendidos, los que volvieron al local: tienen otra ficha con el mismo IMEI en stock, o una posterior que
+    /// ya se vendió de nuevo. Una ficha archivada no cuenta.
+    /// </summary>
+    Task<IReadOnlySet<Guid>> ObtenerRecompradosAsync(IReadOnlyCollection<Guid> celularIds, CancellationToken ct);
 
     /// <summary>
     /// Reservas con su celular según <paramref name="filtro"/> (<see cref="FiltrosDeReservas"/>): activas, la que vence

@@ -9,6 +9,7 @@ import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
 import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 import { ApiError } from "@/lib/api/client";
+import { conservarLoEscrito, useAlSalir } from "@/lib/pantalla-conservada";
 import { SIN_DATOS, guardarDatosParaTransferir, obtenerDatosParaTransferir, type DatosParaTransferir } from "./api";
 import {
   CAMPOS,
@@ -74,6 +75,8 @@ export function DatosParaTransferirPage() {
   const [carga, setCarga] = useState<Carga>("cargando");
   const [intento, setIntento] = useState(0);
   const [valores, setValores] = useState<ValoresDeDatos>(aValores(SIN_DATOS));
+  /** Lo último que mandó el servidor: lo que difiera es lo que se escribió sin guardar, y al volver a la pantalla queda. */
+  const delServidor = useRef<ValoresDeDatos | null>(null);
   const [hayDatos, setHayDatos] = useState(false);
   const [errores, setErrores] = useState<ErroresDeDatos>({});
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
@@ -83,6 +86,7 @@ export function DatosParaTransferirPage() {
 
   const entradas = useRef<Partial<Record<Campo, HTMLInputElement | null>>>({});
   const campoPorEnfocar = useRef<Campo | null>(null);
+  useAlSalir(() => setMensaje(null));
 
   useEffect(() => {
     if (!user) return;
@@ -92,12 +96,16 @@ export function DatosParaTransferirPage() {
       .then((t) => obtenerDatosParaTransferir(t, controller.signal))
       .then((datos) => {
         if (controller.signal.aborted) return;
-        mostrar(datos);
+        const anterior = delServidor.current;
+        delServidor.current = aValores(datos);
+        setValores((escrito) => conservarLoEscrito(escrito, anterior, aValores(datos)));
+        setHayDatos(datos.cbu !== null);
         setCarga("listo");
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setCarga(error instanceof ApiError && error.status === 403 ? "sinPermiso" : "error");
+        if (error instanceof ApiError && error.status === 403) setCarga("sinPermiso");
+        else setCarga((previa) => (previa === "listo" ? previa : "error"));
       });
     return () => controller.abort();
   }, [user, intento]);
@@ -109,8 +117,10 @@ export function DatosParaTransferirPage() {
     campoPorEnfocar.current = null;
   }, [errores, enviando]);
 
+  /** Lo que quedó guardado. */
   function mostrar(datos: DatosParaTransferir) {
-    setValores(aValores(datos));
+    delServidor.current = aValores(datos);
+    setValores(delServidor.current);
     setHayDatos(datos.cbu !== null);
   }
 

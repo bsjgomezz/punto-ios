@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAuth } from "@/features/auth/auth-provider";
+import { useAlSalir } from "@/lib/pantalla-conservada";
 import type { Cliente } from "./api";
 import {
   consultarCodigoSeguimiento,
@@ -28,6 +29,7 @@ export function SeguimientoCliente({ cliente, onCambio }: Props) {
   const [confirmarRegenerar, setConfirmarRegenerar] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  useAlSalir(() => setAviso(null));
 
   // Recién generado, el código ya está en pantalla aunque los datos del cliente todavía no se hayan recargado.
   const generadoEn = codigo?.generadoEn ?? cliente.codigoSeguimientoGeneradoEn ?? null;

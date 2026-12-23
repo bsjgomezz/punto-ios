@@ -338,7 +338,7 @@
 }
 
 /* La región de aviso queda siempre montada (y visible) para que el lector de pantalla anuncie lo que aparece. */
-.tie-aviso-carrito > p {
+.tie-aviso-carrito p {
   margin-top: 0.9rem;
 }
 
@@ -360,7 +360,7 @@
   gap: 0.5rem;
 }
 
-/* El error de agregar un equipo, justo arriba de la barra: no le saca lugar al precio ni a los botones. */
+/* Cómo salió agregar, justo arriba de la barra: no le saca lugar al precio ni a los botones. */
 .tie-barra-error {
   position: absolute;
   right: 0;
@@ -369,14 +369,19 @@
   background: var(--surface);
 }
 
+.tie-barra-error .tie-agregado {
+  padding: 0.7rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
 @media (max-width: 55.98rem) {
   /* En el celular se ve (y se anuncia) el de la barra. */
-  .tie-error-en-pagina {
+  .tie-solo-en-pagina {
     display: none;
   }
 
   /* Que el error tampoco tape el final de la página. */
-  .cat-pagina:has(.tie-barra-error .form-error) .cat-pie {
+  .cat-pagina:has(.tie-barra-error > p) .cat-pie {
     padding-bottom: calc(10rem + env(safe-area-inset-bottom));
   }
 }
@@ -530,6 +535,12 @@
   gap: 0.5rem 1.25rem;
 }
 
+/* El error de un producto, en su propio renglón debajo de los botones que se tocaron. */
+.car-item-acciones .form-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .car-cantidad {
   display: flex;
   align-items: center;
@@ -563,6 +574,17 @@
 .car-pedido-titulo {
   margin: 0;
   font-size: 1.05rem;
+}
+
+/* Paso previo del pedido (confirmar el email). */
+.car-paso-titulo {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.car-email {
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .car-total {

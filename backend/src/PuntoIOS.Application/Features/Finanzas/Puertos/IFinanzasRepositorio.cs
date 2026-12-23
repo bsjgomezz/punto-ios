@@ -5,10 +5,17 @@ namespace PuntoIOS.Application.Features.Finanzas.Puertos;
 
 /// <summary>
 /// Filtro del libro de movimientos. <paramref name="Desde"/> incluido y <paramref name="Hasta"/> excluido (instantes UTC);
-/// null = sin límite. <paramref name="OrdenarPorMonto"/> false = por fecha.
+/// null = sin límite. <paramref name="OrdenarPorMonto"/> false = por fecha. <paramref name="Ocultos"/>: orígenes que no ve quien
+/// consulta (<see cref="MovimientosOcultos"/>): quedan afuera de la lista y del total.
 /// </summary>
 public sealed record FiltroDeMovimientos(
-    Guid? CuentaId, string? Origen, DateTimeOffset? Desde, DateTimeOffset? Hasta, bool OrdenarPorMonto, bool Ascendente);
+    Guid? CuentaId,
+    string? Origen,
+    DateTimeOffset? Desde,
+    DateTimeOffset? Hasta,
+    bool OrdenarPorMonto,
+    bool Ascendente,
+    IReadOnlyCollection<string> Ocultos);
 
 /// <summary>
 /// Filtro de los gastos o retiros (S32): los egresos de <paramref name="Origen"/> (<c>gasto</c> o <c>retiro</c>).
@@ -46,6 +53,9 @@ public interface IFinanzasRepositorio
     void AgregarMovimiento(MovimientoDeDinero movimiento);
 
     Task<PagedResult<MovimientoDeDinero>> ListarMovimientosAsync(FiltroDeMovimientos filtro, PageRequest pagina, CancellationToken ct);
+
+    /// <summary>Si el filtro dejó afuera algún movimiento por ser de un origen oculto.</summary>
+    Task<bool> HayOcultosAsync(FiltroDeMovimientos filtro, CancellationToken ct);
 
     /// <summary>
     /// Toma las filas de las cuentas en modo compartido (<c>FOR KEY SHARE</c>, el mismo de la clave foránea del movimiento),

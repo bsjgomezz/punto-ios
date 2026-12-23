@@ -50,13 +50,15 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
     private static readonly byte[] Jpeg =
         [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, 1, 1, 2, 3];
 
-    /// <summary>Límites altos: todas las solicitudes de la prueba salen de la misma "IP".</summary>
+    /// <summary>Límites altos: todas las solicitudes de la prueba salen de la misma "IP" y las cuentas dan el mismo teléfono.</summary>
     internal static readonly Dictionary<string, string?> LimitesAltos = new()
     {
         ["CatalogoPublico:ConsultasPorMinutoPorIp"] = "10000",
         ["CatalogoPublico:FotosPorMinutoPorIp"] = "10000",
         ["MiCuenta:EscriturasPorMinutoPorIp"] = "10000",
         ["Pedidos:PedidosPorMinutoPorIp"] = "10000",
+        ["Pedidos:PedidosConCelularPorDiaPorIp"] = "10000",
+        ["Pedidos:PedidosConCelularPorDiaPorTelefono"] = "10000",
     };
 
     private Task<TestApi> CrearApiAsync() => TestApi.CrearAsync(postgres, LimitesAltos);
@@ -395,7 +397,7 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
     }
 
     /// <summary>Corre el vigilante de vencidos como si ya hubieran pasado las horas indicadas.</summary>
-    private static async Task<int> VencerAsync(TestApi api, double horas)
+    internal static async Task<int> VencerAsync(TestApi api, double horas)
     {
         await using var scope = api.Servicios.CreateAsyncScope();
         return await new VencerPedidosHandler(
@@ -409,14 +411,14 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
         public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + adelanto;
     }
 
-    private static Task ConElCelularBloqueadoAsync(TestApi api, Guid celularId, Func<Func<int, Task>, Task> lanzar) =>
+    internal static Task ConElCelularBloqueadoAsync(TestApi api, Guid celularId, Func<Func<int, Task>, Task> lanzar) =>
         ConLaFilaBloqueadaAsync(api, "celulares_en_venta", celularId, lanzar);
 
     /// <summary>
     /// Bloquea la fila desde otra conexión mientras corre <paramref name="lanzar"/>, que recibe cómo esperar a que haya N
     /// operaciones trabadas; al terminar la suelta y entran en el orden en que llegaron.
     /// </summary>
-    private static async Task ConLaFilaBloqueadaAsync(TestApi api, string tabla, Guid id, Func<Func<int, Task>, Task> lanzar)
+    internal static async Task ConLaFilaBloqueadaAsync(TestApi api, string tabla, Guid id, Func<Func<int, Task>, Task> lanzar)
     {
         var cadena = await EnLaBaseAsync(api, db => Task.FromResult(db.Database.GetConnectionString()!));
         await using var bloqueo = new NpgsqlConnection(cadena);
@@ -1301,21 +1303,21 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.Cliente().GetAsync(mia)).StatusCode);
     }
 
-    private static Task<HttpResponseMessage> EntregarAsync(
+    internal static Task<HttpResponseMessage> EntregarAsync(
         HttpClient http, Guid pedidoId, decimal cobrado, string metodo, params (Guid CelularId, string Garantia)[] garantias) =>
         http.PostAsJsonAsync(
             $"/api/v1/pedidos/{pedidoId}/estado",
             new CambiarEstadoPedidoRequest(
                 "entregado", null, cobrado, metodo, garantias.Select(g => new GarantiaDeCelularRequest(g.CelularId, g.Garantia)).ToList()));
 
-    private static async Task AssertEntregadoAsync(HttpResponseMessage respuesta)
+    internal static async Task AssertEntregadoAsync(HttpResponseMessage respuesta)
     {
         Assert.True(respuesta.StatusCode == HttpStatusCode.OK, $"{(int)respuesta.StatusCode}: {await respuesta.Content.ReadAsStringAsync()}");
         Assert.Equal("entregado", (await respuesta.Content.ReadFromJsonAsync<PedidoPanelDto>())!.Estado);
     }
 
     /// <summary>Todo el libro de dinero, en orden: el origen, el id del origen, el tipo y el monto.</summary>
-    private static async Task<List<(string Origen, Guid OrigenId, string Tipo, decimal Monto)>> LibroAsync(TestApi api)
+    internal static async Task<List<(string Origen, Guid OrigenId, string Tipo, decimal Monto)>> LibroAsync(TestApi api)
     {
         var movimientos = await EnLaBaseAsync(
             api, db => db.MovimientosDeDinero.AsNoTracking().OrderBy(m => m.Fecha).ThenBy(m => m.Id).ToListAsync());
@@ -1323,7 +1325,7 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
     }
 
     /// <summary>El resumen de ayer a mañana de Argentina: no depende de cruzar la medianoche.</summary>
-    private static async Task<ResumenFinancieroDto> ResumenAsync(HttpClient admin)
+    internal static async Task<ResumenFinancieroDto> ResumenAsync(HttpClient admin)
     {
         var hoy = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(-3)).DateTime);
         return (await admin.GetFromJsonAsync<ResumenFinancieroDto>(
@@ -1558,7 +1560,7 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
     }
 
     /// <summary>Todas las filas de lo que toca una entrega o una acción a mano sobre un celular, tal como están guardadas.</summary>
-    private static async Task<string> FotoDeLaBaseAsync(TestApi api)
+    internal static async Task<string> FotoDeLaBaseAsync(TestApi api)
     {
         string[] tablas =
         [

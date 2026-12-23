@@ -83,6 +83,7 @@ public sealed class HistorialCelularHandler(
         AccionesAuditadas.GastoAgregado,
         AccionesAuditadas.GastoEliminado,
         AccionesAuditadas.GananciaRecalculada,
+        AccionesAuditadas.PagoDeCostoCambiado,
     ];
 
     public async Task<Resultado<PagedResult<RegistroHistorialDto>>> HandleAsync(Guid id, PageRequest pagina, CancellationToken ct)

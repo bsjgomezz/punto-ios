@@ -1,5 +1,8 @@
+using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
+using PuntoIOS.Application.Features.Auditoria.Puertos;
+using PuntoIOS.Application.Features.Identidad.Comun;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Domain.Identidad;
 
@@ -9,16 +12,24 @@ namespace PuntoIOS.Application.Features.Identidad.ActualizarUsuario;
 public sealed record ActualizarUsuarioCommand(Guid UsuarioId, Guid? RolId, bool? Activo);
 
 /// <summary>
-/// Cambia el rol de un usuario o lo activa/desactiva. Nunca permite dejar el sistema sin ningún
-/// usuario activo que pueda gestionar usuarios ni sin un usuario activo con el rol Administrador.
-/// Tampoco permite que un Administrador cambie su propio rol ni se desactive a sí mismo.
+/// Cambia el rol de un usuario o lo activa/desactiva, y lo deja en la auditoría. Reglas: nadie cambia su propio rol ni se
+/// desactiva (409 <c>administrador_protegido</c> si es Administrador, <c>no_podes_cambiarte</c> si no); a un Administrador
+/// solo lo toca otro Administrador (403 <c>solo_administrador</c>); nadie da un rol con permisos que no tiene (403
+/// <c>rol_con_mas_permisos</c>), y nunca queda el sistema sin un Administrador activo (409 <c>ultimo_administrador</c>). El
+/// rol Administrador se reconoce por su id, no por el nombre.
 /// </summary>
 public sealed class ActualizarUsuarioHandler(
     IUsuarioRepositorio usuarios,
     IRolRepositorio roles,
-    ICurrentUserAccessor usuarioActual)
+    IAuditoriaRepositorio auditoria,
+    ILocalActual local,
+    ICurrentUserAccessor usuarioActual,
+    TimeProvider reloj)
 {
-    public async Task<Resultado<UsuarioDto>> HandleAsync(ActualizarUsuarioCommand comando, CancellationToken ct)
+    public Task<Resultado<UsuarioDto>> HandleAsync(ActualizarUsuarioCommand comando, CancellationToken ct) =>
+        usuarios.EjecutarConAccesosBloqueadosAsync(token => CambiarAsync(comando, token), ct);
+
+    private async Task<Resultado<UsuarioDto>> CambiarAsync(ActualizarUsuarioCommand comando, CancellationToken ct)
     {
         var usuario = await usuarios.ObtenerPorIdAsync(comando.UsuarioId, ct);
         if (usuario is null)
@@ -39,51 +50,47 @@ public sealed class ActualizarUsuarioHandler(
         }
 
         var activoNuevo = comando.Activo ?? usuario.Activo;
-
-        // El rol Administrador está protegido por ID, no por nombre: se puede renombrar, pero nadie puede dejar
-        // el sistema sin una persona activa con ese rol, y él mismo no puede degradarse ni desactivarse.
-        var cambiaAdmin = usuario.Activo
-            && usuario.RolId == RolesDeSistema.AdministradorId
-            && (!activoNuevo || rolNuevo.Id != RolesDeSistema.AdministradorId);
-
-        if (cambiaAdmin)
+        var cambiaElRol = rolNuevo.Id != usuario.RolId;
+        if (!cambiaElRol && activoNuevo == usuario.Activo)
         {
-            if (usuarioActual.GetCurrentUser()?.UsuarioId == usuario.Id)
-            {
-                return Resultado<UsuarioDto>.Falla(
+            return Resultado<UsuarioDto>.Ok(UsuarioDto.Desde(usuario));
+        }
+
+        var quien = await ReglasDeAcceso.QuienCambiaAsync(usuarios, usuarioActual, ct);
+        if (quien?.Id == usuario.Id)
+        {
+            return usuario.Rol.EsAdministrador
+                ? Resultado<UsuarioDto>.Falla(
                     TipoError.Conflicto,
                     "administrador_protegido",
-                    "Un Administrador no puede cambiar su propio rol ni desactivarse.");
-            }
-
-            if (await usuarios.ContarActivosConRolAsync(RolesDeSistema.AdministradorId, ct) <= 1)
-            {
-                return Resultado<UsuarioDto>.Falla(
-                    TipoError.Conflicto,
-                    "ultimo_administrador",
-                    "No se puede dejar el sistema sin un Administrador activo.");
-            }
+                    "Un Administrador no puede cambiar su propio rol ni desactivarse.")
+                : Resultado<UsuarioDto>.Falla(
+                    TipoError.Conflicto, "no_podes_cambiarte", "No podés cambiar tu propio rol ni desactivarte.");
         }
 
-        var gestionabaAntes = usuario.Activo && usuario.Rol.Concede(Permisos.UsuariosGestionar);
-        var gestionaDespues = activoNuevo && rolNuevo.Concede(Permisos.UsuariosGestionar);
-
-        if (gestionabaAntes && !gestionaDespues
-            && await usuarios.ContarActivosConPermisoAsync(Permisos.UsuariosGestionar, ct) <= 1)
+        var prohibido = ReglasDeAcceso.ExigirParaTocarA(usuario, quien)
+            ?? (cambiaElRol ? ReglasDeAcceso.ExigirParaDar(rolNuevo, quien) : null)
+            ?? await ReglasDeAcceso.ExigirQueQuedeAlguienAsync(
+                usuarios,
+                usuario,
+                activoNuevo && rolNuevo.EsAdministrador,
+                activoNuevo && rolNuevo.Concede(Permisos.UsuariosGestionar),
+                ct);
+        if (prohibido is not null)
         {
-            return Resultado<UsuarioDto>.Falla(
-                TipoError.Conflicto,
-                "ultimo_administrador",
-                "No se puede dejar el sistema sin un administrador activo.");
+            return Resultado<UsuarioDto>.Falla(prohibido);
         }
 
-        if (rolNuevo.Id != usuario.RolId)
+        var antes = AuditoriaDeUsuario.Foto.De(usuario);
+        if (cambiaElRol)
         {
             usuario.CambiarRol(rolNuevo);
         }
 
         if (activoNuevo) usuario.Activar(); else usuario.Desactivar();
 
+        new AuditoriaDeUsuario(auditoria, local, usuarioActual, reloj)
+            .Registrar(usuario.Id, antes, AuditoriaDeUsuario.Foto.De(usuario));
         await usuarios.GuardarCambiosAsync(ct);
         return Resultado<UsuarioDto>.Ok(UsuarioDto.Desde(usuario));
     }

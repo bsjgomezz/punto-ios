@@ -2,12 +2,15 @@ using System.Globalization;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
+using PuntoIOS.Application.Features.Accesorios.Puertos;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
 using PuntoIOS.Application.Features.Dispositivos.Puertos;
 using PuntoIOS.Application.Features.Identidad.Puertos;
 using PuntoIOS.Application.Features.Notificaciones;
+using PuntoIOS.Application.Features.Reparaciones.CambiarEstado;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
+using PuntoIOS.Application.Features.Reparaciones.Reservas;
 using PuntoIOS.Domain.Auditoria;
 using PuntoIOS.Domain.Reparaciones;
 
@@ -31,6 +34,11 @@ namespace PuntoIOS.Application.Features.Reparaciones.EliminarPresupuesto;
 /// de estado.
 /// </para>
 /// <para>
+/// Repuestos: al enviar la versión que se elimina se habían liberado los de la aprobada. Si la orden vuelve a "aprobado", se
+/// apartan otra vez en la misma transacción (orden y después variantes, por id). Si ya no está lo que tenía apartado, 409
+/// <c>repuesto_sin_stock</c> con el repuesto que falta, y no se elimina nada.
+/// </para>
+/// <para>
 /// Concurrencia: igual que <see cref="CrearVersionPresupuesto.CrearVersionPresupuestoHandler"/>, todo corre con la orden
 /// bloqueada, así no se cruza con una respuesta desde el portal o con la creación de otra versión.
 /// </para>
@@ -39,6 +47,7 @@ public sealed class EliminarPresupuestoHandler(
     IOrdenReparacionRepositorio ordenes,
     IClienteRepositorio clientes,
     IDispositivoRepositorio dispositivos,
+    IProductoRepositorio productos,
     IAuditoriaRepositorio auditoria,
     IDirectorioDeUsuarios directorio,
     ILocalActual local,
@@ -100,10 +109,25 @@ public sealed class EliminarPresupuestoHandler(
 
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
         var ahora = reloj.GetUtcNow();
+        var lasDemas = versiones.Where(v => v.Id != vigente.Id).ToList();
+        var nuevaVigente = VersionDePresupuesto.VigenteEntre(lasDemas);
+        var nuevaEnviadaVigente = VersionDePresupuesto.EnviadaVigenteEntre(lasDemas);
+
+        if (orden.EstadoTrasEliminarPresupuesto(vigente, nuevaEnviadaVigente) == EstadosDeReparacion.Aprobado)
+        {
+            var faltantes = await new ReservasDeRepuestos(ordenes, productos, notificador)
+                .VolverAlAprobadoAsync(orden, nuevaEnviadaVigente!, ahora, ct);
+            if (faltantes.Count > 0)
+            {
+                return Resultado<OrdenReparacion>.Falla(
+                    TipoError.Conflicto,
+                    CambiarEstadoOrdenHandler.RepuestoSinStock,
+                    $"No se puede volver al presupuesto aprobado: ya no están sus repuestos: {string.Join("; ", faltantes)}. " +
+                    "Cargá la compra o ajustá el stock, y probá de nuevo. No se eliminó nada.");
+            }
+        }
 
         vigente.Eliminar(usuarioId, ahora);
-        var nuevaVigente = VersionDePresupuesto.VigenteEntre(versiones);
-        var nuevaEnviadaVigente = VersionDePresupuesto.EnviadaVigenteEntre(versiones);
 
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId,

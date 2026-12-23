@@ -79,15 +79,18 @@ public sealed class AgregarFotoCelularHandler(
         var foto = FotoCelular.Registrar(
             local.LocalId, celularId, extension, tipoContenido, memoria.Length, usuarioId, ahora, FotoCelular.SiguienteOrden(actuales));
 
-        memoria.Position = 0;
-        await almacen.GuardarAsync(foto.Ruta, memoria, ct);
+        return await almacen.BorrarSiFallaAsync([foto.Ruta], async () =>
+        {
+            memoria.Position = 0;
+            await almacen.GuardarAsync(foto.Ruta, memoria, ct);
 
-        celulares.AgregarFoto(foto);
-        auditoria.Agregar(RegistroAuditoria.Registrar(
-            local.LocalId, EntidadesAuditadas.Celular, celularId, AccionesAuditadas.FotoAgregada, usuarioId, ahora));
-        await celulares.GuardarCambiosAsync(ct);
+            celulares.AgregarFoto(foto);
+            auditoria.Agregar(RegistroAuditoria.Registrar(
+                local.LocalId, EntidadesAuditadas.Celular, celularId, AccionesAuditadas.FotoAgregada, usuarioId, ahora));
+            await celulares.GuardarCambiosAsync(ct);
 
-        return Resultado<FotoCelularDto>.Ok(FotoCelularDto.Desde(foto));
+            return Resultado<FotoCelularDto>.Ok(FotoCelularDto.Desde(foto));
+        });
     }
 }
 

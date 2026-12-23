@@ -93,19 +93,23 @@ public sealed class CambiarFotoDePerfilHandler(
 
         var ahora = reloj.GetUtcNow();
         var clave = ReglasDeFotoDePerfil.NuevaClave(cuenta.Id, f.Extension);
-        memoria.Position = 0;
-        await almacen.GuardarAsync(clave, memoria, ct);
+        var anterior = await almacen.BorrarSiFallaAsync([clave], async () =>
+        {
+            memoria.Position = 0;
+            await almacen.GuardarAsync(clave, memoria, ct);
 
-        var anterior = cuenta.CambiarFoto(clave, ahora);
-        auditoria.Agregar(RegistroAuditoria.Registrar(
-            local.LocalId,
-            EntidadesAuditadas.CuentaCliente,
-            cuenta.Id,
-            AccionesAuditadas.FotoCambiada,
-            null,
-            ahora,
-            [new CambioDeCampo("foto", anterior, clave)]));
-        await cuentas.GuardarCambiosAsync(ct);
+            var reemplazada = cuenta.CambiarFoto(clave, ahora);
+            auditoria.Agregar(RegistroAuditoria.Registrar(
+                local.LocalId,
+                EntidadesAuditadas.CuentaCliente,
+                cuenta.Id,
+                AccionesAuditadas.FotoCambiada,
+                null,
+                ahora,
+                [new CambioDeCampo("foto", reemplazada, clave)]));
+            await cuentas.GuardarCambiosAsync(ct);
+            return reemplazada;
+        });
 
         // Recién con el cambio guardado se borra el archivo anterior: si el guardado falla, la cuenta sigue con su foto.
         if (anterior is not null)

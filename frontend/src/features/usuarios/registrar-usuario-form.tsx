@@ -103,11 +103,6 @@ function DialogoPasarAPersonal({
         {cuenta.nombre ? ` — ${cuenta.nombre}` : ""}
       </p>
       <p>Esta persona va a poder entrar al panel con los permisos del rol que elijas.</p>
-      {cuenta.emailVerificado ? null : (
-        <p className="form-error" role="alert">
-          Todavía no verificó su email: asegurate de que sea la persona correcta
-        </p>
-      )}
 
       <div className="field">
         <label htmlFor="pasar-rol">Rol</label>
@@ -217,7 +212,7 @@ export function RegistrarUsuarioForm({ roles, errorRoles, onCreado }: Props) {
       setError(
         e instanceof ApiError && e.problem?.title
           ? e.problem.title
-          : "No se pudo registrar el usuario. Verificá que el backend esté corriendo e intentá de nuevo.",
+          : "No se pudo registrar el usuario. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.",
       );
     } finally {
       setEnviando(false);
@@ -342,12 +337,16 @@ export function RegistrarUsuarioForm({ roles, errorRoles, onCreado }: Props) {
                   <strong>{cuenta.email}</strong>
                   <p>{cuenta.nombre ?? "Sin nombre"}</p>
                   <p className="usuarios-ayuda">
-                    {cuenta.emailVerificado ? "Verificó su email" : "Todavía no verificó su email"}
+                    {cuenta.emailVerificado
+                      ? "Verificó su email"
+                      : "Todavía no verificó su email: cuando lo haga vas a poder pasarla a personal."}
                   </p>
                 </div>
-                <button type="button" className="btn btn-quiet btn-small" onClick={() => abrirDialogo(cuenta)}>
-                  Pasar a personal
-                </button>
+                {cuenta.emailVerificado && (
+                  <button type="button" className="btn btn-quiet btn-small" onClick={() => abrirDialogo(cuenta)}>
+                    Pasar a personal
+                  </button>
+                )}
               </li>
             ))}
           </ul>

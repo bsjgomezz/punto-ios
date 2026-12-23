@@ -29,6 +29,9 @@ public interface ICanjeRepositorio
     /// <summary>Solicitudes abiertas (nueva, cotizada o aceptada) de la cuenta.</summary>
     Task<int> ContarAbiertasAsync(Guid cuentaClienteId, CancellationToken ct);
 
+    /// <summary>Cuándo creó la cuenta sus solicitudes desde <paramref name="desde"/> (en cualquier estado), de la más vieja a la más nueva.</summary>
+    Task<IReadOnlyList<DateTimeOffset>> ListarCreadasDesdeAsync(Guid cuentaClienteId, DateTimeOffset desde, CancellationToken ct);
+
     /// <summary>Solicitudes de la cuenta, de la más nueva a la más vieja.</summary>
     Task<PagedResult<SolicitudDeCanje>> ListarDeLaCuentaAsync(Guid cuentaClienteId, PageRequest pagina, CancellationToken ct);
 

@@ -54,11 +54,23 @@ public sealed record ActualizarCelularRequest(
 
 public sealed record CambiarEstadoCelularRequest(string? NuevoEstado);
 
-/// <summary>Costo de compra en pesos: cero o más, con hasta 2 decimales; null lo deja sin cargar.</summary>
-public sealed record CambiarCostoCompraRequest(decimal? CostoCompra);
+/// <summary>
+/// Costo de compra en pesos: cero o más, con hasta 2 decimales; null lo deja sin cargar. <c>FormaDePago</c>: efectivo,
+/// transferencia, pendiente (todavía no) o sin_plata (entró por canje). <c>MontoPagado</c>: cuánta plata se puso, sin superar el
+/// costo (null = todo). <c>OperacionId</c>: id del envío, para no registrarlo dos veces (opcional).
+/// </summary>
+public sealed record CambiarCostoCompraRequest(
+    decimal? CostoCompra, string? FormaDePago = null, decimal? MontoPagado = null, Guid? OperacionId = null);
 
-/// <summary>Gasto de reacondicionamiento: concepto (1 a 120 caracteres) y monto en pesos mayor a cero.</summary>
-public sealed record AgregarGastoRequest(string? Concepto, decimal? Monto);
+/// <summary>
+/// Gasto de reacondicionamiento: concepto (1 a 120 caracteres), monto en pesos mayor a cero y cómo se pagó, igual que el costo
+/// de compra.
+/// </summary>
+public sealed record AgregarGastoRequest(
+    string? Concepto, decimal? Monto, string? FormaDePago = null, decimal? MontoPagado = null, Guid? OperacionId = null);
+
+/// <summary>Cómo se pagó un costo ya cargado: los mismos campos que al cargarlo; la forma es obligatoria.</summary>
+public sealed record CambiarPagoDeCostoRequest(string? FormaDePago, decimal? MontoPagado = null, Guid? OperacionId = null);
 
 /// <summary>Ids de todas las fotos sin quitar del celular, en el orden nuevo (la primera es la foto principal).</summary>
 public sealed record ReordenarFotosRequest(List<Guid>? FotoIds);
@@ -79,6 +91,7 @@ public sealed class CelularesController(
     EliminarFotoCelularHandler eliminarFoto,
     ReordenarFotosCelularHandler reordenarFotos,
     CambiarCostoCompraHandler cambiarCosto,
+    CambiarPagoDeCostoHandler cambiarPagoDeCosto,
     AgregarGastoHandler agregarGasto,
     EliminarGastoHandler eliminarGasto) : ControllerBase
 {
@@ -257,27 +270,64 @@ public sealed class CelularesController(
 
     // Costos (S22): las dos políticas se exigen juntas (gestionar celulares Y ver costos). Sin ver costos responde 403.
 
-    /// <summary>Cambia el costo de compra (null = sin cargar) y devuelve los costos recalculados. Queda registrado.</summary>
+    /// <summary>
+    /// Cambia el costo de compra (null = sin cargar) y cómo se pagó, y devuelve los costos recalculados. La plata puesta sale de la
+    /// cuenta de efectivo o del banco. 400 <c>costo_invalido</c>, <c>forma_de_pago_invalida</c>, <c>forma_de_pago_requerida</c> o
+    /// <c>monto_pagado_invalido</c> (con <c>maximo</c>). Queda registrado.
+    /// </summary>
     [HttpPut("{id:guid}/costo")]
     [Authorize(Policy = Permisos.CelularesGestionar)]
     [Authorize(Policy = Permisos.CelularesVerCostos)]
     public async Task<ActionResult<CostosCelularDto>> CambiarCosto(Guid id, CambiarCostoCompraRequest request, CancellationToken ct)
     {
-        var resultado = await cambiarCosto.HandleAsync(new CambiarCostoCompraCommand(id, request.CostoCompra), ct);
+        var resultado = await cambiarCosto.HandleAsync(
+            new CambiarCostoCompraCommand(id, request.CostoCompra, request.FormaDePago, request.MontoPagado, request.OperacionId), ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 
-    /// <summary>Agrega un gasto de reacondicionamiento y devuelve los costos recalculados. Queda registrado.</summary>
+    /// <summary>
+    /// Marca pagado el equipo o corrige cómo se pagó, sin tocar el costo (vale también vendido o archivado). 409
+    /// <c>costo_sin_cargar</c>. La plata sale hoy; si había salido otra, vuelve.
+    /// </summary>
+    [HttpPut("{id:guid}/costo/pago")]
+    [Authorize(Policy = Permisos.CelularesGestionar)]
+    [Authorize(Policy = Permisos.CelularesVerCostos)]
+    public Task<ActionResult<CostosCelularDto>> CambiarPagoDelCosto(
+        Guid id, CambiarPagoDeCostoRequest request, CancellationToken ct) =>
+        CambiarPagoAsync(id, null, request, ct);
+
+    /// <summary>Lo mismo que <c>costo/pago</c>, para un arreglo. 404 <c>gasto_inexistente</c>.</summary>
+    [HttpPut("{id:guid}/gastos/{gastoId:guid}/pago")]
+    [Authorize(Policy = Permisos.CelularesGestionar)]
+    [Authorize(Policy = Permisos.CelularesVerCostos)]
+    public Task<ActionResult<CostosCelularDto>> CambiarPagoDelGasto(
+        Guid id, Guid gastoId, CambiarPagoDeCostoRequest request, CancellationToken ct) =>
+        CambiarPagoAsync(id, gastoId, request, ct);
+
+    private async Task<ActionResult<CostosCelularDto>> CambiarPagoAsync(
+        Guid id, Guid? gastoId, CambiarPagoDeCostoRequest request, CancellationToken ct)
+    {
+        var resultado = await cambiarPagoDeCosto.HandleAsync(
+            new CambiarPagoDeCostoCommand(id, gastoId, request.FormaDePago, request.MontoPagado, request.OperacionId), ct);
+        return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
+    }
+
+    /// <summary>Agrega un gasto de reacondicionamiento y cómo se pagó (mismos 400 que el costo) y devuelve los costos recalculados. Queda registrado.</summary>
     [HttpPost("{id:guid}/gastos")]
     [Authorize(Policy = Permisos.CelularesGestionar)]
     [Authorize(Policy = Permisos.CelularesVerCostos)]
     public async Task<ActionResult<CostosCelularDto>> AgregarGasto(Guid id, AgregarGastoRequest request, CancellationToken ct)
     {
-        var resultado = await agregarGasto.HandleAsync(new AgregarGastoCommand(id, request.Concepto, request.Monto), ct);
+        var resultado = await agregarGasto.HandleAsync(
+            new AgregarGastoCommand(
+                id, request.Concepto, request.Monto, request.FormaDePago, request.MontoPagado, request.OperacionId),
+            ct);
         return resultado.EsExitoso ? Ok(resultado.Valor) : resultado.Error!.ToProblem();
     }
 
-    /// <summary>Quita (borra) un gasto de reacondicionamiento. Queda registrado con su concepto y monto.</summary>
+    /// <summary>
+    /// Quita (borra) un gasto de reacondicionamiento; si había salido plata, vuelve. Queda registrado con su concepto y monto.
+    /// </summary>
     [HttpDelete("{id:guid}/gastos/{gastoId:guid}")]
     [Authorize(Policy = Permisos.CelularesGestionar)]
     [Authorize(Policy = Permisos.CelularesVerCostos)]

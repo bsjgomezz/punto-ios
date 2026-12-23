@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { BackLink } from "@/components/back-link";
 import { useAuth } from "@/features/auth/auth-provider";
+import { esAdministrador } from "@/features/auth/permisos";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import { ApiError } from "@/lib/api/client";
+import { useAlSalir } from "@/lib/pantalla-conservada";
 import {
   eliminarRol,
   listarCatalogoPermisos,
@@ -39,6 +41,7 @@ export function RolesPage() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  useAlSalir(() => setAviso(null));
   const [editor, setEditor] = useState<Editor | null>(null);
   const [hayCambios, setHayCambios] = useState(false);
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null);
@@ -77,7 +80,7 @@ export function RolesPage() {
         setError(
           fallo instanceof ApiError && fallo.status === 403
             ? "Tu rol no permite ver los roles y permisos."
-            : "No se pudieron cargar los roles. Verificá que el backend esté corriendo e intentá de nuevo.",
+            : "No se pudieron cargar los roles. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.",
         );
       });
     return () => {
@@ -202,7 +205,7 @@ export function RolesPage() {
       )}
       {estadoMe.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo verificar tu rol. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo verificar tu rol. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
       {me && !puedeVer && (
@@ -321,6 +324,7 @@ export function RolesPage() {
               key={editor.clave}
               rol={rolEditado}
               grupos={grupos}
+              loTengo={(codigo) => me !== null && (esAdministrador(me) || me.permisos.includes(codigo))}
               onCambios={onCambios}
               onGuardado={alGuardar}
               onDescartar={descartarEditor}

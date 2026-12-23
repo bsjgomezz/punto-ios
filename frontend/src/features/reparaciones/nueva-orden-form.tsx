@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { parsearEntero } from "@/features/accesorios/monto";
 import { useAuth } from "@/features/auth/auth-provider";
 import type { Coincidencia } from "@/features/clientes/api";
 import { listarDispositivos, type Dispositivo } from "@/features/dispositivos/api";
+import { hoyEnArgentina } from "@/features/compras/api";
 import { AvisoImeiDuplicado } from "@/features/dispositivos/aviso-imei-duplicado";
 import { CamposEquipo } from "@/features/dispositivos/campos-equipo";
 import { ApiError } from "@/lib/api/client";
+import { EnvioUnico, MENSAJE_EN_DUDA } from "@/lib/envio-unico";
 import {
   AVISO_FECHA_ESTIMADA,
   CHECKLIST_CATALOGO,
@@ -16,12 +19,12 @@ import {
   TIPOS_DE_REPARACION,
   listarTecnicos,
   recibirEquipo,
-  subirFoto,
   type NuevaOrden,
   type Orden,
   type Persona,
   type TipoDesbloqueo,
 } from "./api";
+import { FotosSinSubir, subirLasFotos } from "./fotos-sin-subir";
 import { PatronDesbloqueo } from "./patron-desbloqueo";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
@@ -37,12 +40,6 @@ const OTRO_EQUIPO = "otro";
 const GRUPOS_CHECKLIST = ["Encendido", "Funciones", "Batería y cuenta"] as const;
 const FORMATOS_DE_FOTO_ADMITIDOS = "image/jpeg,image/png,image/webp";
 
-function hoy() {
-  const ahora = new Date();
-  const dosDigitos = (n: number) => String(n).padStart(2, "0");
-  return `${ahora.getFullYear()}-${dosDigitos(ahora.getMonth() + 1)}-${dosDigitos(ahora.getDate())}`;
-}
-
 /** Recepción de un equipo: crea la orden de reparación. */
 export function NuevaOrdenForm({ cliente, onCreada, onCancelar }: Props) {
   const { user } = useAuth();
@@ -55,8 +52,11 @@ export function NuevaOrdenForm({ cliente, onCreada, onCancelar }: Props) {
   const [patron, setPatron] = useState<number[]>([]);
   const [checklist, setChecklist] = useState<Record<string, boolean>>({});
   const [fotos, setFotos] = useState<File[]>([]);
+  const [envio] = useState(() => new EnvioUnico());
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  // La orden ya está creada pero alguna foto no subió: en vez del formulario va el aviso para reintentar.
+  const [sinSubir, setSinSubir] = useState<{ orden: Orden; fotos: File[] } | null>(null);
 
   const noEnciende = checklist[ITEM_ENCIENDE] === false;
 
@@ -120,6 +120,10 @@ export function NuevaOrdenForm({ cliente, onCreada, onCancelar }: Props) {
     }
 
     const saludBateria = texto("saludBateria");
+    if (saludBateria !== "" && !(parsearEntero(saludBateria) <= 100)) {
+      setAviso({ kind: "error", mensaje: "La salud de la batería va de 0 a 100 %." });
+      return;
+    }
     const notasChecklist = texto("notasChecklist");
     const hayChecklist = Object.keys(checklist).length > 0 || saludBateria !== "" || notasChecklist !== "";
 
@@ -131,7 +135,7 @@ export function NuevaOrdenForm({ cliente, onCreada, onCancelar }: Props) {
       tecnicoId: texto("tecnico") || undefined,
       fechaEstimadaEntrega: noEnciende ? undefined : texto("fechaEstimada") || undefined,
       checklist: hayChecklist
-        ? { items: checklist, saludBateria: saludBateria ? Number(saludBateria) : undefined, notas: notasChecklist || undefined }
+        ? { items: checklist, saludBateria: saludBateria ? parsearEntero(saludBateria) : undefined, notas: notasChecklist || undefined }
         : undefined,
     };
     if (equipoElegido === OTRO_EQUIPO) {
@@ -154,10 +158,10 @@ export function NuevaOrdenForm({ cliente, onCreada, onCancelar }: Props) {
     setAviso(null);
     try {
       const token = await user.getIdToken();
-      const creada = await recibirEquipo(token, orden);
-      if (fotos.length > 0) {
-        await Promise.allSettled(fotos.map((archivo) => subirFoto(token, creada.id, archivo)));
-      }
+      const creada = await envio.enviar(orden, (datos) => recibirEquipo(token, datos));
+      const faltan = await subirLasFotos(token, creada.id, fotos);
+      if (faltan.length > 0) return setSinSubir({ orden: creada, fotos: faltan });
+      // El botón queda apagado hasta ir a la orden: otro toque crearía otra.
       onCreada(creada);
     } catch (error) {
       if (error instanceof ApiError && error.problem?.codigo === "imei_duplicado") {
@@ -167,12 +171,16 @@ export function NuevaOrdenForm({ cliente, onCreada, onCancelar }: Props) {
       } else if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
         setAviso({ kind: "error", mensaje: error.message });
       } else {
-        setAviso({ kind: "error", mensaje: "No se pudo guardar la orden. Verificá la conexión e intentá de nuevo." });
+        setAviso({
+          kind: "error",
+          mensaje: envio.enDuda ? MENSAJE_EN_DUDA : "No se pudo guardar la orden. Verificá la conexión e intentá de nuevo.",
+        });
       }
-    } finally {
       setEnviando(false);
     }
   }
+
+  if (sinSubir) return <FotosSinSubir {...sinSubir} total={fotos.length} onListo={() => onCreada(sinSubir.orden)} />;
 
   return (
     <form className="client-form" onSubmit={onSubmit} aria-label="Recibir equipo">
@@ -347,7 +355,7 @@ export function NuevaOrdenForm({ cliente, onCreada, onCancelar }: Props) {
                 <p className="client-meta">Razón: {RAZON_SIN_FECHA}</p>
               </div>
             ) : (
-              <input id="orden-fecha" name="fechaEstimada" type="date" min={hoy()} aria-describedby="orden-fecha-aviso" />
+              <input id="orden-fecha" name="fechaEstimada" type="date" min={hoyEnArgentina()} aria-describedby="orden-fecha-aviso" />
             )}
           </div>
         </div>

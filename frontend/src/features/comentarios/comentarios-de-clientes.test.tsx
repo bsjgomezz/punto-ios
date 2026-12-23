@@ -75,7 +75,7 @@ describe("Lo que dicen nuestros clientes", () => {
     await waitFor(() => expect(voces()).toHaveLength(14));
     expect(fetchMock.mock.lastCall?.[0]).toContain("page=2&pageSize=12");
     expect(voces()[12]).toHaveFocus();
-    expect(screen.queryByRole("button", { name: "Ver más" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Ver más" })).not.toBeInTheDocument());
   });
 
   it("si Ver más falla, avisa ahí y deja probar de nuevo", async () => {

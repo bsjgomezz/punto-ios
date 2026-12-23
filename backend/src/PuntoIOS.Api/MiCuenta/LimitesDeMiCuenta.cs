@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using PuntoIOS.Api.Seguridad;
 
 namespace PuntoIOS.Api.MiCuenta;
 
@@ -23,8 +24,6 @@ public static class LimitesDeMiCuenta
     /// <summary>Mismo código que el resto de los 429 por IP (lo escribe el OnRejected común del catálogo público).</summary>
     public const string DemasiadasConsultas = "demasiadas_consultas";
 
-    private const string IpDesconocida = "desconocida";
-
     public static IServiceCollection AddLimitesDeMiCuenta(this IServiceCollection services)
     {
         services.AddOptions<MiCuentaOptions>().BindConfiguration(MiCuentaOptions.Seccion);
@@ -36,10 +35,7 @@ public static class LimitesDeMiCuenta
 
     private static RateLimitPartition<string> PorIp(HttpContext http)
     {
-        var direccion = http.Connection.RemoteIpAddress;
-        var ip = direccion is null
-            ? IpDesconocida
-            : (direccion.IsIPv4MappedToIPv6 ? direccion.MapToIPv4() : direccion).ToString();
+        var ip = DireccionDelCliente.Clave(http);
         return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = Math.Max(

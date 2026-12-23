@@ -127,9 +127,12 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
             Permisos.UsuariosVer, Permisos.UsuariosGestionar, Permisos.RolesVer, Permisos.RolesGestionar,
         ];
         // Retiros personales (decisión F11) y datos bancarios de la tienda (tienda.configurar): solo Administrador/Admin2.
+        // Deshacer entregas y ventas cobradas (entregas.anular): solo Administrador.
+        // Precios (precios.definir): los tres de administración. Un rol "Gestión" creado a mano lo recibe una sola vez por la
+        // migración DecisionesDelLocal; los demás creados a mano, no: se lo da el Administrador si corresponde.
         var gestion = Permisos.Catalogo.Keys.Except(administracion)
-            .Except([Permisos.FinanzasRetiros, Permisos.TiendaConfigurar]);
-        var admin2 = Permisos.Catalogo.Keys.Except([Permisos.RolesGestionar]);
+            .Except([Permisos.FinanzasRetiros, Permisos.TiendaConfigurar, Permisos.EntregasAnular]);
+        var admin2 = Permisos.Catalogo.Keys.Except([Permisos.RolesGestionar, Permisos.EntregasAnular]);
 
         builder.HasData(
             Permisos.Catalogo.Keys.Select(c => new RolPermiso(RolesDeSistema.AdministradorId, c))

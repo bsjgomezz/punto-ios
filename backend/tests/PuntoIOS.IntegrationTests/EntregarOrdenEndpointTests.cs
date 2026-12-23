@@ -273,9 +273,12 @@ public class EntregarOrdenEndpointTests(PostgresFixture postgres) : IClassFixtur
         foreach (var cliente in new[] { recepcion, gestion, admin2, admin })
         {
             var otra = await OrdenEnAsync(admin, "listo_para_retirar");
-            var respuesta = await EntregarAsync(cliente, otra.Id, "45_dias", 12000m, "transferencia_bancaria");
+
+            // Recepción cobra lo presupuestado; quien pone precios, lo que corresponda.
+            var monto = cliente == recepcion ? 8000m : 12000m;
+            var respuesta = await EntregarAsync(cliente, otra.Id, "45_dias", monto, "transferencia_bancaria");
             Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
-            AssertEntrega((await respuesta.Content.ReadFromJsonAsync<OrdenReparacionDto>())!, "45_dias", 45, 12000m, "transferencia_bancaria");
+            AssertEntrega((await respuesta.Content.ReadFromJsonAsync<OrdenReparacionDto>())!, "45_dias", 45, monto, "transferencia_bancaria");
         }
     }
 }

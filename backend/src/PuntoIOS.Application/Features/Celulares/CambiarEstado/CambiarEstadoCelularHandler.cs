@@ -75,7 +75,7 @@ public sealed class CambiarEstadoCelularHandler(
         }
 
         if (celular.Estado == EstadosDeCelular.Archivado
-            && await celulares.ObtenerNoArchivadoPorImeiAsync(celular.Imei, celular.Id, ct) is { } otro)
+            && await celulares.ObtenerEnStockPorImeiAsync(celular.Imei, celular.Id, ct) is { } otro)
         {
             return Resultado<CelularDto>.Falla(CelularValidacion.ImeiDuplicado(otro));
         }

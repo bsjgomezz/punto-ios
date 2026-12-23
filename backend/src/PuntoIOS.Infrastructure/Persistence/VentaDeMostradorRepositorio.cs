@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using PuntoIOS.Application.Common.Exceptions;
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Application.Features.Mostrador.Puertos;
 using PuntoIOS.Domain.Accesorios;
@@ -159,6 +161,9 @@ internal sealed class VentaDeMostradorRepositorio(PuntoIosDbContext db) : IVenta
             : await db.CelularesEnVenta.Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
     }
 
+    public Task<IReadOnlySet<Guid>> ObtenerRecompradosAsync(IReadOnlyCollection<Guid> celularIds, CancellationToken ct) =>
+        CelularRepositorio.RecompradosAsync(db, celularIds, ct);
+
     public async Task<IReadOnlyList<VentaDeCelular>> ListarVentasDeCelularesAsync(
         IReadOnlyCollection<Guid> ventaMostradorIds, CancellationToken ct) =>
         await db.VentasCelular
@@ -197,7 +202,21 @@ internal sealed class VentaDeMostradorRepositorio(PuntoIosDbContext db) : IVenta
         }
     }
 
-    public Task GuardarCambiosAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+    public async Task GuardarCambiosAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: CelularEnVentaConfiguration.IndiceImei,
+        })
+        {
+            throw new ConflictoDeImeiException();
+        }
+    }
 
     private static string EscaparLike(string texto) =>
         texto.Replace("\\", "\\\\", StringComparison.Ordinal)

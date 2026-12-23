@@ -780,7 +780,7 @@ describe("OrdenDetalle", () => {
       fireEvent.change(item.getByRole("combobox", { name: "Tipo" }), { target: { value: "repuesto" } });
       fireEvent.change(item.getByRole("textbox", { name: "Descripción" }), { target: { value: descripcion } });
       fireEvent.change(item.getByRole("textbox", { name: "Marca" }), { target: { value: marca } });
-      fireEvent.change(item.getByRole("spinbutton", { name: "Monto" }), { target: { value: monto } });
+      fireEvent.change(item.getByRole("textbox", { name: "Monto" }), { target: { value: monto } });
     }
 
     /** Escribe en el campo de proveedor y elige la sugerencia con ese nombre (con clic). */
@@ -797,7 +797,7 @@ describe("OrdenDetalle", () => {
 
       const form = await abrirCrear();
       // Arranca con la mano de obra base del local (S30a-bis): ya se puede guardar.
-      expect(within(form.getByRole("group", { name: "Ítem 1" })).getByRole("spinbutton", { name: "Monto" })).toHaveValue(20000);
+      expect(within(form.getByRole("group", { name: "Ítem 1" })).getByRole("textbox", { name: "Monto" })).toHaveValue("20.000");
       expect(form.getByRole("button", { name: "Guardar y enviar" })).toBeEnabled();
 
       const item1 = within(form.getByRole("group", { name: "Ítem 1" }));
@@ -807,7 +807,7 @@ describe("OrdenDetalle", () => {
 
       fireEvent.click(form.getByRole("button", { name: "Agregar ítem" }));
       const item2 = within(form.getByRole("group", { name: "Ítem 2" }));
-      fireEvent.change(item2.getByRole("spinbutton", { name: "Monto" }), { target: { value: "2500.50" } });
+      fireEvent.change(item2.getByRole("textbox", { name: "Monto" }), { target: { value: "2500,50" } });
 
       expect(form.getByText(montoEnPantalla(17500.5), { selector: "strong" })).toBeInTheDocument();
       fireEvent.click(form.getByRole("button", { name: "Guardar y enviar" }));
@@ -839,11 +839,11 @@ describe("OrdenDetalle", () => {
 
       await abrirCrear();
       const item1 = within(await screen.findByRole("group", { name: "Ítem 1" }));
-      fireEvent.change(item1.getByRole("spinbutton", { name: "Monto" }), { target: { value: "100" } });
+      fireEvent.change(item1.getByRole("textbox", { name: "Monto" }), { target: { value: "100" } });
       fireEvent.click(screen.getByRole("button", { name: "Guardar y enviar" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent("La descripción de un ítem no puede superar los 200 caracteres.");
-      expect(item1.getByRole("spinbutton", { name: "Monto" })).toHaveValue(100);
+      expect(item1.getByRole("textbox", { name: "Monto" })).toHaveValue("100");
     });
 
     it("muestra un mensaje de permiso si el rol no puede presupuestar", async () => {
@@ -854,7 +854,7 @@ describe("OrdenDetalle", () => {
 
       await abrirCrear();
       const item1 = within(await screen.findByRole("group", { name: "Ítem 1" }));
-      fireEvent.change(item1.getByRole("spinbutton", { name: "Monto" }), { target: { value: "100" } });
+      fireEvent.change(item1.getByRole("textbox", { name: "Monto" }), { target: { value: "100" } });
       fireEvent.click(screen.getByRole("button", { name: "Guardar y enviar" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent("Tu rol no permite crear presupuestos de la orden.");
@@ -873,7 +873,7 @@ describe("OrdenDetalle", () => {
       expect(item1.queryByRole("textbox", { name: "Descripción" })).not.toBeInTheDocument();
       expect(item1.queryByRole("textbox", { name: "Marca" })).not.toBeInTheDocument();
       expect(item1.queryByRole("combobox", { name: "Proveedor" })).not.toBeInTheDocument();
-      const monto = item1.getByRole("spinbutton", { name: "Monto" });
+      const monto = item1.getByRole("textbox", { name: "Monto" });
       expect(monto).toHaveClass("presupuesto-monto-input");
       fireEvent.change(monto, { target: { value: "1500" } });
       fireEvent.click(screen.getByRole("button", { name: "Guardar y enviar" }));
@@ -1066,12 +1066,12 @@ describe("OrdenDetalle", () => {
         expect(guardarBorrador).toHaveClass("btn-quiet");
         expect(guardarYEnviar).toHaveClass("btn-enviar");
         // Sin monto en la única fila no hay nada que guardar.
-        fireEvent.change(within(form.getByRole("group", { name: "Ítem 1" })).getByRole("spinbutton", { name: "Monto" }), {
+        fireEvent.change(within(form.getByRole("group", { name: "Ítem 1" })).getByRole("textbox", { name: "Monto" }), {
           target: { value: "" },
         });
         expect(guardarBorrador).toBeDisabled();
 
-        fireEvent.change(within(form.getByRole("group", { name: "Ítem 1" })).getByRole("spinbutton", { name: "Monto" }), {
+        fireEvent.change(within(form.getByRole("group", { name: "Ítem 1" })).getByRole("textbox", { name: "Monto" }), {
           target: { value: "1500" },
         });
         fireEvent.click(guardarBorrador);
@@ -1212,12 +1212,12 @@ describe("OrdenDetalle", () => {
         expect(item1.getByRole("textbox", { name: "Marca" })).toHaveValue("Samsung");
         expect(item1.getByLabelText("Calidad")).toHaveValue("OLED");
         expect(item1.getByRole("combobox", { name: "Proveedor" })).toHaveValue("Repuestos Ñandú");
-        expect(item1.getByRole("spinbutton", { name: "Monto" })).toHaveValue(15000);
+        expect(item1.getByRole("textbox", { name: "Monto" })).toHaveValue("15.000");
         const item2 = within(form.getByRole("group", { name: "Ítem 2" }));
         expect(item2.getByRole("combobox", { name: "Tipo" })).toHaveValue("mano_obra");
-        expect(item2.getByRole("spinbutton", { name: "Monto" })).toHaveValue(2500.5);
+        expect(item2.getByRole("textbox", { name: "Monto" })).toHaveValue("2.500,5");
 
-        fireEvent.change(item2.getByRole("spinbutton", { name: "Monto" }), { target: { value: "3000" } });
+        fireEvent.change(item2.getByRole("textbox", { name: "Monto" }), { target: { value: "3000" } });
         fireEvent.click(form.getByRole("button", { name: "Guardar y enviar" }));
 
         expect(await screen.findByText("Versión 3")).toBeInTheDocument();
@@ -1250,7 +1250,7 @@ describe("OrdenDetalle", () => {
         const form = within(screen.getByRole("group", { name: "Editar presupuesto" }));
         expect(form.getByText("Al enviarlo, el cliente va a tener que aprobarlo de nuevo.")).toBeInTheDocument();
 
-        fireEvent.change(within(form.getByRole("group", { name: "Ítem 2" })).getByRole("spinbutton", { name: "Monto" }), {
+        fireEvent.change(within(form.getByRole("group", { name: "Ítem 2" })).getByRole("textbox", { name: "Monto" }), {
           target: { value: "1" },
         });
         fireEvent.click(form.getByRole("button", { name: "Cancelar" }));
@@ -1260,8 +1260,8 @@ describe("OrdenDetalle", () => {
         // Al volver a abrir, arranca de nuevo con lo de la vigente.
         fireEvent.click(screen.getByRole("button", { name: "Editar presupuesto" }));
         expect(
-          within(screen.getByRole("group", { name: "Ítem 2" })).getByRole("spinbutton", { name: "Monto" }),
-        ).toHaveValue(2500.5);
+          within(screen.getByRole("group", { name: "Ítem 2" })).getByRole("textbox", { name: "Monto" }),
+        ).toHaveValue("2.500,5");
         expect(screen.queryByRole("button", { name: "Eliminar presupuesto" })).not.toBeInTheDocument();
       });
 
@@ -1274,11 +1274,12 @@ describe("OrdenDetalle", () => {
 
         const seccion = within(await screen.findByRole("region", { name: "Presupuesto" }));
         fireEvent.click(await seccion.findByRole("button", { name: "Eliminar presupuesto" }));
-        expect(seccion.getByText("¿Eliminar el presupuesto vigente? Queda registrado en el historial.")).toBeInTheDocument();
+        const dialogo = seccion.getByRole("dialog", { name: "¿Eliminar el presupuesto vigente?" });
+        expect(dialogo).toHaveTextContent("Queda registrado en el historial.");
         expect(seccion.queryByRole("button", { name: "Editar presupuesto" })).not.toBeInTheDocument();
 
-        // Cancelar vuelve atrás sin llamar a la API.
-        fireEvent.click(seccion.getByRole("button", { name: "Cancelar" }));
+        // Volver no llama a la API.
+        fireEvent.click(seccion.getByRole("button", { name: "Volver" }));
         expect(seccion.queryByText(/¿Eliminar el presupuesto vigente?/)).not.toBeInTheDocument();
         expect(pedidoDelete(fetchMock)).toBeUndefined();
 
@@ -1494,7 +1495,9 @@ describe("OrdenDetalle", () => {
   });
 
   describe("entrega", () => {
-    const PERMISOS_ENTREGA = ["reparaciones.ver", "reparaciones.recepcion"];
+    const PERMISOS_ENTREGA = ["reparaciones.ver", "reparaciones.recepcion", "precios.definir"];
+    /** Como Recepción: entrega, pero cobra lo que dice el presupuesto. */
+    const SIN_PRECIOS = ["reparaciones.ver", "reparaciones.recepcion"];
     const aprobado = {
       id: "v1",
       numero: 1,
@@ -1581,7 +1584,7 @@ describe("OrdenDetalle", () => {
       render(<OrdenDetalle id="o1" />);
 
       const seccion = await abrirEntrega();
-      expect(seccion.getByLabelText("Monto cobrado")).toHaveValue(17500.5);
+      expect(seccion.getByLabelText("Monto cobrado")).toHaveValue("17.500,5");
       expect(seccion.getByLabelText("Garantía")).toHaveValue("");
       expect(seccion.getByLabelText("Método de pago")).toHaveValue("");
       const boton = seccion.getByRole("button", { name: "Entregar equipo" });
@@ -1594,6 +1597,40 @@ describe("OrdenDetalle", () => {
 
       fireEvent.change(seccion.getByLabelText("Monto cobrado"), { target: { value: "" } });
       expect(boton).toBeDisabled();
+    });
+
+    it("sin permiso de precios cobra el total aprobado, que se lee y no se cambia", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubEntrega(() => json(ordenEntregada), SIN_PRECIOS);
+      render(<OrdenDetalle id="o1" />);
+
+      const seccion = await abrirEntrega();
+      expect(seccion.getByRole("group", { name: "Monto cobrado" })).toHaveTextContent(
+        `${montoEnPantalla(17500.5)}Es el total del presupuesto aprobado. El precio lo cambia Gestión.`,
+      );
+      expect(seccion.queryByRole("textbox")).not.toBeInTheDocument();
+      fireEvent.change(seccion.getByLabelText("Garantía"), { target: { value: "30_dias" } });
+      fireEvent.change(seccion.getByLabelText("Método de pago"), { target: { value: "efectivo" } });
+      fireEvent.click(seccion.getByRole("button", { name: "Entregar equipo" }));
+      await waitFor(() => expect(postDeEntrega(fetchMock)).toBeDefined());
+      expect(JSON.parse(String(postDeEntrega(fetchMock)![1]!.body))).toMatchObject({ montoCobrado: 17500.5 });
+    });
+
+    it("sin permiso de precios y sin presupuesto aprobado el monto se escribe como siempre", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const respuestas = [() => json({ title: "No.", codigo: "precio_no_permitido", precio: 20000 }, 403), () => json(ordenEntregada)];
+      const fetchMock = stubEntrega(() => respuestas.shift()!(), SIN_PRECIOS, { ...ordenLista, presupuestoVigente: null });
+      render(<OrdenDetalle id="o1" />);
+
+      const seccion = await abrirEntrega();
+      fireEvent.change(seccion.getByLabelText("Monto cobrado"), { target: { value: "5.000" } });
+      fireEvent.change(seccion.getByLabelText("Garantía"), { target: { value: "30_dias" } });
+      fireEvent.change(seccion.getByLabelText("Método de pago"), { target: { value: "efectivo" } });
+      fireEvent.click(seccion.getByRole("button", { name: "Entregar equipo" }));
+      // El servidor sabe de un presupuesto aprobado que la ficha no mostraba: dice cuánto es y lo deja escrito.
+      expect(await seccion.findByRole("alert")).toHaveTextContent(`El precio que corresponde es ${montoEnPantalla(20000)}.`);
+      expect(seccion.getByLabelText("Monto cobrado")).toHaveValue("20.000");
+      expect(postDeEntrega(fetchMock)).toBeDefined();
     });
 
     it("envía la entrega y muestra la orden entregada con el resumen", async () => {
@@ -1624,6 +1661,28 @@ describe("OrdenDetalle", () => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
+    it("cobrar otra cosa que el presupuesto aprobado pide confirmar mostrando la diferencia", async () => {
+      mocks.getIdToken.mockResolvedValue("t");
+      const fetchMock = stubEntrega(() => json({ ...ordenEntregada, montoCobrado: 15000 }));
+
+      render(<OrdenDetalle id="o1" />);
+
+      const seccion = await abrirEntrega();
+      fireEvent.change(seccion.getByLabelText("Garantía"), { target: { value: "30_dias" } });
+      fireEvent.change(seccion.getByLabelText("Método de pago"), { target: { value: "efectivo" } });
+      fireEvent.change(seccion.getByLabelText("Monto cobrado"), { target: { value: "15000" } });
+      fireEvent.click(seccion.getByRole("button", { name: "Entregar equipo" }));
+
+      expect(seccion.getByRole("alert")).toHaveTextContent(
+        `El presupuesto aprobado es de ${montoEnPantalla(17500.5)} y vas a cobrar ${montoEnPantalla(15000)}.`,
+      );
+      expect(postDeEntrega(fetchMock)).toBeUndefined();
+
+      fireEvent.click(seccion.getByRole("button", { name: `Sí, cobrar ${formatearMonto(15000)}` }));
+      expect(await screen.findByText("Entregado", { selector: ".estado-chip" })).toBeInTheDocument();
+      expect(JSON.parse(String(postDeEntrega(fetchMock)![1]!.body))).toMatchObject({ montoCobrado: 15000 });
+    });
+
     it("acepta un monto de 0 con garantía y método", async () => {
       mocks.getIdToken.mockResolvedValue("t");
       const fetchMock = stubEntrega(() => json({ ...ordenEntregada, montoCobrado: 0 }), PERMISOS_ENTREGA, {
@@ -1634,7 +1693,7 @@ describe("OrdenDetalle", () => {
       render(<OrdenDetalle id="o1" />);
 
       const seccion = await abrirEntrega();
-      expect(seccion.getByLabelText("Monto cobrado")).toHaveValue(null);
+      expect(seccion.getByLabelText("Monto cobrado")).toHaveValue("");
       fireEvent.change(seccion.getByLabelText("Garantía"), { target: { value: "sin_garantia" } });
       fireEvent.change(seccion.getByLabelText("Método de pago"), { target: { value: "efectivo" } });
       const boton = seccion.getByRole("button", { name: "Entregar equipo" });
@@ -1665,7 +1724,7 @@ describe("OrdenDetalle", () => {
 
       const seccion = await abrirEntrega();
       expect(seccion.queryByLabelText("Garantía")).not.toBeInTheDocument();
-      expect(seccion.getByLabelText("Monto cobrado (opcional)")).toHaveValue(null);
+      expect(seccion.getByLabelText("Monto cobrado (opcional)")).toHaveValue("");
       const boton = seccion.getByRole("button", { name: "Entregar equipo" });
       expect(boton).toBeEnabled();
       fireEvent.click(boton);

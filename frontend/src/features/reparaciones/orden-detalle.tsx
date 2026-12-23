@@ -1,18 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BackLink } from "@/components/back-link";
+import { AyudaDeMonto, CampoMonto } from "@/components/campo-monto";
+import { esMontoDudoso, montoParaCampo, parsearEntero, parsearMonto } from "@/features/accesorios/monto";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
+import { PERMISO_DEFINIR_PRECIOS, PERMISO_DESHACER_ENTREGAS } from "@/features/auth/permisos";
 import { useMe } from "@/features/auth/use-me";
 import type { CambioDeCampo } from "@/features/clientes/api";
+import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
+import { deshacerEntregaDeOrden } from "@/features/entregas/api";
+import { DeshacerEntrega } from "@/features/entregas/deshacer-entrega";
+import { PrecioFijo } from "@/features/precios/precio-fijo";
+import { LO_CAMBIA_GESTION, rechazoDePrecio } from "@/features/precios/reglas";
 import { PROVEEDOR_VACIO, SelectorDeProveedor, type ValorProveedor } from "@/features/proveedores/selector-de-proveedor";
-import { ApiError, apiGet } from "@/lib/api/client";
+import { ApiError, apiGet, rechazoDelEnvio } from "@/lib/api/client";
+import { conservarLoEscrito, errorSinTapar } from "@/lib/pantalla-conservada";
 import {
   AVISO_FECHA_ESTIMADA,
   CALIDADES_SUGERIDAS,
   AJUSTES_POR_DEFECTO,
+  AJUSTES_POR_DEFECTO_SIN_COSTOS,
   CANTIDAD_MAXIMA_REPUESTO,
   CHECKLIST_CATALOGO,
   ESTADOS_CON_PRESUPUESTO_EDITABLE,
@@ -27,6 +37,7 @@ import {
   PERMISO_PRESUPUESTOS,
   PERMISO_RECEPCION,
   PERMISO_TRABAJO_TECNICO,
+  PERMISO_VER_COSTOS_DE_REPUESTOS,
   RAZON_SIN_FECHA,
   TIPOS_DE_ITEM_PRESUPUESTO,
   actualizarDatosTecnicos,
@@ -90,6 +101,7 @@ const ACCIONES: Record<string, string> = {
   presupuesto_respondido: "Presupuesto respondido",
   presupuesto_eliminado: "Presupuesto eliminado",
   entrega_registrada: "Registró la entrega",
+  entrega_deshecha: "Deshizo la entrega",
   foto_eliminada: "Quitó una foto",
 };
 
@@ -106,6 +118,9 @@ const NOMBRES_DE_CAMPO: Record<string, string> = {
   garantia: "Garantía",
   monto_cobrado: "Monto cobrado",
   metodo_pago: "Método de pago",
+  motivo: "Motivo",
+  monto_devuelto: "Monto devuelto",
+  estado: "Quedó en",
   canal: "Canal",
   informe_no_realizado: "Informe para el cliente",
   testeo_confirmado: "Testeo confirmado",
@@ -201,6 +216,26 @@ function avisoDePlazo(orden: Orden): { texto: string; vencido: boolean } | null 
     : { texto: `Retirar antes del ${fecha}`, vencido: false };
 }
 
+/** Qué pasa al deshacer la entrega de una reparación. Sin garantía elegida, se había devuelto sin reparar. */
+function AlDeshacerLaEntrega({ orden }: { orden: Orden }) {
+  const medio = orden.metodoPago ? ` (${nombreDeMetodoDePago(orden.metodoPago)})` : "";
+  return (
+    <>
+      <li>
+        {orden.montoCobrado
+          ? `Los ${formatearMonto(orden.montoCobrado)} que cobraste${medio} salen de la cuenta, con la fecha de hoy.`
+          : "No se había cobrado nada: la plata no cambia."}
+      </li>
+      <li>
+        La orden vuelve a &quot;{nombreDeEstado(orden.garantiaCodigo ? "listo_para_retirar" : "devolucion_sin_reparar")}&quot;, con 30 días
+        nuevos para retirar el equipo.
+      </li>
+      {orden.garantiaCodigo && orden.garantiaCodigo !== "sin_garantia" && <li>La garantía queda anulada.</li>}
+      <li>Los repuestos usados no vuelven al stock, y al cliente no se le avisa.</li>
+    </>
+  );
+}
+
 function historialDeOrden(token: string, id: string, signal?: AbortSignal) {
   return apiGet<{ items: Registro[] }>(`/api/v1/reparaciones/${encodeURIComponent(id)}/historial?pageSize=50`, token, signal);
 }
@@ -242,24 +277,31 @@ function mensajeDeErrorDeQuitarFoto(error: unknown): string {
 }
 
 function mensajeDeErrorDeEntrega(error: unknown): string {
+  const precio = rechazoDePrecio(error);
+  if (precio) return precio.mensaje;
   if (error instanceof ApiError && error.status === 403) return "Tu rol no permite entregar equipos ni registrar cobros.";
   if (error instanceof ApiError && error.problem?.title) return error.problem.title;
   return "No se pudo registrar la entrega. Verificá la conexión e intentá de nuevo.";
 }
 
-/** El monto de la entrega va como string (tal cual el input): vale si es un número >= 0 (0 es válido). */
-function montoDeEntrega(texto: string): number | null {
-  if (texto.trim() === "") return null;
-  const monto = Number(texto);
-  return Number.isFinite(monto) && monto >= 0 ? monto : null;
+/** Monto escrito en un campo (0 vale), o null si está vacío o no se entiende. */
+function montoEscrito(texto: string): number | null {
+  const monto = parsearMonto(texto);
+  return monto === undefined || Number.isNaN(monto) ? null : monto;
 }
 
 /**
  * Monto a prellenar al entregar: el total del presupuesto si el cliente lo aprobó; si no, vacío (hay que cargarlo a
  * conciencia, por ejemplo el cargo de revisión de una orden irreparable o rechazada).
  */
-const montoInicialDeEntrega = (orden: Orden) =>
-  orden.presupuestoVigente?.respuestaAprobada === true ? String(orden.presupuestoVigente.total) : "";
+const montoInicialDeEntrega = (orden: Orden) => {
+  const total = totalAprobadoDe(orden);
+  return total === null ? "" : montoParaCampo(total);
+};
+
+/** Total del presupuesto que aprobó el cliente, o null si no hay uno aprobado. */
+const totalAprobadoDe = (orden: Orden) =>
+  orden.presupuestoVigente?.respuestaAprobada === true ? orden.presupuestoVigente.total : null;
 
 /**
  * Valor de un cambio del registro de entrega para mostrar. El backend guarda el nombre de la garantía y del método
@@ -269,7 +311,8 @@ function valorDeEntrega(campo: string, valor: string | null): string {
   if (valor === null) return "—";
   if (campo === "garantia") return nombreDeGarantia(valor);
   if (campo === "metodo_pago") return nombreDeMetodoDePago(valor);
-  if (campo === "monto_cobrado") {
+  if (campo === "estado") return nombreDeEstado(valor);
+  if (campo === "monto_cobrado" || campo === "monto_devuelto") {
     const monto = Number(valor);
     return valor.trim() !== "" && Number.isFinite(monto) ? formatearMonto(monto) : valor;
   }
@@ -302,6 +345,11 @@ type FilaPresupuesto = {
   stock: RepuestoDelStock | null;
   cantidad: string;
   descripcionManoDeObra?: string;
+  /**
+   * Al editar sin ver costos: la descripción con la que está guardado el costo de este repuesto. El backend lo conserva si
+   * viaja sin costo, y lo reconoce por la descripción.
+   */
+  costoGuardadoDe?: string;
 };
 
 const filaVacia = (clave: number): FilaPresupuesto => ({
@@ -322,7 +370,7 @@ const filaVacia = (clave: number): FilaPresupuesto => ({
 const filaManoDeObra = (clave: number, ajustes: AjustesDePresupuesto): FilaPresupuesto => ({
   ...filaVacia(clave),
   tipo: TIPO_MANO_DE_OBRA,
-  monto: String(ajustes.manoDeObraBase),
+  monto: montoParaCampo(ajustes.manoDeObraBase),
 });
 
 const esManoDeObra = (fila: FilaPresupuesto) => fila.tipo === TIPO_MANO_DE_OBRA;
@@ -345,14 +393,15 @@ function filasDeVersion(version: VersionDePresupuesto, nuevaClave: () => number)
       origen: delStock ? "stock" : "compra",
       descripcion: manoDeObra || delStock ? "" : item.descripcion,
       descripcionManoDeObra: manoDeObra && item.descripcion !== nombreManoDeObra ? item.descripcion : undefined,
-      monto: String(item.monto),
+      monto: montoParaCampo(item.monto),
       marca: delStock ? "" : (item.marca ?? ""),
       calidad: delStock ? "" : (item.calidad ?? ""),
       proveedor:
         item.proveedorId && item.proveedorNombre
           ? { texto: item.proveedorNombre, proveedor: { id: item.proveedorId, nombre: item.proveedorNombre } }
           : PROVEEDOR_VACIO,
-      costo: !delStock && item.costoUnitario != null ? String(item.costoUnitario) : "",
+      costo: delStock ? "" : montoParaCampo(item.costoUnitario),
+      costoGuardadoDe: !manoDeObra && !delStock && item.tieneCosto && item.costoUnitario == null ? item.descripcion : undefined,
       stock: delStock
         ? { varianteId: item.varianteId!, nombre: item.descripcion, sku: "", disponible: null, costo: item.costoUnitario ?? null }
         : null,
@@ -361,29 +410,45 @@ function filasDeVersion(version: VersionDePresupuesto, nuevaClave: () => number)
   });
 }
 
-/** Número de un campo de monto, o null si está vacío o no es un número >= 0. */
-function numeroDeCampo(texto: string): number | null {
-  if (texto.trim() === "") return null;
-  const n = Number(texto);
-  return Number.isFinite(n) && n >= 0 ? n : null;
-}
-
 /** Cantidad de un repuesto: entero de 1 a CANTIDAD_MAXIMA_REPUESTO, o null. */
 function cantidadDeFila(fila: FilaPresupuesto): number | null {
-  const n = Number(fila.cantidad);
-  return fila.cantidad.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= CANTIDAD_MAXIMA_REPUESTO ? n : null;
+  const n = parsearEntero(fila.cantidad);
+  return n >= 1 && n <= CANTIDAD_MAXIMA_REPUESTO ? n : null;
+}
+
+/** Un monto de la fila que se puede escribir no se entiende ("45.00"): no se guarda nada hasta corregirlo. */
+function tieneMontoDudoso(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): boolean {
+  const montoRegulado = ajustes.bloqueado && (esManoDeObra(fila) || fila.tipo === TIPO_REPUESTO);
+  const conCosto = fila.tipo === TIPO_REPUESTO && !esDelStock(fila);
+  return (!montoRegulado && esMontoDudoso(fila.monto)) || (conCosto && esMontoDudoso(fila.costo));
 }
 
 /** Costo unitario conocido del repuesto: el de la variante (del stock) o el que se cargó (a comprar). */
 function costoDeFila(fila: FilaPresupuesto): number | null {
   if (fila.tipo !== TIPO_REPUESTO) return null;
-  return esDelStock(fila) ? (fila.stock?.costo ?? null) : numeroDeCampo(fila.costo);
+  return esDelStock(fila) ? (fila.stock?.costo ?? null) : montoEscrito(fila.costo);
 }
 
-/** Precio sugerido de un repuesto (costo × cantidad × multiplicador), o null si no se conoce el costo. */
+/** El repuesto a comprar ya tiene un costo guardado que no se puede ver, y el backend lo va a reconocer. */
+const conservaElCosto = (fila: FilaPresupuesto) =>
+  fila.costoGuardadoDe !== undefined && sinEspaciosNiMayusculas(fila.costoGuardadoDe) === sinEspaciosNiMayusculas(fila.descripcion);
+
+const sinEspaciosNiMayusculas = (texto: string) => texto.trim().toLowerCase();
+
+/**
+ * Quien no ve costos no puede calcular el precio de un repuesto: si no lo escribe (o si los montos están regulados) va con
+ * monto 0 y lo pone el backend, que para eso necesita el costo guardado o el que se cargó recién.
+ */
+function loCalculaElSistema(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): boolean {
+  if (fila.tipo !== TIPO_REPUESTO || ajustes.multiplicadorRepuesto !== null) return false;
+  if (!ajustes.bloqueado && fila.monto.trim() !== "") return false;
+  return esDelStock(fila) || conservaElCosto(fila) || (montoEscrito(fila.costo) ?? 0) > 0;
+}
+
+/** Precio sugerido de un repuesto (costo × cantidad × multiplicador), o null si no se conoce el costo o la regla. */
 function sugeridoDeFila(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): number | null {
   const costo = costoDeFila(fila);
-  if (costo === null) return null;
+  if (costo === null || ajustes.multiplicadorRepuesto === null) return null;
   return precioSugerido(costo, esDelStock(fila) ? (cantidadDeFila(fila) ?? 1) : 1, ajustes.multiplicadorRepuesto);
 }
 
@@ -396,17 +461,21 @@ function montoDeFila(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): numb
     if (esManoDeObra(fila)) return ajustes.manoDeObraBase;
     if (fila.tipo === TIPO_REPUESTO) return sugeridoDeFila(fila, ajustes) ?? 0;
   }
-  return numeroDeCampo(fila.monto) ?? (fila.tipo === TIPO_REPUESTO ? (sugeridoDeFila(fila, ajustes) ?? 0) : 0);
+  if (esMontoDudoso(fila.monto)) return 0;
+  return montoEscrito(fila.monto) ?? (fila.tipo === TIPO_REPUESTO ? (sugeridoDeFila(fila, ajustes) ?? 0) : 0);
 }
 
 /**
  * Se puede guardar: mano de obra con monto; repuesto del stock con la variante elegida (el precio lo puede poner el
- * backend aunque acá no se vea el costo); repuesto a comprar con descripción y un precio (escrito o sugerido).
+ * backend aunque acá no se vea el costo); repuesto a comprar con descripción y un precio (escrito, sugerido o que ponga el
+ * backend). Sin ver costos y con los montos regulados, lo que falte se marca en la fila al guardar.
  */
 function filaCompleta(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): boolean {
   if (esManoDeObra(fila)) return montoDeFila(fila, ajustes) > 0;
   if (esDelStock(fila)) return fila.stock !== null && cantidadDeFila(fila) !== null;
-  return fila.descripcion.trim() !== "" && montoDeFila(fila, ajustes) > 0;
+  if (fila.descripcion.trim() === "") return false;
+  if (ajustes.bloqueado && ajustes.multiplicadorRepuesto === null) return true;
+  return montoDeFila(fila, ajustes) > 0 || loCalculaElSistema(fila, ajustes);
 }
 
 /** Fila sin nada escrito en los campos que se ven para su tipo: no se manda. */
@@ -432,14 +501,17 @@ function faltanteDeFila(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): s
   if (sinMarca && sinProveedor) return "Falta la marca y elegir el proveedor de la lista (o agregarlo con +).";
   if (sinMarca) return "Falta la marca.";
   if (sinProveedor) return "Falta elegir el proveedor de la lista (o agregarlo con +).";
-  if (ajustes.bloqueado && numeroDeCampo(fila.costo) === null) return "Con los montos regulados, cargá el costo del repuesto.";
+  if (ajustes.bloqueado && montoEscrito(fila.costo) === null && !conservaElCosto(fila)) {
+    return "Con los montos regulados, cargá el costo del repuesto.";
+  }
   return null;
 }
 
 /**
  * Las filas que quedaron del todo vacías no se mandan; el resto va tal cual y lo valida el backend. La mano de obra
  * va sin descripción (el backend la guarda como "Mano de obra"), salvo la propia que ya tenía al editar. Un repuesto
- * del stock va con monto 0 si no se escribió (o si los montos están regulados): el precio lo calcula el backend.
+ * del stock va con monto 0 si no se escribió (o si los montos están regulados): el precio lo calcula el backend. Uno a
+ * comprar también, si quien lo arma no ve costos.
  */
 function itemsDeFilas(filas: FilaPresupuesto[], ajustes: AjustesDePresupuesto): NuevoItemPresupuesto[] {
   return filas
@@ -452,12 +524,12 @@ function itemsDeFilas(filas: FilaPresupuesto[], ajustes: AjustesDePresupuesto): 
       if (esDelStock(f)) {
         return {
           tipo: f.tipo,
-          monto: ajustes.bloqueado ? 0 : (numeroDeCampo(f.monto) ?? 0),
+          monto: ajustes.bloqueado ? 0 : (montoEscrito(f.monto) ?? 0),
           varianteId: f.stock?.varianteId,
           cantidad: cantidadDeFila(f) ?? 1,
         };
       }
-      const costo = numeroDeCampo(f.costo);
+      const costo = montoEscrito(f.costo);
       return {
         tipo: f.tipo,
         descripcion: f.descripcion.trim(),
@@ -470,8 +542,16 @@ function itemsDeFilas(filas: FilaPresupuesto[], ajustes: AjustesDePresupuesto): 
     });
 }
 
+/** De dónde sale el precio de un repuesto, para quien no ve costos: sin la regla ni montos. null = nada que aclarar. */
+function textoDePrecioSinCostos(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): string | null {
+  if (loCalculaElSistema(fila, ajustes)) return "El precio al cliente lo pone el sistema al guardar.";
+  if (ajustes.bloqueado) return "Cargá el costo: el precio al cliente lo pone el sistema al guardar.";
+  return fila.monto.trim() === "" ? "Escribí el precio al cliente, o cargá el costo y lo pone el sistema al guardar." : null;
+}
+
 /** Explica de dónde sale el precio al cliente de un repuesto (o que lo va a calcular el sistema). */
-function textoDePrecio(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): string {
+function textoDePrecio(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): string | null {
+  if (ajustes.multiplicadorRepuesto === null) return textoDePrecioSinCostos(fila, ajustes);
   const sugerido = sugeridoDeFila(fila, ajustes);
   const costo = costoDeFila(fila);
   const cantidad = esDelStock(fila) ? (cantidadDeFila(fila) ?? 1) : 1;
@@ -540,13 +620,14 @@ function datosDelForm(form: FormDatosTecnicos): DatosTecnicos {
 
 const formatoFechaHora = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" });
 
-function FotoMiniatura({ token, ordenId, foto }: { token: string; ordenId: string; foto: Foto }) {
+function FotoMiniatura({ obtenerToken, ordenId, foto }: { obtenerToken: () => Promise<string>; ordenId: string; foto: Foto }) {
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let objectUrl: string | null = null;
     const controller = new AbortController();
-    obtenerFotoUrl(token, ordenId, foto.id, controller.signal)
+    obtenerToken()
+      .then((token) => obtenerFotoUrl(token, ordenId, foto.id, controller.signal))
       .then((u) => {
         objectUrl = u;
         setUrl(u);
@@ -556,7 +637,7 @@ function FotoMiniatura({ token, ordenId, foto }: { token: string; ordenId: strin
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [token, ordenId, foto.id]);
+  }, [obtenerToken, ordenId, foto.id]);
 
   if (!url) return <div className="foto-miniatura" aria-busy="true" />;
   return (
@@ -619,11 +700,17 @@ function TextoDeRegistro({ registro }: { registro: Registro }) {
       </span>
     );
   }
-  if (registro.accion === "entrega_registrada" && registro.cambios && registro.cambios.length > 0) {
+  if (
+    (registro.accion === "entrega_registrada" || registro.accion === "entrega_deshecha") &&
+    registro.cambios &&
+    registro.cambios.length > 0
+  ) {
+    // Lo que se había cobrado puede ser nada: ese renglón no va.
+    const cambios = registro.cambios.filter((c) => c.campo !== "monto_devuelto" || c.nuevo !== null);
     return (
-      <span>
-        Registró la entrega:{" "}
-        {registro.cambios.map((c, i) => (
+      <span className="texto-largo">
+        {ACCIONES[registro.accion]}:{" "}
+        {cambios.map((c, i) => (
           <span key={c.campo}>
             {i > 0 && " · "}
             {NOMBRES_DE_CAMPO[c.campo] ?? c.campo}: <strong>{valorDeEntrega(c.campo, c.nuevo)}</strong>
@@ -656,6 +743,8 @@ export function OrdenDetalle({ id }: { id: string }) {
   const puedeRecepcion = me.kind === "listo" && me.me.permisos.includes(PERMISO_RECEPCION);
   const puedeTrabajoTecnico = me.kind === "listo" && me.me.permisos.includes(PERMISO_TRABAJO_TECNICO);
   const puedeCancelar = me.kind === "listo" && me.me.permisos.includes(PERMISO_CANCELAR);
+  const puedeDefinirPrecio = me.kind === "listo" && me.me.permisos.includes(PERMISO_DEFINIR_PRECIOS);
+  const puedeDeshacer = me.kind === "listo" && me.me.permisos.includes(PERMISO_DESHACER_ENTREGAS);
   const puedeQuitarFotos = me.kind === "listo" && me.me.permisos.includes("reparaciones.crear");
 
   const [estado, setEstado] = useState<Estado | null>(null);
@@ -667,7 +756,6 @@ export function OrdenDetalle({ id }: { id: string }) {
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
   const [confirmandoQuitarFoto, setConfirmandoQuitarFoto] = useState<string | null>(null);
   const [quitandoFoto, setQuitandoFoto] = useState(false);
-  const [token, setToken] = useState<string | null>(null);
   // Acción de estado en curso (su clave) y el diálogo de confirmación abierto, si hay.
   const [accionEnCurso, setAccionEnCurso] = useState<string | null>(null);
   const [errorEstado, setErrorEstado] = useState<string | null>(null);
@@ -677,10 +765,15 @@ export function OrdenDetalle({ id }: { id: string }) {
   // El formulario de entrega se abre con "Dispositivo entregado".
   const [mostrandoEntrega, setMostrandoEntrega] = useState(false);
   const [datosTecnicos, setDatosTecnicos] = useState<FormDatosTecnicos | null>(null);
+  /** Los datos técnicos como los mandó el servidor la última vez: lo que difiera es lo que se escribió sin guardar. */
+  const datosTecnicosDelServidor = useRef<FormDatosTecnicos | null>(null);
   const [nuevoComponente, setNuevoComponente] = useState("");
   const [guardandoDatosTecnicos, setGuardandoDatosTecnicos] = useState(false);
   const [errorDatosTecnicos, setErrorDatosTecnicos] = useState<string | null>(null);
-  const siguienteClaveDeFila = useRef(1);
+  const [nuevaClaveDeFila] = useState(() => {
+    let siguiente = 1;
+    return () => siguiente++;
+  });
   const [filasPresupuesto, setFilasPresupuesto] = useState<FilaPresupuesto[]>(() => [filaVacia(0)]);
   const [guardandoPresupuesto, setGuardandoPresupuesto] = useState(false);
   // Cómo se está guardando (para rotular el botón que se apretó): solo el borrador o borrador y envío.
@@ -694,7 +787,8 @@ export function OrdenDetalle({ id }: { id: string }) {
   const [modoPresupuesto, setModoPresupuesto] = useState<"crear" | "editar" | null>(null);
   // Regla de precio del local (S30a-bis): hasta que carga, los valores iniciales.
   const [ajustesPresupuesto, setAjustesPresupuesto] = useState<AjustesDePresupuesto | null>(null);
-  const ajustes = ajustesPresupuesto ?? AJUSTES_POR_DEFECTO;
+  const veCostosDeRepuestos = me.kind === "listo" && me.me.permisos.includes(PERMISO_VER_COSTOS_DE_REPUESTOS);
+  const ajustes = ajustesPresupuesto ?? (veCostosDeRepuestos ? AJUSTES_POR_DEFECTO : AJUSTES_POR_DEFECTO_SIN_COSTOS);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
   const [eliminandoPresupuesto, setEliminandoPresupuesto] = useState(false);
   const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
@@ -710,23 +804,37 @@ export function OrdenDetalle({ id }: { id: string }) {
   const [metodoPagoEntrega, setMetodoPagoEntrega] = useState("");
   const [entregando, setEntregando] = useState(false);
   const [errorEntrega, setErrorEntrega] = useState<string | null>(null);
+  /** Monto distinto del presupuesto aprobado que se quiso cobrar: hay que tocar otra vez para confirmarlo. */
+  const [montoPorConfirmar, setMontoPorConfirmar] = useState<number | null>(null);
 
+  /**
+   * El token se pide en cada acción y nunca se guarda: dura una hora, Firebase lo renueva solo y con la ficha abierta más
+   * tiempo uno guardado daría 401 en cada intento.
+   */
+  const obtenerToken = useCallback(async () => {
+    if (!user) throw new Error("No hay sesión.");
+    return user.getIdToken();
+  }, [user]);
+
+  // También corre al volver a la pantalla y al ver el desbloqueo: lo escrito sin guardar queda.
   useEffect(() => {
     if (!user) return;
     const controller = new AbortController();
     user
       .getIdToken()
-      .then((t) => {
-        setToken(t);
-        return Promise.all([
+      .then((t) =>
+        Promise.all([
           obtenerOrden(t, id, controller.signal),
           historialDeOrden(t, id, controller.signal),
           listarFotos(t, id, controller.signal).catch(() => [] as Foto[]),
-        ]);
-      })
+        ]),
+      )
       .then(([orden, historial, listaFotos]) => {
         setEstado({ kind: "listo", orden, historial: historial.items });
-        setDatosTecnicos(formDeOrden(orden));
+        const anterior = datosTecnicosDelServidor.current;
+        const nuevo = formDeOrden(orden);
+        datosTecnicosDelServidor.current = nuevo;
+        setDatosTecnicos((escrito) => conservarLoEscrito(escrito, anterior, nuevo));
         setMontoEntrega((actual) => actual ?? montoInicialDeEntrega(orden));
         setFotos(listaFotos);
       })
@@ -734,7 +842,7 @@ export function OrdenDetalle({ id }: { id: string }) {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === 404) setEstado({ kind: "noEncontrada" });
         else if (error instanceof ApiError && error.status === 403) setEstado({ kind: "sinPermiso" });
-        else setEstado({ kind: "error" });
+        else setEstado(errorSinTapar<Estado>({ kind: "error" }));
       });
     return () => controller.abort();
   }, [user, id, recarga]);
@@ -744,23 +852,30 @@ export function OrdenDetalle({ id }: { id: string }) {
   // La regla de precio del presupuesto se pide una vez, solo si puede armar presupuestos. Si falla se usan los valores
   // iniciales: el backend recalcula y valida igual.
   useEffect(() => {
-    if (!token || !puedePresupuestar) return;
+    if (!puedePresupuestar) return;
     const controller = new AbortController();
-    obtenerAjustesDePresupuesto(token, controller.signal)
+    obtenerToken()
+      .then((t) => obtenerAjustesDePresupuesto(t, controller.signal))
       .then((a) => {
-        // Solo si vino con la forma esperada: si no, quedan los valores iniciales.
-        if (typeof a?.multiplicadorRepuesto === "number" && typeof a.manoDeObraBase === "number") setAjustesPresupuesto(a);
+        // Solo si vino con la forma esperada: si no, quedan los valores iniciales. Sin multiplicador (no lo puede ver) valen
+        // igual la mano de obra base y si los montos están regulados: sin eso el backend le rechazaría el presupuesto.
+        if (typeof a?.manoDeObraBase !== "number") return;
+        setAjustesPresupuesto({
+          ...a,
+          multiplicadorRepuesto: typeof a.multiplicadorRepuesto === "number" ? a.multiplicadorRepuesto : null,
+        });
       })
       .catch(() => undefined);
     return () => controller.abort();
-  }, [token, puedePresupuestar]);
+  }, [obtenerToken, puedePresupuestar]);
 
   // Las versiones anteriores se muestran con su cantidad: se piden apenas hay una vigente y de nuevo cuando la
   // vigente cambia (se creó una versión o se eliminó la vigente). Una respuesta no cambia las anteriores.
   useEffect(() => {
-    if (!token || !idVigente) return;
+    if (!idVigente) return;
     const controller = new AbortController();
-    listarVersionesPresupuesto(token, id, controller.signal)
+    obtenerToken()
+      .then((t) => listarVersionesPresupuesto(t, id, controller.signal))
       .then((lista) => {
         setVersiones(Array.isArray(lista) ? lista : []);
         setErrorVersiones(null);
@@ -769,20 +884,20 @@ export function OrdenDetalle({ id }: { id: string }) {
         if (!controller.signal.aborted) setErrorVersiones("No se pudieron cargar las versiones anteriores del presupuesto.");
       });
     return () => controller.abort();
-  }, [token, id, idVigente]);
+  }, [obtenerToken, id, idVigente]);
 
   async function subirFotos(archivos: File[]) {
     if (archivos.length === 0 || !user) return;
     setErrorFoto(null);
     setSubiendoFoto(true);
     try {
-      const t = token ?? (await user.getIdToken());
+      const t = await user.getIdToken();
       for (const archivo of archivos) {
         const foto = await subirFoto(t, id, archivo);
         setFotos((actuales) => [...actuales, foto]);
       }
-    } catch {
-      setErrorFoto("No se pudo subir alguna foto. Probá de nuevo.");
+    } catch (error) {
+      setErrorFoto(rechazoDelEnvio(error) ?? "No se pudo subir alguna foto. Probá de nuevo.");
     } finally {
       setSubiendoFoto(false);
     }
@@ -793,7 +908,7 @@ export function OrdenDetalle({ id }: { id: string }) {
     setErrorFoto(null);
     setQuitandoFoto(true);
     try {
-      const t = token ?? (await user.getIdToken());
+      const t = await user.getIdToken();
       await quitarFoto(t, id, fotoId);
       setFotos((actuales) => actuales.filter((f) => f.id !== fotoId));
       setConfirmandoQuitarFoto(null);
@@ -816,7 +931,7 @@ export function OrdenDetalle({ id }: { id: string }) {
     setErrorEstado(null);
     setAccionEnCurso(clave);
     try {
-      const t = token ?? (await user.getIdToken());
+      const t = await user.getIdToken();
       const actualizada = await accion(t);
       setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
       cerrarDialogo();
@@ -829,6 +944,13 @@ export function OrdenDetalle({ id }: { id: string }) {
       setAccionEnCurso(null);
     }
   }
+
+  // Al cerrar un diálogo el foco vuelve al botón que lo abrió, que mientras tanto estaba apagado.
+  const dialogoAnterior = useRef<Dialogo | null>(null);
+  useEffect(() => {
+    if (dialogo === null && dialogoAnterior.current) document.getElementById(`accion-${dialogoAnterior.current}`)?.focus();
+    dialogoAnterior.current = dialogo;
+  }, [dialogo]);
 
   function abrirDialogo(cual: Dialogo) {
     setErrorEstado(null);
@@ -869,10 +991,11 @@ export function OrdenDetalle({ id }: { id: string }) {
     setErrorDatosTecnicos(null);
     setGuardandoDatosTecnicos(true);
     try {
-      const t = token ?? (await user.getIdToken());
+      const t = await user.getIdToken();
       const actualizada = await actualizarDatosTecnicos(t, id, datosDelForm(datosTecnicos));
       setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
-      setDatosTecnicos(formDeOrden(actualizada));
+      datosTecnicosDelServidor.current = formDeOrden(actualizada);
+      setDatosTecnicos(datosTecnicosDelServidor.current);
       // Si cambió algo queda en el historial: se recarga solo eso, sin pisar la orden que devolvió el backend.
       const historial = await historialDeOrden(t, id).catch(() => null);
       if (historial) setEstado((actual) => (actual?.kind === "listo" ? { ...actual, historial: historial.items } : actual));
@@ -881,10 +1004,6 @@ export function OrdenDetalle({ id }: { id: string }) {
     } finally {
       setGuardandoDatosTecnicos(false);
     }
-  }
-
-  function nuevaClaveDeFila() {
-    return siguienteClaveDeFila.current++;
   }
 
   function agregarFilaPresupuesto() {
@@ -906,7 +1025,11 @@ export function OrdenDetalle({ id }: { id: string }) {
   /** "Del stock" / "A comprar": cambiar de origen borra el monto (el sugerido cambia). */
   function cambiarOrigenDeFila(clave: number, origen: FilaPresupuesto["origen"]) {
     setFilasPresupuesto((actuales) =>
-      actuales.map((f) => (f.clave === clave && f.origen !== origen ? { ...f, origen, monto: "", stock: null, cantidad: "1" } : f)),
+      actuales.map((f) =>
+        f.clave === clave && f.origen !== origen
+          ? { ...f, origen, monto: "", stock: null, cantidad: "1", costoGuardadoDe: undefined }
+          : f,
+      ),
     );
   }
 
@@ -919,16 +1042,13 @@ export function OrdenDetalle({ id }: { id: string }) {
     setFilasPresupuesto((actuales) => actuales.map((f) => (f.clave === clave ? { ...f, proveedor } : f)));
   }
 
-  /** Token para buscar o agregar proveedores desde el presupuesto (se pide recién al usarlos). */
-  async function obtenerToken(): Promise<string> {
-    if (token) return token;
-    if (!user) throw new Error("No hay sesión.");
-    return user.getIdToken();
-  }
-
   async function guardarPresupuesto(enviar: boolean) {
     if (!user || !filasPresupuesto.some((f) => filaCompleta(f, ajustes))) return;
     setErrorPresupuesto(null);
+    if (filasPresupuesto.some((f) => tieneMontoDudoso(f, ajustes))) {
+      setErrorPresupuesto('Hay un monto que no se entiende: escribilo como "40.000" o "1.500,50".');
+      return;
+    }
     // A cada repuesto le falta algo (marca y proveedor, o el repuesto del stock): se marca en la fila y no se llama a la API.
     if (filasPresupuesto.some((f) => faltanteDeFila(f, ajustes) !== null)) {
       setMostrarFaltantes(true);
@@ -938,7 +1058,7 @@ export function OrdenDetalle({ id }: { id: string }) {
     setGuardandoPresupuesto(true);
     setGuardandoComo(enviar ? "enviar" : "borrador");
     try {
-      const t = token ?? (await user.getIdToken());
+      const t = await user.getIdToken();
       const actualizada = await crearVersionPresupuesto(t, id, itemsDeFilas(filasPresupuesto, ajustes), enviar);
       setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
       // Guardado: se cierra el formulario. La vigente cambió, así que las versiones se vuelven a pedir solas.
@@ -961,7 +1081,7 @@ export function OrdenDetalle({ id }: { id: string }) {
     setErrorEnvio(null);
     setEnviandoBorrador(true);
     try {
-      const t = token ?? (await user.getIdToken());
+      const t = await user.getIdToken();
       const actualizada = await enviarPresupuesto(t, id);
       setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
       // El envío (y el cambio de estado, si lo hubo) quedan en el historial: se recarga solo eso.
@@ -1002,7 +1122,7 @@ export function OrdenDetalle({ id }: { id: string }) {
     setErrorEliminar(null);
     setEliminandoPresupuesto(true);
     try {
-      const t = token ?? (await user.getIdToken());
+      const t = await user.getIdToken();
       const actualizada = await eliminarPresupuestoVigente(t, id);
       setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
       setConfirmandoEliminar(false);
@@ -1021,7 +1141,7 @@ export function OrdenDetalle({ id }: { id: string }) {
     setErrorRespuesta(null);
     setRespondiendo(aprobado ? "aprobar" : "rechazar");
     try {
-      const t = token ?? (await user.getIdToken());
+      const t = await user.getIdToken();
       const actualizada = await responderPresupuesto(t, id, aprobado);
       setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
       // La respuesta (y el cambio de estado) quedan en el historial: se recarga solo eso, sin pisar la orden.
@@ -1037,9 +1157,14 @@ export function OrdenDetalle({ id }: { id: string }) {
   async function entregar() {
     if (!user || !datosDeEntrega) return;
     setErrorEntrega(null);
+    const { montoCobrado } = datosDeEntrega;
+    if (totalAprobado !== null && montoCobrado !== null && montoCobrado !== totalAprobado && montoCobrado !== montoPorConfirmar) {
+      setMontoPorConfirmar(montoCobrado);
+      return;
+    }
     setEntregando(true);
     try {
-      const t = token ?? (await user.getIdToken());
+      const t = await user.getIdToken();
       const actualizada = await entregarOrden(t, id, datosDeEntrega);
       setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
       setMostrandoEntrega(false);
@@ -1048,6 +1173,12 @@ export function OrdenDetalle({ id }: { id: string }) {
       if (historial) setEstado((actual) => (actual?.kind === "listo" ? { ...actual, historial: historial.items } : actual));
     } catch (error) {
       setErrorEntrega(mensajeDeErrorDeEntrega(error));
+      // El que corresponde queda escrito; y si el presupuesto cambió, la ficha se vuelve a leer.
+      const precio = rechazoDePrecio(error)?.precio ?? null;
+      if (precio !== null) {
+        setMontoEntrega(montoParaCampo(precio));
+        setRecarga((n) => n + 1);
+      }
     } finally {
       setEntregando(false);
     }
@@ -1071,6 +1202,8 @@ export function OrdenDetalle({ id }: { id: string }) {
   const versionesAnteriores = presupuestoVigente ? (versiones?.filter((v) => v.id !== presupuestoVigente.id) ?? []) : [];
   const totalPresupuestoNuevo = filasPresupuesto.reduce((suma, f) => suma + montoDeFila(f, ajustes), 0);
   const hayFaltantes = mostrarFaltantes && filasPresupuesto.some((f) => faltanteDeFila(f, ajustes) !== null);
+  /** El total de acá no incluye lo que se va a calcular al guardar: no se muestra como si fuera el final. */
+  const faltaSumarRepuestos = filasPresupuesto.some((f) => !filaSinDatos(f) && loCalculaElSistema(f, ajustes));
   const puedeGuardarPresupuesto = filasPresupuesto.some((f) => filaCompleta(f, ajustes));
   const montoEntrega = montoEntregaCargado ?? "";
   // `!= null`: una orden sin los campos de entrega (undefined) cuenta como no entregada.
@@ -1080,7 +1213,10 @@ export function OrdenDetalle({ id }: { id: string }) {
   const esDevolucion = orden?.estado === "devolucion_sin_reparar";
   // Mismo criterio que el backend: las fotos se pueden quitar mientras la orden no esté entregada ni cancelada.
   const fotosEditables = orden !== null && orden.estado !== "entregado" && orden.estado !== "cancelado";
-  const montoEntregaValido = montoDeEntrega(montoEntrega);
+  const totalAprobado = orden ? totalAprobadoDe(orden) : null;
+  // Reparado y con presupuesto aprobado se cobra ese total, salvo quien define precios.
+  const cobroFijo = puedeDefinirPrecio || esDevolucion ? null : totalAprobado;
+  const montoEntregaValido = cobroFijo ?? montoEscrito(montoEntrega);
   // Lo que se manda al entregar, o null si todavía falta algo. En una devolución, sin monto no va método.
   const datosDeEntrega: { garantiaCodigo: string | null; montoCobrado: number | null; metodoPago: string | null } | null =
     esDevolucion
@@ -1181,6 +1317,7 @@ export function OrdenDetalle({ id }: { id: string }) {
             descripcion: "El cliente retiró el equipo.",
             alElegir: () => {
               setErrorEntrega(null);
+              setMontoPorConfirmar(null);
               setMostrandoEntrega(true);
             },
           });
@@ -1215,7 +1352,7 @@ export function OrdenDetalle({ id }: { id: string }) {
       )}
       {estado?.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo cargar la orden. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo cargar la orden. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
 
@@ -1252,7 +1389,11 @@ export function OrdenDetalle({ id }: { id: string }) {
           <section aria-label="Estado de la orden" className="history">
             <h2 className="client-form-title">Estado</h2>
             {ESTADOS_FINALES.includes(orden.estado) ? (
-              <p className="list-count">{nombreDeEstado(orden.estado)} es un estado final: la orden ya no cambia de estado.</p>
+              <p className="list-count">
+                {puedeDeshacer && orden.estado === "entregado"
+                  ? 'La orden está entregada. Si fue un error, más abajo podés tocar "Deshacer entrega".'
+                  : `${nombreDeEstado(orden.estado)} es un estado final: la orden ya no cambia de estado.`}
+              </p>
             ) : (
               <>
                 {orden.estado === "esperando_aprobacion" && (
@@ -1272,6 +1413,7 @@ export function OrdenDetalle({ id }: { id: string }) {
                       <li key={accion.clave} className="accion-orden">
                         <button
                           type="button"
+                          id={`accion-${accion.clave}`}
                           className={accion.secundaria ? "btn btn-quiet" : "btn"}
                           aria-describedby={`accion-${accion.clave}-descripcion`}
                           disabled={accionEnCurso !== null || dialogo !== null || !puedeGuardar}
@@ -1291,11 +1433,20 @@ export function OrdenDetalle({ id }: { id: string }) {
                   !mostrandoEntrega && <p className="list-count">No hay otros cambios de estado disponibles.</p>
                 )}
                 {dialogo === "no_realizar" && (
-                  <div className="accion-dialogo" role="dialog" aria-label="No realizar la reparación">
+                  <DialogoConfirmacion
+                    titulo="No realizar la reparación"
+                    textoConfirmar="Confirmar"
+                    ocupado={accionEnCurso !== null}
+                    textoOcupado="Guardando…"
+                    incompleto={informe.trim().length < LARGO_MINIMO_INFORME}
+                    onConfirmar={() => void ejecutarAccion("no_realizar", (t) => noRealizar(t, id, informe.trim()))}
+                    onVolver={cerrarDialogo}
+                  >
                     <div className="field">
                       <label htmlFor="informe-no-realizado">Informe para el cliente</label>
                       <textarea
                         id="informe-no-realizado"
+                        data-foco-inicial
                         rows={4}
                         required
                         minLength={LARGO_MINIMO_INFORME}
@@ -1310,27 +1461,22 @@ export function OrdenDetalle({ id }: { id: string }) {
                         {LARGO_MINIMO_INFORME} caracteres.
                       </p>
                     </div>
-                    <div className="form-actions">
-                      <button
-                        type="button"
-                        className="btn"
-                        disabled={accionEnCurso !== null || informe.trim().length < LARGO_MINIMO_INFORME || !puedeGuardar}
-                        title={sinConexion}
-                        onClick={() => void ejecutarAccion("no_realizar", (t) => noRealizar(t, id, informe.trim()))}
-                      >
-                        {accionEnCurso === "no_realizar" ? "Guardando…" : "Confirmar"}
-                      </button>
-                      <button type="button" className="btn btn-quiet" disabled={accionEnCurso !== null} onClick={cerrarDialogo}>
-                        Volver
-                      </button>
-                    </div>
-                  </div>
+                  </DialogoConfirmacion>
                 )}
                 {dialogo === "terminar" && (
-                  <div className="accion-dialogo" role="dialog" aria-label="Reparación terminada">
+                  <DialogoConfirmacion
+                    titulo="Reparación terminada"
+                    textoConfirmar="Confirmar"
+                    ocupado={accionEnCurso !== null}
+                    textoOcupado="Guardando…"
+                    incompleto={!testeoConfirmado}
+                    onConfirmar={() => void ejecutarAccion("terminar", (t) => terminarReparacion(t, id))}
+                    onVolver={cerrarDialogo}
+                  >
                     <label className="casilla-confirmacion">
                       <input
                         type="checkbox"
+                        data-foco-inicial
                         required
                         checked={testeoConfirmado}
                         disabled={accionEnCurso !== null}
@@ -1338,40 +1484,19 @@ export function OrdenDetalle({ id }: { id: string }) {
                       />
                       Confirmo que la reparación está terminada y que el equipo se volvió a testear
                     </label>
-                    <div className="form-actions">
-                      <button
-                        type="button"
-                        className="btn"
-                        disabled={accionEnCurso !== null || !testeoConfirmado || !puedeGuardar}
-                        title={sinConexion}
-                        onClick={() => void ejecutarAccion("terminar", (t) => terminarReparacion(t, id))}
-                      >
-                        {accionEnCurso === "terminar" ? "Guardando…" : "Confirmar"}
-                      </button>
-                      <button type="button" className="btn btn-quiet" disabled={accionEnCurso !== null} onClick={cerrarDialogo}>
-                        Volver
-                      </button>
-                    </div>
-                  </div>
+                  </DialogoConfirmacion>
                 )}
                 {dialogo === "cancelar" && (
-                  <div className="accion-dialogo" role="dialog" aria-label="Cancelar la orden">
+                  <DialogoConfirmacion
+                    titulo="Cancelar la orden"
+                    textoConfirmar="Sí, cancelar la orden"
+                    ocupado={accionEnCurso !== null}
+                    textoOcupado="Cancelando…"
+                    onConfirmar={() => void ejecutarAccion("cancelar", (t) => cancelarOrden(t, id))}
+                    onVolver={cerrarDialogo}
+                  >
                     <p>¿Cancelar la orden? Es un estado final: no se puede deshacer.</p>
-                    <div className="form-actions">
-                      <button
-                        type="button"
-                        className="btn"
-                        disabled={accionEnCurso !== null || !puedeGuardar}
-                        title={sinConexion}
-                        onClick={() => void ejecutarAccion("cancelar", (t) => cancelarOrden(t, id))}
-                      >
-                        {accionEnCurso === "cancelar" ? "Cancelando…" : "Sí, cancelar la orden"}
-                      </button>
-                      <button type="button" className="btn btn-quiet" disabled={accionEnCurso !== null} onClick={cerrarDialogo}>
-                        Volver
-                      </button>
-                    </div>
-                  </div>
+                  </DialogoConfirmacion>
                 )}
               </>
             )}
@@ -1712,28 +1837,16 @@ export function OrdenDetalle({ id }: { id: string }) {
                   </div>
                 )}
                 {confirmandoEliminar && (
-                  <div className="presupuesto-confirmacion">
-                    <p>¿Eliminar el presupuesto vigente? Queda registrado en el historial.</p>
-                    <div className="form-actions">
-                      <button
-                        type="button"
-                        className="btn"
-                        disabled={eliminandoPresupuesto || !puedeGuardar}
-                        title={sinConexion}
-                        onClick={() => void eliminarPresupuesto()}
-                      >
-                        {eliminandoPresupuesto ? "Eliminando…" : "Sí, eliminar"}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-quiet"
-                        disabled={eliminandoPresupuesto}
-                        onClick={() => setConfirmandoEliminar(false)}
-                      >
-                        Cancelar
-                      </button>
-                    </div>
-                  </div>
+                  <DialogoConfirmacion
+                    titulo="¿Eliminar el presupuesto vigente?"
+                    textoConfirmar="Sí, eliminar"
+                    ocupado={eliminandoPresupuesto}
+                    textoOcupado="Eliminando…"
+                    onConfirmar={() => void eliminarPresupuesto()}
+                    onVolver={() => setConfirmandoEliminar(false)}
+                  >
+                    <p>Queda registrado en el historial.</p>
+                  </DialogoConfirmacion>
                 )}
                 {errorEnvio && (
                   <p className="form-error" role="alert">
@@ -1800,6 +1913,8 @@ export function OrdenDetalle({ id }: { id: string }) {
                 {filasPresupuesto.map((fila, i) => {
                   const faltante = mostrarFaltantes ? faltanteDeFila(fila, ajustes) : null;
                   const idFaltante = `presupuesto-fila-${fila.clave}-faltante`;
+                  const idAyuda = `presupuesto-fila-${fila.clave}-ayuda`;
+                  const montoRegulado = ajustes.bloqueado && (esManoDeObra(fila) || fila.tipo === TIPO_REPUESTO);
                   return (
                     <div key={fila.clave} className="presupuesto-fila" role="group" aria-label={`Ítem ${i + 1}`}>
                       <div className="form-actions">
@@ -1866,14 +1981,20 @@ export function OrdenDetalle({ id }: { id: string }) {
                             />
                             <input
                               aria-label="Costo"
-                              type="number"
-                              min="0"
-                              step="0.01"
+                              type="text"
                               inputMode="decimal"
+                              autoComplete="off"
                               value={fila.costo}
                               disabled={guardandoPresupuesto}
-                              placeholder={ajustes.bloqueado ? "Costo" : "Costo (opcional)"}
-                              aria-invalid={(faltante !== null && ajustes.bloqueado && fila.costo.trim() === "") || undefined}
+                              placeholder={
+                                conservaElCosto(fila) ? "Costo ya cargado" : ajustes.bloqueado ? "Costo" : "Costo (opcional)"
+                              }
+                              aria-invalid={
+                                esMontoDudoso(fila.costo) ||
+                                (faltante !== null && ajustes.bloqueado && fila.costo.trim() === "" && !conservaElCosto(fila)) ||
+                                undefined
+                              }
+                              aria-describedby={`${idAyuda}-costo`}
                               onChange={(e) => cambiarFilaPresupuesto(fila.clave, "costo", e.target.value)}
                             />
                           </>
@@ -1916,12 +2037,14 @@ export function OrdenDetalle({ id }: { id: string }) {
                           <span className="presupuesto-monto-signo" aria-hidden="true">
                             $
                           </span>
-                          {ajustes.bloqueado && (esManoDeObra(fila) || fila.tipo === TIPO_REPUESTO) ? (
+                          {montoRegulado ? (
                             <input
                               aria-label="Monto"
                               className="presupuesto-monto-input"
-                              value={montoDeFila(fila, ajustes) > 0 ? String(montoDeFila(fila, ajustes)) : ""}
-                              placeholder={esDelStock(fila) ? "Lo calcula el sistema" : ""}
+                              value={montoDeFila(fila, ajustes) > 0 ? montoParaCampo(montoDeFila(fila, ajustes)) : ""}
+                              placeholder={
+                                esDelStock(fila) || ajustes.multiplicadorRepuesto === null ? "Lo calcula el sistema" : ""
+                              }
                               title="Monto regulado: lo fija el local"
                               readOnly
                               disabled
@@ -1930,15 +2053,16 @@ export function OrdenDetalle({ id }: { id: string }) {
                             <input
                               aria-label="Monto"
                               className="presupuesto-monto-input"
-                              type="number"
-                              min="0"
-                              step="0.01"
+                              type="text"
                               inputMode="decimal"
+                              autoComplete="off"
                               value={fila.monto}
+                              aria-invalid={esMontoDudoso(fila.monto) || undefined}
+                              aria-describedby={`${idAyuda}-monto`}
                               placeholder={
                                 fila.tipo === TIPO_REPUESTO
                                   ? sugeridoDeFila(fila, ajustes) !== null
-                                    ? String(sugeridoDeFila(fila, ajustes))
+                                    ? montoParaCampo(sugeridoDeFila(fila, ajustes))
                                     : esDelStock(fila)
                                       ? "Sugerido"
                                       : ""
@@ -1966,7 +2090,11 @@ export function OrdenDetalle({ id }: { id: string }) {
                           onElegir={(repuesto) => elegirRepuestoDeFila(fila.clave, repuesto)}
                         />
                       )}
-                      {fila.tipo === TIPO_REPUESTO && (
+                      {fila.tipo === TIPO_REPUESTO && !esDelStock(fila) && (
+                        <AyudaDeMonto id={`${idAyuda}-costo`} de="Costo" valor={fila.costo} />
+                      )}
+                      {!montoRegulado && <AyudaDeMonto id={`${idAyuda}-monto`} de="Monto" valor={fila.monto} />}
+                      {fila.tipo === TIPO_REPUESTO && textoDePrecio(fila, ajustes) && (
                         <p className="client-meta presupuesto-precio">{textoDePrecio(fila, ajustes)}</p>
                       )}
                       {faltante && (
@@ -1989,6 +2117,9 @@ export function OrdenDetalle({ id }: { id: string }) {
                 </div>
                 <p aria-live="polite" className="presupuesto-total">
                   Total: <strong>{formatearMonto(totalPresupuestoNuevo)}</strong>
+                  {faltaSumarRepuestos && (
+                    <span className="client-meta"> Falta sumar los repuestos: su precio lo pone el sistema al guardar.</span>
+                  )}
                 </p>
                 <div className="form-actions">
                   <button
@@ -2084,19 +2215,24 @@ export function OrdenDetalle({ id }: { id: string }) {
                       </select>
                     </div>
                   )}
-                  <div className="field">
-                    <label htmlFor="entrega-monto">{esDevolucion ? "Monto cobrado (opcional)" : "Monto cobrado"}</label>
-                    <input
-                      id="entrega-monto"
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      inputMode="decimal"
-                      value={montoEntrega}
-                      disabled={entregando}
-                      onChange={(e) => setMontoEntrega(e.target.value)}
+                  {cobroFijo !== null ? (
+                    <PrecioFijo
+                      etiqueta="Monto cobrado"
+                      monto={cobroFijo}
+                      nota={`Es el total del presupuesto aprobado. ${LO_CAMBIA_GESTION}`}
                     />
-                  </div>
+                  ) : (
+                    <CampoMonto
+                      id="entrega-monto"
+                      etiqueta={esDevolucion ? "Monto cobrado (opcional)" : "Monto cobrado"}
+                      valor={montoEntrega}
+                      deshabilitado={entregando}
+                      onCambio={(valor) => {
+                        setMontoPorConfirmar(null);
+                        setMontoEntrega(valor);
+                      }}
+                    />
+                  )}
                   <div className="field">
                     <label htmlFor="entrega-metodo-pago">Método de pago</label>
                     <select
@@ -2113,6 +2249,11 @@ export function OrdenDetalle({ id }: { id: string }) {
                       ))}
                     </select>
                   </div>
+                  {montoPorConfirmar !== null && totalAprobado !== null && !errorEntrega && (
+                    <p className="aviso-destacado" role="alert">
+                      El presupuesto aprobado es de {formatearMonto(totalAprobado)} y vas a cobrar {formatearMonto(montoPorConfirmar)}.
+                    </p>
+                  )}
                   <div className="form-actions">
                     <button
                       type="button"
@@ -2121,7 +2262,11 @@ export function OrdenDetalle({ id }: { id: string }) {
                       title={sinConexion}
                       onClick={() => void entregar()}
                     >
-                      {entregando ? "Entregando…" : "Entregar equipo"}
+                      {entregando
+                        ? "Entregando…"
+                        : montoPorConfirmar === null
+                          ? "Entregar equipo"
+                          : `Sí, cobrar ${formatearMonto(montoPorConfirmar)}`}
                     </button>
                     <button
                       type="button"
@@ -2145,13 +2290,28 @@ export function OrdenDetalle({ id }: { id: string }) {
             </section>
           )}
 
+          {puedeDeshacer && (
+            <DeshacerEntrega
+              que="entrega"
+              visto={orden.estado === "entregado" ? orden.entregadoEn : null}
+              queVaAPasar={<AlDeshacerLaEntrega orden={orden} />}
+              onEnviar={(t, d) => deshacerEntregaDeOrden(t, id, d)}
+              onHecha={(actualizada) => {
+                setEstado((actual) => (actual?.kind === "listo" ? { ...actual, orden: actualizada } : actual));
+                setRecarga((n) => n + 1); // queda en el historial
+                return `Entrega deshecha: la orden quedó en "${nombreDeEstado(actualizada.estado)}".`;
+              }}
+              onRecargar={() => setRecarga((n) => n + 1)}
+            />
+          )}
+
           <section aria-label="Fotos del equipo" className="history">
             <h2 className="client-form-title">Fotos</h2>
-            {fotos.length > 0 && token && (
+            {fotos.length > 0 && (
               <div className="fotos-galeria">
                 {fotos.map((foto, indice) => (
                   <div key={foto.id}>
-                    <FotoMiniatura token={token} ordenId={id} foto={foto} />
+                    <FotoMiniatura obtenerToken={obtenerToken} ordenId={id} foto={foto} />
                     {puedeQuitarFotos &&
                       fotosEditables &&
                       (confirmandoQuitarFoto === foto.id ? (

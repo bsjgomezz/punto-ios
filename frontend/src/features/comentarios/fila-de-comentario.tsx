@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { EnlaceEnTexto } from "@/components/enlace-en-texto";
 import { useEffect, useRef, useState } from "react";
 import { usePermisosDeSesion } from "@/features/auth/permisos-de-sesion";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
@@ -24,7 +24,7 @@ function Compra({ tipo, id, numero }: ComentarioDelLocal["referencia"]) {
   const permisos = usePermisosDeSesion();
   const { nombre, permiso, ruta } = COMPRAS[tipo];
   const texto = numero === null ? nombre : `${nombre} ${numero}`;
-  return permisos?.includes(permiso) ? <Link href={`${ruta}${encodeURIComponent(id)}`}>{texto}</Link> : texto;
+  return permisos?.includes(permiso) ? <EnlaceEnTexto href={`${ruta}${encodeURIComponent(id)}`}>{texto}</EnlaceEnTexto> : texto;
 }
 
 /** Un comentario en Ajustes: Borrar (con confirmación) si está publicado, Volver a mostrar si está borrado. */

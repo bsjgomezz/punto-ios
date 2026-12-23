@@ -2,6 +2,7 @@ using System.Globalization;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
+using PuntoIOS.Application.Features.Accesorios;
 using PuntoIOS.Application.Features.Accesorios.Puertos;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Clientes.Puertos;
@@ -14,6 +15,7 @@ using PuntoIOS.Application.Features.Reparaciones.AjustesDelPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Domain.Accesorios;
 using PuntoIOS.Domain.Auditoria;
+using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Proveedores;
 using PuntoIOS.Domain.Reparaciones;
 
@@ -58,6 +60,10 @@ public sealed record CrearVersionPresupuestoCommand(Guid OrdenId, List<ItemPresu
 /// S30a-bis: con los ajustes bloqueados el backend recalcula los montos (repuesto = costo × cantidad × multiplicador;
 /// mano de obra = monto base) y exige esos valores (409 <c>monto_regulado</c>). Sin bloquear, el monto que manda el
 /// técnico se respeta; si viene en cero se completa con el sugerido.
+/// </para>
+/// <para>
+/// Costos: sin repuestos.ver_costos no se ven, así que un repuesto a comprar que llega sin costo conserva el que tenía
+/// (<see cref="CostosGuardados"/>). Quien los ve y lo manda vacío, lo borra.
 /// </para>
 /// <para>
 /// Concurrencia: la lectura (orden y versión vigente), las validaciones y la escritura corren con la orden bloqueada
@@ -176,12 +182,24 @@ public sealed class CrearVersionPresupuestoHandler(
         var ajustes = await ordenes.ObtenerAjustesPresupuestoAsync(ct)
             ?? AjustesDePresupuesto.PorDefecto(local.LocalId);
 
+        // La anterior es la vigente (sin contar las eliminadas); el número nuevo sigue al más alto CONTANDO las eliminadas,
+        // porque un número de versión nunca se reutiliza (además, el índice único lo impide).
+        var versiones = await ordenes.ListarVersionesPresupuestoAsync(orden.Id, ct);
+        var anterior = VersionDePresupuesto.VigenteEntre(versiones);
+        var numero = versiones.Count == 0 ? 1 : versiones.Max(v => v.Numero) + 1;
+
+        // Quien no ve los costos los manda vacíos sin saberlo: se conservan los que ya estaban.
+        var guardados = AccesoPorTipo.Tiene(usuarioActual, Permisos.RepuestosVerCostos)
+            ? new Dictionary<int, decimal>()
+            : new CostosGuardados(versiones).Para(entradas);
+
         var items = new List<ItemDePresupuesto>();
-        foreach (var entrada in entradas)
+        for (var posicion = 0; posicion < entradas.Count; posicion++)
         {
+            var entrada = entradas[posicion];
             var tipo = entrada.Tipo ?? string.Empty;
-            var cantidad = entrada.VarianteId is null ? entrada.Cantidad : entrada.Cantidad;
-            var costo = entrada.CostoUnitario;
+            var cantidad = entrada.Cantidad;
+            var costo = entrada.CostoUnitario ?? (guardados.TryGetValue(posicion, out var guardado) ? guardado : null);
             var descripcion = entrada.Descripcion ?? string.Empty;
             var marca = entrada.Marca;
             var calidad = entrada.Calidad;
@@ -245,7 +263,8 @@ public sealed class CrearVersionPresupuestoHandler(
                         return SinCosto(descripcion);
                     }
 
-                    if (monto != sugerido)
+                    // Igual que con el stock: sin monto (0) se completa, porque quien no ve costos no lo puede calcular.
+                    if (monto > 0 && monto != sugerido)
                     {
                         return MontoNoPermitido(descripcion, sugerido);
                     }
@@ -280,11 +299,6 @@ public sealed class CrearVersionPresupuestoHandler(
                 costo));
         }
 
-        // La anterior es la vigente (sin contar las eliminadas); el número nuevo sigue al más alto CONTANDO las eliminadas,
-        // porque un número de versión nunca se reutiliza (además, el índice único lo impide).
-        var versiones = await ordenes.ListarVersionesPresupuestoAsync(orden.Id, ct);
-        var anterior = VersionDePresupuesto.VigenteEntre(versiones);
-        var numero = versiones.Count == 0 ? 1 : versiones.Max(v => v.Numero) + 1;
         var ahora = reloj.GetUtcNow();
         var usuarioId = usuarioActual.GetCurrentUser()?.UsuarioId;
 

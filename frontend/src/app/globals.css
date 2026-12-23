@@ -269,9 +269,28 @@ a.btn {
   padding: 1.5rem 1.25rem;
 }
 
+/*
+ * Donde se muestra lo que escribió una persona: un enlace pegado o un nombre larguísimo se corta en vez de ensanchar la
+ * pantalla en el celular. No va en toda la página porque partiría los números que tienen el lugar justo.
+ */
+.page-title,
+.chip,
+.history-changes,
+.checklist-resultado,
+.cat-detalle-info {
+  overflow-wrap: break-word;
+}
+
 .field {
   display: grid;
+  /* minmax(0, …): el contenido no puede ensanchar la columna (una lista con un proveedor de nombre largo). */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.35rem;
+  max-width: 100%;
+}
+
+.field :is(input, select, textarea) {
+  max-width: 100%;
 }
 
 .field label {
@@ -580,12 +599,21 @@ a.btn {
 
 .client-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.1rem;
   margin-top: 1.5rem;
   padding: 1.25rem;
   border: 1px solid var(--line);
   border-radius: 0.7rem;
   background: var(--surface);
+}
+
+/* Ajustes del precio del presupuesto: sin esto los campos y la casilla quedan pegados. */
+.ajustes-presupuesto,
+.ajustes-presupuesto .client-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
 }
 
 .client-form-title {
@@ -597,7 +625,7 @@ a.btn {
 
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
   gap: 1rem;
 }
 
@@ -952,6 +980,7 @@ a.btn {
 
 .chip {
   position: relative;
+  max-width: 100%;
 }
 
 .chip input {
@@ -962,6 +991,7 @@ a.btn {
 
 .chip span {
   display: inline-block;
+  max-width: 100%;
   padding: 0.4rem 0.85rem;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -1898,6 +1928,67 @@ a.orden-row:focus-visible .orden-row-numero {
   opacity: 0.6;
 }
 
+/* Cómo se pagó un equipo o un arreglo: opciones de 44 px, y el pago del arreglo debajo de su renglón. */
+.forma-de-pago .opcion {
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.costos-celular :is(.btn, input:not([type="radio"])) {
+  min-height: 2.75rem;
+}
+
+/* En una pantalla angosta van uno debajo del otro. */
+.costos-celular :is(dd, li) > .btn,
+.costos-celular :is(dd, li) > span > .btn {
+  margin-block: 0.2rem;
+}
+
+.costos-celular .portal-dialogo {
+  margin-bottom: 1.25rem;
+}
+
+.pago-del-gasto {
+  display: block;
+  margin: 0.35rem 0 0.75rem;
+}
+
+.pago-del-gasto-nuevo {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.9rem 0;
+}
+
+/* Un campo justo arriba de los botones del diálogo: que no se toquen. */
+:is(.costos-celular, .deshacer-entrega) .portal-dialogo .form-actions {
+  margin-top: 1rem;
+}
+
+/* Deshacer una entrega o una venta: el botón discreto debajo de lo que deshace. */
+.deshacer-entrega {
+  margin-top: 1rem;
+}
+
+.deshacer-entrega .btn {
+  min-height: 2.75rem;
+}
+
+.deshacer-entrega ul {
+  list-style: disc;
+}
+
+.deshacer-entrega li + li {
+  margin-top: 0.3rem;
+}
+
+.deshacer-entrega .form-error {
+  margin-top: 0.6rem;
+}
+
+.deshacer-entrega > p {
+  margin-top: 0.75rem;
+}
+
 /* Celulares (S22): ganancia estimada negativa, se vendería por debajo del costo. */
 .ganancia-negativa {
   color: var(--warn);
@@ -2025,10 +2116,6 @@ a.orden-row:focus-visible .orden-row-numero {
   font-size: 0.95rem;
 }
 
-.presupuesto-confirmacion p {
-  margin: 0.75rem 0 0.6rem;
-}
-
 .presupuesto-versiones {
   margin-top: 1rem;
 }
@@ -2099,14 +2186,6 @@ a.orden-row:focus-visible .orden-row-numero {
 
 .accion-orden .client-meta {
   margin: 0;
-}
-
-.accion-dialogo {
-  margin-top: 1rem;
-}
-
-.accion-dialogo p {
-  margin: 0.75rem 0 0.6rem;
 }
 
 .casilla-confirmacion {
@@ -2305,6 +2384,15 @@ ul.chips .chip span {
   color: var(--muted);
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
+}
+
+/* Un precio que se lee y no se cambia. */
+.precio-fijo {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .monto-ayuda[data-error] {

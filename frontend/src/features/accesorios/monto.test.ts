@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { montoParaCampo, parsearMonto } from "./monto";
+import { esMontoDudoso, montoParaCampo, parsearEntero, parsearMonto } from "./monto";
 
 describe("parsearMonto", () => {
   it.each([
@@ -9,7 +9,11 @@ describe("parsearMonto", () => {
     ["20.220,50", 20220.5],
     ["1500,5", 1500.5],
     ["$ 9.999", 9999],
-    ["19.99", 19.99],
+    ["45000,50", 45000.5],
+    ["45.000,50", 45000.5],
+    ["45000.50", 45000.5],
+    ["19,99", 19.99],
+    ["0", 0],
     ["0,5", 0.5],
   ])("%s → %d", (texto, esperado) => {
     expect(parsearMonto(texto)).toBe(esperado);
@@ -19,8 +23,29 @@ describe("parsearMonto", () => {
     expect(parsearMonto("  ")).toBeUndefined();
   });
 
-  it.each(["40.00.0", "1,2,3", "abc", "1.000,555", "-5"])("%s no es un monto", (texto) => {
+  it.each(["40.00.0", "1,2,3", "abc", "1.000,555", "-5", "19.99", "45.00", "45.5", "45,000", "0.500", "1.2500", "45 mil"])("%s no es un monto", (texto) => {
     expect(parsearMonto(texto)).toBeNaN();
+  });
+});
+
+describe("esMontoDudoso", () => {
+  it("vacío y bien escrito no; lo que no se entiende, sí", () => {
+    expect(["", "45.000", "45.00", "abc"].map(esMontoDudoso)).toEqual([false, false, true, true]);
+  });
+});
+
+describe("parsearEntero", () => {
+  it.each([
+    ["12", 12],
+    ["1.000", 1000],
+    [" 7 ", 7],
+    ["0", 0],
+  ])("%s → %d", (texto, esperado) => {
+    expect(parsearEntero(texto)).toBe(esperado);
+  });
+
+  it.each(["", "1.5", "1,5", "1.00", "1e3", "-2", "abc"])("«%s» no es un entero", (texto) => {
+    expect(parsearEntero(texto)).toBeNaN();
   });
 });
 

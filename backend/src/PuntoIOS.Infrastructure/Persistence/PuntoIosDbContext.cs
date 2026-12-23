@@ -13,6 +13,7 @@ using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Mostrador;
 using PuntoIOS.Domain.Notificaciones;
+using PuntoIOS.Domain.Operaciones;
 using PuntoIOS.Domain.Pedidos;
 using PuntoIOS.Domain.Proveedores;
 using PuntoIOS.Domain.Reparaciones;
@@ -95,6 +96,8 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
 
     public DbSet<Notificacion> Notificaciones => Set<Notificacion>();
 
+    public DbSet<OperacionRegistrada> OperacionesRegistradas => Set<OperacionRegistrada>();
+
     /// <summary>Local de la solicitud actual; lo usa el filtro global de las entidades operativas.</summary>
     private Guid LocalActualId => localActual.LocalId;
 
@@ -138,5 +141,6 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<ConteoDeEfectivo>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<RegistroAuditoria>().HasQueryFilter(r => r.LocalId == LocalActualId);
         modelBuilder.Entity<Notificacion>().HasQueryFilter(n => n.LocalId == LocalActualId);
+        modelBuilder.Entity<OperacionRegistrada>().HasQueryFilter(o => o.LocalId == LocalActualId);
     }
 }

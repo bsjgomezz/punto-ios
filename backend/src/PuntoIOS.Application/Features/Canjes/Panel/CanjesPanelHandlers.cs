@@ -108,7 +108,7 @@ public sealed record OfertarCanjeCommand(Guid SolicitudId, decimal? Monto, strin
 
 /// <summary>
 /// El local manda una oferta (<c>POST /canjes/{id}/ofertas</c>), desde nueva, cotizada o rechazada; la solicitud queda
-/// cotizada y las ofertas anteriores, como historial. 400 <c>monto_invalido</c> / <c>nota_invalida</c> /
+/// cotizada y las ofertas anteriores, como historial. 403 <c>precio_no_permitido</c> sin precios.definir; 400 <c>monto_invalido</c> / <c>nota_invalida</c> /
 /// <c>plazo_invalido</c> (se validan antes de tocar la base); con la solicitud bloqueada <c>FOR UPDATE</c>: 404
 /// <c>canje_inexistente</c> y 409 <c>transicion_invalida</c> (aceptada, cerrada o cancelada). Audita
 /// <c>oferta_enviada</c>.
@@ -122,6 +122,11 @@ public sealed class OfertarCanjeHandler(
     public async Task<Resultado<SolicitudDeCanjePanelDto>> HandleAsync(OfertarCanjeCommand comando, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(comando);
+        if (!ReglaDePrecios.PuedeDefinir(usuarioActual))
+        {
+            return Resultado<SolicitudDeCanjePanelDto>.Falla(ReglaDePrecios.NoPermitido());
+        }
+
         if (comando.Monto is not { } monto || !SolicitudDeCanje.MontoEsValido(monto))
         {
             return Resultado<SolicitudDeCanjePanelDto>.Falla(CanjesErrores.Monto());

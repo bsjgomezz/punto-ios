@@ -137,7 +137,9 @@ public static class Permisos
     /// <summary>Finanzas (S32): cargar gastos operativos.</summary>
     public const string FinanzasGastos = "finanzas.gastos";
 
-    /// <summary>Finanzas (S32): cargar retiros personales.</summary>
+    /// <summary>
+    /// Finanzas (S32): ver y cargar retiros personales. Sin él no llega ninguno, en ninguna respuesta (<c>MovimientosOcultos</c>).
+    /// </summary>
     public const string FinanzasRetiros = "finanzas.retiros";
 
     /// <summary>Efectivo (S31): ver lo que tiene que haber en el cajón y contar la plata.</summary>
@@ -151,6 +153,17 @@ public static class Permisos
 
     /// <summary>Venta de mostrador (S30b): anular una venta con motivo (devuelve el stock).</summary>
     public const string VentasMostradorAnular = "ventas_mostrador.anular";
+
+    /// <summary>
+    /// Poner y cambiar precios: de los celulares y las variantes, vender un celular a otro precio que el publicado, cotizar un
+    /// canje y cobrar otro monto que el total al entregar. Administrador, Admin2 y Gestión.
+    /// </summary>
+    public const string PreciosDefinir = "precios.definir";
+
+    /// <summary>
+    /// Deshacer una entrega (de una reparación o de un pedido web) o la venta de un celular ya cobradas. Solo Administrador.
+    /// </summary>
+    public const string EntregasAnular = "entregas.anular";
 
     /// <summary>Todos los permisos con su descripción (se siembran en la base de datos).</summary>
     public static readonly IReadOnlyDictionary<string, string> Catalogo = new Dictionary<string, string>
@@ -202,11 +215,13 @@ public static class Permisos
         [ControlVer] = "Ver el control del taller: tablero de trabajo, uso de repuestos e historial de stock",
         [FinanzasVer] = "Ver finanzas: cuentas, movimientos, caja y reportes",
         [FinanzasGastos] = "Cargar gastos operativos (queda registrado)",
-        [FinanzasRetiros] = "Cargar retiros personales (queda registrado)",
+        [FinanzasRetiros] = "Ver y cargar los retiros personales (queda registrado)",
         [CajaOperar] = "Ver el efectivo del local y contar la plata",
         [VentasMostradorRegistrar] = "Registrar ventas de mostrador de accesorios y repuestos y ver las ventas del local",
         [VentasMostradorDescuento] = "Cobrar un ítem de una venta de mostrador por debajo de su precio de lista",
         [VentasMostradorAnular] = "Anular una venta de mostrador con motivo (devuelve el stock; queda registrado)",
+        [PreciosDefinir] = "Poner y cambiar precios",
+        [EntregasAnular] = "Deshacer entregas y ventas ya cobradas (queda registrado)",
     };
 
     /// <summary>Secciones en las que se muestra el catálogo, en el orden acordado para la pantalla de roles.</summary>
@@ -225,6 +240,7 @@ public static class Permisos
     public const string GrupoControl = "Control del taller";
     public const string GrupoFinanzas = "Finanzas";
     public const string GrupoMostrador = "Venta de mostrador";
+    public const string GrupoPreciosYEntregas = "Precios y entregas";
 
     public static readonly IReadOnlyList<string> OrdenDeGrupos =
     [
@@ -243,6 +259,7 @@ public static class Permisos
         GrupoControl,
         GrupoFinanzas,
         GrupoMostrador,
+        GrupoPreciosYEntregas,
     ];
 
     /// <summary>Grupo al que pertenece cada permiso. Toda clave del catálogo tiene que estar acá.</summary>
@@ -300,5 +317,7 @@ public static class Permisos
         [VentasMostradorRegistrar] = GrupoMostrador,
         [VentasMostradorDescuento] = GrupoMostrador,
         [VentasMostradorAnular] = GrupoMostrador,
+        [PreciosDefinir] = GrupoPreciosYEntregas,
+        [EntregasAnular] = GrupoPreciosYEntregas,
     };
 }

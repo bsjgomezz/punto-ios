@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { EnlaceEnTexto } from "@/components/enlace-en-texto";
 import { BackLink } from "@/components/back-link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import { ApiError } from "@/lib/api/client";
+import { useAlSalir, useAlSalirUnaVez } from "@/lib/pantalla-conservada";
 import {
   buscarClientes,
   listarCuentasWeb,
@@ -53,6 +55,8 @@ export function ClientesPage() {
   const [vinculando, setVinculando] = useState<CuentaWeb | null>(null);
   const [errorCuentas, setErrorCuentas] = useState<string | null>(null);
   const zonaFormulario = useRef<HTMLDivElement>(null);
+  const alSalir = useAlSalirUnaVez();
+  useAlSalir(() => setGuardado(null));
 
   const clave = `${consulta.q}|${consulta.page}|${recarga}`;
   const cargando = resultado?.clave !== clave;
@@ -136,6 +140,15 @@ export function ClientesPage() {
     }
   }
 
+  /** Se creó o se eligió una ficha: se va a ella y, al volver, el formulario ya no está. */
+  function irALaFicha(id: string) {
+    alSalir(() => {
+      setCreando(false);
+      setCreandoDesde(null);
+    });
+    router.push(`/clientes/${id}`);
+  }
+
   function alVincular(cuenta: CuentaWeb, ficha: Cliente) {
     setVinculando(null);
     setGuardado({ texto: `Cuenta ${cuenta.email} unida con la ficha de ${ficha.apellido}, ${ficha.nombre}.`, id: ficha.id });
@@ -194,7 +207,7 @@ export function ClientesPage() {
 
       {guardado && (
         <p className="identity" data-state="ok" role="status">
-          {guardado.texto} <Link href={`/clientes/${guardado.id}`}>Ver ficha</Link>
+          {guardado.texto} <EnlaceEnTexto href={`/clientes/${guardado.id}`}>Ver ficha</EnlaceEnTexto>
         </p>
       )}
 
@@ -203,7 +216,7 @@ export function ClientesPage() {
           <NuevoClienteForm
             puedeAnular={puedeAnular}
             onCreado={alCrear}
-            onFichaElegida={(ficha) => router.push(`/clientes/${ficha.id}`)}
+            onFichaElegida={(ficha) => irALaFicha(ficha.id)}
             onCancelar={() => setCreando(false)}
           />
         )}
@@ -212,8 +225,8 @@ export function ClientesPage() {
             key={creandoDesde.id}
             cuentaWeb={creandoDesde}
             puedeAnular={puedeAnular}
-            onCreado={(cliente) => router.push(`/clientes/${cliente.id}`)}
-            onFichaElegida={(ficha) => router.push(`/clientes/${ficha.id}`)}
+            onCreado={(cliente) => irALaFicha(cliente.id)}
+            onFichaElegida={(ficha) => irALaFicha(ficha.id)}
             onCancelar={() => setCreandoDesde(null)}
           />
         )}
@@ -226,7 +239,7 @@ export function ClientesPage() {
       )}
       {resultado?.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo cargar la lista. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo cargar la lista. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
 

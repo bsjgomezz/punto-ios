@@ -1,3 +1,4 @@
+using PuntoIOS.Application.Common.Exceptions;
 using PuntoIOS.Application.Common.Multilocal;
 using PuntoIOS.Application.Common.Results;
 using PuntoIOS.Application.Common.Security;
@@ -12,8 +13,10 @@ namespace PuntoIOS.Application.Features.Celulares.CrearCelular;
 public sealed record CrearCelularCommand(DatosCelularPedido Datos, string? Imei);
 
 /// <summary>
-/// Carga la ficha de un celular en venta (nace en borrador). El IMEI es obligatorio y no puede estar en otro celular que
-/// no esté archivado. El precio de venta es opcional; el costo de compra y los gastos se cargan después, aparte.
+/// Carga la ficha de un celular en venta (nace en borrador). El IMEI es obligatorio y no puede estar en otro celular en
+/// stock (un archivado o un vendido no cuentan: el equipo pudo volver por una recompra o un canje; si ya se vendió, la ficha lo
+/// dice en <c>ventaAnterior</c>). El precio de venta es opcional y
+/// exige precios.definir (403 <c>precio_no_permitido</c>); el costo de compra y los gastos se cargan después, aparte.
 /// </summary>
 public sealed class CrearCelularHandler(
     ICelularRepositorio celulares,
@@ -29,8 +32,13 @@ public sealed class CrearCelularHandler(
             return Resultado<CelularDto>.Falla(error);
         }
 
+        if (ReglaDePrecios.Exigir(usuarioActual, comando.Datos.PrecioVenta, null) is { } sinPermiso)
+        {
+            return Resultado<CelularDto>.Falla(sinPermiso);
+        }
+
         var imei = Dispositivo.NormalizarImei(comando.Imei)!;
-        if (await celulares.ObtenerNoArchivadoPorImeiAsync(imei, null, ct) is { } existente)
+        if (await celulares.ObtenerEnStockPorImeiAsync(imei, null, ct) is { } existente)
         {
             return Resultado<CelularDto>.Falla(CelularValidacion.ImeiDuplicado(existente));
         }
@@ -42,9 +50,18 @@ public sealed class CrearCelularHandler(
         celulares.Agregar(celular);
         auditoria.Agregar(RegistroAuditoria.Registrar(
             local.LocalId, EntidadesAuditadas.Celular, celular.Id, AccionesAuditadas.Creado, usuarioId, ahora));
-        await celulares.GuardarCambiosAsync(ct);
+        try
+        {
+            await celulares.GuardarCambiosAsync(ct);
+        }
+        catch (ConflictoDeImeiException) // Lo cargaron a la vez.
+        {
+            return Resultado<CelularDto>.Falla(
+                CelularValidacion.ImeiDuplicado((await celulares.ObtenerEnStockPorImeiAsync(imei, celular.Id, ct))!));
+        }
 
         var costos = FichaDeCelular.PuedeVerCostos(usuarioActual) ? CostosCelularDto.Desde(celular, []) : null;
-        return Resultado<CelularDto>.Ok(CelularDto.Desde(celular, [], costos));
+        return Resultado<CelularDto>.Ok(CelularDto.Desde(
+            celular, [], costos, ventaAnterior: VentaAnteriorDto.Desde(await celulares.ObtenerVentaAnteriorAsync(celular, ct))));
     }
 }

@@ -168,7 +168,7 @@ public class EliminarPresupuestoHandlerTests
             Ahora);
 
     private EliminarPresupuestoHandler Crear() =>
-        new(_ordenes, _clientes, _dispositivos, _auditoria,
+        new(_ordenes, _clientes, _dispositivos, new ProductoRepoEnMemoria(), _auditoria,
             new DirectorioFijo(new Dictionary<Guid, string> { [UsuarioId] = "Juan" }),
             new LocalFijo(LocalId), new UsuarioFijo(UsuarioId), new RelojFijo(Ahora),
             new NotificadorDeReparaciones(

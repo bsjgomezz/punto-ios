@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderConservada } from "@/lib/pantalla-conservada.test-utils";
 
 const mocks = vi.hoisted(() => {
   const getIdToken = vi.fn();
@@ -94,7 +95,7 @@ const enUnaHora = () => new Date(Date.now() + UNA_HORA).toISOString();
 const haceUnaHora = () => new Date(Date.now() - UNA_HORA).toISOString();
 
 const VER = ["pedidos.ver"];
-const GESTION = ["pedidos.ver", "pedidos.gestionar"];
+const GESTION = ["pedidos.ver", "pedidos.gestionar", "precios.definir"];
 
 const pesos = (monto: number) => formatearMonto(monto).replace(/\s/g, " ");
 const json = (cuerpo: unknown, status = 200) => new Response(JSON.stringify(cuerpo), { status });
@@ -238,6 +239,26 @@ describe("PedidoDetalle", () => {
     expect(screen.queryByRole("button", { name: "Marcar preparado" })).not.toBeInTheDocument();
   });
 
+  it("al ir y volver sin internet, la ficha y el cobro a medio cargar siguen; el aviso viejo no", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    let caido = false;
+    stubApi(GESTION, base, (url, init) => {
+      if (caido) return json({ title: "x" }, 503);
+      return init?.method === "POST" && url.endsWith("/pedidos/o1/estado") ? json({ ...base, estado: "preparado" }) : undefined;
+    });
+    const { irse, volver } = renderConservada(() => <PedidoDetalle id="o1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Marcar preparado" }));
+    await screen.findByText("Pedido marcado como preparado.");
+    fireEvent.click(screen.getByRole("button", { name: "Marcar entregado" }));
+    fireEvent.change(screen.getByLabelText("Monto cobrado"), { target: { value: "60.000" } });
+    irse();
+    caido = true;
+    volver();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByLabelText("Monto cobrado")).toHaveValue("60.000");
+    expect(screen.queryByText("Pedido marcado como preparado.")).not.toBeInTheDocument();
+  });
+
   it("marcar entregado abre el cobro con el total precargado y manda monto y método", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     const fetchMock = stubApi(GESTION, base, (url, init) =>
@@ -274,9 +295,51 @@ describe("PedidoDetalle", () => {
     fireEvent.click(within(otra).getByRole("radio", { name: "Mercado Pago" }));
     fireEvent.click(within(otra).getByRole("button", { name: "Cobrar y entregar" }));
 
+    // Se cobra otra cosa que el total: primero lo muestra, y cambiar el monto vuelve a preguntar.
+    expect(within(otra).getByRole("alert")).toHaveTextContent(`El pedido es de ${pesos(65000)} y vas a cobrar ${pesos(60000.5)}.`);
+    expect(posts(fetchMock)).toHaveLength(0);
+    fireEvent.change(within(otra).getByLabelText("Monto cobrado"), { target: { value: "60.000,00" } });
+    expect(within(otra).queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.change(within(otra).getByLabelText("Monto cobrado"), { target: { value: "60.000,50" } });
+    fireEvent.click(within(otra).getByRole("button", { name: "Cobrar y entregar" }));
+    expect(posts(fetchMock)).toHaveLength(0);
+    fireEvent.click(within(otra).getByRole("button", { name: `Sí, cobrar ${formatearMonto(60000.5)}` }));
+
     expect(await screen.findByText(/Pedido entregado/)).toBeInTheDocument();
     expect(cuerpo(posts(fetchMock)[0])).toEqual({ estado: "entregado", montoCobrado: 60000.5, metodoPago: "mercado_pago" });
     expect(screen.queryByRole("region", { name: "Acciones del pedido" })).not.toBeInTheDocument();
+  });
+
+  it("sin permiso de precios se entrega por el total, que se lee y no se cambia", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const respuestas = [
+      () => json({ title: "El precio lo cambia Gestión.", codigo: "precio_no_permitido", precio: 70000 }, 403),
+      () => json({ ...base, total: 70000, estado: "entregado", entregadoEn: "2026-12-06T10:00:00Z" }),
+    ];
+    let total = base.total;
+    const fetchMock = stubApi(["pedidos.ver", "pedidos.gestionar"], base, (url, init) => {
+      if (init?.method === "POST") return respuestas.shift()!();
+      return /\/api\/v1\/pedidos\/o1$/.test(url) ? json({ ...base, total }) : undefined;
+    });
+    await cargar(fetchMock);
+    const cobrar = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Marcar entregado" }));
+      const dialogo = within(screen.getByRole("dialog"));
+      const monto = dialogo.getByRole("group", { name: "Monto cobrado" }).textContent!.replace(/\s/g, " ");
+      expect(dialogo.queryByLabelText("Monto cobrado", { selector: "input" })).not.toBeInTheDocument();
+      fireEvent.click(dialogo.getByRole("radio", { name: "Efectivo" }));
+      fireEvent.click(dialogo.getByRole("button", { name: "Cobrar y entregar" }));
+      return monto;
+    };
+
+    total = 70000;
+    expect(cobrar()).toContain(`${pesos(65000)}Es el total del pedido. El precio lo cambia Gestión.`);
+    // El total cambió con la ficha abierta: se dice cuál es y se vuelve a leer.
+    expect(await screen.findByRole("alert")).toHaveTextContent(`El precio que corresponde es ${pesos(70000)}.`);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Marcar entregado" })).toBeEnabled());
+    expect(cobrar()).toContain(pesos(70000));
+    expect(await screen.findByText(/Pedido entregado/)).toBeInTheDocument();
+    expect(posts(fetchMock).map((p) => cuerpo(p).montoCobrado)).toEqual([65000, 70000]);
   });
 
   it("con 409 cobro_requerido deja el diálogo de cobro abierto con el aviso", async () => {
@@ -1132,8 +1195,10 @@ describe("PedidoDetalle: iPhones", () => {
     fireEvent.click(screen.getByLabelText("Mercado Pago"));
     elegir(GARANTIA, "15_dias");
     cobrar();
+    const confirmar = () => fireEvent.click(screen.getByRole("button", { name: `Sí, cobrar ${formatearMonto(870000)}` }));
+    confirmar();
 
-    expect(await within(dialogo).findByRole("alert")).toHaveTextContent(title);
+    await waitFor(() => expect(within(dialogo).getByRole("alert")).toHaveTextContent(title));
     expect(screen.queryByText(/Pedido entregado/)).not.toBeInTheDocument();
     expect(getsDeFicha(fetchMock)).toHaveLength(1);
     expect(screen.getByLabelText("Monto cobrado")).toHaveValue("870.000");
@@ -1142,7 +1207,7 @@ describe("PedidoDetalle: iPhones", () => {
 
     respuesta = entregado(conIphone);
     elegir(GARANTIA, "30_dias");
-    cobrar();
+    confirmar();
     await screen.findByText(/Pedido entregado/);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(posts(fetchMock)).toHaveLength(2);
@@ -1191,5 +1256,153 @@ describe("PedidoDetalle: iPhones", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Cancelar pedido" }));
     expect(screen.getByRole("dialog")).not.toHaveTextContent("iPhone");
+  });
+});
+
+describe("PedidoDetalle: sin respuesta del servidor", () => {
+  const SIN_RESPUESTA = "No sabemos si llegó a guardarse. Tocá de nuevo el botón para reintentar: no se guarda dos veces.";
+  const conIphone: PedidoPanel = {
+    ...base,
+    celulares: [
+      { celularId: "c1", marca: "Apple", modelo: "iPhone 13", almacenamiento: "128 GB", color: "Azul", tieneFoto: false, precio: 850000 },
+    ],
+  };
+  const entregado: PedidoPanel = { ...conIphone, estado: "entregado", entregadoEn: "2026-12-06T10:00:00Z" };
+  const cancelado: PedidoPanel = { ...base, estado: "cancelado", canceladoEn: "2026-12-06T10:00:00Z", canceladoPor: "local" };
+  const rechazado: PedidoPanel = {
+    ...informado,
+    estadoDePago: "rechazado",
+    comprobantes: [comprobante("c1", { estado: "rechazado", motivoRechazo: "No se ve" })],
+  };
+  const FALLAS: [string, () => Response | Promise<Response>][] = [
+    ["se corta la red", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["responde 500", () => json({ title: "An error occurred while processing your request." }, 500)],
+  ];
+  const cambio = (codigo: string) => () => json({ title: "Ya no se puede.", codigo }, 409);
+
+  /** Cada POST consume una respuesta. La ficha es `antes` hasta el segundo POST y `despues` desde ahí. */
+  async function abrirFicha(antes: PedidoPanel, respuestas: (() => Response | Promise<Response>)[], despues = antes) {
+    let enviados = 0;
+    const fetchMock = stubApi(GESTION, antes, (url, init) => {
+      if (init?.method === "POST") return respuestas[enviados++]();
+      return enviados > 1 && /\/pedidos\/o1$/.test(url) ? json(despues) : undefined;
+    });
+    await cargar(fetchMock);
+    return fetchMock;
+  }
+
+  const tocar = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const dialogo = () => screen.getByRole("dialog");
+  const estado = (texto: string) => screen.findByText(texto, { selector: ".pedido-estado" });
+
+  async function entregarSinRespuesta() {
+    tocar("Marcar entregado");
+    fireEvent.click(screen.getByLabelText("Efectivo"));
+    fireEvent.change(screen.getByLabelText("Garantía de iPhone 13 128 GB Azul"), { target: { value: "30_dias" } });
+    tocar("Cobrar y entregar");
+    expect(await within(dialogo()).findByRole("alert")).toHaveTextContent(SIN_RESPUESTA);
+  }
+
+  beforeEach(() => {
+    mocks.getIdToken.mockResolvedValue("t");
+  });
+
+  it.each(FALLAS)("al entregar, si %s el diálogo queda con lo elegido y se puede reintentar", async (_, falla) => {
+    const fetchMock = await abrirFicha(conIphone, [falla, () => json(entregado)]);
+    await entregarSinRespuesta();
+
+    expect(screen.getByLabelText("Garantía de iPhone 13 128 GB Azul")).toHaveValue("30_dias");
+    expect(screen.getByLabelText("Efectivo")).toBeChecked();
+    tocar("Cobrar y entregar");
+
+    expect(await screen.findByText(/^Pedido entregado/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const [primero, segundo] = posts(fetchMock).map(cuerpo);
+    expect(segundo).toEqual(primero);
+  });
+
+  it("si la entrega ya se había hecho, al reintentar muestra el pedido entregado y ningún error", async () => {
+    await abrirFicha(conIphone, [FALLAS[0][1], cambio("transicion_invalida")], entregado);
+    await entregarSinRespuesta();
+    tocar("Cobrar y entregar");
+
+    expect(await estado("Entregado")).toBeInTheDocument();
+    expect(screen.getByText("El pedido ya había quedado entregado. No se guardó dos veces.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("si al reintentar el pedido quedó en otro estado, avisa que cambió", async () => {
+    await abrirFicha(conIphone, [FALLAS[0][1], cambio("transicion_invalida")], cancelado);
+    await entregarSinRespuesta();
+    tocar("Cobrar y entregar");
+
+    expect(await estado("Cancelado")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Ese cambio ya no es posible: el pedido cambió mientras tanto.");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("si tampoco se puede leer cómo quedó, el diálogo sigue abierto", async () => {
+    let enviados = 0;
+    const fetchMock = stubApi(GESTION, conIphone, (url, init) => {
+      if (init?.method === "POST") return enviados++ === 0 ? FALLAS[0][1]() : cambio("transicion_invalida")();
+      return enviados > 1 && /\/pedidos\/o1$/.test(url) ? json({}, 500) : undefined;
+    });
+    await cargar(fetchMock);
+    await entregarSinRespuesta();
+    tocar("Cobrar y entregar");
+
+    await waitFor(() => expect(getsDeFicha(fetchMock)).toHaveLength(2));
+    expect(await within(dialogo()).findByRole("alert")).toHaveTextContent(SIN_RESPUESTA);
+    expect(screen.getByLabelText("Garantía de iPhone 13 128 GB Azul")).toHaveValue("30_dias");
+  });
+
+  it.each(FALLAS)("al cancelar, si %s no se pierde el motivo; si ya estaba cancelado lo muestra", async (_, falla) => {
+    await abrirFicha(base, [falla, cambio("transicion_invalida")], cancelado);
+    tocar("Cancelar pedido");
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "Sin stock" } });
+    tocar("Sí, cancelar pedido");
+
+    expect(await within(dialogo()).findByRole("alert")).toHaveTextContent(SIN_RESPUESTA);
+    expect(screen.getByLabelText("Motivo")).toHaveValue("Sin stock");
+    expect(screen.getByLabelText("Motivo")).not.toHaveAttribute("aria-invalid");
+    tocar("Sí, cancelar pedido");
+
+    expect(await estado("Cancelado")).toBeInTheDocument();
+    expect(screen.getByText("El pedido ya había quedado cancelado. No se guardó dos veces.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  const escribirMotivo = () => fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "No se ve" } });
+  const elegirMedio = () => fireEvent.change(screen.getByLabelText("Medio"), { target: { value: "efectivo" } });
+  const nada = () => undefined;
+
+  it.each([
+    ["confirmar el pago", informado, "Confirmar pago", nada, "Sí, confirmar el pago", "pago_no_informado", pagado, "El pago ya había quedado confirmado."],
+    ["rechazar", informado, "Rechazar comprobante", escribirMotivo, "Sí, rechazar el comprobante", "pago_no_informado", rechazado, "El comprobante ya había quedado rechazado."],
+    ["registrar un pago", base, "Marcar como pagado", elegirMedio, "Marcar pagado", "pago_ya_registrado", { ...base, estadoDePago: "pagado", medioDePago: "efectivo" } as PedidoPanel, "El pago ya había quedado registrado."],
+    ["anotar la devolución", aDevolver, "Marqué la devolución", nada, "Sí, ya lo devolví", "sin_devolucion_pendiente", { ...aDevolver, estadoDePago: "devuelto" } as PedidoPanel, "La devolución ya había quedado registrada."],
+  ])("al %s queda el diálogo con el error y al reintentar muestra lo que ya se guardó", async (_, antes, abrir, completar, confirmar, codigo, despues, mensaje) => {
+    await abrirFicha(antes, [FALLAS[0][1], cambio(codigo)], despues);
+    tocar(abrir);
+    completar();
+    tocar(confirmar);
+    expect(await within(dialogo()).findByRole("alert")).toHaveTextContent(SIN_RESPUESTA);
+    tocar(confirmar);
+
+    expect(await screen.findByText(`${mensaje} No se guardó dos veces.`)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("marcar preparado no tiene diálogo: avisa abajo y al reintentar muestra que ya estaba", async () => {
+    const preparado: PedidoPanel = { ...base, estado: "preparado", preparadoEn: "2026-12-06T10:00:00Z" };
+    await abrirFicha(base, [FALLAS[0][1], cambio("transicion_invalida")], preparado);
+    tocar("Marcar preparado");
+    expect(await screen.findByRole("alert")).toHaveTextContent(SIN_RESPUESTA);
+    tocar("Marcar preparado");
+
+    expect(await estado("Preparado")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

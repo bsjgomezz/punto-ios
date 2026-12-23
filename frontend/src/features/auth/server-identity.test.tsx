@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -24,8 +24,9 @@ afterEach(() => {
 });
 
 describe("ServerIdentity", () => {
-  it("envía el token y confirma que el servidor reconoce la sesión", async () => {
+  it("si está todo bien no muestra nada: solo pregunta y guarda la identidad para verla sin internet", async () => {
     mocks.getIdToken.mockResolvedValue("token-123");
+    mocks.user = { uid: "u1", getIdToken: mocks.getIdToken };
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ uid: "u1", email: "dueno@puntoios.com", emailVerificado: true, nombre: null, usuarioId: "id-1", rol: "Administrador", permisos: [] }), {
         status: 200,
@@ -33,9 +34,11 @@ describe("ServerIdentity", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<ServerIdentity />);
+    const { container } = render(<ServerIdentity />);
+    expect(container).toBeEmptyDOMElement();
 
-    expect(await screen.findByText(/El servidor reconoce tu sesión \(dueno@puntoios.com\) como Administrador/)).toBeInTheDocument();
+    await waitFor(() => expect(leerCopiaIdentidad("u1")?.rol).toBe("Administrador"));
+    expect(container).toBeEmptyDOMElement();
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toMatch(/\/api\/v1\/me$/);
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer token-123");
@@ -65,7 +68,7 @@ describe("ServerIdentity", () => {
 
     render(<ServerIdentity />);
 
-    expect(await screen.findByText(/Verificá que el backend esté corriendo/)).toBeInTheDocument();
+    expect(await screen.findByText(/No hay conexión con el servidor/)).toBeInTheDocument();
   });
 
   it("si el email no está verificado (403, cuenta con contraseña) ofrece mandar el link de verificación", async () => {
@@ -120,7 +123,7 @@ describe("ServerIdentity sin conexión (F12, S35d)", () => {
     mocks.user = { uid: "u1", getIdToken: mocks.getIdToken };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(me), { status: 200 })));
     render(<ServerIdentity />);
-    expect(await screen.findByText(/El servidor reconoce tu sesión/)).toBeInTheDocument();
+    await waitFor(() => expect(leerCopiaIdentidad("u1")).not.toBeNull());
     cleanup();
   }
 
@@ -158,6 +161,6 @@ describe("ServerIdentity sin conexión (F12, S35d)", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     render(<ServerIdentity />);
 
-    expect(await screen.findByText(/Verificá que el backend esté corriendo/)).toBeInTheDocument();
+    expect(await screen.findByText(/No hay conexión con el servidor/)).toBeInTheDocument();
   });
 });

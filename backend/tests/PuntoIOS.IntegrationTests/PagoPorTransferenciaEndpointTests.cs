@@ -185,6 +185,18 @@ public class PagoPorTransferenciaEndpointTests(PostgresFixture postgres) : IClas
         return await http.PostAsync($"{RutaPedidos}/{pedidoId}/comprobante", formulario);
     }
 
+    [Fact]
+    public async Task Si_la_base_falla_el_comprobante_no_queda_guardado()
+    {
+        var (api, varianteId) = await CrearTiendaAsync();
+        using var _ = api;
+        var cliente = await ClienteConPerfilAsync(api);
+        var pedido = await PedidoAsync(cliente, varianteId);
+        await AyudasArchivos.RomperAsync(api, AccionesAuditadas.PagoInformado);
+
+        await AyudasArchivos.FallaSinDejarArchivosAsync(api, () => SubirAsync(cliente, pedido.Id, Png));
+    }
+
     private static async Task AssertProblemaAsync(HttpResponseMessage respuesta, HttpStatusCode estado, string codigo)
     {
         Assert.Equal(

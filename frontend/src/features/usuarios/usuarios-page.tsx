@@ -7,7 +7,8 @@ import { SessionBar } from "@/features/auth/session-bar";
 import { useMe, type UsuarioActual } from "@/features/auth/use-me";
 import type { Pagina } from "@/features/clientes/api";
 import { ApiError } from "@/lib/api/client";
-import { listarRoles, listarUsuarios, type Rol, type Usuario } from "./api";
+import { useAlSalir } from "@/lib/pantalla-conservada";
+import { listarRoles, listarUsuarios, puedeCambiarA, rolesQuePuedeDar, type Rol, type Usuario } from "./api";
 import { FilaUsuario } from "./fila-usuario";
 import { RegistrarUsuarioForm } from "./registrar-usuario-form";
 import { Marca } from "@/components/marca";
@@ -37,6 +38,7 @@ export function UsuariosPage() {
   const [roles, setRoles] = useState<Rol[]>([]);
   const [errorRoles, setErrorRoles] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  useAlSalir(() => setAviso(null));
 
   const clave = `${page}|${recarga}`;
   const cargando = resultado?.clave !== clave;
@@ -106,6 +108,7 @@ export function UsuariosPage() {
   }
 
   const pagina = resultado?.kind === "listo" ? resultado.pagina : null;
+  const rolesOfrecidos = me ? rolesQuePuedeDar(roles, me) : [];
 
   return (
     <main className="shell shell-wide">
@@ -124,7 +127,7 @@ export function UsuariosPage() {
       )}
       {estadoMe.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo verificar tu rol. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo verificar tu rol. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
       {me && !puedeVer && (
@@ -141,7 +144,7 @@ export function UsuariosPage() {
           {puedeGestionar && (
             <>
               <RegistrarUsuarioForm
-                roles={roles}
+                roles={rolesOfrecidos}
                 errorRoles={errorRoles}
                 onCreado={alCrear}
               />
@@ -164,7 +167,7 @@ export function UsuariosPage() {
           )}
           {resultado?.kind === "error" && (
             <p className="form-error" role="alert">
-              No se pudo cargar la lista. Verificá que el backend esté corriendo e intentá de nuevo.
+              No se pudo cargar la lista. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
             </p>
           )}
 
@@ -181,8 +184,8 @@ export function UsuariosPage() {
                   <FilaUsuario
                     key={u.id}
                     usuario={u}
-                    roles={roles}
-                    puedeGestionar={puedeGestionar}
+                    roles={rolesOfrecidos}
+                    puedeGestionar={puedeGestionar && me !== null && puedeCambiarA(u, me, esUsuarioActual(u, me))}
                     esVos={esUsuarioActual(u, me)}
                     onActualizado={alActualizar}
                     onEliminado={alEliminar}

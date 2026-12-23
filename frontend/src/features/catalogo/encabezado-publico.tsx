@@ -35,7 +35,7 @@ function EncabezadoSinCarrito() {
   return (
     <Encabezado
       estado={estado}
-      unidades={estado === "cliente" ? null : unidadesLocales}
+      unidades={estado === "cliente" || estado === "error" ? null : unidadesLocales}
     />
   );
 }
@@ -51,10 +51,12 @@ function Encabezado({
   const enCelulares = ruta === "/" || ruta.startsWith("/equipos");
   const enAccesorios =
     ruta === "/tienda" || /^\/tienda\/(?!carrito)/.test(ruta);
+  // "error": la sesión está abierta, pero el servidor no contestó. Mi cuenta lo explica y deja reintentar.
+  const conCuenta = estado === "cliente" || estado === "error";
   const acceso =
     estado === "personal"
       ? { href: "/panel", texto: "Panel" }
-      : estado === "cliente"
+      : conCuenta
         ? { href: "/mi-cuenta", texto: "Mi cuenta" }
         : { href: "/ingresar", texto: "Ingresar" };
 

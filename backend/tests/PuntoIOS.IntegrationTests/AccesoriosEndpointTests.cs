@@ -381,7 +381,7 @@ public class AccesoriosEndpointTests(PostgresFixture postgres) : IClassFixture<P
 
         // Editar sin ver costos no pisa el costo.
         var editada = await recepcion.PutAsJsonAsync(
-            $"{Ruta}/{producto.Id}/variantes/{varianteId}", new ActualizarVarianteRequest("Negro", Precio: 17_000m));
+            $"{Ruta}/{producto.Id}/variantes/{varianteId}", new ActualizarVarianteRequest("Negro mate"));
         Assert.Equal(HttpStatusCode.OK, editada.StatusCode);
         var costo = await EnLaBaseAsync(api, db => db.VariantesProducto.Where(v => v.Id == varianteId).Select(v => v.Costo).SingleAsync());
         Assert.Equal(8_000m, costo);

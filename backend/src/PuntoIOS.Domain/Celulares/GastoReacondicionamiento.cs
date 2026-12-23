@@ -29,6 +29,28 @@ public sealed class GastoReacondicionamiento
 
     public Guid? CreadoPorUsuarioId { get; private set; }
 
+    /// <summary>Las columnas de <see cref="Pago"/>.</summary>
+    public string? PagoForma { get; private set; }
+
+    public decimal? PagoMonto { get; private set; }
+
+    public Guid? PagoMovimientoId { get; private set; }
+
+    public DateTimeOffset? PagoEn { get; private set; }
+
+    /// <summary>Cómo se pagó; null sin dato.</summary>
+    public PagoDeCosto? Pago => PagoDeCosto.Desde(PagoForma, PagoMonto, PagoMovimientoId, PagoEn);
+
+    /// <summary>Anota cómo se pagó (null = sin dato). Lanza <see cref="ArgumentException"/> si la plata puesta supera el monto.</summary>
+    public void AnotarPago(PagoDeCosto? pago)
+    {
+        PagoDeCosto.Validar(pago, Monto);
+        PagoForma = pago?.FormaDePago;
+        PagoMonto = pago?.Monto;
+        PagoMovimientoId = pago?.MovimientoId;
+        PagoEn = pago?.PagadoEn;
+    }
+
     /// <summary>Usar <see cref="CelularEnVenta.RegistrarGasto"/>, que además controla el estado del celular.</summary>
     internal static GastoReacondicionamiento Registrar(
         Guid localId, Guid celularId, string concepto, decimal monto, Guid? creadoPorUsuarioId, DateTimeOffset ahora)

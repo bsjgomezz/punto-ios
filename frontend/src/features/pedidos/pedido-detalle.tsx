@@ -1,22 +1,28 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { EnlaceEnTexto } from "@/components/enlace-en-texto";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BackLink } from "@/components/back-link";
 import { CampoMonto } from "@/components/campo-monto";
 import { montoParaCampo, parsearMonto } from "@/features/accesorios/monto";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
+import { PERMISO_DEFINIR_PRECIOS, PERMISO_DESHACER_ENTREGAS } from "@/features/auth/permisos";
 import { useMe } from "@/features/auth/use-me";
 import { nombreCompleto } from "@/features/catalogo/equipo";
 import { numeroWhatsapp } from "@/features/clientes/seguimiento";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
+import { deshacerEntregaDePedido } from "@/features/entregas/api";
+import { DeshacerEntrega } from "@/features/entregas/deshacer-entrega";
+import { PrecioFijo } from "@/features/precios/precio-fijo";
+import { LO_CAMBIA_GESTION, rechazoDePrecio } from "@/features/precios/reglas";
 import { METODOS_DE_PAGO, OPCIONES_DE_GARANTIA, formatearMonto } from "@/features/reparaciones/api";
 import type { ComprobanteDto } from "@/features/tienda/carrito/api";
 import { CelularDePedido } from "@/features/tienda/carrito/celular-de-pedido";
 import { faltaPagar, fechaHoraDeArgentina, motivoDelRechazo } from "@/features/tienda/carrito/pago";
 import { VistaDeComprobante } from "@/features/tienda/carrito/vista-de-comprobante";
 import { ApiError } from "@/lib/api/client";
+import { errorSinTapar, useAlSalir } from "@/lib/pantalla-conservada";
 import { linkDeWhatsApp } from "@/lib/whatsapp";
 import {
   MEDIOS_DE_PAGO,
@@ -75,7 +81,26 @@ const MENSAJES_OK: Record<EstadoDestino, string> = {
   cancelado: "Pedido cancelado: se liberó el stock reservado.",
 };
 
+/** Lo mismo, si el que se guardó fue un intento anterior que se había quedado sin respuesta. */
+const YA_ESTABA: Record<EstadoDestino, string> = {
+  preparado: "El pedido ya había quedado preparado. No se guardó dos veces.",
+  entregado: "El pedido ya había quedado entregado. No se guardó dos veces.",
+  cancelado: "El pedido ya había quedado cancelado. No se guardó dos veces.",
+};
+
+const MENSAJE_SIN_RESPUESTA =
+  "No sabemos si llegó a guardarse. Tocá de nuevo el botón para reintentar: no se guarda dos veces.";
+
+/** Corte de red (también a mitad de la respuesta) o 5xx: el cambio pudo haberse guardado o no. */
+const quedoEnDuda = (error: unknown) => !(error instanceof ApiError) || error.status >= 500;
+
+const esDeFichaVieja = (error: unknown) =>
+  error instanceof ApiError && error.problem?.codigo !== undefined && ERRORES_DE_FICHA_VIEJA.has(error.problem.codigo);
+
 function mensajeDeError(error: unknown): string {
+  if (quedoEnDuda(error)) return MENSAJE_SIN_RESPUESTA;
+  const precio = rechazoDePrecio(error);
+  if (precio) return `${precio.mensaje} Actualizamos la ficha.`;
   if (error instanceof ApiError && error.status === 403) return "Tu rol no permite cambiar el estado del pedido.";
   const codigo = error instanceof ApiError ? error.problem?.codigo : undefined;
   if (codigo === "transicion_invalida") return "Ese cambio ya no es posible: el pedido cambió mientras tanto. Actualizamos la ficha.";
@@ -111,6 +136,21 @@ const MENSAJES_DE_PAGO: Record<AccionDePago["tipo"], string> = {
   devolver: "Devolución registrada.",
 };
 
+const PAGO_YA_ESTABA: Record<AccionDePago["tipo"], string> = {
+  confirmar: "El pago ya había quedado confirmado. No se guardó dos veces.",
+  rechazar: "El comprobante ya había quedado rechazado. No se guardó dos veces.",
+  registrar: "El pago ya había quedado registrado. No se guardó dos veces.",
+  devolver: "La devolución ya había quedado registrada. No se guardó dos veces.",
+};
+
+/** La ficha ya muestra lo que pedía la acción. */
+function yaEstabaHecha(pedido: PedidoPanel, accion: AccionDePago): boolean {
+  if (accion.tipo === "registrar") return pedido.estadoDePago === "pagado";
+  if (accion.tipo === "devolver") return pedido.estadoDePago === "devuelto";
+  const revisado = pedido.comprobantes.find((c) => c.id === accion.comprobanteId)?.estado;
+  return revisado === (accion.tipo === "confirmar" ? "aceptado" : "rechazado");
+}
+
 const MENSAJE_MOTIVO_DEL_RECHAZO = `Escribí el motivo del rechazo (entre ${MOTIVO.min} y ${MOTIVO.max} caracteres).`;
 const MENSAJE_MEDIO = "Elegí el medio: transferencia, efectivo u otro.";
 
@@ -123,6 +163,7 @@ const ERRORES_DEL_DIALOGO_DE_PAGO: Record<string, string> = {
 
 /** El pedido cambió desde que se cargó la ficha: además del aviso, se vuelve a leer. */
 const ERRORES_DE_FICHA_VIEJA = new Set([
+  "precio_no_permitido",
   "transicion_invalida",
   "celular_no_reservado",
   "pago_por_revisar",
@@ -179,12 +220,33 @@ function numerosDeIguales(celulares: PedidoPanel["celulares"]): Map<string, numb
   return numeros;
 }
 
+/** Qué pasa al deshacer la entrega de un pedido. */
+function AlDeshacerLaEntrega({ pedido }: { pedido: PedidoPanel }) {
+  const iPhones = pedido.celulares.length;
+  // Lo que se registró al entregar lleva la misma fecha: si es otra, el pago ya estaba confirmado de antes.
+  const pagadoAntes = pedido.estadoDePago === "pagado" && pedido.pagadoEn !== null && pedido.pagadoEn !== pedido.entregadoEn;
+  return (
+    <>
+      <li>
+        Lo que cobraste al entregar sale de la cuenta, con la fecha de hoy.
+        {pagadoAntes && " El pago, que ya estaba confirmado, sigue confirmado."}
+      </li>
+      <li>El pedido vuelve a &quot;{nombreDeEstadoPedido("preparado")}&quot;, con todo apartado otra vez.</li>
+      {iPhones > 0 && <li>{iPhones === 1 ? "La garantía del iPhone queda anulada." : "Las garantías de los iPhones quedan anuladas."}</li>}
+      <li>Al cliente no se le avisa.</li>
+    </>
+  );
+}
+
 /** Ficha de un pedido de la tienda: cliente, entrega, ítems, total, pago, fechas y las acciones según el estado. */
 export function PedidoDetalle({ id }: { id: string }) {
   const { user } = useAuth();
   const me = useMe();
   const puedeGestionar = me.kind === "listo" && me.me.permisos.includes("pedidos.gestionar");
   const puedeVerCelulares = me.kind === "listo" && me.me.permisos.includes("celulares.ver");
+  /** Sin él se entrega por el total del pedido. */
+  const puedeDefinirPrecio = me.kind === "listo" && me.me.permisos.includes(PERMISO_DEFINIR_PRECIOS);
+  const puedeDeshacer = me.kind === "listo" && me.me.permisos.includes(PERMISO_DESHACER_ENTREGAS);
   const puedeGuardar = usePuedeGuardar();
   const idMotivo = useId();
   const idMonto = useId();
@@ -194,6 +256,7 @@ export function PedidoDetalle({ id }: { id: string }) {
   const [recarga, setRecarga] = useState(0);
   const [datos, setDatos] = useState<Datos | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  useAlSalir(() => setMensaje(null));
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [confirmando, setConfirmando] = useState<Confirmando>(null);
@@ -201,6 +264,8 @@ export function PedidoDetalle({ id }: { id: string }) {
   const [errorMotivo, setErrorMotivo] = useState<string | null>(null);
   const [montoTexto, setMontoTexto] = useState("");
   const [metodo, setMetodo] = useState("");
+  /** Monto distinto del total que se quiso cobrar: hay que tocar otra vez para confirmarlo. */
+  const [montoPorConfirmar, setMontoPorConfirmar] = useState<number | null>(null);
   /** Garantía elegida para cada iPhone, por `celularId`; sin elegir, falta o está vacía. */
   const [garantias, setGarantias] = useState<Record<string, string>>({});
   /** Error del diálogo de entrega: el cobro o las garantías. */
@@ -209,6 +274,8 @@ export function PedidoDetalle({ id }: { id: string }) {
   const [errorDePago, setErrorDePago] = useState<string | null>(null);
   /** Se está volviendo a leer la ficha: mientras tanto no se decide sobre lo que se ve. */
   const [recargando, setRecargando] = useState(false);
+  /** Un intento se quedó sin respuesta: si al reintentar el servidor dice que el pedido cambió, pudo ser por ese. */
+  const enDuda = useRef(false);
 
   useEffect(() => {
     if (!user) return;
@@ -226,7 +293,7 @@ export function PedidoDetalle({ id }: { id: string }) {
         setRecargando(false);
         if (e instanceof ApiError && e.status === 404) setDatos({ kind: "noEncontrado" });
         else if (e instanceof ApiError && e.status === 403) setDatos({ kind: "sinPermiso" });
-        else setDatos({ kind: "error" });
+        else setDatos(errorSinTapar<Datos>({ kind: "error" }));
       });
 
     return () => controller.abort();
@@ -263,7 +330,20 @@ export function PedidoDetalle({ id }: { id: string }) {
     setMetodo(actual?.estadoDePago === "pagado" ? metodoDeCobroSugerido(actual.medioDePago) : "");
     setGarantias({});
     setErrorCobro(null);
+    setMontoPorConfirmar(null);
     setConfirmando(destino);
+  }
+
+  /**
+   * Lee cómo quedó el pedido si el rechazo puede deberse a un intento anterior sin respuesta que sí se guardó; si no,
+   * `null`. Rechaza si no se pudo leer.
+   */
+  async function releerSiEstabaEnDuda(e: unknown): Promise<PedidoPanel | null> {
+    if (!user || !enDuda.current || !esDeFichaVieja(e)) return null;
+    const actual = await obtenerPedido(await user.getIdToken(), id);
+    enDuda.current = false;
+    setDatos({ kind: "listo", pedido: actual });
+    return actual;
   }
 
   async function cambiar(destino: EstadoDestino, extra?: DatosDeCambio) {
@@ -271,19 +351,34 @@ export function PedidoDetalle({ id }: { id: string }) {
     setEnviando(true);
     try {
       const pedido = await cambiarEstadoDePedido(await user.getIdToken(), id, destino, extra);
+      enDuda.current = false;
       setConfirmando(null);
       setMensaje(MENSAJES_OK[destino]);
       actualizar(pedido);
-    } catch (e) {
+    } catch (rechazo) {
+      let e: unknown = rechazo;
+      let actual: PedidoPanel | null = null;
+      try {
+        actual = await releerSiEstabaEnDuda(rechazo);
+      } catch (alLeer) {
+        e = alLeer;
+      }
+      if (actual?.estado === destino) {
+        setConfirmando(null);
+        setMensaje(YA_ESTABA[destino]);
+        return;
+      }
+      const sinRespuesta = quedoEnDuda(e);
+      if (sinRespuesta) enDuda.current = true;
       const codigo = e instanceof ApiError ? e.problem?.codigo : undefined;
-      if (codigo && ERRORES_DEL_DIALOGO.has(codigo)) {
-        // El diálogo sigue abierto para corregir el motivo, el cobro o las garantías.
+      if (destino !== "preparado" && (sinRespuesta || (codigo && ERRORES_DEL_DIALOGO.has(codigo)))) {
+        // El diálogo sigue abierto, con lo elegido, para corregir o reintentar.
         if (destino === "entregado") setErrorCobro(mensajeDeError(e));
         else setErrorMotivo(mensajeDeError(e));
       } else {
         setConfirmando(null);
         setError(mensajeDeError(e));
-        if (codigo && ERRORES_DE_FICHA_VIEJA.has(codigo)) recargar();
+        if (!actual && esDeFichaVieja(e)) recargar();
       }
     } finally {
       setEnviando(false);
@@ -301,16 +396,33 @@ export function PedidoDetalle({ id }: { id: string }) {
     setEnviando(true);
     try {
       const pedido = await enviarAccionDePago(await user.getIdToken(), id, accion);
+      enDuda.current = false;
       setDialogoDePago(null);
       const rechazado = accion.tipo === "rechazar" ? pedido : null;
       setMensaje(rechazado ? mensajeDeRechazo(rechazado) : MENSAJES_DE_PAGO[accion.tipo]);
       actualizar(pedido);
-    } catch (e) {
+    } catch (rechazo) {
+      let e: unknown = rechazo;
+      let actual: PedidoPanel | null = null;
+      try {
+        actual = await releerSiEstabaEnDuda(rechazo);
+      } catch (alLeer) {
+        e = alLeer;
+      }
+      if (actual && yaEstabaHecha(actual, accion)) {
+        setDialogoDePago(null);
+        setMensaje(PAGO_YA_ESTABA[accion.tipo]);
+        return null;
+      }
+      if (quedoEnDuda(e)) {
+        enDuda.current = true;
+        return MENSAJE_SIN_RESPUESTA;
+      }
       const codigo = e instanceof ApiError ? e.problem?.codigo : undefined;
       if (codigo && ERRORES_DEL_DIALOGO_DE_PAGO[codigo]) return ERRORES_DEL_DIALOGO_DE_PAGO[codigo];
       setDialogoDePago(null);
       setErrorDePago(mensajeDeErrorDePago(e));
-      if (codigo && ERRORES_DE_FICHA_VIEJA.has(codigo)) recargar();
+      if (!actual && esDeFichaVieja(e)) recargar();
     } finally {
       setEnviando(false);
     }
@@ -328,7 +440,7 @@ export function PedidoDetalle({ id }: { id: string }) {
   }
 
   function confirmarEntrega() {
-    const monto = parsearMonto(montoTexto);
+    const monto = puedeDefinirPrecio ? parsearMonto(montoTexto) : pedido?.total;
     if (monto === undefined || Number.isNaN(monto) || monto <= 0) {
       setErrorCobro('Escribí el monto cobrado, mayor a cero, como "40.000" o "1.500,50".');
       return;
@@ -342,6 +454,10 @@ export function PedidoDetalle({ id }: { id: string }) {
       return;
     }
     setErrorCobro(null);
+    if (pedido && monto !== pedido.total && monto !== montoPorConfirmar) {
+      setMontoPorConfirmar(monto);
+      return;
+    }
     void cambiar("entregado", {
       cobro: { montoCobrado: monto, metodoPago: metodo },
       garantias:
@@ -384,7 +500,7 @@ export function PedidoDetalle({ id }: { id: string }) {
       )}
       {datos?.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo cargar el pedido. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo cargar el pedido. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
       {!datos && (
@@ -422,9 +538,9 @@ export function PedidoDetalle({ id }: { id: string }) {
                   {whatsapp && (
                     <>
                       {" · "}
-                      <a href={whatsapp} target="_blank" rel="noopener noreferrer">
+                      <EnlaceEnTexto href={whatsapp} target="_blank" rel="noopener noreferrer">
                         Escribir por WhatsApp
-                      </a>
+                      </EnlaceEnTexto>
                     </>
                   )}
                 </dd>
@@ -487,7 +603,7 @@ export function PedidoDetalle({ id }: { id: string }) {
                     return (
                       <tr key={celular.celularId}>
                         <th scope="row" className="variante-nombre">
-                          {puedeVerCelulares ? <Link href={`/celulares/${celular.celularId}`}>{equipo}</Link> : equipo}
+                          {puedeVerCelulares ? <EnlaceEnTexto href={`/celulares/${celular.celularId}`}>{equipo}</EnlaceEnTexto> : equipo}
                         </th>
                         <td className="num">{formatearMonto(celular.precio)}</td>
                         <td className="num">1</td>
@@ -574,6 +690,24 @@ export function PedidoDetalle({ id }: { id: string }) {
             </dl>
           </section>
 
+          {puedeDeshacer && (
+            <DeshacerEntrega
+              que="entrega"
+              visto={pedido.estado === "entregado" ? pedido.entregadoEn : null}
+              queVaAPasar={<AlDeshacerLaEntrega pedido={pedido} />}
+              onEnviar={(t, d) => deshacerEntregaDePedido(t, id, d)}
+              onHecha={(actualizado) => {
+                limpiarAvisos();
+                actualizar(actualizado);
+                return "Entrega deshecha: el pedido quedó preparado, con todo apartado otra vez.";
+              }}
+              onRecargar={() => {
+                limpiarAvisos();
+                recargar();
+              }}
+            />
+          )}
+
           {puedeGestionar && transiciones.length > 0 && (
             <section aria-label="Acciones del pedido" className="client-form">
               <h2 className="client-form-title">Acciones</h2>
@@ -596,7 +730,7 @@ export function PedidoDetalle({ id }: { id: string }) {
               {confirmando === "entregado" && (
                 <DialogoConfirmacion
                   titulo={`Cobrar y entregar el pedido ${pedido.numero}`}
-                  textoConfirmar="Cobrar y entregar"
+                  textoConfirmar={montoPorConfirmar === null ? "Cobrar y entregar" : `Sí, cobrar ${formatearMonto(montoPorConfirmar)}`}
                   ocupado={enviando}
                   textoOcupado="Registrando el cobro y la venta…"
                   onConfirmar={confirmarEntrega}
@@ -607,17 +741,26 @@ export function PedidoDetalle({ id }: { id: string }) {
                       ? "Registra la venta, descuenta el stock, marca vendidos los iPhones y anota el cobro en la caja."
                       : "Registra la venta, descuenta el stock y anota el cobro en la caja."}
                   </p>
-                  <CampoMonto
-                    id={idMonto}
-                    etiqueta="Monto cobrado"
-                    valor={montoTexto}
-                    requerido
-                    deshabilitado={enviando}
-                    onCambio={(v) => {
-                      setErrorCobro(null);
-                      setMontoTexto(v);
-                    }}
-                  />
+                  {puedeDefinirPrecio ? (
+                    <CampoMonto
+                      id={idMonto}
+                      etiqueta="Monto cobrado"
+                      valor={montoTexto}
+                      requerido
+                      deshabilitado={enviando}
+                      onCambio={(v) => {
+                        setErrorCobro(null);
+                        setMontoPorConfirmar(null);
+                        setMontoTexto(v);
+                      }}
+                    />
+                  ) : (
+                    <PrecioFijo
+                      etiqueta="Monto cobrado"
+                      monto={pedido.total}
+                      nota={`Es el total del pedido. ${LO_CAMBIA_GESTION}`}
+                    />
+                  )}
                   <fieldset className="field buscador-cliente" disabled={enviando}>
                     <legend>Método de pago</legend>
                     <div className="opciones-equipo">
@@ -676,6 +819,11 @@ export function PedidoDetalle({ id }: { id: string }) {
                       {errorCobro}
                     </p>
                   )}
+                  {montoPorConfirmar !== null && !errorCobro && (
+                    <p className="aviso-destacado" role="alert">
+                      El pedido es de {formatearMonto(pedido.total)} y vas a cobrar {formatearMonto(montoPorConfirmar)}.
+                    </p>
+                  )}
                 </DialogoConfirmacion>
               )}
               {confirmando === "cancelado" && (
@@ -708,7 +856,7 @@ export function PedidoDetalle({ id }: { id: string }) {
                       value={motivo}
                       maxLength={MOTIVO.max}
                       required
-                      aria-invalid={errorMotivo ? true : undefined}
+                      aria-invalid={errorMotivo && errorMotivo !== MENSAJE_SIN_RESPUESTA ? true : undefined}
                       onChange={(e) => setMotivo(e.target.value)}
                     />
                   </div>
@@ -955,6 +1103,7 @@ function DialogoDePago({
         onConfirmar={() => void enviar({ tipo: "confirmar", comprobanteId: dialogo.comprobanteId })}
       >
         <p>Revisá que la transferencia esté acreditada en la cuenta.</p>
+        {aviso}
       </DialogoConfirmacion>
     );
   }
@@ -981,7 +1130,7 @@ function DialogoDePago({
             maxLength={MOTIVO.max}
             required
             disabled={enviando}
-            aria-invalid={error ? true : undefined}
+            aria-invalid={error && error !== MENSAJE_SIN_RESPUESTA ? true : undefined}
             onChange={(e) => {
               setError(null);
               setMotivo(e.target.value);
@@ -1012,7 +1161,7 @@ function DialogoDePago({
             value={medio}
             required
             disabled={enviando}
-            aria-invalid={error ? true : undefined}
+            aria-invalid={error && error !== MENSAJE_SIN_RESPUESTA ? true : undefined}
             onChange={(e) => {
               setError(null);
               setMedio(e.target.value);
@@ -1037,6 +1186,8 @@ function DialogoDePago({
       titulo="¿Ya devolviste el pago?"
       textoConfirmar="Sí, ya lo devolví"
       onConfirmar={() => void enviar({ tipo: "devolver" })}
-    />
+    >
+      {aviso}
+    </DialogoConfirmacion>
   );
 }

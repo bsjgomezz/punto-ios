@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => {
     signInWithRedirect: vi.fn(),
     getRedirectResult: vi.fn(),
     setPersistence: vi.fn(),
+    createUserWithEmailAndPassword: vi.fn(),
+    sendEmailVerification: vi.fn(),
   };
 });
 
@@ -26,9 +28,9 @@ vi.mock("firebase/auth", () => ({
   signOut: mocks.signOut,
   browserLocalPersistence: { tipo: "local" },
   browserSessionPersistence: { tipo: "session" },
-  createUserWithEmailAndPassword: vi.fn(),
+  createUserWithEmailAndPassword: mocks.createUserWithEmailAndPassword,
   GoogleAuthProvider: vi.fn(),
-  sendEmailVerification: vi.fn(),
+  sendEmailVerification: mocks.sendEmailVerification,
   sendPasswordResetEmail: mocks.sendPasswordResetEmail,
   setPersistence: mocks.setPersistence,
   signInWithEmailAndPassword: vi.fn(),
@@ -41,6 +43,7 @@ import { venta } from "@/features/mostrador/ejemplos.test-utils";
 import { VENTA_VACIA, cambiarVenta, conservarVentaDe, leerVenta } from "@/features/mostrador/venta-guardada";
 import { guardarCopiaIdentidad } from "@/features/pwa/copia-identidad";
 import { guardarCopiaStock, leerCopiaStock } from "@/features/pwa/copia-stock";
+import { guardarBorradorDelPedido, leerBorradorDelPedido } from "@/features/tienda/carrito/borrador-del-pedido";
 import { AuthProvider, useAuth, type IngresoGoogleCompletado } from "./auth-provider";
 import { hayIngresoGooglePendiente, marcarIngresoGoogle } from "./ingreso-google";
 
@@ -76,6 +79,7 @@ describe("AuthProvider.signOut (F12, S35d)", () => {
       permisos: [],
     });
     guardarCopiaStock("u2", "repuestos", []);
+    guardarBorradorDelPedido("u1", { entrega: "envio", direccion: "Belgrano 1234", nota: "", pago: "whatsapp" });
 
     render(
       <AuthProvider>
@@ -91,6 +95,42 @@ describe("AuthProvider.signOut (F12, S35d)", () => {
     expect(leerCopiaStock("u1", "accesorios")).toBeNull();
     expect(localStorage.getItem("puntoios.me.u1")).toBeNull();
     expect(leerCopiaStock("u2", "repuestos")).not.toBeNull();
+    expect(leerBorradorDelPedido("u1")).toBeNull();
+  });
+});
+
+describe("AuthProvider.signUp", () => {
+  const cuenta = { uid: "nuevo", getIdToken: () => Promise.resolve("token-nuevo") };
+
+  function BotonCrear({ volver }: { volver?: string }) {
+    const { signUp } = useAuth();
+    return (
+      <button type="button" onClick={() => void signUp("ana@gmail.com", "secreta123", true, volver)}>
+        Crear
+      </button>
+    );
+  }
+
+  async function crearCon(volver?: string) {
+    mocks.createUserWithEmailAndPassword.mockResolvedValue({ user: cuenta });
+    mocks.sendEmailVerification.mockResolvedValue(undefined);
+    render(
+      <AuthProvider>
+        <BotonCrear volver={volver} />
+      </AuthProvider>,
+    );
+    await act(async () => {
+      screen.getByRole("button", { name: "Crear" }).click();
+    });
+    return mocks.sendEmailVerification.mock.calls;
+  }
+
+  it("el enlace del correo vuelve a donde iba, p. ej. al carrito", async () => {
+    expect(await crearCon("/tienda/carrito")).toEqual([[cuenta, { url: `${window.location.origin}/tienda/carrito` }]]);
+  });
+
+  it.each([undefined, "https://otro.com", "//otro.com"])("nunca lleva a otro sitio (%s)", async (volver) => {
+    expect(await crearCon(volver)).toEqual([[cuenta]]);
   });
 });
 

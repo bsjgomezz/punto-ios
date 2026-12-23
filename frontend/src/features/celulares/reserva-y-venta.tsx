@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { EnlaceEnTexto } from "@/components/enlace-en-texto";
 import { CampoMonto } from "@/components/campo-monto";
 import { montoParaCampo, parsearMonto } from "@/features/accesorios/monto";
 import { useAuth } from "@/features/auth/auth-provider";
 import { numeroWhatsapp } from "@/features/clientes/seguimiento";
 import { DialogoConfirmacion } from "@/features/cuenta/dialogo-confirmacion";
+import { PrecioFijo } from "@/features/precios/precio-fijo";
+import { FALTA_EL_PRECIO, LO_CAMBIA_GESTION } from "@/features/precios/reglas";
 import {
   METODOS_DE_PAGO,
   OPCIONES_DE_GARANTIA,
@@ -85,7 +88,9 @@ function useAjustesReservas() {
       .then((t) => obtenerAjustesReservas(t, controller.signal))
       .then((valores) => setAjustes({ valores, porDefecto: false, leidosEn: Date.now() }))
       .catch(() => {
-        if (!controller.signal.aborted) setAjustes({ valores: AJUSTES_POR_DEFECTO, porDefecto: true, leidosEn: Date.now() });
+        if (controller.signal.aborted) return;
+        // Si ya se habían leído (se volvió a la pantalla sin internet), valen esos.
+        setAjustes((previos) => previos ?? { valores: AJUSTES_POR_DEFECTO, porDefecto: true, leidosEn: Date.now() });
       });
     return () => controller.abort();
   }, [user]);
@@ -282,15 +287,24 @@ function FormularioReserva({ celular, onListo, onCancelar, onDesactualizado }: P
 
 /**
  * Vender: precio final (precargado), seña aplicada y saldo en vivo, método del saldo (si queda saldo), garantía y cliente
- * (el de la reserva, o uno opcional; sin él, consumidor final). Antes de registrar se confirma con un resumen.
+ * (el de la reserva, o uno opcional; sin él, consumidor final). Antes de registrar se confirma con un resumen. Sin permiso para
+ * definir precios se vende al publicado, o al acordado si viene de una reserva.
  */
-function FormularioVenta({ celular, reserva, onListo, onCancelar, onDesactualizado }: PropsDeFormulario & { reserva: Reserva | null }) {
+function FormularioVenta({
+  celular,
+  reserva,
+  puedeDefinirPrecio,
+  onListo,
+  onCancelar,
+  onDesactualizado,
+}: PropsDeFormulario & { reserva: Reserva | null; puedeDefinirPrecio: boolean }) {
   const { user } = useAuth();
   const idPrecio = useId();
   const idMetodo = useId();
   const idGarantia = useId();
 
-  const [precioTexto, setPrecioTexto] = useState(() => montoParaCampo(reserva?.precioAcordado ?? celular.precioVenta));
+  const precioPuesto = reserva?.precioAcordado ?? celular.precioVenta;
+  const [precioTexto, setPrecioTexto] = useState(() => montoParaCampo(precioPuesto));
   const [metodo, setMetodo] = useState("");
   const [garantia, setGarantia] = useState("");
   const [cliente, setCliente] = useState<ClienteDeReserva | null>(reserva?.cliente ?? null);
@@ -299,7 +313,7 @@ function FormularioVenta({ celular, reserva, onListo, onCancelar, onDesactualiza
   const [error, setError] = useState<string | null>(null);
 
   const senaAplicada = reserva?.montoSena ?? 0;
-  const precio = parsearMonto(precioTexto);
+  const precio = puedeDefinirPrecio ? parsearMonto(precioTexto) : (precioPuesto ?? undefined);
   const precioValido = precio !== undefined && !Number.isNaN(precio) && precio > 0 && montoEnRango(precio);
   const saldo = precioValido ? calcularSaldo(precio, senaAplicada) : null;
   const pideMetodo = saldo === null || saldo > 0;
@@ -372,14 +386,22 @@ function FormularioVenta({ celular, reserva, onListo, onCancelar, onDesactualiza
         />
       )}
       <div className="form-grid">
-        <CampoMonto
-          id={idPrecio}
-          etiqueta="Precio final"
-          valor={precioTexto}
-          onCambio={setPrecioTexto}
-          requerido
-          deshabilitado={confirmando}
-        />
+        {puedeDefinirPrecio ? (
+          <CampoMonto
+            id={idPrecio}
+            etiqueta="Precio final"
+            valor={precioTexto}
+            onCambio={setPrecioTexto}
+            requerido
+            deshabilitado={confirmando}
+          />
+        ) : (
+          <PrecioFijo
+            etiqueta="Precio final"
+            monto={precioPuesto}
+            nota={reserva ? `Es el acordado en la reserva. ${LO_CAMBIA_GESTION}` : undefined}
+          />
+        )}
         {pideMetodo ? (
           <SelectorDeMetodo id={idMetodo} etiqueta="Método de pago del saldo" valor={metodo} onCambio={setMetodo} />
         ) : null}
@@ -633,14 +655,14 @@ function ClienteConContacto({ cliente, mensaje }: { cliente: ClienteDeReserva; m
   const whatsapp = linkDeWhatsApp(mensaje, numeroWhatsapp(cliente.telefono));
   return (
     <>
-      <Link href={`/clientes/${cliente.id}`}>{cliente.nombre}</Link>
+      <EnlaceEnTexto href={`/clientes/${cliente.id}`}>{cliente.nombre}</EnlaceEnTexto>
       <span className="client-meta"> · {cliente.telefono}</span>
       {whatsapp && (
         <>
           {" · "}
-          <a href={whatsapp} target="_blank" rel="noopener noreferrer">
+          <EnlaceEnTexto href={whatsapp} target="_blank" rel="noopener noreferrer">
             Escribir por WhatsApp
-          </a>
+          </EnlaceEnTexto>
         </>
       )}
     </>
@@ -698,7 +720,7 @@ function TarjetaReserva({ celular, reserva, ahora }: { celular: Celular; reserva
 
 /** Número del pedido, con enlace a su ficha si el rol puede ver los pedidos. */
 function NumeroDePedido({ pedido, puedeVerPedidos }: { pedido: PedidoDelCelular; puedeVerPedidos: boolean }) {
-  return puedeVerPedidos ? <Link href={`/pedidos/${pedido.id}`}>{pedido.numero}</Link> : pedido.numero;
+  return puedeVerPedidos ? <EnlaceEnTexto href={`/pedidos/${pedido.id}`}>{pedido.numero}</EnlaceEnTexto> : pedido.numero;
 }
 
 function ResumenDeVenta({
@@ -833,6 +855,7 @@ export function ReservaYVenta({
   celular,
   ahora,
   puedeVender,
+  puedeDefinirPrecio,
   venderEnMostrador,
   puedeVerCostos,
   puedeVerPedidos,
@@ -843,6 +866,8 @@ export function ReservaYVenta({
   /** Momento en que se leyó la ficha (ms): el "vence en X h" se calcula contra él. */
   ahora: number;
   puedeVender: boolean;
+  /** `precios.definir`: vender a otro precio que el puesto. */
+  puedeDefinirPrecio: boolean;
   /** Un disponible se vende en Vender, junto con lo demás que se lleve el cliente. Los reservados, siempre acá. */
   venderEnMostrador: boolean;
   puedeVerCostos: boolean;
@@ -901,11 +926,13 @@ export function ReservaYVenta({
       {disponible &&
         puedeVender &&
         (celular.precioVenta === null ? (
-          <p className="list-count">Para reservarlo o venderlo hace falta el precio de venta.</p>
+          <p className="list-count">
+            Para reservarlo o venderlo hace falta el precio de venta.{!puedeDefinirPrecio && ` ${FALTA_EL_PRECIO}`}
+          </p>
         ) : modo === "reservar" ? (
           <FormularioReserva {...propsFormulario} />
         ) : modo === "vender" ? (
-          <FormularioVenta {...propsFormulario} reserva={null} />
+          <FormularioVenta {...propsFormulario} reserva={null} puedeDefinirPrecio={puedeDefinirPrecio} />
         ) : (
           <div className="form-actions">
             <button type="button" className="btn" onClick={() => abrir("reservar")}>
@@ -936,7 +963,7 @@ export function ReservaYVenta({
             <TarjetaReserva celular={celular} reserva={reservaActiva} ahora={ahora} />
             {puedeVender &&
               (modo === "vender" ? (
-                <FormularioVenta {...propsFormulario} reserva={reservaActiva} />
+                <FormularioVenta {...propsFormulario} reserva={reservaActiva} puedeDefinirPrecio={puedeDefinirPrecio} />
               ) : modo === "extender" ? (
                 <FormularioExtender {...propsFormulario} reserva={reservaActiva} ahora={ahora} />
               ) : modo === "cancelar" ? (

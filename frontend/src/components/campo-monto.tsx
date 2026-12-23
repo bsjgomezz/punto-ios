@@ -4,6 +4,31 @@ import { useId, type ReactNode } from "react";
 import { parsearMonto } from "@/features/accesorios/monto";
 import { formatearMonto } from "@/features/reparaciones/api";
 
+/** Qué se entendió de un monto escrito: cómo se guarda, o cómo escribirlo si no se entiende. null con el campo vacío. */
+function leerMonto(texto: string): { error: boolean; texto: string } | null {
+  const monto = parsearMonto(texto);
+  if (monto === undefined) return null;
+  return Number.isNaN(monto)
+    ? { error: true, texto: 'Escribilo como "40.000" o "1.500,50".' }
+    : { error: false, texto: `Se guarda como ${formatearMonto(monto)}` };
+}
+
+const enMinuscula = (texto: string) => texto.charAt(0).toLowerCase() + texto.slice(1);
+
+/**
+ * La misma ayuda de `CampoMonto`, para un monto que va en un renglón con otros campos (sin etiqueta a la vista): dice de cuál
+ * habla. El campo la señala con `aria-describedby={id}`.
+ */
+export function AyudaDeMonto({ id, de, valor }: { id: string; de: string; valor: string }) {
+  const ayuda = leerMonto(valor);
+  if (!ayuda) return null;
+  return (
+    <p id={id} className="monto-ayuda" data-error={ayuda.error || undefined}>
+      {`${de}: ${enMinuscula(ayuda.texto)}`}
+    </p>
+  );
+}
+
 /**
  * Campo de monto en pesos. Se escribe como en Argentina ("40.000", "1.500,50") y debajo muestra cómo se va a guardar,
  * así un punto de miles nunca se confunde con decimales. `descripcion` (opcional) va debajo del campo, antes de esa
@@ -30,13 +55,7 @@ export function CampoMonto({
 }) {
   const idAyuda = useId();
   const idDescripcion = useId();
-  const monto = parsearMonto(valor);
-  const ayuda =
-    monto === undefined
-      ? null
-      : Number.isNaN(monto)
-        ? { error: true, texto: 'Escribilo como "40.000" o "1.500,50".' }
-        : { error: false, texto: `Se guarda como ${formatearMonto(monto)}` };
+  const ayuda = leerMonto(valor);
   const describidoPor = [descripcion ? idDescripcion : null, ayuda ? idAyuda : null].filter(Boolean).join(" ");
 
   return (

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { EnlaceEnTexto } from "@/components/enlace-en-texto";
 import type { Coincidencia } from "@/features/clientes/api";
 
 /** Aviso de IMEI repetido: indica a qué cliente pertenece. No se puede guardar igual. */
@@ -10,9 +10,9 @@ export function AvisoImeiDuplicado({ duenio }: { duenio: Coincidencia | null }) 
         {duenio ? (
           <>
             {" "}en un equipo de{" "}
-            <Link href={`/clientes/${duenio.id}`}>
+            <EnlaceEnTexto href={`/clientes/${duenio.id}`}>
               {duenio.apellido}, {duenio.nombre}
-            </Link>
+            </EnlaceEnTexto>
           </>
         ) : null}
         . Revisá el número: no se puede guardar repetido.

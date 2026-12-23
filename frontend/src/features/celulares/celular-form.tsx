@@ -1,9 +1,13 @@
 "use client";
 
-import Link from "next/link";
+import { EnlaceEnTexto } from "@/components/enlace-en-texto";
 import { useState, type FormEvent } from "react";
+import { CampoMonto } from "@/components/campo-monto";
+import { montoParaCampo, parsearEntero, parsearMonto } from "@/features/accesorios/monto";
 import { useAuth } from "@/features/auth/auth-provider";
 import { ALMACENAMIENTOS, MODELOS_SUGERIDOS } from "@/features/dispositivos/campos-equipo";
+import { PrecioFijo } from "@/features/precios/precio-fijo";
+import { guardarSinTocarElPrecio } from "@/features/precios/reglas";
 import { ApiError } from "@/lib/api/client";
 import {
   ACCESORIOS,
@@ -21,6 +25,8 @@ type Props = {
   etiquetaGuardar: string;
   /** Ficha a editar; sin ella es un alta (el IMEI es obligatorio). */
   inicial?: Celular;
+  /** `precios.definir`: sin él el precio se lee y no se cambia, y uno nuevo queda sin precio. */
+  puedeDefinirPrecio: boolean;
   /** `imei` vacío en una edición = dejar el IMEI como está. */
   guardar: (token: string, datos: DatosCelular, imei: string) => Promise<Celular>;
   onGuardado: (celular: Celular) => void;
@@ -41,12 +47,13 @@ function mensajeDeError(error: unknown, editando: boolean): Aviso {
 }
 
 /** Formulario de la ficha de un celular en venta, para el alta y la edición. */
-export function CelularForm({ titulo, etiquetaGuardar, inicial, guardar, onGuardado, onCancelar }: Props) {
+export function CelularForm({ titulo, etiquetaGuardar, inicial, puedeDefinirPrecio, guardar, onGuardado, onCancelar }: Props) {
   const { user } = useAuth();
   const puedeGuardar = usePuedeGuardar();
   const editando = inicial !== undefined;
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [precioTexto, setPrecioTexto] = useState(() => montoParaCampo(inicial?.precioVenta));
 
   async function onSubmit(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -57,9 +64,8 @@ export function CelularForm({ titulo, etiquetaGuardar, inicial, guardar, onGuard
     const imei = texto("imei");
     const estadoFisico = texto("estadoFisico");
     const bateria = texto("saludBateria");
-    const saludBateria = bateria === "" ? undefined : Number(bateria);
-    const precio = texto("precioVenta");
-    const precioVenta = precio === "" ? undefined : Number(precio);
+    const saludBateria = bateria === "" ? undefined : parsearEntero(bateria);
+    const precioVenta = puedeDefinirPrecio ? parsearMonto(precioTexto) : (inicial?.precioVenta ?? undefined);
 
     // Los mismos controles que hace el backend, para avisar antes de enviar.
     if (!editando && !imei) return setAviso({ kind: "error", mensaje: "El IMEI es obligatorio." });
@@ -70,7 +76,7 @@ export function CelularForm({ titulo, etiquetaGuardar, inicial, guardar, onGuard
     if (precioVenta !== undefined && (!(precioVenta > 0) || !montoEnRango(precioVenta))) {
       return setAviso({
         kind: "error",
-        mensaje: "El precio de venta tiene que ser mayor a cero, admite hasta 2 decimales y no puede superar 99.999.999,99.",
+        mensaje: 'El precio de venta tiene que ser mayor a cero, escrito como "40.000" o "1.500,50", y no puede superar 99.999.999,99.',
       });
     }
 
@@ -78,26 +84,28 @@ export function CelularForm({ titulo, etiquetaGuardar, inicial, guardar, onGuard
     setAviso(null);
     try {
       const token = await user.getIdToken();
-      const celular = await guardar(
-        token,
-        {
-          marca: texto("marca"),
-          modelo: texto("modelo"),
-          almacenamiento: texto("almacenamiento"),
-          color: texto("color") || undefined,
-          estadoFisico,
-          saludBateria,
-          defectos: texto("defectos") || undefined,
-          accesorios: datos.getAll("accesorios").map(String),
-          otrosAccesorios: texto("otrosAccesorios") || undefined,
-          precioVenta,
-        },
-        imei,
-      );
+      const ficha: DatosCelular = {
+        marca: texto("marca"),
+        modelo: texto("modelo"),
+        almacenamiento: texto("almacenamiento"),
+        color: texto("color") || undefined,
+        estadoFisico,
+        saludBateria,
+        defectos: texto("defectos") || undefined,
+        accesorios: datos.getAll("accesorios").map(String),
+        otrosAccesorios: texto("otrosAccesorios") || undefined,
+        precioVenta,
+      };
+      const celular = puedeDefinirPrecio
+        ? await guardar(token, ficha, imei)
+        : await guardarSinTocarElPrecio(
+            () => guardar(token, ficha, imei),
+            () => guardar(token, { ...ficha, precioVenta: undefined }, imei),
+          );
+      // El formulario se cierra o se va a la ficha: el botón queda apagado hasta entonces, para no guardar dos veces.
       onGuardado(celular);
     } catch (error) {
       setAviso(mensajeDeError(error, editando));
-    } finally {
       setEnviando(false);
     }
   }
@@ -163,25 +171,15 @@ export function CelularForm({ titulo, etiquetaGuardar, inicial, guardar, onGuard
             defaultValue={inicial?.saludBateria ?? ""}
           />
         </div>
-        <div className="field">
-          <label htmlFor="celular-precio">Precio de venta</label>
-          {/* Mismo campo de monto que el presupuesto: signo $ y pesos con hasta 2 decimales. */}
-          <span className="presupuesto-monto">
-            <span className="presupuesto-monto-signo" aria-hidden="true">
-              $
-            </span>
-            <input
-              id="celular-precio"
-              name="precioVenta"
-              className="presupuesto-monto-input"
-              type="number"
-              min="0"
-              step="0.01"
-              inputMode="decimal"
-              defaultValue={inicial?.precioVenta ?? ""}
-            />
-          </span>
-        </div>
+        {puedeDefinirPrecio ? (
+          <CampoMonto id="celular-precio" etiqueta="Precio de venta" valor={precioTexto} onCambio={setPrecioTexto} />
+        ) : (
+          <PrecioFijo
+            etiqueta="Precio de venta"
+            monto={inicial?.precioVenta ?? null}
+            nota={editando ? undefined : "Lo pone Gestión. Hasta entonces no se puede publicar ni vender."}
+          />
+        )}
         <div className="field field-wide">
           <label htmlFor="celular-imei">{editando ? "IMEI nuevo (opcional)" : "IMEI"}</label>
           <input
@@ -235,9 +233,9 @@ export function CelularForm({ titulo, etiquetaGuardar, inicial, guardar, onGuard
             {aviso.otro ? (
               <>
                 :{" "}
-                <Link href={`/celulares/${aviso.otro.id}`}>
+                <EnlaceEnTexto href={`/celulares/${aviso.otro.id}`}>
                   {aviso.otro.marca} {aviso.otro.modelo} {aviso.otro.almacenamiento}
-                </Link>{" "}
+                </EnlaceEnTexto>{" "}
                 ({nombreDeEstadoCelular(aviso.otro.estado)})
               </>
             ) : null}

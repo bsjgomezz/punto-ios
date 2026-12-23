@@ -16,6 +16,7 @@ using PuntoIOS.Domain.Finanzas;
 using PuntoIOS.Domain.Identidad;
 using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Pedidos;
+using PuntoIOS.Infrastructure.Pedidos;
 using PuntoIOS.UnitTests.Celulares;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Finanzas;
@@ -74,7 +75,7 @@ public class PagosDePedidoHandlersTests
     private NotificadorDePedidos Notificador() => new(_notificaciones, _destinatarios);
 
     private CrearPedidoHandler Crear() =>
-        new(_cuentas, _pedidos, _auditoria, Notificador(), new LocalFijo(LocalId), new PedidosOptions(), _reloj);
+        new(_cuentas, _pedidos, _auditoria, Notificador(), new LocalFijo(LocalId), new TopeDiarioPorConexionEnMemoria(_reloj), new PedidosOptions(), _reloj);
 
     private InformarPagoHandler Informar() =>
         new(_cuentas, _pedidos, _almacen, _auditoria, Notificador(), new LocalFijo(LocalId), _reloj);

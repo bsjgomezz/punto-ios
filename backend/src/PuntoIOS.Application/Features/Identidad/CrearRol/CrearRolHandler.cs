@@ -12,7 +12,10 @@ namespace PuntoIOS.Application.Features.Identidad.CrearRol;
 
 public sealed record CrearRolCommand(string Nombre, string Descripcion, IReadOnlyList<string> Permisos);
 
-/// <summary>Alta de roles configurables. El Administrador de sistema nunca se crea por acá.</summary>
+/// <summary>
+/// Alta de roles configurables. El Administrador de sistema nunca se crea por acá. Quien lo crea solo puede poner permisos
+/// que tiene (403 <c>permiso_que_no_tenes</c>).
+/// </summary>
 public sealed class CrearRolHandler(
     IRolRepositorio roles,
     IAuditoriaRepositorio auditoria,
@@ -26,6 +29,11 @@ public sealed class CrearRolHandler(
         if (error is not null)
         {
             return Resultado<RolDto>.Falla(error);
+        }
+
+        if (ReglasDeAcceso.ExigirPermisos(comando.Permisos, usuarioActual) is { } prohibido)
+        {
+            return Resultado<RolDto>.Falla(prohibido);
         }
 
         var nombreNormalizado = Rol.NormalizarNombre(comando.Nombre);

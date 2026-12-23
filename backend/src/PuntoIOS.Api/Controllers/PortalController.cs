@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Application.Features.Portal.ConsultarPortal;
 using PuntoIOS.Application.Features.Portal.ResponderPresupuesto;
 
@@ -57,20 +58,10 @@ public sealed class PortalController(ConsultarPortalHandler consultar, Responder
     }
 
     /// <summary>
-    /// IP de la conexión (detrás de un proxy, la que deja UseForwardedHeaders si está habilitado). Una IPv4 escrita como
-    /// IPv6 (::ffff:1.2.3.4) se pasa a IPv4 para que el mismo cliente tenga siempre la misma clave. Sin IP (por ejemplo
-    /// en el servidor de pruebas) se usa "desconocida", que funciona como una IP más.
+    /// IP de la conexión (detrás de un proxy, la que deja UseForwardedHeaders si está habilitado), como la clave que usan
+    /// todos los límites (<see cref="DireccionDelCliente"/>).
     /// </summary>
-    private string IpDelCliente()
-    {
-        var direccion = HttpContext.Connection.RemoteIpAddress;
-        if (direccion is null)
-        {
-            return ConsultarPortalHandler.IpDesconocida;
-        }
-
-        return (direccion.IsIPv4MappedToIPv6 ? direccion.MapToIPv4() : direccion).ToString();
-    }
+    private string IpDelCliente() => DireccionDelCliente.Clave(HttpContext);
 }
 
 /// <summary>

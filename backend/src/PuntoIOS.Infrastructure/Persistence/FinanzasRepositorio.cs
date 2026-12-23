@@ -56,7 +56,27 @@ internal sealed class FinanzasRepositorio(PuntoIosDbContext db, ILocalActual loc
     public async Task<PagedResult<MovimientoDeDinero>> ListarMovimientosAsync(
         FiltroDeMovimientos filtro, PageRequest pagina, CancellationToken ct)
     {
-        var consulta = db.MovimientosDeDinero.AsNoTracking();
+        var consulta = Filtrar(filtro, ocultos: false);
+        var total = await consulta.CountAsync(ct);
+        var ordenada = (filtro.OrdenarPorMonto, filtro.Ascendente) switch
+        {
+            (true, true) => consulta.OrderBy(m => m.Monto).ThenBy(m => m.Id),
+            (true, false) => consulta.OrderByDescending(m => m.Monto).ThenByDescending(m => m.Id),
+            (false, true) => consulta.OrderBy(m => m.Fecha).ThenBy(m => m.Id),
+            (false, false) => consulta.OrderByDescending(m => m.Fecha).ThenByDescending(m => m.Id),
+        };
+        var items = await ordenada.Skip(pagina.Skip).Take(pagina.PageSize).ToListAsync(ct);
+        return new PagedResult<MovimientoDeDinero>(items, pagina.Page, pagina.PageSize, total);
+    }
+
+    public async Task<bool> HayOcultosAsync(FiltroDeMovimientos filtro, CancellationToken ct) =>
+        filtro.Ocultos.Count > 0 && await Filtrar(filtro, ocultos: true).AnyAsync(ct);
+
+    /// <param name="ocultos">Falso: lo que se ve; verdadero: lo que quedó afuera por ser de un origen oculto.</param>
+    private IQueryable<MovimientoDeDinero> Filtrar(FiltroDeMovimientos filtro, bool ocultos)
+    {
+        var origenesOcultos = filtro.Ocultos.ToList();
+        var consulta = db.MovimientosDeDinero.AsNoTracking().Where(m => origenesOcultos.Contains(m.Origen) == ocultos);
         if (filtro.CuentaId is { } cuentaId)
         {
             consulta = consulta.Where(m => m.CuentaId == cuentaId);
@@ -77,16 +97,7 @@ internal sealed class FinanzasRepositorio(PuntoIosDbContext db, ILocalActual loc
             consulta = consulta.Where(m => m.Fecha < hasta);
         }
 
-        var total = await consulta.CountAsync(ct);
-        var ordenada = (filtro.OrdenarPorMonto, filtro.Ascendente) switch
-        {
-            (true, true) => consulta.OrderBy(m => m.Monto).ThenBy(m => m.Id),
-            (true, false) => consulta.OrderByDescending(m => m.Monto).ThenByDescending(m => m.Id),
-            (false, true) => consulta.OrderBy(m => m.Fecha).ThenBy(m => m.Id),
-            (false, false) => consulta.OrderByDescending(m => m.Fecha).ThenByDescending(m => m.Id),
-        };
-        var items = await ordenada.Skip(pagina.Skip).Take(pagina.PageSize).ToListAsync(ct);
-        return new PagedResult<MovimientoDeDinero>(items, pagina.Page, pagina.PageSize, total);
+        return consulta;
     }
 
     public Task CompartirCuentasAsync(IReadOnlyCollection<Guid> cuentaIds, CancellationToken ct)

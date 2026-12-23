@@ -63,6 +63,8 @@ describe("periodoSinMovimientos", () => {
     expect(periodoSinMovimientos(resumenDe(SIN_MOVIMIENTOS, ...MES))).toBe(true);
     expect(periodoSinMovimientos(resumenDe(NEGOCIO, ...MES))).toBe(false);
     expect(periodoSinMovimientos({ ...resumenDe(SIN_MOVIMIENTOS, ...MES), retiros: 1 })).toBe(false);
+    expect(periodoSinMovimientos({ ...resumenDe(SIN_MOVIMIENTOS, ...MES), pusisteEnEquipos: 1 })).toBe(false);
+    expect(periodoSinMovimientos({ ...resumenDe(SIN_MOVIMIENTOS, ...MES), pusisteEnEquipos: null })).toBe(true);
     const cuentas = SIN_MOVIMIENTOS.cuentas.map((c, i) => (i === 0 ? { ...c, egresos: 5 } : c));
     expect(periodoSinMovimientos({ ...resumenDe(SIN_MOVIMIENTOS, ...MES), cuentas })).toBe(false);
   });

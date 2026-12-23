@@ -48,6 +48,8 @@ internal sealed class ClienteRepoEnMemoria : IClienteRepositorio
         return operacion(ct);
     }
 
+    public Task CompartirFichaAsync(Guid clienteId, CancellationToken ct) => Task.CompletedTask;
+
     public void Agregar(Cliente cliente) => Clientes.Add(cliente);
 
     public Task GuardarCambiosAsync(CancellationToken ct)
@@ -89,9 +91,11 @@ internal sealed class LocalFijo(Guid localId) : ILocalActual
     public Guid LocalId => localId;
 }
 
+/// <summary>Usuario autenticado que solo tiene el permiso de poner precios.</summary>
 internal sealed class UsuarioFijo(Guid usuarioId) : ICurrentUserAccessor
 {
-    public CurrentUser? GetCurrentUser() => new("uid", "a@b.com", true, null, usuarioId);
+    public CurrentUser? GetCurrentUser() =>
+        new("uid", "a@b.com", true, null, usuarioId, Permisos: [Domain.Identidad.Permisos.PreciosDefinir]);
 }
 
 internal sealed class DispositivoRepoEnMemoria : PuntoIOS.Application.Features.Dispositivos.Puertos.IDispositivoRepositorio
@@ -229,6 +233,13 @@ internal sealed class OrdenRepoEnMemoria : PuntoIOS.Application.Features.Reparac
         EjecucionesBloqueadas++;
         return operacion(ct);
     }
+
+    public Task<T> EjecutarConOrdenBloqueadaAsync<T>(
+        Guid ordenId,
+        Func<CancellationToken, Task<T>> operacion,
+        Func<Func<CancellationToken, Task<T>>, CancellationToken, Task<T>> antes,
+        CancellationToken ct) =>
+        antes(token => EjecutarConOrdenBloqueadaAsync(ordenId, operacion, token), ct);
 
     /// <summary>Cuántas veces se pidió ejecutar dentro de una transacción (en memoria no hay transacciones: solo se cuenta).</summary>
     public int EjecucionesEnTransaccion { get; private set; }

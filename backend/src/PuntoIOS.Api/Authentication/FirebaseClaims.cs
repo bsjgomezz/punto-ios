@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Application.Common.Security;
 
 namespace PuntoIOS.Api.Authentication;
@@ -32,7 +33,8 @@ public static class FirebaseClaims
             uid,
             principal.FindFirst("email")?.Value,
             emailVerified,
-            principal.FindFirst("name")?.Value,
+            // Lo elige la persona en su cuenta de Google: no pasó por ningún formulario nuestro.
+            TextosSinControles.Limpiar(principal.FindFirst("name")?.Value),
             usuarioId,
             principal.FindFirst(Rol)?.Value,
             permisos,

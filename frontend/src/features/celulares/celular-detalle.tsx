@@ -2,13 +2,19 @@
 
 import { useSearchParams } from "next/navigation";
 import { type PointerEvent as EventoDePuntero, useEffect, useRef, useState } from "react";
+import { EnlaceEnTexto } from "@/components/enlace-en-texto";
 import { VolverDeLaFicha } from "@/features/mostrador/volver-de-la-ficha";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
 import type { CambioDeCampo, RegistroHistorial } from "@/features/clientes/api";
-import { formatearMonto } from "@/features/reparaciones/api";
+import { PERMISO_DEFINIR_PRECIOS, PERMISO_DESHACER_ENTREGAS } from "@/features/auth/permisos";
+import { deshacerVentaDeCelular } from "@/features/entregas/api";
+import { DeshacerEntrega } from "@/features/entregas/deshacer-entrega";
+import { FALTA_EL_PRECIO } from "@/features/precios/reglas";
+import { formatearMonto, nombreDeMetodoDePago } from "@/features/reparaciones/api";
 import { ApiError } from "@/lib/api/client";
+import { errorSinTapar, useAlSalir } from "@/lib/pantalla-conservada";
 import {
   MAXIMO_FOTOS,
   actualizarCelular,
@@ -17,6 +23,7 @@ import {
   nombreDeAccesorio,
   nombreDeEstadoCelular,
   nombreDeEstadoFisico,
+  nombreDeFormaDePagoDelCosto,
   obtenerCelular,
   ordenarFotosDeCelular,
   quitarFotoDeCelular,
@@ -31,7 +38,7 @@ import { CostosDelCelular } from "./costos-celular";
 import { MiniaturaCelular } from "./miniatura-celular";
 import { casilleroMasCercano, moverElemento, superaUmbral } from "./orden-de-fotos";
 import { ReservaYVenta } from "./reserva-y-venta";
-import { errorDeReserva } from "./reservas-api";
+import { errorDeReserva, type Venta } from "./reservas-api";
 import { Marca } from "@/components/marca";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
 
@@ -60,6 +67,11 @@ const ETIQUETAS: Record<string, string> = {
   otros_accesorios: "Otros accesorios",
   precio_venta: "Precio de venta",
   costo_compra: "Costo de compra",
+  forma_de_pago: "Cómo se pagó",
+  monto_pagado: "Plata puesta",
+  arreglo: "Arreglo",
+  motivo: "Motivo",
+  monto_devuelto: "Monto devuelto",
   costo_total: "Costo total",
   ganancia: "Ganancia",
 };
@@ -72,6 +84,7 @@ const ACCIONES: Record<string, string> = {
   foto_eliminada: "Foto quitada",
   fotos_reordenadas: "Fotos reordenadas",
   costo_compra_cambiado: "Costo de compra cambiado",
+  pago_de_costo_cambiado: "Pago del costo cambiado",
   gasto_agregado: "Gasto agregado",
   gasto_eliminado: "Gasto quitado",
   ganancia_recalculada: "Ganancia recalculada",
@@ -86,9 +99,12 @@ const ACCIONES: Record<string, string> = {
 };
 
 /** Acciones con cambios campo por campo (anterior → nuevo) que se muestran en el historial. */
-const ACCIONES_CON_CAMBIOS = new Set(["editado", "costo_compra_cambiado", "ganancia_recalculada"]);
+const ACCIONES_CON_CAMBIOS = new Set(["editado", "costo_compra_cambiado", "pago_de_costo_cambiado", "ganancia_recalculada"]);
 
-const CAMPOS_DE_MONTO = new Set(["precio_venta", "costo_compra", "costo_total", "ganancia"]);
+/** De una venta anulada: por qué y cuánta plata volvió (lo demás son datos internos). */
+const CAMPOS_DE_VENTA_ANULADA = new Set(["motivo", "monto_devuelto"]);
+
+const CAMPOS_DE_MONTO = new Set(["monto_devuelto", "precio_venta", "costo_compra", "monto_pagado", "costo_total", "ganancia"]);
 
 /** Montos del historial: vienen con punto decimal ("450000.00") y se muestran en pesos. */
 function montoDeHistorial(valor: string): string {
@@ -108,6 +124,7 @@ function valorDeCampo(campo: string, valor: string | null): string {
   if (valor === null) return "vacío";
   if (campo === "estado_fisico") return nombreDeEstadoFisico(valor);
   if (campo === "salud_bateria") return `${valor} %`;
+  if (campo === "forma_de_pago") return nombreDeFormaDePagoDelCosto(valor);
   if (campo === "accesorios") return valor.split(", ").map(nombreDeAccesorio).join(", ");
   if (CAMPOS_DE_MONTO.has(campo)) return montoDeHistorial(valor);
   return valor;
@@ -121,6 +138,27 @@ function detalleDeGasto(registro: RegistroHistorial): string | null {
   const valor = monto?.nuevo ?? monto?.anterior;
   if (!texto || !valor) return null;
   return `${texto} — ${montoDeHistorial(valor)}`;
+}
+
+/** Qué pasa al deshacer la venta de un celular vendido desde su ficha. */
+function AlDeshacerLaVenta({ venta }: { venta: Venta }) {
+  const medio = venta.metodoPagoSaldo ? ` (${nombreDeMetodoDePago(venta.metodoPagoSaldo)})` : "";
+  return (
+    <>
+      <li>
+        {venta.saldo > 0
+          ? `Los ${formatearMonto(venta.saldo)} que cobraste${medio} salen de la cuenta, con la fecha de hoy.`
+          : "Al vender no se había cobrado saldo: la plata no cambia."}
+      </li>
+      <li>
+        {venta.senaAplicada > 0
+          ? `El celular vuelve a quedar reservado${venta.cliente ? ` para ${venta.cliente.nombre}` : ""}, con su seña de ${formatearMonto(venta.senaAplicada)}.`
+          : "El celular queda oculto, fuera de la tienda, hasta que lo vuelvas a publicar."}
+      </li>
+      {venta.garantia !== "sin_garantia" && <li>La garantía queda anulada.</li>}
+      <li>Al cliente no se le avisa.</li>
+    </>
+  );
 }
 
 function TituloDeRegistro({ registro }: { registro: RegistroHistorial }) {
@@ -147,9 +185,6 @@ function etiquetaDeTransicion(desde: string, hacia: string): string {
 
 function mensajeDeError(error: unknown, sinPermiso: string, porDefecto: string): string {
   if (error instanceof ApiError && error.status === 403) return sinPermiso;
-  if (error instanceof ApiError && error.problem?.codigo === "celular_sin_precio") {
-    return 'Falta el precio de venta: tocá "Editar datos", cargá el precio y después publicalo.';
-  }
   // Reservar y vender tienen su propia vía (sección "Reserva y venta"); el cambio de estado genérico no los acepta.
   const codigo = error instanceof ApiError ? error.problem?.codigo : undefined;
   if (codigo === "usar_reserva" || codigo === "usar_venta") return errorDeReserva(error, "").mensaje;
@@ -171,6 +206,8 @@ export function CelularDetalle({ id }: { id: string }) {
   const puedeVerImei = permisos.includes("celulares.ver_imei");
   const puedeVerCostos = permisos.includes("celulares.ver_costos");
   const puedeVender = permisos.includes("celulares.vender");
+  const puedeDefinirPrecio = permisos.includes(PERMISO_DEFINIR_PRECIOS);
+  const puedeDeshacer = permisos.includes(PERMISO_DESHACER_ENTREGAS);
   const puedeUsarMostrador = permisos.includes("ventas_mostrador.registrar");
   const puedeVerPedidos = permisos.includes("pedidos.ver");
 
@@ -183,6 +220,7 @@ export function CelularDetalle({ id }: { id: string }) {
   const venderAca = parametros.get("vender") === "1";
   const [edicionAbierta, setEdicionAbierta] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
+  useAlSalir(() => setMensaje(null));
   const [imei, setImei] = useState<string | null>(null);
   const [errorImei, setErrorImei] = useState<string | null>(null);
   const [cambiandoEstado, setCambiandoEstado] = useState(false);
@@ -219,7 +257,7 @@ export function CelularDetalle({ id }: { id: string }) {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === 404) setDatos({ kind: "noEncontrado" });
         else if (error instanceof ApiError && error.status === 403) setDatos({ kind: "sinPermiso" });
-        else setDatos({ kind: "error" });
+        else setDatos(errorSinTapar<Datos>({ kind: "error" }));
       });
 
     return () => controller.abort();
@@ -249,8 +287,13 @@ export function CelularDetalle({ id }: { id: string }) {
       setMensaje(`Estado actualizado: ${nombreDeEstadoCelular(actualizado.estado)}.`);
       recargar();
     } catch (error) {
+      const sinPrecio = error instanceof ApiError && error.problem?.codigo === "celular_sin_precio";
       setErrorEstado(
-        mensajeDeError(error, "Tu rol no permite cambiar el estado del celular.", "No se pudo cambiar el estado. Intentá de nuevo."),
+        sinPrecio
+          ? puedeDefinirPrecio
+            ? 'Falta el precio de venta: tocá "Editar datos", cargá el precio y después publicalo.'
+            : `${FALTA_EL_PRECIO} Después lo vas a poder publicar.`
+          : mensajeDeError(error, "Tu rol no permite cambiar el estado del celular.", "No se pudo cambiar el estado. Intentá de nuevo."),
       );
     } finally {
       setCambiandoEstado(false);
@@ -401,6 +444,9 @@ export function CelularDetalle({ id }: { id: string }) {
   const celular = datos?.kind === "listo" ? datos.celular : null;
   const editando = edicionAbierta || (editarPorDireccion && puedeGestionar && (celular?.editable ?? false));
   const ventaCaida = celular?.ventaCaida ?? false;
+  // La de un pedido se deshace desde el pedido, y la del mostrador se anula ahí.
+  const venta = celular?.estado === "vendido" ? (celular.venta ?? null) : null;
+  const ventaParaDeshacer = venta && !venta.pedido && !venta.ventaMostradorId ? venta : null;
   const historial = datos?.kind === "listo" ? datos.historial : [];
   const cantidadFotos = celular?.fotos.length ?? 0;
   const fotosVisibles = ordenOptimista ?? celular?.fotos ?? [];
@@ -431,7 +477,7 @@ export function CelularDetalle({ id }: { id: string }) {
       )}
       {datos?.kind === "error" && (
         <p className="form-error" role="alert">
-          No se pudo cargar el celular. Verificá que el backend esté corriendo e intentá de nuevo.
+          No se pudo cargar el celular. Fijate si hay internet y si la compu del local está prendida, y probá de nuevo.
         </p>
       )}
       {!datos && (
@@ -468,11 +514,19 @@ export function CelularDetalle({ id }: { id: string }) {
             />
           )}
 
+          {celular.ventaAnterior && celular.estado !== "vendido" && (
+            <p className="aviso-destacado" role="note">
+              Este IMEI ya se vendió antes, el {fecha(celular.ventaAnterior.vendidoEn)}.{" "}
+              <EnlaceEnTexto href={`/celulares/${celular.ventaAnterior.celularId}`}>Ver la ficha de esa venta</EnlaceEnTexto>
+            </p>
+          )}
+
           {editando ? (
             <CelularForm
               titulo="Editar celular"
               etiquetaGuardar="Guardar cambios"
               inicial={celular}
+              puedeDefinirPrecio={puedeDefinirPrecio}
               guardar={(t, d, nuevoImei) =>
                 actualizarCelular(t, id, { ...d, actualizarImei: nuevoImei !== "", imei: nuevoImei || undefined })
               }
@@ -484,7 +538,10 @@ export function CelularDetalle({ id }: { id: string }) {
               <dl className="detail-list">
                 <div>
                   <dt>Precio de venta</dt>
-                  <dd>{celular.precioVenta === null ? "Sin precio" : formatearMonto(celular.precioVenta)}</dd>
+                  <dd>
+                    {celular.precioVenta === null ? "Sin precio" : formatearMonto(celular.precioVenta)}
+                    {celular.precioVenta === null && !puedeDefinirPrecio && <span className="aviso-fecha">{FALTA_EL_PRECIO}</span>}
+                  </dd>
                 </div>
                 <div>
                   <dt>Color</dt>
@@ -584,7 +641,11 @@ export function CelularDetalle({ id }: { id: string }) {
               <p className="list-count">Para publicarlo hace falta al menos una foto.</p>
             )}
             {celular.estadosDisponibles.includes("disponible") && celular.precioVenta === null && (
-              <p className="list-count">Para publicarlo hace falta el precio de venta.</p>
+              <p className="list-count">
+                {puedeDefinirPrecio
+                  ? "Para publicarlo hace falta el precio de venta."
+                  : "Para publicarlo falta que Gestión ponga el precio."}
+              </p>
             )}
             {errorEstado && !ventaCaida && (
               <p className="form-error" role="alert">
@@ -598,6 +659,7 @@ export function CelularDetalle({ id }: { id: string }) {
               celular={celular}
               ahora={datos.ahora}
               puedeVender={puedeVender}
+              puedeDefinirPrecio={puedeDefinirPrecio}
               venderEnMostrador={puedeUsarMostrador && !venderAca}
               puedeVerCostos={puedeVerCostos}
               puedeVerPedidos={puedeVerPedidos}
@@ -609,6 +671,24 @@ export function CelularDetalle({ id }: { id: string }) {
                 setMensaje(null);
                 recargar();
               }}
+            />
+          )}
+
+          {puedeDeshacer && (
+            <DeshacerEntrega
+              que="venta"
+              visto={ventaParaDeshacer?.vendidaEn ?? null}
+              queVaAPasar={ventaParaDeshacer && <AlDeshacerLaVenta venta={ventaParaDeshacer} />}
+              onEnviar={(t, d) => deshacerVentaDeCelular(t, id, d)}
+              onHecha={(actualizado) => {
+                setMensaje(null);
+                setDatos((actual) => (actual?.kind === "listo" ? { ...actual, celular: actualizado, ahora: Date.now() } : actual));
+                recargar(); // queda en el historial
+                return actualizado.estado === "reservado"
+                  ? "Venta deshecha: el celular quedó reservado otra vez, con su seña."
+                  : "Venta deshecha: el celular quedó oculto, para volver a publicarlo.";
+              }}
+              onRecargar={recargar}
             />
           )}
 
@@ -755,6 +835,17 @@ export function CelularDetalle({ id }: { id: string }) {
                     {(r.accion === "gasto_agregado" || r.accion === "gasto_eliminado") && detalleDeGasto(r) && (
                       <ul className="history-changes">
                         <li>{detalleDeGasto(r)}</li>
+                      </ul>
+                    )}
+                    {r.accion === "venta_anulada" && r.cambios.some((c) => CAMPOS_DE_VENTA_ANULADA.has(c.campo) && c.nuevo) && (
+                      <ul className="history-changes">
+                        {r.cambios
+                          .filter((c) => CAMPOS_DE_VENTA_ANULADA.has(c.campo) && c.nuevo)
+                          .map((c) => (
+                            <li key={c.campo} className="texto-largo">
+                              <span className="client-meta">{ETIQUETAS[c.campo]}:</span> {valorDeCampo(c.campo, c.nuevo)}
+                            </li>
+                          ))}
                       </ul>
                     )}
                     {ACCIONES_CON_CAMBIOS.has(r.accion) && r.cambios.length > 0 && (

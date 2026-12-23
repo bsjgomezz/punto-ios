@@ -2,6 +2,7 @@ using System.Net;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using PuntoIOS.Api.Seguridad;
 
 namespace PuntoIOS.Api.PedidosWeb;
 
@@ -24,8 +25,6 @@ public static class LimitesDePedidosWeb
 
     public const string DemasiadosPedidos = "demasiados_pedidos";
 
-    private const string IpDesconocida = "desconocida";
-
     public static IServiceCollection AddLimitesDePedidosWeb(this IServiceCollection services)
     {
         services.AddOptions<PedidosWebOptions>().BindConfiguration(PedidosWebOptions.Seccion);
@@ -36,10 +35,7 @@ public static class LimitesDePedidosWeb
 
     private static RateLimitPartition<string> PorIp(HttpContext http)
     {
-        var direccion = http.Connection.RemoteIpAddress;
-        var ip = direccion is null
-            ? IpDesconocida
-            : (direccion.IsIPv4MappedToIPv6 ? direccion.MapToIPv4() : direccion).ToString();
+        var ip = DireccionDelCliente.Clave(http);
         var opciones = http.RequestServices.GetRequiredService<IOptions<PedidosWebOptions>>().Value;
         return RateLimitPartition.Get(
             ip,

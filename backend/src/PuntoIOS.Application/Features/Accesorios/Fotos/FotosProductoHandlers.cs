@@ -89,15 +89,18 @@ public sealed class AgregarFotoProductoHandler(
         var foto = FotoProducto.Registrar(
             local.LocalId, productoId, extension, tipoContenido, memoria.Length, usuarioId, ahora, FotoProducto.SiguienteOrden(actuales));
 
-        memoria.Position = 0;
-        await almacen.GuardarAsync(foto.Ruta, memoria, ct);
+        return await almacen.BorrarSiFallaAsync([foto.Ruta], async () =>
+        {
+            memoria.Position = 0;
+            await almacen.GuardarAsync(foto.Ruta, memoria, ct);
 
-        productos.AgregarFoto(foto);
-        auditoria.Agregar(RegistroAuditoria.Registrar(
-            local.LocalId, EntidadesAuditadas.Producto, productoId, AccionesAuditadas.FotoAgregada, usuarioId, ahora));
-        await productos.GuardarCambiosAsync(ct);
+            productos.AgregarFoto(foto);
+            auditoria.Agregar(RegistroAuditoria.Registrar(
+                local.LocalId, EntidadesAuditadas.Producto, productoId, AccionesAuditadas.FotoAgregada, usuarioId, ahora));
+            await productos.GuardarCambiosAsync(ct);
 
-        return Resultado<FotoProductoDto>.Ok(FotoProductoDto.Desde(foto));
+            return Resultado<FotoProductoDto>.Ok(FotoProductoDto.Desde(foto));
+        });
     }
 }
 

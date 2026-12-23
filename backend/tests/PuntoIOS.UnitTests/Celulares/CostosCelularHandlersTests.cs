@@ -12,6 +12,7 @@ using PuntoIOS.Domain.Identidad;
 using PuntoIOS.UnitTests.Clientes;
 using PuntoIOS.UnitTests.Identidad;
 using PuntoIOS.UnitTests.Reparaciones;
+using PuntoIOS.UnitTests.Operaciones;
 
 namespace PuntoIOS.UnitTests.Celulares;
 
@@ -29,9 +30,10 @@ public class CostosCelularHandlersTests
     private readonly RelojFijo _reloj = new(Ahora);
 
     private static readonly UsuarioConPermisos ConCostos =
-        new(UsuarioId, Permisos.CelularesVer, Permisos.CelularesGestionar, Permisos.CelularesVerCostos);
+        new(UsuarioId, Permisos.CelularesVer, Permisos.CelularesGestionar, Permisos.CelularesVerCostos, Permisos.PreciosDefinir);
 
-    private static readonly UsuarioConPermisos SinCostos = new(UsuarioId, Permisos.CelularesVer, Permisos.CelularesGestionar);
+    private static readonly UsuarioConPermisos SinCostos = new(
+        UsuarioId, Permisos.CelularesVer, Permisos.CelularesGestionar, Permisos.PreciosDefinir);
 
     private static DatosCelularPedido Pedido(decimal? precioVenta = 450_000m, string modelo = "iPhone 13") =>
         new("Apple", modelo, "128 GB", "Negro", EstadosFisicos.MuyBueno, 86, null, null, null, precioVenta);
@@ -47,12 +49,14 @@ public class CostosCelularHandlersTests
     private CambiarEstadoCelularHandler CambiarEstado() =>
         new(_celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj);
 
-    private CambiarCostoCompraHandler CambiarCosto() =>
-        new(_celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj);
+    private CambiarCostoCompraHandler CambiarCosto() => new(
+        _celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj, OperacionesEnMemoria.Nuevas(), PagosDePrueba.Nuevos());
 
-    private AgregarGastoHandler AgregarGasto() => new(_celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj);
+    private AgregarGastoHandler AgregarGasto() => new(
+        _celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj, OperacionesEnMemoria.Nuevas(), PagosDePrueba.Nuevos());
 
-    private EliminarGastoHandler EliminarGasto() => new(_celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj);
+    private EliminarGastoHandler EliminarGasto() =>
+        new(_celulares, _auditoria, new LocalFijo(LocalId), ConCostos, _reloj, PagosDePrueba.Nuevos());
 
     private async Task<CelularDto> CrearAsync(decimal? precioVenta = 450_000m) =>
         (await Crear().HandleAsync(new CrearCelularCommand(Pedido(precioVenta), Imei), default)).Valor!;

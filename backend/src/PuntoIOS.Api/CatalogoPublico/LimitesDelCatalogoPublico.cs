@@ -1,10 +1,10 @@
 using System.Globalization;
-using System.Net;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using PuntoIOS.Api.PedidosWeb;
+using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Application.Common.Results;
 
 namespace PuntoIOS.Api.CatalogoPublico;
@@ -39,9 +39,6 @@ public static class LimitesDelCatalogoPublico
 
     public const string DemasiadasConsultas = "demasiadas_consultas";
 
-    /// <summary>Clave del cupo cuando no se conoce la IP (todas esas visitas lo comparten), igual que el portal.</summary>
-    private const string IpDesconocida = "desconocida";
-
     public static IServiceCollection AddLimitesDelCatalogoPublico(this IServiceCollection services)
     {
         services.AddOptions<CatalogoPublicoOptions>().BindConfiguration(CatalogoPublicoOptions.Seccion);
@@ -56,13 +53,12 @@ public static class LimitesDelCatalogoPublico
     }
 
     /// <summary>
-    /// Cupo de ventana fija por IP. La IPv4 escrita como IPv6 (::ffff:1.2.3.4) se pasa a IPv4, como en el portal, para que
-    /// el mismo cliente tenga siempre la misma clave. Las opciones se leen al crear la partición de cada IP.
+    /// Cupo de ventana fija por IP (la clave es la de <see cref="DireccionDelCliente"/>). Las opciones se leen al crear la
+    /// partición de cada IP.
     /// </summary>
     private static RateLimitPartition<string> PorIp(HttpContext http, Func<CatalogoPublicoOptions, int> cupo)
     {
-        var direccion = http.Connection.RemoteIpAddress;
-        var ip = direccion is null ? IpDesconocida : Normalizar(direccion);
+        var ip = DireccionDelCliente.Clave(http);
         return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = Math.Max(1, cupo(http.RequestServices.GetRequiredService<IOptions<CatalogoPublicoOptions>>().Value)),
@@ -71,9 +67,6 @@ public static class LimitesDelCatalogoPublico
             AutoReplenishment = true,
         });
     }
-
-    private static string Normalizar(IPAddress direccion) =>
-        (direccion.IsIPv4MappedToIPv6 ? direccion.MapToIPv4() : direccion).ToString();
 
     /// <summary>
     /// 429 como ProblemDetails, con el mismo formato que el resto de la API (<c>codigo</c> y, si se conoce,

@@ -61,6 +61,9 @@ public sealed class ReservaDeCelular
     /// <summary>Lo más lejos que puede quedar el vencimiento, contado desde que se creó la reserva.</summary>
     public static readonly TimeSpan DuracionMaxima = TimeSpan.FromDays(30);
 
+    /// <summary>Lo menos que le queda a una reserva cuando se deshace su venta.</summary>
+    public static readonly TimeSpan PlazoAlReabrir = TimeSpan.FromHours(24);
+
     private ReservaDeCelular()
     {
     }
@@ -287,6 +290,24 @@ public sealed class ReservaDeCelular
         DestinoSena = destino;
         DecididaEn = ahora;
         DecididaPorUsuarioId = usuarioId;
+    }
+
+    /// <summary>
+    /// Se deshizo la venta en la que se había convertido: vuelve a estar activa y la seña, pendiente. Conserva su vencimiento, con
+    /// <see cref="PlazoAlReabrir"/> como mínimo: si no, el vigilante la vencería antes de poder venderlo bien.
+    /// </summary>
+    internal void Reabrir(DateTimeOffset ahora)
+    {
+        if (Estado != EstadosDeReserva.Convertida)
+        {
+            throw new InvalidOperationException("La reserva no se había convertido en una venta.");
+        }
+
+        Estado = EstadosDeReserva.Activa;
+        DestinoSena = DestinosDeSena.Pendiente;
+        ConvertidaEn = null;
+        var minimo = ahora + PlazoAlReabrir;
+        VenceEn = VenceEn < minimo ? minimo : VenceEn;
     }
 
     /// <summary>Se vendió el celular con esta reserva activa: queda convertida y la seña, aplicada a la venta.</summary>

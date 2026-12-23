@@ -1,5 +1,5 @@
 import type { Pagina } from "@/features/clientes/api";
-import { ApiError, apiGet, apiPost, type ProblemDetails } from "@/lib/api/client";
+import { ApiError, apiGet, apiPost, rechazoDelEnvio, type ProblemDetails } from "@/lib/api/client";
 import { API_BASE_URL } from "@/lib/api/config";
 
 /** Cuenta de dinero del local (Efectivo, Banco, Mercado Pago…) con su saldo. Backend: `CuentaDeDineroDto`. */
@@ -60,6 +60,8 @@ const NOMBRES_DE_ORIGEN: Record<string, string> = {
   reparacion: "Reparación",
   sena: "Seña",
   venta_celular: "Venta de celular",
+  compra_celular: "Compra de celular",
+  arreglo_celular: "Arreglo de celular",
   mostrador: "Mostrador",
   pedido_web: "Pedido web",
   compra: "Compra",
@@ -95,7 +97,14 @@ export type Conteo = {
   usuarioNombre: string | null;
 };
 
-/** `GET /finanzas/efectivo` (backend: `EfectivoDto`). Siempre ultimoConteo.contado + entro − salio = tieneQueHaber. */
+/** Lo que se dice de lo que no se puede ver: una sola línea por pantalla, sin monto ni cantidad. */
+export const HAY_MOVIMIENTOS_OCULTOS = "Hay movimientos que no podés ver.";
+
+/**
+ * `GET /finanzas/efectivo` (backend: `EfectivoDto`). ultimoConteo.contado + entro − salio = tieneQueHaber, salvo con
+ * `hayMovimientosOcultos`: el saldo es el verdadero, pero lo oculto (retiros personales, lo pagado por equipos) no está en
+ * `entro` ni en `salio`, y esa resta no se muestra.
+ */
 export type EfectivoDelLocal = {
   /** El saldo de la cuenta de efectivo. Negativo si hay anotado que salió más de lo que entró. */
   tieneQueHaber: number;
@@ -106,6 +115,8 @@ export type EfectivoDelLocal = {
   /** Hasta 200, el más nuevo primero; el total está en `cantidadDeMovimientos`. */
   movimientos: MovimientoDeDinero[];
   cantidadDeMovimientos: number;
+  /** Un servidor anterior no lo manda. */
+  hayMovimientosOcultos?: boolean;
 };
 
 const EFECTIVO = "/api/v1/finanzas/efectivo";
@@ -165,7 +176,7 @@ export type FiltrosEgresos = {
 
 const FINANZAS = "/api/v1/finanzas";
 
-/** Gastos o retiros, paginados, el más nuevo primero. Exige `finanzas.ver`. 400 `rango_invalido` / `categoria_invalida`. */
+/** Gastos (`finanzas.ver`) o retiros (`finanzas.retiros`), paginados, el más nuevo primero. 400 `rango_invalido` / `categoria_invalida`. */
 export function listarEgresos(
   token: string,
   tipo: TipoEgreso,
@@ -192,6 +203,8 @@ export type NuevoGasto = {
   categoria: string;
   monto: number;
   nota: string | null;
+  /** Id del envío (`EnvioUnico`): repetirlo no registra dos veces. Con otro contenido, 409 `operacion_repetida`. */
+  operacionId?: string;
 };
 
 export type NuevoRetiro = Omit<NuevoGasto, "categoria">;
@@ -226,7 +239,7 @@ export type Transferencia = {
 /** 400 `cuenta_obligatoria`, `cuentas_iguales`, `monto_invalido`, `nota_invalida`, `cuenta_inexistente`; 409 `cuenta_inactiva`. */
 export function registrarTransferencia(
   token: string,
-  datos: { cuentaOrigenId: string; cuentaDestinoId: string; monto: number; nota: string | null },
+  datos: { cuentaOrigenId: string; cuentaDestinoId: string; monto: number; nota: string | null; operacionId?: string },
 ): Promise<Transferencia> {
   return apiPost<Transferencia>(`${FINANZAS}/transferencias`, token, datos);
 }
@@ -275,7 +288,12 @@ export type ResumenFinanciero = {
   gananciaBruta: number;
   gastosOperativos: { total: number; porCategoria: { categoria: string; monto: number }[] };
   gananciaNeta: number;
-  retiros: number;
+  /** null = no lo puede ver (falta `finanzas.retiros`): no se dibuja el renglón. */
+  retiros: number | null;
+  /** Lo que salió por equipos y arreglos: no es un gasto. null = no lo puede ver; un servidor anterior no lo manda. */
+  pusisteEnEquipos?: number | null;
+  /** Hay movimientos del período que no puede ver: `ingresos` y `egresos` de las cuentas no los suman. */
+  hayMovimientosOcultos?: boolean;
   /** Neto de lo que sobró o faltó al contar la plata: positivo = sobró, negativo = faltó. La primera cuenta no entra. */
   ajustesDeCaja: number;
   cuentas: FlujoDeCuenta[];
@@ -310,7 +328,7 @@ export function obtenerResumenFinanciero(
 export function nombreDeArchivoDe(contentDisposition: string | null): string | null {
   if (!contentDisposition) return null;
   let nombre: string | null = null;
-  const extendido = /filename\*\s*=\s*(?:UTF-8|utf-8)?''([^;]+)/.exec(contentDisposition);
+  const extendido = /filename\*\s*=\s*(?:UTF-8)?'[^']*'([^;]+)/i.exec(contentDisposition);
   if (extendido) {
     try {
       nombre = decodeURIComponent(extendido[1].trim().replace(/^"|"$/g, ""));
@@ -319,16 +337,22 @@ export function nombreDeArchivoDe(contentDisposition: string | null): string | n
     }
   }
   if (!nombre) {
-    const simple = /filename\s*=\s*("([^"]*)"|[^;]+)/.exec(contentDisposition);
+    const simple = /filename\s*=\s*("([^"]*)"|[^;]+)/i.exec(contentDisposition);
     if (simple) nombre = (simple[2] ?? simple[1]).trim();
   }
   const limpio = nombre?.split(/[\\/]/).pop()?.trim();
   return limpio ? limpio : null;
 }
 
+/** "Punto iOS - plata del 01-12-2026 al 23-12-2026.csv"; con un solo día, sin "al". Igual que el backend. */
+function nombreDeLaPlanilla(desde: string, hasta: string): string {
+  const dia = (iso: string) => iso.split("-").reverse().join("-");
+  return `Punto iOS - plata del ${dia(desde)}${desde === hasta ? "" : ` al ${dia(hasta)}`}.csv`;
+}
+
 /**
  * Baja el CSV de movimientos del período con el token (`GET /finanzas/movimientos/exportar`). El nombre sale del
- * `Content-Disposition` si el navegador lo deja leer; si no, `movimientos-desde_hasta.csv` (el mismo que arma el backend).
+ * `Content-Disposition` si el navegador lo deja leer; si no, se arma acá el mismo.
  */
 export async function descargarMovimientosCsv(
   token: string,
@@ -345,7 +369,7 @@ export async function descargarMovimientosCsv(
     throw new ApiError(response.status, problem);
   }
   const nombre =
-    nombreDeArchivoDe(response.headers.get("content-disposition")) ?? `movimientos-${desde}_${hasta}.csv`;
+    nombreDeArchivoDe(response.headers.get("content-disposition")) ?? nombreDeLaPlanilla(desde, hasta);
   return { archivo: await response.blob(), nombre };
 }
 
@@ -365,7 +389,7 @@ export function mensajeDeError(e: unknown, generico: string): string {
     if (e.status === 403) return "Tu rol no permite hacer esto.";
     if ((e.status === 400 || e.status === 404 || e.status === 409) && e.problem?.title) return e.problem.title;
   }
-  return generico;
+  return rechazoDelEnvio(e) ?? generico;
 }
 
 /** Código de negocio del error (`codigo` del ProblemDetails), si lo hay. */

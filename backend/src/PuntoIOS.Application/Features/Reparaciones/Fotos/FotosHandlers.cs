@@ -57,15 +57,20 @@ public sealed class AgregarFotoHandler(
         var ahora = reloj.GetUtcNow();
         var foto = FotoOrden.Registrar(local.LocalId, ordenId, f.Extension, f.TipoContenido, memoria.Length, usuarioId, ahora);
 
-        memoria.Position = 0;
-        await almacen.GuardarAsync(foto.Ruta, memoria, ct);
+        return await ordenes.EjecutarEnTransaccionAsync(
+            token => almacen.BorrarSiFallaAsync([foto.Ruta], async () =>
+            {
+                memoria.Position = 0;
+                await almacen.GuardarAsync(foto.Ruta, memoria, token);
 
-        ordenes.AgregarFoto(foto);
-        auditoria.Agregar(RegistroAuditoria.Registrar(
-            local.LocalId, EntidadesAuditadas.Reparacion, ordenId, AccionesAuditadas.FotoAgregada, usuarioId, ahora));
-        await ordenes.GuardarCambiosAsync(ct);
+                ordenes.AgregarFoto(foto);
+                auditoria.Agregar(RegistroAuditoria.Registrar(
+                    local.LocalId, EntidadesAuditadas.Reparacion, ordenId, AccionesAuditadas.FotoAgregada, usuarioId, ahora));
+                await ordenes.GuardarCambiosAsync(token);
 
-        return Resultado<FotoDto>.Ok(new FotoDto(foto.Id, foto.CreadoEn));
+                return Resultado<FotoDto>.Ok(new FotoDto(foto.Id, foto.CreadoEn));
+            }),
+            ct);
     }
 }
 

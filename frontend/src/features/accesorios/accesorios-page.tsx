@@ -34,8 +34,8 @@ import { AvisoDeFiltro } from "@/features/panel/aviso-de-filtro";
 import { PestanasDeSeccion } from "@/features/panel/pestanas-de-seccion";
 import { useLlegadaFiltrada } from "@/features/panel/use-llegada-filtrada";
 
-/** Lo que abre "Para hacer hoy". */
-const LLEGADAS = ["stockBajo=true"] as const;
+/** Lo que abren "Para hacer hoy" y "Ver también" de Vender (todos: Next pudo haber conservado la pantalla con un filtro). */
+const LLEGADAS = ["stockBajo=true", "ver=todos"] as const;
 
 type Resultado =
   | { clave: string; kind: "listo"; pagina: Pagina<ProductoResumen> }
@@ -65,10 +65,11 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
   const [token, setToken] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
 
-  const { filtro, soltar } = useLlegadaFiltrada(seccion.ruta, LLEGADAS, () => {
+  const { filtro, soltar } = useLlegadaFiltrada(seccion.ruta, LLEGADAS, (llegada) => {
     setTexto("");
-    setConsulta({ buscar: "", tipo: "", estado: "", stockBajo: true, page: 1 });
+    setConsulta({ buscar: "", tipo: "", estado: "", stockBajo: llegada === "stockBajo=true", page: 1 });
   });
+  const soloStockBajo = filtro === "stockBajo=true";
 
   const clave = `${consulta.buscar}|${consulta.tipo}|${consulta.estado}|${consulta.stockBajo}|${consulta.page}`;
   const actualizando = resultado?.clave !== clave;
@@ -244,7 +245,7 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
         />
       )}
 
-      {filtro && (
+      {soloStockBajo && (
         <AvisoDeFiltro
           texto={`Estás viendo solo los ${plural} con stock bajo.`}
           verTodo={`Ver todos los ${plural}`}
@@ -340,7 +341,7 @@ export function AccesoriosPage({ seccion = SECCION_ACCESORIOS }: { seccion?: Sec
         <>
           <p className="list-count" role="status">
             {pagina.totalCount === 0
-              ? filtro && !filtraAlgoMas
+              ? soloStockBajo && !filtraAlgoMas
                 ? `No hay ${plural} con stock bajo.`
                 : filtrando
                   ? `Ningún ${singular} coincide con la búsqueda.`

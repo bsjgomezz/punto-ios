@@ -1,5 +1,6 @@
 using PuntoIOS.Application.Common.Pagination;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Mostrador;
 
 namespace PuntoIOS.Application.Features.Mostrador.Puertos;
@@ -16,8 +17,8 @@ public sealed record TotalesDeVentas(IReadOnlyList<(string Metodo, int Ventas, d
 /// <summary>
 /// Puerto de persistencia de las ventas de mostrador (S30b). Ventas, variantes y productos son del local actual (filtro
 /// global). Comparte la unidad de trabajo con auditoría y notificaciones. Los bloqueos van dentro de
-/// <see cref="EjecutarEnTransaccionAsync{T}"/>, con orden fijo: la venta primero (al anular), después las variantes
-/// ordenadas por id (el mismo orden que compras y pedidos).
+/// <see cref="EjecutarEnTransaccionAsync{T}"/>, con orden fijo: la venta primero (al anular), después los celulares
+/// ordenados por id y al final las variantes ordenadas por id (el mismo orden que compras y pedidos).
 /// </summary>
 public interface IVentaDeMostradorRepositorio
 {
@@ -37,10 +38,25 @@ public interface IVentaDeMostradorRepositorio
     Task<TotalesDeVentas> TotalesAsync(DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct);
 
     /// <summary>
-    /// Variantes activas de productos no archivados (accesorios y repuestos) cuyo SKU es igual al texto (primero) o cuyo
-    /// producto o SKU contiene cada palabra. Hasta <paramref name="limite"/>. Sin seguimiento.
+    /// Variantes activas de accesorios no archivados (nunca repuestos) cuyo SKU es igual al texto (primero) o cuyo producto o
+    /// SKU contiene cada palabra. Hasta <paramref name="limite"/>. Sin seguimiento.
     /// </summary>
     Task<IReadOnlyList<VarianteParaVender>> BuscarParaVenderAsync(string texto, int limite, CancellationToken ct);
+
+    /// <summary>
+    /// Las mismas variantes, paginadas y con el texto opcional (vacío = todas): un SKU igual al texto primero, después las que
+    /// tienen unidades disponibles y después por nombre. Sin seguimiento.
+    /// </summary>
+    Task<PagedResult<VarianteParaVender>> ListarParaVenderAsync(string texto, PageRequest pagina, CancellationToken ct);
+
+    /// <summary>Los celulares del local que existen entre los indicados. Quedan seguidos.</summary>
+    Task<IReadOnlyDictionary<Guid, CelularEnVenta>> ObtenerCelularesAsync(IEnumerable<Guid> celularIds, CancellationToken ct);
+
+    /// <summary>
+    /// Las ventas de celulares que se hicieron con esas ventas de mostrador, también las anuladas: es el detalle propio de cada
+    /// venta (comprobante y anulación). No sirve para sumar ni para saber si un celular está vendido. Quedan seguidas.
+    /// </summary>
+    Task<IReadOnlyList<VentaDeCelular>> ListarVentasDeCelularesAsync(IReadOnlyCollection<Guid> ventaMostradorIds, CancellationToken ct);
 
     /// <summary>Las variantes del local que existen entre las indicadas, con su producto. Quedan seguidas.</summary>
     Task<IReadOnlyDictionary<Guid, VarianteParaVender>> ObtenerVariantesAsync(IEnumerable<Guid> varianteIds, CancellationToken ct);
@@ -49,6 +65,12 @@ public interface IVentaDeMostradorRepositorio
 
     /// <summary><c>SELECT … FOR UPDATE</c> sobre la venta.</summary>
     Task BloquearVentaAsync(Guid ventaId, CancellationToken ct);
+
+    /// <summary>
+    /// <c>SELECT … FOR NO KEY UPDATE</c> sobre cada celular, SIEMPRE ordenados por id y antes que las variantes, como los
+    /// pedidos de la tienda.
+    /// </summary>
+    Task BloquearCelularesAsync(IEnumerable<Guid> celularIds, CancellationToken ct);
 
     /// <summary>
     /// <c>SELECT … FOR NO KEY UPDATE</c> sobre cada variante, SIEMPRE ordenadas por id: guardarlas en un carrito no espera ni

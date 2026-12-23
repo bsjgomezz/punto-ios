@@ -14,9 +14,9 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
 
     /// <summary>Acciones de la auditoría con las que se cae una venta: el celular queda oculto sin que nadie lo oculte.</summary>
     private static readonly string[] AccionesDeVentaCaida =
-        [AccionesAuditadas.ReservaCancelada, AccionesAuditadas.ReservaVencida];
+        [AccionesAuditadas.ReservaCancelada, AccionesAuditadas.ReservaVencida, AccionesAuditadas.VentaAnulada];
 
-    /// <summary>Todas las acciones que le cambian el estado a un celular (a mano, reservar, liberar y vender).</summary>
+    /// <summary>Todas las acciones que le cambian el estado a un celular (a mano, reservar, liberar, vender y anular la venta).</summary>
     private static readonly string[] AccionesQueCambianElEstado =
         [AccionesAuditadas.EstadoCambiado, AccionesAuditadas.Reservado, AccionesAuditadas.Vendido, .. AccionesDeVentaCaida];
 
@@ -35,11 +35,21 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
             consulta = consulta.Where(c => c.Estado == estado);
         }
 
+        if (filtro.ConPrecio)
+        {
+            consulta = consulta.Where(c => c.PrecioVenta != null);
+        }
+
+        if (filtro.Id is { } id)
+        {
+            consulta = consulta.Where(c => c.Id == id);
+        }
+
         consulta = filtro.Pendiente switch
         {
             FiltrosDePendienteDeCelular.Publicar => ConVentaCaida(consulta),
             FiltrosDePendienteDeCelular.Costo => consulta.Where(c => c.Estado == EstadosDeCelular.Vendido
-                && db.VentasCelular.Any(v => v.CelularId == c.Id && v.CostoTotalSnapshot == null)),
+                && db.VentasCelular.Any(v => v.CelularId == c.Id && v.AnuladaEn == null && v.CostoTotalSnapshot == null)),
             _ => consulta,
         };
 
@@ -228,7 +238,7 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
     }
 
     public Task<VentaDeCelular?> ObtenerVentaAsync(Guid celularId, CancellationToken ct) =>
-        db.VentasCelular.FirstOrDefaultAsync(v => v.CelularId == celularId, ct);
+        db.VentasCelular.FirstOrDefaultAsync(v => v.CelularId == celularId && v.AnuladaEn == null, ct);
 
     public async Task<PagedResult<ReservaConCelular>> ListarReservasAsync(string filtro, PageRequest pagina, CancellationToken ct)
     {
@@ -261,6 +271,7 @@ internal sealed class CelularRepositorio(PuntoIosDbContext db) : ICelularReposit
         DateTimeOffset? desde, DateTimeOffset? hasta, PageRequest pagina, CancellationToken ct)
     {
         var consulta = db.VentasCelular.AsNoTracking()
+            .Where(v => v.AnuladaEn == null)
             .Join(db.CelularesEnVenta.AsNoTracking(), v => v.CelularId, c => c.Id, (v, c) => new { Venta = v, Celular = c });
         if (desde is { } inicio)
         {

@@ -37,20 +37,20 @@ public class MostradorEndpointTests(PostgresFixture postgres) : IClassFixture<Po
         using var api = await TestApi.CrearAsync(postgres);
         var admin = api.ClienteAdministrador();
         var (fundaId, funda) = await AyudasCompras.ProductoConVarianteAsync(admin, "Funda MagSafe", stockInicial: 10, costo: 100m);
-        var (_, pantalla) = await AyudasCompras.ProductoConVarianteAsync(admin, "Pantalla iPhone 13", "repuesto", stockInicial: 2);
+        var (_, vidrio) = await AyudasCompras.ProductoConVarianteAsync(admin, "Vidrio templado", "vidrio", stockInicial: 2);
 
-        var respuesta = await VenderAsync(admin, "efectivo", (funda, 3, null), (pantalla, 1, 8_000m));
+        var respuesta = await VenderAsync(admin, "efectivo", (funda, 3, null), (vidrio, 1, 8_000m));
 
         Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
         var venta = (await respuesta.Content.ReadFromJsonAsync<VentaDeMostradorDto>())!;
         Assert.Matches("^V-\\d{6}$", venta.Numero);
         Assert.Equal(("registrada", "efectivo", 4, 38_000m, true), (venta.Estado, venta.MetodoPago, venta.Unidades, venta.Total, venta.TieneDescuento));
         Assert.Equal([10_000m, 8_000m], venta.Items.Select(i => i.PrecioUnitario));
-        Assert.Equal(["funda", "repuesto"], venta.Items.Select(i => i.TipoProducto));
+        Assert.Equal(["funda", "vidrio"], venta.Items.Select(i => i.TipoProducto));
         Assert.NotNull(venta.Usuario);
 
         Assert.Equal((7, (decimal?)100m, 7), await AyudasCompras.StockAsync(api, funda));
-        Assert.Equal((1, (decimal?)null, 1), await AyudasCompras.StockAsync(api, pantalla));
+        Assert.Equal((1, (decimal?)null, 1), await AyudasCompras.StockAsync(api, vidrio));
         var movimientos = await admin.GetFromJsonAsync<PagedResult<MovimientoDto>>(
             $"{AyudasCompras.RutaAccesorios}/{fundaId}/variantes/{funda}/movimientos");
         Assert.Equal(("venta", 3, 7, $"Venta {venta.Numero}"),
@@ -177,8 +177,8 @@ public class MostradorEndpointTests(PostgresFixture postgres) : IClassFixture<Po
         var porSku = await admin.GetFromJsonAsync<List<VarianteParaVenderDto>>($"{Ruta}/productos?q={encontrada.Sku.ToLowerInvariant()}");
         Assert.Equal(funda, porSku![0].VarianteId);
 
-        var repuesto = await admin.GetFromJsonAsync<List<VarianteParaVenderDto>>($"{Ruta}/productos?q=pantalla 12");
-        Assert.Equal("repuesto", Assert.Single(repuesto!).TipoProducto);
+        // Los repuestos no se venden: no aparecen.
+        Assert.Empty((await admin.GetFromJsonAsync<List<VarianteParaVenderDto>>($"{Ruta}/productos?q=pantalla 12"))!);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync($"{Ruta}/productos?q=")).StatusCode);
     }

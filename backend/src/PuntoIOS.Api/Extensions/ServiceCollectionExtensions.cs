@@ -193,6 +193,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<AnularVentaDeMostradorHandler>();
         services.AddScoped<ListarVentasDeMostradorHandler>();
         services.AddScoped<ObtenerVentaDeMostradorHandler>();
+        services.AddScoped<BuscarCelularesParaVenderHandler>();
         services.AddScoped<BuscarParaVenderHandler>();
 
         // Catálogo de celulares (S21): fichas de celulares en venta, su estado, IMEI y fotos.

@@ -1,5 +1,6 @@
 using System.Globalization;
 using PuntoIOS.Domain.Accesorios;
+using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Reparaciones;
 
 namespace PuntoIOS.Domain.Mostrador;
@@ -18,9 +19,15 @@ public static class EstadosDeVentaDeMostrador
 }
 
 /// <summary>
-/// Un ítem de la venta: la variante, la cantidad, el precio de lista al vender, el precio cobrado por unidad (igual o
+/// Un renglón de la venta: un accesorio (<c>VarianteId</c> y <c>ProductoId</c>) o un celular (<c>CelularId</c>), nunca los
+/// dos ni ninguno. Del accesorio lleva la variante, la cantidad, el precio de lista al vender, el precio cobrado por unidad (igual o
 /// menor: menor es un descuento) y una copia (snapshot) de los nombres, el SKU y el tipo del producto.
 /// <c>Subtotal</c> = precio unitario × cantidad.
+/// <para>
+/// El de un celular (<see cref="DeCelular"/>) es siempre de una unidad y copia el nombre del modelo en <c>ProductoNombre</c>,
+/// el almacenamiento y el color, sin IMEI; no lleva variante ni SKU. Su precio puede ser menor o mayor que el de lista, y su
+/// costo va null: el costo y la garantía de un celular viven en su <see cref="VentaDeCelular"/>.
+/// </para>
 /// <para>
 /// <c>CostoUnitario</c>: copia del costo de la variante (el costo promedio del inventario, S29b) en el momento de vender;
 /// es lo que el resumen financiero toma como costo de lo vendido (ADR-0002). Null si la variante no tenía costo cargado.
@@ -29,8 +36,8 @@ public static class EstadosDeVentaDeMostrador
 /// </para>
 /// </summary>
 public sealed record ItemDeVentaDeMostrador(
-    Guid VarianteId,
-    Guid ProductoId,
+    Guid? VarianteId,
+    Guid? ProductoId,
     string ProductoNombre,
     string VarianteNombre,
     string Sku,
@@ -39,8 +46,14 @@ public sealed record ItemDeVentaDeMostrador(
     decimal PrecioLista,
     decimal PrecioUnitario,
     decimal Subtotal,
-    decimal? CostoUnitario = null)
+    decimal? CostoUnitario = null,
+    Guid? CelularId = null,
+    string? Almacenamiento = null,
+    string? Color = null)
 {
+    /// <summary><c>TipoProducto</c> del renglón de un celular.</summary>
+    public const string TipoCelular = "celular";
+
     /// <param name="costoUnitario">El costo actual de la variante (<c>VarianteDeProducto.Costo</c>), o null si no tiene.</param>
     public static ItemDeVentaDeMostrador Crear(
         Guid varianteId,
@@ -56,14 +69,31 @@ public sealed record ItemDeVentaDeMostrador(
         new(varianteId, productoId, productoNombre, varianteNombre, sku, tipoProducto, cantidad, precioLista, precioUnitario,
             precioUnitario * cantidad, costoUnitario);
 
+    /// <summary>El renglón de un celular con precio de venta, al precio cobrado.</summary>
+    public static ItemDeVentaDeMostrador DeCelular(CelularEnVenta celular, decimal precio)
+    {
+        ArgumentNullException.ThrowIfNull(celular);
+        return new(
+            null, null, CelularEnVenta.NombreDelModelo(celular.Marca, celular.Modelo), string.Empty, string.Empty, TipoCelular, 1,
+            celular.PrecioVenta ?? throw new ArgumentException("El celular no tiene precio de venta.", nameof(celular)),
+            precio, precio, null, celular.Id, celular.Almacenamiento, celular.Color);
+    }
+
+    public bool EsCelular => CelularId is not null;
+
+    /// <summary>"iPhone 13 128 GB Azul" en un celular; en un accesorio, el nombre del producto.</summary>
+    public string NombreCompleto =>
+        EsCelular ? string.Join(' ', new[] { ProductoNombre, Almacenamiento, Color }.Where(p => p is not null)) : ProductoNombre;
+
     public bool TieneDescuento => PrecioUnitario < PrecioLista;
 }
 
 /// <summary>
-/// Venta rápida de mostrador (S30b) de accesorios y repuestos, por local, sin pedido web. Al registrarla, cada ítem resta
-/// stock de su variante con un movimiento <see cref="TiposDeMovimientoDeStock.Venta"/> (motivo "Venta V-000045"), solo de
+/// Venta de mostrador (S30b) de accesorios y celulares, por local, sin pedido web. Los repuestos no se venden: solo los
+/// llevan ventas viejas, que se siguen viendo y se pueden anular. Al registrarla, cada accesorio resta stock de su variante con un movimiento <see cref="TiposDeMovimientoDeStock.Venta"/> (motivo "Venta V-000045"), solo de
 /// lo disponible (lo reservado por pedidos o reparaciones no se vende); eso lo hace el caso de uso con las variantes
-/// bloqueadas. Anularla (con motivo) devuelve el stock con movimientos <see cref="TiposDeMovimientoDeStock.Devolucion"/>.
+/// bloqueadas. Cada celular se vende con su <see cref="VentaDeCelular"/>. Anularla (con motivo) devuelve el stock con
+/// movimientos <see cref="TiposDeMovimientoDeStock.Devolucion"/> y anula las ventas de sus celulares.
 /// El precio por unidad se congela al vender: el de lista de la variante o uno menor (descuento, con permiso).
 /// </summary>
 public sealed class VentaDeMostrador
@@ -89,7 +119,12 @@ public sealed class VentaDeMostrador
     /// <summary>"V-000045": prefijo y 6 dígitos de la secuencia; único por local.</summary>
     public string Numero { get; private set; } = string.Empty;
 
+    /// <summary>Todos los renglones: accesorios y celulares.</summary>
     public List<ItemDeVentaDeMostrador> Items { get; private set; } = [];
+
+    public IEnumerable<ItemDeVentaDeMostrador> Accesorios => Items.Where(i => !i.EsCelular);
+
+    public IEnumerable<ItemDeVentaDeMostrador> Celulares => Items.Where(i => i.EsCelular);
 
     /// <summary>Suma de los subtotales, en pesos.</summary>
     public decimal Total { get; private set; }
@@ -138,8 +173,8 @@ public sealed class VentaDeMostrador
     public static bool MotivoEsValido(string? motivo) => Producto.Limpiar(motivo).Length is >= LargoMinimoMotivo and <= LargoMaximoMotivo;
 
     /// <summary>
-    /// Registra la venta. Lanza <see cref="ArgumentException"/> si los ítems no son de 1 a 50, repiten una variante, o
-    /// alguno tiene una cantidad, un precio o un costo inválidos, si el método de pago no existe o si la nota es demasiado larga.
+    /// Registra la venta. Lanza <see cref="ArgumentException"/> si los ítems no son de 1 a 50, repiten una variante o
+    /// un celular, o alguno no es de un accesorio o de un celular (uno solo de los dos) o tiene una cantidad, un precio o un costo inválidos, si el método de pago no existe o si la nota es demasiado larga.
     /// </summary>
     public static VentaDeMostrador Registrar(
         Guid localId,
@@ -162,9 +197,14 @@ public sealed class VentaDeMostrador
             throw new ArgumentException($"Una venta lleva de {MinimoItems} a {MaximoItems} ítems.", nameof(items));
         }
 
-        if (items.Select(i => i.VarianteId).Distinct().Count() != items.Count)
+        if (items.Any(i => i.EsCelular != i.VarianteId is null || i.EsCelular != i.ProductoId is null))
         {
-            throw new ArgumentException("Una venta no puede repetir una variante.", nameof(items));
+            throw new ArgumentException("Cada ítem es de un accesorio o de un celular.", nameof(items));
+        }
+
+        if (items.Select(i => i.CelularId ?? i.VarianteId).Distinct().Count() != items.Count)
+        {
+            throw new ArgumentException("Una venta no puede repetir una variante ni un celular.", nameof(items));
         }
 
         foreach (var item in items)
@@ -175,7 +215,14 @@ public sealed class VentaDeMostrador
                     $"La cantidad de cada ítem va de {CantidadMinimaPorItem} a {CantidadMaximaPorItem}.", nameof(items));
             }
 
-            if (!PrecioUnitarioEsValido(item.PrecioUnitario, item.PrecioLista))
+            if (item.EsCelular)
+            {
+                if (item.Cantidad != 1 || item.CostoUnitario is not null || !CelularEnVenta.PrecioEsValido(item.PrecioUnitario))
+                {
+                    throw new ArgumentException("Un celular va de a uno, con precio mayor a cero y sin costo.", nameof(items));
+                }
+            }
+            else if (!PrecioUnitarioEsValido(item.PrecioUnitario, item.PrecioLista))
             {
                 throw new ArgumentException(
                     "El precio por unidad tiene que ser mayor a cero y no puede superar el de lista.", nameof(items));

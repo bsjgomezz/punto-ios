@@ -5,6 +5,11 @@ export type Pestana = {
   ruta: string;
   /** Permiso que la muestra; null = la ve todo el personal. */
   permiso: string | null;
+  /**
+   * Pestaña desde la que se abre esta pantalla ("Ver también"). A quien ve esa pestaña no se le suma otra: a esta
+   * llega desde ahí. Quien no la ve conserva esta como pestaña propia.
+   */
+  desde?: string;
 };
 
 export type Seccion = {
@@ -32,10 +37,11 @@ export const SECCIONES = [
     nombre: "Vender",
     icono: "mostrador",
     pestanas: [
-      { nombre: "Mostrador", ruta: "/mostrador", permiso: "ventas_mostrador.registrar" },
-      { nombre: "Celulares", ruta: "/celulares", permiso: "celulares.ver" },
-      { nombre: "Accesorios", ruta: "/accesorios", permiso: "accesorios.ver" },
+      { nombre: "Vender", ruta: "/mostrador", permiso: "ventas_mostrador.registrar" },
+      { nombre: "Celulares", ruta: "/celulares", permiso: "celulares.ver", desde: "/mostrador" },
+      { nombre: "Accesorios", ruta: "/accesorios", permiso: "accesorios.ver", desde: "/mostrador" },
       { nombre: "Reservas", ruta: "/celulares/reservas", permiso: "celulares.ver" },
+      { nombre: "Ventas de hoy", ruta: "/mostrador/ventas", permiso: "ventas_mostrador.registrar" },
     ],
   },
   {
@@ -95,8 +101,31 @@ export function seccionDe(ruta: RutaDePestana): Seccion {
   return TODAS.find((s) => s.pestanas.some((p) => p.ruta === ruta))!;
 }
 
+const permitida = (p: Pestana, permisos: readonly string[]) => p.permiso === null || permisos.includes(p.permiso);
+
+/** Si la pantalla se abre desde otra pestaña que el usuario también ve: no hace falta que sea pestaña. */
+const seAbreDesdeOtra = (p: Pestana, seccion: Seccion, permisos: readonly string[]) =>
+  seccion.pestanas.some((otra) => otra.ruta === p.desde && permitida(otra, permisos));
+
+/** Las pantallas de la sección que el usuario ve como pestaña. */
 export function pestanasPermitidas(seccion: Seccion, permisos: readonly string[]): Pestana[] {
-  return seccion.pestanas.filter((p) => p.permiso === null || permisos.includes(p.permiso));
+  return seccion.pestanas.filter((p) => permitida(p, permisos) && !seAbreDesdeOtra(p, seccion, permisos));
+}
+
+/** Las pantallas que el usuario ve y que se abren desde la pestaña `ruta`, no desde una propia. */
+export function pantallasDeAdentro(ruta: string, permisos: readonly string[]): Pestana[] {
+  return TODAS.flatMap((seccion) =>
+    seccion.pestanas.filter(
+      (p) => p.desde === ruta && permitida(p, permisos) && seAbreDesdeOtra(p, seccion, permisos),
+    ),
+  );
+}
+
+/** La pestaña que se marca al estar en `ruta`: la suya o, si se abrió desde otra, la de esa otra. */
+export function pestanaMarcada(ruta: RutaDePestana, permisos: readonly string[]): string {
+  const seccion = seccionDe(ruta);
+  const { desde } = seccion.pestanas.find((p) => p.ruta === ruta)!;
+  return desde !== undefined && pestanasPermitidas(seccion, permisos).some((p) => p.ruta === desde) ? desde : ruta;
 }
 
 /** Las secciones en las que el usuario puede ver algo, con lo que puede ver en cada una. */
@@ -108,7 +137,7 @@ export function seccionesPermitidas(permisos: readonly string[]): { seccion: Sec
 
 const enLista = new Intl.ListFormat("es", { type: "conjunction" });
 
-/** "Mostrador, celulares, accesorios y reservas". */
+/** "Vender, reservas y ventas de hoy". */
 export function pistaDeSeccion(seccion: Seccion, pestanas: readonly Pestana[]): string {
   return seccion.pista ?? enLista.format(pestanas.map((p, i) => (i === 0 ? p.nombre : p.nombre.toLowerCase())));
 }

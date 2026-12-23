@@ -60,7 +60,7 @@ public sealed record ReservaDto(
 /// seña aplicada (lo cobrado al vender). <c>GarantiaVenceEn</c>: último día de garantía (null sin garantía).
 /// <c>CostoTotal</c> y <c>Ganancia</c>: copia del momento de la venta o de cuando se recalculó, solo con celulares.ver_costos (si
 /// no, null; también null mientras la venta no tenga costo). <c>Pedido</c>: el pedido de la tienda que lo vendió (se cobró en el
-/// pedido), o null en una venta a mano.
+/// pedido), o null en una venta a mano. <c>VentaMostradorId</c>: la venta de mostrador que lo llevó (se cobró en ella), o null.
 /// </summary>
 public sealed record VentaDto(
     Guid Id,
@@ -74,7 +74,8 @@ public sealed record VentaDto(
     DateTimeOffset VendidaEn,
     decimal? CostoTotal,
     decimal? Ganancia,
-    PedidoDelCelularDto? Pedido)
+    PedidoDelCelularDto? Pedido,
+    Guid? VentaMostradorId)
 {
     public static VentaDto Desde(
         VentaDeCelular v,
@@ -93,7 +94,8 @@ public sealed record VentaDto(
             v.VendidaEn,
             verCostos ? v.CostoTotalSnapshot : null,
             verCostos ? v.GananciaSnapshot : null,
-            PedidoDelCelularDto.Desde(v.PedidoId, numerosDePedido));
+            PedidoDelCelularDto.Desde(v.PedidoId, numerosDePedido),
+            v.VentaMostradorId);
 }
 
 /// <summary>Fila del listado de reservas: la reserva más los datos del equipo (sin IMEI ni costos).</summary>
@@ -140,7 +142,8 @@ public sealed record ReservaResumenDto(
 
 /// <summary>
 /// Fila del listado de ventas: la venta más los datos del equipo. Costo y ganancia, solo con celulares.ver_costos.
-/// <c>Pedido</c>: igual que en <see cref="VentaDto"/>.
+/// <c>Pedido</c> y <c>VentaMostradorId</c>: igual que en <see cref="VentaDto"/>; con alguno de los dos, el importe ya está en
+/// el pedido o en la venta de mostrador.
 /// </summary>
 public sealed record VentaResumenDto(
     Guid Id,
@@ -159,7 +162,8 @@ public sealed record VentaResumenDto(
     DateTimeOffset VendidaEn,
     decimal? CostoTotal,
     decimal? Ganancia,
-    PedidoDelCelularDto? Pedido)
+    PedidoDelCelularDto? Pedido,
+    Guid? VentaMostradorId)
 {
     public static VentaResumenDto Desde(
         VentaConCelular fila,
@@ -185,6 +189,7 @@ public sealed record VentaResumenDto(
             v.VendidaEn,
             verCostos ? v.CostoTotalSnapshot : null,
             verCostos ? v.GananciaSnapshot : null,
-            PedidoDelCelularDto.Desde(v.PedidoId, numerosDePedido));
+            PedidoDelCelularDto.Desde(v.PedidoId, numerosDePedido),
+            v.VentaMostradorId);
     }
 }

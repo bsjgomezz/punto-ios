@@ -37,6 +37,8 @@ vi.mock("firebase/auth", () => ({
   getRedirectResult: mocks.getRedirectResult,
 }));
 
+import { venta } from "@/features/mostrador/ejemplos.test-utils";
+import { VENTA_VACIA, cambiarVenta, conservarVentaDe, leerVenta } from "@/features/mostrador/venta-guardada";
 import { guardarCopiaIdentidad } from "@/features/pwa/copia-identidad";
 import { guardarCopiaStock, leerCopiaStock } from "@/features/pwa/copia-stock";
 import { AuthProvider, useAuth, type IngresoGoogleCompletado } from "./auth-provider";
@@ -89,6 +91,27 @@ describe("AuthProvider.signOut (F12, S35d)", () => {
     expect(leerCopiaStock("u1", "accesorios")).toBeNull();
     expect(localStorage.getItem("puntoios.me.u1")).toBeNull();
     expect(leerCopiaStock("u2", "repuestos")).not.toBeNull();
+  });
+});
+
+describe("AuthProvider y la venta a medio cargar", () => {
+  afterEach(() => conservarVentaDe(null));
+
+  it.each([
+    ["la misma cuenta la conserva", { uid: "u1" }, true],
+    ["otra cuenta la vacía", { uid: "u2" }, false],
+    ["sin sesión se vacía", null, false],
+  ])("%s", (_caso, cuenta, sigue) => {
+    cambiarVenta("u1", (v) => ({ ...v, nota: "Para regalo", comprobante: venta() }));
+    mocks.auth.currentUser = cuenta;
+    render(
+      <AuthProvider>
+        <BotonSalir />
+      </AuthProvider>,
+    );
+    // Aunque después vuelva a entrar la misma persona.
+    if (sigue) expect(leerVenta("u1")).toMatchObject({ nota: "Para regalo" });
+    else expect(leerVenta("u1")).toBe(VENTA_VACIA);
   });
 });
 

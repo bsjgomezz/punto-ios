@@ -45,13 +45,13 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
     private const string Gasto = "24681.53";
 
     /// <summary>IMEI válidos (Luhn) y distintos, para publicar varios.</summary>
-    private static readonly string[] Imeis = [Imei, "350166131860913", "353909960308240"];
+    internal static readonly string[] Imeis = [Imei, "350166131860913", "353909960308240"];
 
     private static readonly byte[] Jpeg =
         [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, 1, 1, 2, 3];
 
     /// <summary>Límites altos: todas las solicitudes de la prueba salen de la misma "IP".</summary>
-    private static readonly Dictionary<string, string?> LimitesAltos = new()
+    internal static readonly Dictionary<string, string?> LimitesAltos = new()
     {
         ["CatalogoPublico:ConsultasPorMinutoPorIp"] = "10000",
         ["CatalogoPublico:FotosPorMinutoPorIp"] = "10000",
@@ -76,7 +76,7 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
             (await admin.PostAsJsonAsync($"{RutaCelulares}/{celularId}/estado", new CambiarEstadoCelularRequest(estado))).StatusCode);
 
     /// <summary>iPhone 13 con una foto, publicado a $ 850.000, con ese costo de compra y ese gasto (null = sin cargar).</summary>
-    private static async Task<Guid> PublicarIphoneAsync(
+    internal static async Task<Guid> PublicarIphoneAsync(
         HttpClient admin, string imei = Imei, string? costoDeCompra = Costo, string? gastoDeArreglo = Gasto)
     {
         var alta = await admin.PostAsJsonAsync(
@@ -104,7 +104,7 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
     }
 
     /// <summary>Funda publicada a $ 25.000 con 5 unidades y ese costo (null = sin cargar). Devuelve la variante.</summary>
-    private static async Task<Guid> PublicarFundaAsync(HttpClient admin, decimal? costo = null)
+    internal static async Task<Guid> PublicarFundaAsync(HttpClient admin, decimal? costo = null)
     {
         var creado = await admin.PostAsJsonAsync(RutaAccesorios, new ProductoRequest("funda", "Funda MagSafe", "Apple", null, []));
         Assert.Equal(HttpStatusCode.Created, creado.StatusCode);
@@ -296,7 +296,7 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
     }
 
     /// <summary>Cuenta con el perfil completo (puede pedir), con su carrito en el orden indicado.</summary>
-    private static async Task<HttpClient> CompradorAsync(TestApi api, string uid, params Guid[] celulares)
+    internal static async Task<HttpClient> CompradorAsync(TestApi api, string uid, params Guid[] celulares)
     {
         var http = api.Cliente(TestApi.CrearToken(uid, $"{uid}@x.com"));
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/v1/sesion")).StatusCode);
@@ -311,24 +311,24 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
         return http;
     }
 
-    private static async Task PonerEnElCarritoAsync(HttpClient http, Guid[] variantes, params Guid[] celulares)
+    internal static async Task PonerEnElCarritoAsync(HttpClient http, Guid[] variantes, params Guid[] celulares)
     {
         var carrito = await CarritoAsync(await http.PutAsJsonAsync(
             RutaCarrito, new CarritoRequest([.. variantes.Select(v => new ItemDeCarritoRequest(v, 1))], [.. celulares])));
         Assert.Equal((variantes.Length, celulares.Length), (carrito.Items.Count, carrito.Celulares.Count));
     }
 
-    private static Task<HttpResponseMessage> PedirAsync(
+    internal static Task<HttpResponseMessage> PedirAsync(
         HttpClient http, decimal totalVisto, Guid[]? vistos, string formaDePago = "whatsapp") =>
         http.PostAsJsonAsync(RutaPedidos, new CrearPedidoRequest("retiro", null, null, totalVisto, formaDePago, vistos?.ToList()));
 
-    private static async Task<PedidoDto> PedidoAsync(HttpResponseMessage respuesta)
+    internal static async Task<PedidoDto> PedidoAsync(HttpResponseMessage respuesta)
     {
         Assert.True(respuesta.StatusCode == HttpStatusCode.Created, $"{(int)respuesta.StatusCode}: {await respuesta.Content.ReadAsStringAsync()}");
         return (await respuesta.Content.ReadFromJsonAsync<PedidoDto>())!;
     }
 
-    private static async Task<JsonElement> ProblemaAsync(HttpResponseMessage respuesta, HttpStatusCode estado, string codigo)
+    internal static async Task<JsonElement> ProblemaAsync(HttpResponseMessage respuesta, HttpStatusCode estado, string codigo)
     {
         var texto = await respuesta.Content.ReadAsStringAsync();
         Assert.True(respuesta.StatusCode == estado, $"{(int)respuesta.StatusCode}: {texto}");
@@ -367,16 +367,16 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
         return await consulta(scope.ServiceProvider.GetRequiredService<PuntoIosDbContext>());
     }
 
-    private static async Task<(string Estado, Guid? PedidoId)> CelularEnLaBaseAsync(TestApi api, Guid id)
+    internal static async Task<(string Estado, Guid? PedidoId)> CelularEnLaBaseAsync(TestApi api, Guid id)
     {
         var celular = await EnLaBaseAsync(api, db => db.CelularesEnVenta.AsNoTracking().SingleAsync(c => c.Id == id));
         return (celular.Estado, celular.ReservadoPorPedidoId);
     }
 
-    private static Task<int> StockReservadoAsync(TestApi api, Guid varianteId) =>
+    internal static Task<int> StockReservadoAsync(TestApi api, Guid varianteId) =>
         EnLaBaseAsync(api, db => db.VariantesProducto.Where(v => v.Id == varianteId).Select(v => v.StockReservado).SingleAsync());
 
-    private static Task<int> StockAsync(TestApi api, Guid varianteId) =>
+    internal static Task<int> StockAsync(TestApi api, Guid varianteId) =>
         EnLaBaseAsync(api, db => db.VariantesProducto.Where(v => v.Id == varianteId).Select(v => v.StockActual).SingleAsync());
 
     private static Task<int> CantidadDePedidosAsync(TestApi api) => EnLaBaseAsync(api, db => db.PedidosTienda.CountAsync());
@@ -448,7 +448,7 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
     /// Lanza las acciones con el celular bloqueado, cada una cuando las anteriores ya esperan, así entran en ese orden pero
     /// todas empezaron antes de que ninguna terminara. Devuelve sus respuestas en el mismo orden.
     /// </summary>
-    private static async Task<HttpResponseMessage[]> ALaVezAsync(
+    internal static async Task<HttpResponseMessage[]> ALaVezAsync(
         TestApi api, Guid celularId, params Func<Task<HttpResponseMessage>>[] acciones)
     {
         var tareas = new List<Task<HttpResponseMessage>>();
@@ -467,7 +467,7 @@ public class CompraDeIphonesEndpointTests(PostgresFixture postgres) : IClassFixt
     /// Trabas cruzadas que cortó PostgreSQL en la base de la prueba. Cada conexión informa lo suyo al cerrarse (las pruebas no
     /// usan pool), por eso se espera a que no quede ninguna otra.
     /// </summary>
-    private static async Task<long> TrabasCruzadasAsync(TestApi api)
+    internal static async Task<long> TrabasCruzadasAsync(TestApi api)
     {
         var cadena = await EnLaBaseAsync(api, db => Task.FromResult(db.Database.GetConnectionString()!));
         await using var conexion = new NpgsqlConnection(cadena);

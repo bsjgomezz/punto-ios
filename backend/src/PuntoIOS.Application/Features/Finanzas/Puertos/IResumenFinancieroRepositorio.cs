@@ -26,7 +26,7 @@ public sealed record VentaDelPeriodo(
 /// </summary>
 public sealed record DetalleDeVenta(Guid Id, string? Numero, string Descripcion, Guid? CelularId)
 {
-    /// <summary>Los celulares de la venta que no tienen costo (vacío si no hay): el suyo o los del pedido.</summary>
+    /// <summary>Los celulares de la venta que no tienen costo (vacío si no hay): el suyo, los del pedido o los de la venta de mostrador.</summary>
     public IReadOnlyList<CelularSinCosto> CelularesSinCosto { get; init; } = [];
 }
 

@@ -833,6 +833,7 @@ export function ReservaYVenta({
   celular,
   ahora,
   puedeVender,
+  venderEnMostrador,
   puedeVerCostos,
   puedeVerPedidos,
   onHecho,
@@ -842,6 +843,8 @@ export function ReservaYVenta({
   /** Momento en que se leyó la ficha (ms): el "vence en X h" se calcula contra él. */
   ahora: number;
   puedeVender: boolean;
+  /** Un disponible se vende en Vender, junto con lo demás que se lleve el cliente. Los reservados, siempre acá. */
+  venderEnMostrador: boolean;
   puedeVerCostos: boolean;
   /** `pedidos.ver`: el número del pedido es un enlace. */
   puedeVerPedidos: boolean;
@@ -908,9 +911,15 @@ export function ReservaYVenta({
             <button type="button" className="btn" onClick={() => abrir("reservar")}>
               Reservar
             </button>
-            <button type="button" className="btn btn-quiet" onClick={() => abrir("vender")}>
-              Vender
-            </button>
+            {venderEnMostrador ? (
+              <Link href={`/mostrador?celular=${celular.id}`} className="btn btn-quiet">
+                Vender
+              </Link>
+            ) : (
+              <button type="button" className="btn btn-quiet" onClick={() => abrir("vender")}>
+                Vender
+              </button>
+            )}
           </div>
         ))}
 

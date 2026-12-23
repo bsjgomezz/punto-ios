@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BackLink } from "@/components/back-link";
+import { VolverDeLaFicha } from "@/features/mostrador/volver-de-la-ficha";
 import { useAuth } from "@/features/auth/auth-provider";
 import { SessionBar } from "@/features/auth/session-bar";
 import { useMe } from "@/features/auth/use-me";
@@ -197,7 +197,7 @@ export function AccesorioDetalle({
         <SessionBar />
       </header>
 
-      <BackLink href={seccion.ruta}>Volver a {plural}</BackLink>
+      <VolverDeLaFicha href={seccion.ruta}>Volver a {plural}</VolverDeLaFicha>
 
       {datos?.kind === "noEncontrado" && (
         <p className="form-error" role="alert">

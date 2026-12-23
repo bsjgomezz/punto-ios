@@ -14,7 +14,7 @@ public sealed record RecalcularGananciaCommand(Guid CelularId, decimal? CostoTot
 /// <summary>
 /// Copia el costo cargado después de vender en la venta que quedó sin costo y calcula su ganancia
 /// (<c>POST /celulares/{id}/venta/recalcular-ganancia</c>), una sola vez y con el celular bloqueado. Vale para una venta a
-/// mano y para la de un pedido web. No escribe en el libro ni toca la caja: Ventas y Finanzas leen el costo de la venta, en el
+/// mano, para la de un pedido web y para la de una venta de mostrador; siempre sobre la vigente. No escribe en el libro ni toca la caja: Ventas y Finanzas leen el costo de la venta, en el
 /// día en que se vendió. 404 <c>celular_inexistente</c>; 409 <c>sin_venta</c>, <c>ganancia_ya_calculada</c>,
 /// <c>costo_sin_cargar</c> o <c>costo_cambio</c> (el costo ya no es el visto), sin cambiar nada. Auditado
 /// (<c>ganancia_recalculada</c>).

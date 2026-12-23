@@ -4,12 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => {
   const getIdToken = vi.fn();
   // Referencia estable, como el `user` real del AuthProvider (los efectos dependen de [user]).
-  return { getIdToken, user: { email: "a@b.com", getIdToken } };
+  return { getIdToken, user: { email: "a@b.com", getIdToken }, consulta: "" };
 });
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(mocks.consulta),
 }));
 vi.mock("@/features/auth/auth-provider", () => ({ useAuth: () => ({ user: mocks.user, signOut: vi.fn() }) }));
 
@@ -146,6 +146,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  mocks.consulta = "";
 });
 
 describe("Reserva y venta: disponible", () => {
@@ -157,6 +158,36 @@ describe("Reserva y venta: disponible", () => {
     const s = await seccion();
     expect(await within(s).findByRole("button", { name: "Reservar" })).toBeInTheDocument();
     expect(within(s).getByRole("button", { name: "Vender" })).toBeInTheDocument();
+  });
+
+  it("a quien usa el mostrador, Vender lo lleva a Vender con el celular agregado", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi([...VENDER, "ventas_mostrador.registrar"], base);
+    render(<CelularDetalle id="c1" />);
+
+    const s = await seccion();
+    expect(await within(s).findByRole("link", { name: "Vender" })).toHaveAttribute("href", "/mostrador?celular=c1");
+    expect(within(s).getByRole("button", { name: "Reservar" })).toBeInTheDocument();
+    expect(within(s).queryByRole("button", { name: "Vender" })).not.toBeInTheDocument();
+  });
+
+  it("si Vender lo manda de vuelta (servidor anterior), se vende acá con el formulario", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    mocks.consulta = "vender=1";
+    stubApi([...VENDER, "ventas_mostrador.registrar"], base);
+    render(<CelularDetalle id="c1" />);
+
+    fireEvent.click(await within(await seccion()).findByRole("button", { name: "Vender" }));
+    expect(screen.getByRole("form", { name: "Vender celular" })).toBeInTheDocument();
+  });
+
+  it("un reservado se vende desde su ficha, aunque use el mostrador", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    stubApi([...VENDER, "ventas_mostrador.registrar"], reservado());
+    render(<CelularDetalle id="c1" />);
+
+    fireEvent.click(await within(await seccion()).findByRole("button", { name: "Vender" }));
+    expect(screen.getByRole("form", { name: "Vender celular" })).toBeInTheDocument();
   });
 
   it("sin celulares.vender no muestra la sección", async () => {

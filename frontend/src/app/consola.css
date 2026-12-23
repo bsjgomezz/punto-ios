@@ -606,69 +606,258 @@ html[data-animaciones="off"] .btn:active:not(:disabled) {
   font-weight: 600;
 }
 
-/* S30b: venta de mostrador, pensada para el celular del local. Buscador y botones grandes, total bien visible. */
-.mostrador .mostrador-buscador input { font-size: 1.15rem; min-height: 3rem; }
-.mostrador-lineas { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.6rem; }
+/*
+ * Vender (spec 2026-12-22-vender-design): una sola pantalla para celulares y accesorios, pensada para el teléfono del local.
+ * En el teléfono la venta va debajo de la lista, con una barra fija que lleva hasta ella; en la computadora, a la derecha.
+ */
+.mostrador > :not(.panel-head) .btn { min-height: 2.75rem; }
+.mostrador > :not(.panel-head) :is(.field, .search) :is(input, select) { min-height: 2.75rem; }
+
+.vender { display: grid; gap: 1.5rem; }
+.vender-elegir { min-width: 0; }
+.vender-productos { margin-top: 1.25rem; }
+
+.vender-buscador { flex-wrap: nowrap; align-items: stretch; }
+.vender-buscador input { flex: 1 1 0; min-width: 0; min-height: 3rem; font-size: 1.1rem; }
+.vender-buscador .btn { height: 100%; white-space: nowrap; }
+.vender-nuevo { position: relative; flex: none; }
+.vender-nuevo-opciones {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  z-index: 10;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 11rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line-hi);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  box-shadow: 0 20px 50px -18px rgb(0 0 0 / 0.9);
+}
+.vender-nuevo-opciones[hidden] { display: none; }
+.vender-formulario:focus { outline: none; }
+.vender-formulario > .client-form { margin-top: 0; }
+
+.vender-filtros { min-width: 0; margin: 0.75rem 0 0; padding: 0; border: 0; }
+.vender .chip span { display: grid; place-items: center; min-height: 2.75rem; }
+.vender-filtros .chip span { padding-inline: 1.1rem; font-weight: 600; }
+.vender-aviso { margin-top: 0.75rem; }
+.vender .form-error .btn { margin-top: 0.4rem; }
+
+.vender-grupo { margin-top: 1.25rem; }
+.vender-grupo-titulo {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  font-family: var(--font-bricolage), system-ui, sans-serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.vender-producto {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem 0.85rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgb(23 19 36 / 0.7);
+}
+.vender-producto-datos { display: grid; gap: 0.1rem; min-width: 0; line-height: 1.35; }
+.vender-producto-datos .client-name .client-meta { font-family: var(--font-figtree), system-ui, sans-serif; font-weight: 400; white-space: nowrap; }
+.vender-producto [data-sin-stock] { color: var(--warn); }
+.vender-producto-nombre { color: var(--text); text-decoration: none; }
+/* La foto y los datos abren la ficha igual que el nombre: es más fácil acertarle con el dedo. */
+.vender-producto-nombre::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.vender-producto:has(.vender-producto-nombre:hover) { border-color: var(--line-hi); background: var(--surface-2); }
+.vender-agregar { position: relative; z-index: 1; min-width: 6.25rem; }
+.vender-agregar:not(:disabled, [aria-disabled]) { border-color: rgb(160 123 255 / 0.55); color: #d9ceff; }
+.vender-agregar[aria-disabled], .vender-agregar[aria-disabled]:hover { border-color: transparent; background: none; box-shadow: none; color: var(--ok); cursor: default; }
+.vender-agregar:disabled { cursor: not-allowed; }
+.vender-ver-mas { width: 100%; margin-top: 0.5rem; }
+.vender-grupo :is(a, button) { scroll-margin-block: 5rem 6rem; }
+
+.vender-ver-tambien { margin-top: 1.75rem; }
+.vender-ver-tambien h2 { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.95rem; font-weight: 600; }
+.vender-ver-tambien ul { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+
+/* Esta venta */
+.vender .vender-venta { align-content: start; gap: 0; margin-top: 0; scroll-margin-top: 1rem; }
+.vender-venta-vacia { margin: 0; color: var(--muted); }
+.vender-venta-cuerpo { display: grid; align-content: start; gap: 1rem; }
+.vender-venta-pie { margin-top: 1rem; border-top: 1px solid var(--line); }
+.mostrador-lineas { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
 .mostrador-linea {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.5rem 0.75rem;
   padding: 0.75rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--panel-fondo);
 }
-.mostrador-linea-nombre { display: grid; gap: 0.15rem; min-width: 0; }
+.mostrador-linea[data-falta] { border-color: rgb(255 133 148 / 0.6); }
+.mostrador-linea > :not(.mostrador-linea-nombre, .mostrador-subtotal) { grid-column: 1 / -1; }
+.mostrador-linea-nombre { display: grid; gap: 0.1rem; min-width: 0; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.mostrador-linea-nombre .client-meta { font-weight: 400; }
+.mostrador-linea-falta { margin: 0; color: var(--bad); font-weight: 600; }
+.mostrador-linea-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.mostrador-quitar { margin-left: auto; }
 .mostrador-cantidad { display: inline-flex; align-items: center; gap: 0.4rem; }
-.mostrador-cantidad .btn { min-width: 2.75rem; min-height: 2.75rem; padding: 0; font-size: 1.3rem; }
+.mostrador-cantidad .btn { min-width: 2.75rem; padding: 0; font-size: 1.3rem; }
 .mostrador-cantidad output { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
 .mostrador-subtotal, .mostrador .num { font-variant-numeric: tabular-nums; }
-.mostrador-precio { grid-column: 1 / -1; }
+.mostrador-subtotal { white-space: nowrap; }
+.vender-venta .field [aria-invalid] { border-color: var(--bad); }
 .mostrador-total {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 0.75rem;
+  gap: 0 0.75rem;
   margin: 1rem 0 0;
   color: var(--muted);
 }
 .mostrador-total strong {
   font-family: var(--font-bricolage), system-ui, sans-serif;
   font-size: 2.2rem;
+  line-height: 1.2;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
+.vender-venta .mostrador-total { margin-top: 0.75rem; }
+.vender-venta .mostrador-total strong { font-size: clamp(1.6rem, 7.5vw, 2rem); }
 .mostrador-metodos {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.5rem;
-  margin: 1rem 0;
+  min-width: 0;
+  margin: 0.75rem 0;
   padding: 0;
   border: 0;
 }
-.mostrador-metodos legend { margin-bottom: 0.5rem; color: var(--muted); }
-.mostrador-metodos .btn { min-height: 3rem; }
-.mostrador-cobrar { width: 100%; min-height: 3.5rem; margin-top: 1rem; font-size: 1.15rem; }
+.mostrador-metodos legend { margin-bottom: 0.4rem; padding: 0; color: var(--muted); }
+/* Efectivo y Transferencia en un renglón; Débito, Crédito y Mercado Pago en el otro. */
+.mostrador-metodos .btn { grid-column: span 2; padding-inline: 0.25rem; }
+.mostrador-metodos .btn:nth-of-type(-n + 2) { grid-column: span 3; }
+.vender .vender-venta .mostrador-cobrar { width: 100%; min-height: 3.5rem; margin-top: 0.75rem; font-size: 1.15rem; }
+
+/* Barra fija del teléfono: queda por encima de la zona del gesto de inicio del iPhone. */
+.vender-barra {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 4rem;
+  padding: 0.6rem max(1rem, env(safe-area-inset-right)) max(0.6rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  border: 0;
+  border-top: 1px solid #8d63ff;
+  background: linear-gradient(180deg, #7442f4, #5a2fd0);
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  box-shadow: 0 -14px 34px -14px rgb(0 0 0 / 0.9);
+  cursor: pointer;
+}
+.vender-barra:focus-visible { outline-color: #fff; outline-offset: -5px; }
+.vender-barra-ver { flex: none; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; }
+/* El aviso de versión nueva también va fijo abajo: que no tape la barra. */
+@media (max-width: 899px) {
+  body:has(.vender-barra) .aviso-version { bottom: calc(5rem + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 640px) {
+  /* La pestaña marcada ya dice "Vender": en el teléfono el título se lee, pero no ocupa lugar. */
+  .vender-titulo {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .vender-producto { grid-template-columns: 3.25rem minmax(0, 1fr) auto; column-gap: 0.7rem; padding-inline: 0.6rem; }
+  /* El color o la variante, en su propio renglón. */
+  .vender-producto .client-name .client-meta { display: block; white-space: normal; }
+  .vender-punto { display: none; }
+  .vender-agregar { min-width: 5.9rem; padding-inline: 0.5rem; }
+}
+/* Entre el teléfono y la computadora el encabezado queda fijo: que no tape el título al ir a la venta. */
+@media (min-width: 641px) and (max-width: 899px) {
+  .vender .vender-venta { scroll-margin-top: 8.5rem; }
+}
+@media (max-width: 360px) {
+  .vender-producto { grid-template-columns: 3rem minmax(0, 1fr); }
+  .vender-agregar { grid-column: 2; }
+}
+@media (min-width: 900px) {
+  .vender { grid-template-columns: minmax(0, 1fr) 23rem; align-items: start; }
+  .vender-barra { display: none; }
+}
+/* Arranca a la altura del encabezado y queda ahí: se desplazan los renglones; el total y Cobrar están siempre a la vista. */
+@media (min-width: 900px) and (min-height: 600px) {
+  .vender .vender-venta {
+    position: sticky;
+    top: 5.5rem;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 6.5rem);
+  }
+  .vender-venta > * { flex: none; }
+  .vender-venta > .vender-venta-cuerpo { flex: 0 1 auto; min-height: 6rem; margin-inline: -0.35rem; padding: 0.35rem; overflow-y: auto; }
+}
+
+/* Comprobante y ventas de hoy */
 .mostrador-por-metodo { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.25rem; }
 .mostrador-por-metodo li,
 .mostrador-comprobante-items li { display: flex; justify-content: space-between; gap: 0.75rem; }
-.mostrador-comprobante-items { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
-/* Al anular se acerca el título: que no quede debajo del encabezado fijo. */
-.mostrador-comprobante > .client-form-title { scroll-margin-top: 5rem; }
+.mostrador-comprobante-items { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
+.mostrador-comprobante-items .num { white-space: nowrap; }
+.mostrador-garantia-dada { display: block; color: var(--muted); font-size: 0.9rem; }
+/* Al cobrar o anular se acerca el título: que no quede debajo del encabezado fijo. */
+.mostrador-comprobante { gap: 0.6rem; }
+.mostrador-comprobante > .client-form-title { margin-bottom: 0; scroll-margin-top: 6.5rem; }
+.mostrador-comprobante > .client-meta { margin: 0; }
 .mostrador-anulada { color: #ff6b7d; font-weight: 600; }
 .mostrador-tachado { text-decoration: line-through; opacity: 0.7; }
-.mostrador-venta { flex-wrap: wrap; }
-.mostrador-anular { flex-basis: 100%; width: 100%; margin-top: 0.5rem; }
+.mostrador-venta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgb(23 19 36 / 0.7);
+}
+.mostrador-venta-datos { display: grid; gap: 0.1rem; min-width: 0; }
+.mostrador-venta-acciones { display: flex; gap: 0.5rem; }
+.mostrador-anular { display: grid; grid-column: 1 / -1; gap: 0.75rem; margin-top: 0.25rem; }
+.mostrador-anular-aviso {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--warn);
+  border-radius: 0.35rem;
+  background: rgb(255 182 72 / 0.1);
+}
 @media (max-width: 520px) {
-  .mostrador-metodos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mostrador-linea { grid-template-columns: minmax(0, 1fr) auto; }
-  .mostrador-subtotal { justify-self: end; }
   /* "Comprobante V-000045 · Anulada" entra en un renglón a 390 px. */
   .mostrador-comprobante > .client-form-title { font-size: 1.1rem; }
+  .mostrador .form-actions .btn { flex: 1 1 auto; }
+  .mostrador-venta { grid-template-columns: minmax(0, 1fr) auto; }
+  .mostrador-angosto .pedido-row { grid-template-columns: minmax(0, 1fr); }
+  .mostrador-venta-acciones { grid-column: 1 / -1; }
+  .mostrador-venta-acciones .btn { flex: 1; }
 }
 @media print {
   .no-imprimir { display: none !important; }
+  .vender { display: block; }
   .mostrador-comprobante { border: 0; background: none; color: #000; }
   .mostrador-comprobante * { color: #000 !important; }
 }
@@ -1918,7 +2107,7 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   color: var(--text);
 }
 
-.seccion-pestana[aria-current="page"] {
+.seccion-pestana[aria-current] {
   border-color: rgb(160 123 255 / 0.55);
   background: linear-gradient(180deg, rgb(124 77 255 / 0.42), rgb(124 77 255 / 0.24));
   color: #fff;
@@ -1944,12 +2133,12 @@ html[data-animaciones="off"] .control-skeleton .control-skel-bar {
   }
 }
 
-/* El Mostrador es más angosto que el resto: la barra y las pestañas igual quedan en el mismo lugar al cambiar. */
-.mostrador > :not(.panel-head) {
+/* Ventas de hoy es más angosta que el resto: la barra y las pestañas igual quedan en el mismo lugar al cambiar. */
+.mostrador-angosto > :not(.panel-head) {
   max-width: 46rem;
 }
 
-.mostrador > .no-imprimir > .back-link {
+.mostrador .back-link {
   margin-top: 0;
 }
 

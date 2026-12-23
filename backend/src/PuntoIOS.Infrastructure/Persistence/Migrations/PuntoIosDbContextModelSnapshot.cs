@@ -817,6 +817,10 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("AnuladaEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("anulada_en");
+
                     b.Property<Guid>("CelularId")
                         .HasColumnType("uuid")
                         .HasColumnName("celular_id");
@@ -889,10 +893,15 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("vendida_por_usuario_id");
 
+                    b.Property<Guid?>("VentaMostradorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("venta_mostrador_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CelularId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("anulada_en IS NULL");
 
                     b.HasIndex("ClienteId");
 
@@ -901,6 +910,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.HasIndex("ReservaId")
                         .IsUnique()
                         .HasFilter("reserva_id IS NOT NULL");
+
+                    b.HasIndex("VentaMostradorId");
 
                     b.HasIndex("LocalId", "VendidaEn");
 
@@ -912,7 +923,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_ventas_celular_sena_aplicada", "sena_aplicada >= 0");
 
-                            t.HasCheckConstraint("CK_ventas_celular_un_origen", "pedido_id IS NULL OR reserva_id IS NULL");
+                            t.HasCheckConstraint("CK_ventas_celular_un_origen", "num_nonnulls(reserva_id, pedido_id, venta_mostrador_id) <= 1");
                         });
                 });
 
@@ -2991,6 +3002,8 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_ventas_mostrador_estado", "estado IN ('registrada', 'anulada')");
 
+                            t.HasCheckConstraint("CK_ventas_mostrador_items", "NOT jsonb_path_exists(items, '$[*] ? ((@.VarianteId != null && @.CelularId != null) || !(@.VarianteId != null || @.CelularId != null))')");
+
                             t.HasCheckConstraint("CK_ventas_mostrador_metodo_pago", "metodo_pago IN ('efectivo', 'transferencia_bancaria', 'tarjeta_debito', 'tarjeta_credito', 'mercado_pago')");
 
                             t.HasCheckConstraint("CK_ventas_mostrador_total", "total > 0");
@@ -4039,6 +4052,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ReservaId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PuntoIOS.Domain.Mostrador.VentaDeMostrador", null)
+                        .WithMany()
+                        .HasForeignKey("VentaMostradorId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Clientes.Cliente", b =>
@@ -4235,7 +4253,13 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                             b1.Property<int>("__synthesizedOrdinal")
                                 .ValueGeneratedOnAdd();
 
+                            b1.Property<string>("Almacenamiento");
+
                             b1.Property<int>("Cantidad");
+
+                            b1.Property<Guid?>("CelularId");
+
+                            b1.Property<string>("Color");
 
                             b1.Property<decimal?>("CostoUnitario");
 
@@ -4243,7 +4267,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
 
                             b1.Property<decimal>("PrecioUnitario");
 
-                            b1.Property<Guid>("ProductoId");
+                            b1.Property<Guid?>("ProductoId");
 
                             b1.Property<string>("ProductoNombre")
                                 .IsRequired();
@@ -4256,7 +4280,7 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                             b1.Property<string>("TipoProducto")
                                 .IsRequired();
 
-                            b1.Property<Guid>("VarianteId");
+                            b1.Property<Guid?>("VarianteId");
 
                             b1.Property<string>("VarianteNombre")
                                 .IsRequired();

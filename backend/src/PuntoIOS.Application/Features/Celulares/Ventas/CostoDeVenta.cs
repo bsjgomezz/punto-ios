@@ -4,7 +4,7 @@ using PuntoIOS.Domain.Celulares;
 namespace PuntoIOS.Application.Features.Celulares.Ventas;
 
 /// <summary>
-/// Costo que se copia en la venta de un celular, a mano, al entregar un pedido de la tienda o al recalcular la ganancia de una
+/// Costo que se copia en la venta de un celular, a mano, en el mostrador, al entregar un pedido de la tienda o al recalcular la ganancia de una
 /// venta que quedó sin costo: la única regla, para que la ganancia signifique lo mismo en todas.
 /// </summary>
 internal static class CostoDeVenta

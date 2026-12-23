@@ -18,8 +18,8 @@ public sealed record FotoCelularDto(Guid Id, DateTimeOffset CreadoEn)
 /// todo el personal. <c>Costos</c>: costo de compra, gastos y rentabilidad; null si quien consulta no tiene el permiso
 /// celulares.ver_costos. Es una vista interna: el catálogo público (S23) tiene su propio DTO. Fase 9: <c>ReservaActiva</c>
 /// (null si no hay), <c>Venta</c> (null si no se vendió) y <c>Reservas</c> (historial corto: las últimas 5, de la más nueva
-/// a la más vieja, incluida la activa). <c>VentaCaida</c>: está oculto porque se canceló o venció su última reserva y
-/// todavía no se volvió a publicar (falso si el local lo ocultó a propósito). <c>ReservadoPorPedido</c>: el pedido de la
+/// a la más vieja, incluida la activa). <c>Venta</c> es siempre la vigente: una anulada no aparece. <c>VentaCaida</c>: está
+/// oculto porque se canceló o venció su última reserva, o se anuló su venta de mostrador, y todavía no se volvió a publicar (falso si el local lo ocultó a propósito). <c>ReservadoPorPedido</c>: el pedido de la
 /// tienda que lo tiene reservado (null si no está reservado o si la reserva es con seña).
 /// </summary>
 public sealed record CelularDto(
@@ -135,7 +135,7 @@ internal static class FichaDeCelular
     public static bool PuedeVerCostos(ICurrentUserAccessor usuarioActual) =>
         usuarioActual.GetCurrentUser()?.Permisos?.Contains(Permisos.CelularesVerCostos) == true;
 
-    /// <summary>La venta de un celular vendido; null en cualquier otro estado.</summary>
+    /// <summary>La venta vigente de un celular vendido; null en cualquier otro estado.</summary>
     public static async Task<VentaDeCelular?> VentaDeAsync(ICelularRepositorio celulares, CelularEnVenta celular, CancellationToken ct) =>
         celular.Estado == EstadosDeCelular.Vendido ? await celulares.ObtenerVentaAsync(celular.Id, ct) : null;
 

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { AJUSTES, SECCIONES, pestanasPermitidas, pistaDeSeccion, seccionDe, seccionesPermitidas } from "./secciones";
+import {
+  AJUSTES,
+  SECCIONES,
+  pantallasDeAdentro,
+  pestanaMarcada,
+  pestanasPermitidas,
+  pistaDeSeccion,
+  seccionDe,
+  seccionesPermitidas,
+} from "./secciones";
 
 /** Los 19 accesos que tenía el panel antes de agruparlos, con el permiso que mostraba cada uno (null = siempre). */
 const ACCESOS_DE_ANTES: [ruta: string, permiso: string | null][] = [
@@ -30,19 +39,37 @@ const EN_LA_BARRA = ["/notificaciones"];
 /** Direcciones que antes se abrían desde adentro de otra pantalla, con el permiso de esa pantalla. */
 const DE_ADENTRO: [ruta: string, permiso: string | null][] = [
   ["/celulares/reservas", "celulares.ver"],
+  // Las ventas del día estaban abajo del Mostrador.
+  ["/mostrador/ventas", "ventas_mostrador.registrar"],
   ["/control/uso", "control.ver"],
   ["/control/movimientos", "control.ver"],
 ];
 
 const ESPERADAS = [...ACCESOS_DE_ANTES.filter(([ruta]) => !EN_LA_BARRA.includes(ruta)), ...DE_ADENTRO];
 const todas = [...SECCIONES, AJUSTES];
-const alcanzables = (permisos: string[]) => todas.flatMap((s) => pestanasPermitidas(s, permisos).map((p) => p.ruta)).sort();
+/** Lo que se abre desde las pestañas y desde los enlaces "Ver también" de una pantalla que sí es pestaña. */
+const alcanzables = (permisos: string[]) =>
+  todas
+    .flatMap((s) => pestanasPermitidas(s, permisos).flatMap((p) => [p, ...pantallasDeAdentro(p.ruta, permisos)]))
+    .map((p) => p.ruta)
+    .sort();
+const VENDER = SECCIONES[1];
+const nombres = (permisos: string[]) => pestanasPermitidas(VENDER, permisos).map((p) => p.nombre);
 
 describe("secciones del panel", () => {
   it("son seis, en el orden y con las pestañas acordadas, más Ajustes", () => {
     expect(SECCIONES.map((s) => [s.nombre, s.pestanas.map((p) => `${p.nombre} ${p.ruta}`)])).toEqual([
       ["Reparaciones", ["Órdenes /reparaciones", "Tablero /control"]],
-      ["Vender", ["Mostrador /mostrador", "Celulares /celulares", "Accesorios /accesorios", "Reservas /celulares/reservas"]],
+      [
+        "Vender",
+        [
+          "Vender /mostrador",
+          "Celulares /celulares",
+          "Accesorios /accesorios",
+          "Reservas /celulares/reservas",
+          "Ventas de hoy /mostrador/ventas",
+        ],
+      ],
       ["Tienda web", ["Pedidos /pedidos", "Canjes /canjes"]],
       [
         "Repuestos y compras",
@@ -70,6 +97,37 @@ describe("secciones del panel", () => {
     },
   );
 
+  it("ninguna combinación de permisos de Vender pierde ni gana pantallas", () => {
+    const permisos = ["ventas_mostrador.registrar", "celulares.ver", "accesorios.ver"];
+    for (let i = 0; i < 2 ** permisos.length; i++) {
+      const tiene = permisos.filter((_, n) => i & (2 ** n));
+      const esperadas = ESPERADAS.filter(([, p]) => p === null || tiene.includes(p)).map(([ruta]) => ruta);
+      expect(alcanzables(tiene), tiene.join(" + ")).toEqual(esperadas.sort());
+    }
+  });
+
+  it("Celulares y Accesorios son pestaña solo para quien no vende en el mostrador; si vende, se abren desde Vender", () => {
+    const listados = ["celulares.ver", "accesorios.ver"];
+    expect(nombres(listados)).toEqual(["Celulares", "Accesorios", "Reservas"]);
+    expect(pantallasDeAdentro("/mostrador", listados)).toEqual([]);
+
+    const vende = ["ventas_mostrador.registrar", ...listados];
+    expect(nombres(vende)).toEqual(["Vender", "Reservas", "Ventas de hoy"]);
+    expect(pantallasDeAdentro("/mostrador", vende).map((p) => p.ruta)).toEqual(["/celulares", "/accesorios"]);
+    expect(pantallasDeAdentro("/mostrador", ["ventas_mostrador.registrar", "accesorios.ver"]).map((p) => p.ruta)).toEqual(["/accesorios"]);
+
+    expect(nombres(["ventas_mostrador.registrar"])).toEqual(["Vender", "Ventas de hoy"]);
+  });
+
+  it("marca la pestaña de la pantalla o, si se abre desde otra, la de esa otra", () => {
+    const vende = ["ventas_mostrador.registrar", "celulares.ver", "accesorios.ver"];
+    expect(pestanaMarcada("/mostrador/ventas", vende)).toBe("/mostrador/ventas");
+    expect(pestanaMarcada("/celulares", vende)).toBe("/mostrador");
+    expect(pestanaMarcada("/accesorios", vende)).toBe("/mostrador");
+    expect(pestanaMarcada("/celulares", ["celulares.ver", "accesorios.ver"])).toBe("/celulares");
+    expect(pestanaMarcada("/finanzas", ["caja.operar"])).toBe("/finanzas");
+  });
+
   it("una sección sin pestañas permitidas no aparece", () => {
     expect(seccionesPermitidas([]).map((s) => s.seccion.nombre)).toEqual(["Reparaciones", "Clientes"]);
     expect(seccionesPermitidas(["repuestos.ver"]).map((s) => s.seccion.nombre)).toEqual(["Reparaciones", "Repuestos y compras", "Clientes"]);
@@ -83,7 +141,8 @@ describe("secciones del panel", () => {
     };
     expect(pista("Reparaciones", ["control.ver"])).toBe("Órdenes y tablero");
     expect(pista("Reparaciones", [])).toBe("Órdenes");
-    expect(pista("Vender", ["ventas_mostrador.registrar", "celulares.ver", "accesorios.ver"])).toBe("Mostrador, celulares, accesorios y reservas");
+    expect(pista("Vender", ["ventas_mostrador.registrar", "celulares.ver", "accesorios.ver"])).toBe("Vender, reservas y ventas de hoy");
+    expect(pista("Vender", ["celulares.ver", "accesorios.ver"])).toBe("Celulares, accesorios y reservas");
     expect(pista("Repuestos y compras", ["repuestos.ver"])).toBe("Repuestos");
     expect(pista("Clientes", [])).toBe("Buscar y registrar clientes");
   });

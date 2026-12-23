@@ -8,9 +8,11 @@ namespace PuntoIOS.Application.Features.Celulares.Puertos;
 /// Filtros del listado de celulares. <c>Texto</c>: cada palabra tiene que aparecer en la marca, el modelo o el color; una
 /// palabra de exactamente 4 dígitos también encuentra el celular cuyo IMEI termina así (los mismos 4 que ya muestra el IMEI
 /// enmascarado, así la búsqueda no revela nada más). <c>Estado</c>: solo ese estado (null = todos). <c>Pendiente</c>: un
-/// código de <see cref="FiltrosDePendienteDeCelular"/> (null = todos).
+/// código de <see cref="FiltrosDePendienteDeCelular"/> (null = todos). <c>ConPrecio</c>: solo los que tienen precio de venta.
+/// <c>Id</c>: solo ese celular, si además cumple el resto (null = todos).
 /// </summary>
-public sealed record FiltroDeCelulares(string? Texto, string? Estado, string? Pendiente = null);
+public sealed record FiltroDeCelulares(
+    string? Texto, string? Estado, string? Pendiente = null, bool ConPrecio = false, Guid? Id = null);
 
 /// <summary>
 /// Filtro <c>pendiente</c> del listado: <c>publicar</c> (ocultos porque se cayó la venta, los que llevan <c>ventaCaida</c>)
@@ -126,7 +128,7 @@ public interface ICelularRepositorio
 
     /// <summary>
     /// De los celulares indicados, los que están ocultos por una venta caída: el último cambio de estado que quedó en la
-    /// auditoría fue la cancelación o el vencimiento de su reserva. Al volver a publicarlo (o al ocultarlo a mano después)
+    /// auditoría fue la cancelación o el vencimiento de su reserva, o la anulación de su venta de mostrador. Al volver a publicarlo (o al ocultarlo a mano después)
     /// el último cambio pasa a ser otro y deja de figurar.
     /// </summary>
     Task<IReadOnlySet<Guid>> ObtenerConVentaCaidaAsync(IEnumerable<Guid> celularIds, CancellationToken ct);
@@ -137,7 +139,7 @@ public interface ICelularRepositorio
     /// </summary>
     Task<IReadOnlyDictionary<Guid, string>> ObtenerNumerosDePedidoAsync(IEnumerable<Guid> pedidoIds, CancellationToken ct);
 
-    /// <summary>La venta del celular (hay a lo sumo una), o null.</summary>
+    /// <summary>La venta vigente del celular (hay a lo sumo una sin anular), o null. Las anuladas no se devuelven.</summary>
     Task<VentaDeCelular?> ObtenerVentaAsync(Guid celularId, CancellationToken ct);
 
     /// <summary>
@@ -146,7 +148,9 @@ public interface ICelularRepositorio
     /// </summary>
     Task<PagedResult<ReservaConCelular>> ListarReservasAsync(string filtro, PageRequest pagina, CancellationToken ct);
 
-    /// <summary>Ventas con su celular vendidas en [<paramref name="desde"/>, <paramref name="hasta"/>), la más nueva primero.</summary>
+    /// <summary>
+    /// Ventas sin anular con su celular vendidas en [<paramref name="desde"/>, <paramref name="hasta"/>), la más nueva primero.
+    /// </summary>
     Task<PagedResult<VentaConCelular>> ListarVentasAsync(
         DateTimeOffset? desde, DateTimeOffset? hasta, PageRequest pagina, CancellationToken ct);
 

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using PuntoIOS.Domain.Celulares;
 using PuntoIOS.Domain.Clientes;
 using PuntoIOS.Domain.Locales;
+using PuntoIOS.Domain.Mostrador;
 using PuntoIOS.Domain.Pedidos;
 
 namespace PuntoIOS.Infrastructure.Persistence.Configurations;
@@ -163,7 +164,7 @@ internal sealed class ReservaDeCelularConfiguration : IEntityTypeConfiguration<R
 }
 
 /// <summary>
-/// Ventas de celulares (Fase 9), por local con filtro global. Una por celular (índice único). La Fase 11 (finanzas) va a
+/// Ventas de celulares (Fase 9), por local con filtro global. Una sin anular por celular (índice único parcial). La Fase 11 (finanzas) va a
 /// leer esta tabla: la seña aplicada no es ingreso nuevo, el saldo sí.
 /// </summary>
 internal sealed class VentaDeCelularConfiguration : IEntityTypeConfiguration<VentaDeCelular>
@@ -176,8 +177,8 @@ internal sealed class VentaDeCelularConfiguration : IEntityTypeConfiguration<Ven
             t.HasCheckConstraint("CK_ventas_celular_saldo", "saldo >= 0 AND saldo = precio_final - sena_aplicada");
             t.HasCheckConstraint("CK_ventas_celular_sena_aplicada", "sena_aplicada >= 0");
 
-            // Una venta sale de una reserva con seña o de un pedido de la tienda, nunca de los dos.
-            t.HasCheckConstraint("CK_ventas_celular_un_origen", "pedido_id IS NULL OR reserva_id IS NULL");
+            // Una venta sale de una reserva con seña, de un pedido de la tienda o de una venta de mostrador: de una sola.
+            t.HasCheckConstraint("CK_ventas_celular_un_origen", "num_nonnulls(reserva_id, pedido_id, venta_mostrador_id) <= 1");
         });
         builder.HasKey(v => v.Id);
         builder.Property(v => v.Id).HasColumnName("id").ValueGeneratedNever();
@@ -186,6 +187,7 @@ internal sealed class VentaDeCelularConfiguration : IEntityTypeConfiguration<Ven
         builder.Property(v => v.ClienteId).HasColumnName("cliente_id");
         builder.Property(v => v.ReservaId).HasColumnName("reserva_id");
         builder.Property(v => v.PedidoId).HasColumnName("pedido_id");
+        builder.Property(v => v.VentaMostradorId).HasColumnName("venta_mostrador_id");
         builder.Property(v => v.PrecioFinal).HasColumnName("precio_final").HasPrecision(12, 2);
         builder.Property(v => v.SenaAplicada).HasColumnName("sena_aplicada").HasPrecision(12, 2);
         builder.Property(v => v.Saldo).HasColumnName("saldo").HasPrecision(12, 2);
@@ -200,16 +202,21 @@ internal sealed class VentaDeCelularConfiguration : IEntityTypeConfiguration<Ven
         builder.Property(v => v.VendidaEn).HasColumnName("vendida_en");
         builder.Property(v => v.VendidaPorUsuarioId).HasColumnName("vendida_por_usuario_id");
 
-        builder.HasIndex(v => v.CelularId).IsUnique();
+        builder.Property(v => v.AnuladaEn).HasColumnName("anulada_en");
+        builder.Ignore(v => v.EstaAnulada);
+
+        builder.HasIndex(v => v.CelularId).IsUnique().HasFilter("anulada_en IS NULL");
         builder.HasIndex(v => new { v.LocalId, v.VendidaEn });
         builder.HasIndex(v => v.ReservaId).IsUnique().HasFilter("reserva_id IS NOT NULL");
         builder.HasIndex(v => v.ClienteId);
         builder.HasIndex(v => v.PedidoId);
+        builder.HasIndex(v => v.VentaMostradorId);
 
         builder.HasOne<Local>().WithMany().HasForeignKey(v => v.LocalId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CelularEnVenta>().WithMany().HasForeignKey(v => v.CelularId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Cliente>().WithMany().HasForeignKey(v => v.ClienteId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ReservaDeCelular>().WithMany().HasForeignKey(v => v.ReservaId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<PedidoDeTienda>().WithMany().HasForeignKey(v => v.PedidoId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<VentaDeMostrador>().WithMany().HasForeignKey(v => v.VentaMostradorId).OnDelete(DeleteBehavior.Restrict);
     }
 }

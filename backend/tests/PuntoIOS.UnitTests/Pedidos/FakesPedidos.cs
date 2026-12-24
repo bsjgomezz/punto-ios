@@ -160,6 +160,20 @@ internal sealed class PedidoRepoEnMemoria(CelularRepoEnMemoria? celulares = null
             Pedidos.Where(p => p.Vencido(ahora))
                 .OrderBy(p => p.VenceEn).Take(maximo).Select(p => p.Id).ToList());
 
+    public Task<IReadOnlyList<Guid>> ListarConComprobanteSinRecordarAsync(
+        DateTimeOffset subidosHasta, int maximo, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Guid>>(Pedidos
+            .Where(p => p.EstaActivo && p.EstadoDePago == EstadosDePago.Informado && p.RecordatorioDeComprobanteEn is null
+                && p.Comprobantes[^1].SubidoEn <= subidosHasta)
+            .OrderBy(p => p.CreadoEn).Take(maximo).Select(p => p.Id).ToList());
+
+    public Task<IReadOnlyList<Guid>> ListarConCelularesPorLiberarAsync(
+        DateTimeOffset recordadosHasta, int maximo, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Guid>>(Pedidos
+            .Where(p => p.Estado == EstadosDePedido.Pendiente && p.EstadoDePago == EstadosDePago.Informado
+                && p.CelularesLiberadosEn is null && p.RecordatorioDeComprobanteEn <= recordadosHasta && p.Celulares.Count > 0)
+            .OrderBy(p => p.RecordatorioDeComprobanteEn).Take(maximo).Select(p => p.Id).ToList());
+
     public Task<T> EjecutarEnTransaccionAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct)
     {
         Transacciones++;

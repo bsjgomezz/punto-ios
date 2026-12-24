@@ -1772,12 +1772,17 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             Codigo = "presupuestos.ajustes",
-                            Descripcion = "Cambiar el multiplicador de los repuestos y la mano de obra del presupuesto mientras no estén bloqueados"
+                            Descripcion = "Cambiar el multiplicador de los repuestos y la mano de obra base (con \"Cambiar la mano de obra\") mientras no estén bloqueados"
                         },
                         new
                         {
                             Codigo = "presupuestos.ajustes_bloquear",
                             Descripcion = "Bloquear o desbloquear los montos del presupuesto y cambiarlos siempre (queda registrado)"
+                        },
+                        new
+                        {
+                            Codigo = "presupuestos.mano_de_obra",
+                            Descripcion = "Cambiar la mano de obra del presupuesto"
                         },
                         new
                         {
@@ -2161,6 +2166,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
+                            PermisoCodigo = "presupuestos.mano_de_obra"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000001"),
                             PermisoCodigo = "celulares.ver"
                         },
                         new
@@ -2381,6 +2391,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         new
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
+                            PermisoCodigo = "presupuestos.mano_de_obra"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000002"),
                             PermisoCodigo = "celulares.ver"
                         },
                         new
@@ -2477,6 +2492,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000003"),
                             PermisoCodigo = "presupuestos.ajustes"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000003"),
+                            PermisoCodigo = "presupuestos.mano_de_obra"
                         },
                         new
                         {
@@ -2587,6 +2607,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
                             PermisoCodigo = "presupuestos.ajustes_bloquear"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000004"),
+                            PermisoCodigo = "presupuestos.mano_de_obra"
                         },
                         new
                         {
@@ -2837,6 +2862,11 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         {
                             RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
                             PermisoCodigo = "presupuestos.ajustes_bloquear"
+                        },
+                        new
+                        {
+                            RolId = new Guid("0195a000-0000-7000-8000-000000000005"),
+                            PermisoCodigo = "presupuestos.mano_de_obra"
                         },
                         new
                         {
@@ -3374,6 +3404,17 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("cancelado_por_usuario_id");
 
+                    b.Property<DateTimeOffset?>("CelularesLiberadosEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("celulares_liberados_en");
+
+                    b.PrimitiveCollection<List<Guid>>("CelularesSinApartar")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("celulares_sin_apartar")
+                        .HasDefaultValueSql("'{}'::uuid[]");
+
                     b.Property<Guid?>("ClienteId")
                         .HasColumnType("uuid")
                         .HasColumnName("cliente_id");
@@ -3495,6 +3536,10 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("provincia_cliente");
+
+                    b.Property<DateTimeOffset?>("RecordatorioDeComprobanteEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recordatorio_de_comprobante_en");
 
                     b.Property<string>("TelefonoCliente")
                         .IsRequired()

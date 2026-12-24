@@ -22,8 +22,9 @@ public sealed class ListarMisPedidosHandler(ICuentaClienteRepositorio cuentas, I
         }
 
         var resultado = await pedidos.ListarDeLaCuentaAsync(cuenta.Id, pagina, ct);
+        var enVenta = await CelularesLiberados.QueSiguenEnVentaAsync(pedidos, resultado.Items, ct);
         return Resultado<PagedResult<PedidoResumenDto>>.Ok(new PagedResult<PedidoResumenDto>(
-            resultado.Items.Select(PedidoResumenDto.Desde).ToList(),
+            resultado.Items.Select(p => PedidoResumenDto.Desde(p, enVenta)).ToList(),
             resultado.Page,
             resultado.PageSize,
             resultado.TotalCount));
@@ -49,7 +50,8 @@ public sealed class ObtenerMiPedidoHandler(
         }
 
         var delLocal = await pedidos.ObtenerLocalAsync(local.LocalId, ct);
-        return Resultado<PedidoDto>.Ok(PedidoDto.Desde(pedido, delLocal?.DatosParaTransferir, reloj.GetUtcNow()));
+        var enVenta = await CelularesLiberados.QueSiguenEnVentaAsync(pedidos, [pedido], ct);
+        return Resultado<PedidoDto>.Ok(PedidoDto.Desde(pedido, delLocal?.DatosParaTransferir, reloj.GetUtcNow(), enVenta));
     }
 }
 

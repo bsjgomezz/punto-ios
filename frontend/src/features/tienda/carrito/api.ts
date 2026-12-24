@@ -83,6 +83,11 @@ export type CelularDePedidoDto = {
   color: string | null;
   tieneFoto: boolean;
   precio: number;
+  /**
+   * Dejó de estar apartado porque nadie revisó el comprobante: `en_venta` si sigue en la tienda (al revisarlo se aparta de
+   * nuevo) o `no_disponible`. null o ausente (un servidor anterior) = apartado.
+   */
+  situacion?: "en_venta" | "no_disponible" | null;
 };
 
 export type PedidoResumenDto = {
@@ -98,6 +103,8 @@ export type PedidoResumenDto = {
   estadoDePago: EstadoDePago;
   /** Las funciones de este módulo siempre lo completan (`[]` si la API todavía no lo manda). */
   celulares?: CelularDePedidoDto[];
+  /** Cuándo dejaron de estar apartados sus iPhones; null o ausente si lo están. */
+  celularesLiberadosEn?: string | null;
 };
 
 export type ItemDePedidoDto = {

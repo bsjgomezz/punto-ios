@@ -13,6 +13,8 @@ export type TipoNotificacion =
   | "equipo_recibido"
   | "comentario_nuevo"
   | "entrega_deshecha"
+  | "comprobante_sin_revisar"
+  | "iphone_liberado"
   | (string & {});
 
 export type Notificacion = {

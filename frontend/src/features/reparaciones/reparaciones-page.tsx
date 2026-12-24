@@ -283,7 +283,11 @@ export function ReparacionesPage() {
       {verAjustes && (
         <details className="ajustes-presupuesto">
           <summary>Precio del presupuesto (repuestos × multiplicador + mano de obra)</summary>
-          <AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear={puedeBloquearAjustes} />
+          <AjustesDePrecio
+            obtenerToken={obtenerToken}
+            puedeBloquear={puedeBloquearAjustes}
+            puedeEditarRoles={permisos.includes("roles.ver") && permisos.includes("roles.gestionar")}
+          />
         </details>
       )}
     </main>

@@ -8,13 +8,16 @@ import { ApiError } from "@/lib/api/client";
 import { conservarLoEscrito, useAlSalir } from "@/lib/pantalla-conservada";
 import {
   actualizarAjustesDePresupuesto,
+  LA_FIJA_EL_ADMINISTRADOR,
   formatearMonto,
   nombreDeEstadoDeReserva,
   obtenerAjustesDePresupuesto,
   type AjustesDePresupuesto,
   type ReservaDeRepuesto,
 } from "./api";
+import { PrecioFijo } from "@/features/precios/precio-fijo";
 import { tituloSinConexion, usePuedeGuardar } from "@/features/pwa/use-puede-guardar";
+import { QuienCambiaLaManoDeObra } from "./quien-cambia-la-mano-de-obra";
 
 const RUTA_REPUESTOS = "/api/v1/repuestos";
 const PRODUCTOS_POR_BUSQUEDA = 5;
@@ -229,14 +232,17 @@ const enElFormulario = (a: AjustesDePresupuesto): FormularioDeAjustes => ({
 /**
  * Ajustes del precio de los presupuestos (S30a-bis): multiplicador de los repuestos, mano de obra base y, para quien
  * puede bloquear, "Regular yo los montos". Con los montos regulados, quien no puede bloquear los ve pero no los cambia.
- * Quien no ve costos no ve el multiplicador: solo cambia la mano de obra.
+ * Quien no ve costos no ve el multiplicador, y quien no puede cambiar la mano de obra ve la base como texto. Quien edita roles
+ * elige además quién la puede cambiar en cada presupuesto.
  */
 export function AjustesDePrecio({
   obtenerToken,
   puedeBloquear,
+  puedeEditarRoles = false,
 }: {
   obtenerToken: () => Promise<string>;
   puedeBloquear: boolean;
+  puedeEditarRoles?: boolean;
 }) {
   const puedeGuardar = usePuedeGuardar();
   const [ajustes, setAjustes] = useState<AjustesDePresupuesto | null>(null);
@@ -279,11 +285,14 @@ export function AjustesDePrecio({
   const manoDeObraNumero = parsearMonto(manoDeObra);
   const conMultiplicador = ajustes !== null && veElMultiplicador(ajustes);
   const multiplicadorValido = !conMultiplicador || (multiplicadorNumero >= 1 && multiplicadorNumero <= 10);
-  const manoDeObraValida = manoDeObraNumero !== undefined && !Number.isNaN(manoDeObraNumero) && manoDeObraNumero >= 0;
+  // Un servidor anterior no lo dice: la cambia quien puede cambiar los ajustes, como siempre.
+  const cambiaLaBase = puedeBloquear || ajustes?.puedeCambiarManoDeObra !== false;
+  const nadaPorCambiar = soloLectura || (!conMultiplicador && !cambiaLaBase);
+  const manoDeObraValida = !cambiaLaBase || manoDeObraNumero !== undefined && !Number.isNaN(manoDeObraNumero) && manoDeObraNumero >= 0;
 
   async function guardar(evento: FormEvent) {
     evento.preventDefault();
-    if (!multiplicadorValido || !manoDeObraValida || soloLectura) return;
+    if (!multiplicadorValido || !manoDeObraValida || nadaPorCambiar || !ajustes) return;
     setError(null);
     setGuardado(false);
     setGuardando(true);
@@ -291,7 +300,8 @@ export function AjustesDePrecio({
       const t = await obtenerToken();
       const nuevos = await actualizarAjustesDePresupuesto(t, {
         multiplicadorRepuesto: conMultiplicador ? multiplicadorNumero : undefined,
-        manoDeObraBase: manoDeObraNumero!,
+        // Quien no la puede cambiar manda la que está, que no es cambiarla.
+        manoDeObraBase: cambiaLaBase ? manoDeObraNumero! : ajustes.manoDeObraBase,
         bloqueado: puedeBloquear ? bloqueado : undefined,
       });
       setAjustes(nuevos);
@@ -349,13 +359,17 @@ export function AjustesDePrecio({
                 )}
               </div>
             )}
-            <CampoMonto
-              id="ajustes-mano-de-obra"
-              etiqueta="Mano de obra base"
-              valor={manoDeObra}
-              deshabilitado={guardando || soloLectura}
-              onCambio={(valor) => cambiar({ manoDeObra: valor })}
-            />
+            {cambiaLaBase ? (
+              <CampoMonto
+                id="ajustes-mano-de-obra"
+                etiqueta="Mano de obra base"
+                valor={manoDeObra}
+                deshabilitado={guardando || soloLectura}
+                onCambio={(valor) => cambiar({ manoDeObra: valor })}
+              />
+            ) : (
+              <PrecioFijo etiqueta="Mano de obra base" monto={ajustes.manoDeObraBase} nota={LA_FIJA_EL_ADMINISTRADOR} />
+            )}
           </div>
           {puedeBloquear ? (
             <label className="checkbox-field">
@@ -368,15 +382,18 @@ export function AjustesDePrecio({
               Regular yo los montos
               <span className="client-meta">
                 {" "}
-                — los técnicos ven estos montos en el presupuesto pero no los pueden cambiar.
+                — los técnicos no pueden cambiar el precio de los repuestos ni estos ajustes. La mano de obra de cada
+                presupuesto no entra acá: depende de quién la puede cambiar.
               </span>
             </label>
           ) : (
             ajustes.bloqueado && (
-              <p className="presupuesto-aviso">Los montos están regulados: solo un administrador puede cambiarlos.</p>
+              <p className="presupuesto-aviso">
+                El precio de los repuestos y estos ajustes están regulados: solo un administrador puede cambiarlos.
+              </p>
             )
           )}
-          {!soloLectura && (
+          {!nadaPorCambiar && (
             <div className="form-actions">
               <button
                 type="submit"
@@ -399,6 +416,10 @@ export function AjustesDePrecio({
         <p className="form-error" role="alert">
           {error}
         </p>
+      )}
+      {/* Un servidor anterior no conoce el permiso: no se ofrece. */}
+      {puedeEditarRoles && ajustes?.puedeCambiarManoDeObra !== undefined && (
+        <QuienCambiaLaManoDeObra obtenerToken={obtenerToken} />
       )}
     </section>
   );

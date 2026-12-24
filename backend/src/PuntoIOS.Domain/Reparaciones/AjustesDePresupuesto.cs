@@ -3,7 +3,8 @@ namespace PuntoIOS.Domain.Reparaciones;
 /// <summary>
 /// Regla de precio de los presupuestos por local (S30a-bis): cada repuesto se cobra a su costo ×
 /// <see cref="MultiplicadorRepuesto"/> (el multiplicador incluye el envío) y la mano de obra tiene un monto base. Con
-/// <see cref="Bloqueado"/> el backend recalcula y exige esos montos: el técnico los ve pero no los puede cambiar.
+/// <see cref="Bloqueado"/> el backend recalcula y exige el precio de los repuestos: el técnico lo ve pero no lo puede cambiar. Quién
+/// escribe la mano de obra no depende de esto, sino de su permiso.
 /// Los valores iniciales son los del local: 2.00 y $20.000, sin bloquear.
 /// </summary>
 public sealed class AjustesDePresupuesto
@@ -28,7 +29,10 @@ public sealed class AjustesDePresupuesto
     /// <summary>Monto base de la mano de obra del presupuesto (0 a <see cref="ManoDeObraBaseMaxima"/>).</summary>
     public decimal ManoDeObraBase { get; private set; } = ManoDeObraBasePorDefecto;
 
-    /// <summary>Si está bloqueado, los montos del presupuesto se calculan y no se pueden cambiar.</summary>
+    /// <summary>
+    /// Si está bloqueado, el precio de los repuestos se calcula y no se puede cambiar, y los ajustes solo los cambia quien puede
+    /// bloquear.
+    /// </summary>
     public bool Bloqueado { get; private set; }
 
     public Guid? ActualizadoPorUsuarioId { get; private set; }

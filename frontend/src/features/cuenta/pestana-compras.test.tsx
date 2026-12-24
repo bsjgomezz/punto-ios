@@ -612,3 +612,58 @@ describe("comentar una compra", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
+
+describe("PestanaCompras: el iPhone dejó de estar apartado", () => {
+  const equipo = (situacion?: CelularDePedidoDto["situacion"]): CelularDePedidoDto => ({
+    celularId: "i1",
+    marca: "Apple",
+    modelo: "iPhone 13",
+    almacenamiento: "128 GB",
+    color: "Azul",
+    tieneFoto: false,
+    precio: 850000,
+    situacion,
+  });
+  const con = (situacion: CelularDePedidoDto["situacion"], cambios: Partial<PedidoDto>) =>
+    pedido({ items: [], formaDePago: "transferencia", celulares: [equipo(situacion)], ...cambios });
+  const aviso = (titulo: string) => screen.getByText(titulo).closest<HTMLElement>(".cj-destino")!;
+  const EN_VENTA = "El iPhone dejó de estar apartado";
+  const NO_ESTA = "Ese iPhone ya no está disponible";
+
+  it("sin revisar: dice que demoran y ofrece un solo WhatsApp", async () => {
+    await abrir(con("en_venta", { estadoDePago: "informado", comprobantes: [comprobanteDeEjemplo()] }));
+    expect(aviso(EN_VENTA)).toHaveTextContent("Estamos demorando en revisar tu comprobante. Escribinos por WhatsApp y lo resolvemos.");
+    expect(screen.getAllByRole("link", { name: /WhatsApp/ })).toHaveLength(1);
+    expect(screen.getByRole("list", { name: "Comprobantes" })).toBeInTheDocument();
+  });
+
+  it("pagado y ya no está: el local lo contacta por otro equipo o la devolución, y no coordina la entrega", async () => {
+    await abrir(con("no_disponible", { estadoDePago: "pagado", medioDePago: "transferencia" }));
+    expect(aviso(NO_ESTA)).toHaveTextContent("te vamos a escribir para ofrecerte otro equipo o devolverte la plata");
+    expect(screen.queryByText("Tu pago está confirmado")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Coordinar la entrega/ })).not.toBeInTheDocument();
+  });
+
+  it("rechazado y ya no está: no le pide otra transferencia ni le muestra un plazo", async () => {
+    await abrir(con("no_disponible", { estadoDePago: "rechazado", venceEn: "2100-01-01T00:00:00Z" }));
+    expect(aviso(NO_ESTA)).toHaveTextContent("No hagas otra transferencia por este pedido.");
+    expect(screen.queryByText("Reserva hasta")).not.toBeInTheDocument();
+    expect(screen.queryByText(/coordinar el pago/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Comprobante de la transferencia")).not.toBeInTheDocument();
+  });
+
+  it("la fila de la lista también lo dice", async () => {
+    stubServidor({
+      "GET /api/v1/mi-cuenta/pedidos?page=1": () =>
+        pagina([
+          resumen({ estadoDePago: "informado", celulares: [equipo("en_venta")] }),
+          resumen({ id: "p9", numero: "PED-000009", estadoDePago: "pagado", celulares: [equipo("no_disponible")] }),
+          resumen({ id: "p8", numero: "PED-000008", estadoDePago: "pagado", celulares: [equipo()] }),
+        ]),
+    });
+    render(<PestanaCompras obtenerToken={obtenerToken} />);
+    expect(await screen.findByRole("button", { name: /PED-000012/ })).toHaveTextContent(EN_VENTA);
+    expect(screen.getByRole("button", { name: /PED-000009/ })).toHaveTextContent(NO_ESTA);
+    expect(screen.getByRole("button", { name: /PED-000008/ })).not.toHaveTextContent(/apartado|disponible/);
+  });
+});

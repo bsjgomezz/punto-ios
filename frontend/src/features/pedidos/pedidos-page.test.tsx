@@ -227,6 +227,29 @@ describe("PedidosPage", () => {
     expect(fila.querySelector(".foto-miniatura")).toBeNull();
   });
 
+  it("avisa en la fila que el iPhone volvió a la venta o que falta; con un pedido terminado no dice nada", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const iphone = { celularId: "c1", marca: "Apple", modelo: "iPhone 13", almacenamiento: "128 GB", color: "Azul", tieneFoto: false, precio: 850000 };
+    const fila = (id: string, numero: string, cambios: object) => ({ ...pendiente, id, numero, ...cambios });
+    stubApi(() =>
+      json(
+        pagina([
+          fila("o1", "PED-000001", { estadoDePago: "informado", celulares: [{ ...iphone, situacion: "en_venta" }] }),
+          fila("o2", "PED-000002", { estadoDePago: "pagado", celulares: [{ ...iphone, situacion: "no_disponible" }] }),
+          fila("o3", "PED-000003", { estado: "cancelado", estadoDePago: "a_devolver", celulares: [{ ...iphone, situacion: "no_disponible" }] }),
+          fila("o4", "PED-000004", { estadoDePago: "informado", celulares: [{ ...iphone, situacion: null }] }),
+        ]),
+      ),
+    );
+
+    render(<PedidosPage />);
+
+    expect(await screen.findByRole("link", { name: /PED-000001/ })).toHaveTextContent("A revisar: el iPhone volvió a la venta");
+    expect(screen.getByRole("link", { name: /PED-000002/ })).toHaveTextContent("Falta el iPhone: ya no está disponible");
+    expect(screen.getByRole("link", { name: /PED-000003/ })).not.toHaveTextContent(/disponible|a la venta/);
+    expect(screen.getByRole("link", { name: /PED-000004/ })).not.toHaveTextContent(/disponible|a la venta/);
+  });
+
   it("busca por número, nombre o teléfono y quita el filtro", async () => {
     mocks.getIdToken.mockResolvedValue("t");
     const fetchMock = stubApi((url) => (url.includes("q=") ? json(pagina([])) : json(pagina([pendiente]))));

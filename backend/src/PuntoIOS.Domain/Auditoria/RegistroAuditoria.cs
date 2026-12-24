@@ -279,6 +279,18 @@ public static class AccionesAuditadas
     /// <summary>El local rechazó el comprobante de un pedido, con motivo.</summary>
     public const string ComprobanteRechazado = "comprobante_rechazado";
 
+    /// <summary>
+    /// El vigilante (sin usuario) le recordó al local que revise el comprobante de un pedido. Es de ahí que se cuenta el plazo para
+    /// volver a vender el iPhone.
+    /// </summary>
+    public const string ComprobanteRecordado = "comprobante_recordado";
+
+    /// <summary>
+    /// El vigilante (sin usuario) volvió a poner en venta los iPhones de un pedido porque nadie revisó el comprobante. Cambio:
+    /// "celulares_liberados" (cuántos). El pedido sigue pendiente. En cada celular queda como <see cref="ReservaVencida"/>.
+    /// </summary>
+    public const string CelularesLiberados = "celulares_liberados";
+
     /// <summary>El local registró a mano el pago de un pedido, sin comprobante.</summary>
     public const string PagoRegistrado = "pago_registrado";
 

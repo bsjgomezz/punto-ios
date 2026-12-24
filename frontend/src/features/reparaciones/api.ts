@@ -284,7 +284,7 @@ export type ReservaDeRepuesto = {
 
 /**
  * Regla de precio del presupuesto (S30a-bis): cada repuesto se cobra a su costo × `multiplicadorRepuesto` y la mano de
- * obra tiene un monto base. Con `bloqueado`, el backend exige esos montos y el técnico no los puede cambiar.
+ * obra tiene un monto base. Con `bloqueado`, el backend exige el precio de los repuestos y el técnico no lo puede cambiar.
  */
 export type AjustesDePresupuesto = {
   /** null = no lo puede ver (falta `repuestos.ver_costos`): el precio del repuesto lo pone el sistema al guardar. */
@@ -293,8 +293,18 @@ export type AjustesDePresupuesto = {
   bloqueado: boolean;
   actualizadoPor: string | null;
   actualizadoEn: string | null;
+  /**
+   * Quien mira escribe la mano de obra de cada presupuesto (`presupuestos.mano_de_obra`), aunque esté `bloqueado`. Sin eso vale la
+   * base, o la que ya tenía el presupuesto. Ausente: un servidor anterior, donde la mano de obra también la regula `bloqueado`.
+   */
+  puedeCambiarManoDeObra?: boolean;
 };
 
+/** Escribir la mano de obra de cada presupuesto. */
+export const PERMISO_MANO_DE_OBRA = "presupuestos.mano_de_obra";
+/** Armar presupuestos: los roles que lo tienen son los que se listan en "Quién puede cambiar la mano de obra". */
+export const PERMISO_ARMAR_PRESUPUESTOS = "presupuestos.gestionar";
+export const LA_FIJA_EL_ADMINISTRADOR = "La mano de obra la fija el Administrador.";
 export const PERMISO_AJUSTES_PRESUPUESTO = "presupuestos.ajustes";
 export const PERMISO_AJUSTES_PRESUPUESTO_BLOQUEAR = "presupuestos.ajustes_bloquear";
 /** Sin este permiso los costos de los repuestos y el multiplicador llegan en null. */

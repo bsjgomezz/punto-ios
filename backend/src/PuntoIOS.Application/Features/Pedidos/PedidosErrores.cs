@@ -213,6 +213,13 @@ public static class PedidosErrores
             "Elegí la garantía de cada iPhone para entregar el pedido. Si no ves la opción, actualizá la página.",
             new Dictionary<string, object?> { ["celulares"] = celulares });
 
+    /// <summary>El iPhone volvió a la venta porque nadie revisó el comprobante y ya no está para este pedido.</summary>
+    internal static Error FaltaElIphone() =>
+        new(
+            TipoError.Conflicto,
+            CelularNoReservado,
+            "Ese iPhone ya no está disponible para este pedido. Ofrecele otro al cliente o cancelá el pedido.");
+
     internal static Error SinReserva(string celular) =>
         new(TipoError.Conflicto, CelularNoReservado, $"El {celular} ya no está reservado para este pedido. Revisá su ficha.");
 

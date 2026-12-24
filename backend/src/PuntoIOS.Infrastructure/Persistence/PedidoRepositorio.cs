@@ -227,6 +227,31 @@ internal sealed class PedidoRepositorio(PuntoIosDbContext db) : IPedidoRepositor
             .Select(p => p.Id)
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Guid>> ListarConComprobanteSinRecordarAsync(
+        DateTimeOffset subidosHasta, int maximo, CancellationToken ct) =>
+        await db.PedidosTienda.AsNoTracking()
+            .Where(p => (p.Estado == EstadosDePedido.Pendiente || p.Estado == EstadosDePedido.Preparado)
+                && p.EstadoDePago == EstadosDePago.Informado
+                && p.RecordatorioDeComprobanteEn == null
+                && !p.Comprobantes.Any(c => c.SubidoEn > subidosHasta))
+            .OrderBy(p => p.CreadoEn).ThenBy(p => p.Id)
+            .Take(maximo)
+            .Select(p => p.Id)
+            .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Guid>> ListarConCelularesPorLiberarAsync(
+        DateTimeOffset recordadosHasta, int maximo, CancellationToken ct) =>
+        await db.PedidosTienda.AsNoTracking()
+            .Where(p => p.Estado == EstadosDePedido.Pendiente
+                && p.EstadoDePago == EstadosDePago.Informado
+                && p.CelularesLiberadosEn == null
+                && p.RecordatorioDeComprobanteEn <= recordadosHasta
+                && p.Celulares.Any())
+            .OrderBy(p => p.RecordatorioDeComprobanteEn).ThenBy(p => p.Id)
+            .Take(maximo)
+            .Select(p => p.Id)
+            .ToListAsync(ct);
+
     /// <summary>Estrategia de ejecución, seguimiento limpio y transacción explícita (como los accesorios).</summary>
     public Task<T> EjecutarEnTransaccionAsync<T>(Func<CancellationToken, Task<T>> operacion, CancellationToken ct)
     {

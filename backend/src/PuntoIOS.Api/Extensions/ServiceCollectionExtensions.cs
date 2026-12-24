@@ -338,6 +338,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ObtenerComprobanteDePedidoHandler>();
         services.AddScoped<ObtenerFotoDeCelularDePedidoHandler>();
         services.AddScoped<VencerPedidosHandler>();
+        services.AddScoped<RecordarComprobantesHandler>();
+        services.AddScoped<LiberarCelularesSinRevisarHandler>();
         services.AddScoped<ObtenerDatosParaTransferirHandler>();
         services.AddScoped<CambiarDatosParaTransferirHandler>();
         services.AddScoped<ObtenerOpcionesDePagoHandler>();

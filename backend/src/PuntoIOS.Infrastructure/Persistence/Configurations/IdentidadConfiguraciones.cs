@@ -71,6 +71,8 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
         // es de Recepción/Ventas, no del técnico); el técnico diagnostica, no realiza y termina; cancelar es solo de
         // los roles de administración (Administrador, Admin2 y Gestión, que reciben todo el catálogo). Presupuestar
         // (presupuestos.gestionar) lo siguen teniendo Recepción y Técnico, como antes.
+        // Mano de obra del presupuesto (presupuestos.mano_de_obra): todo rol que arma presupuestos, también los creados a mano (los
+        // recibe una sola vez por la migración ComprobantesSinRevisarYManoDeObra). El Administrador lo saca o lo da por rol.
         // Anular una ficha duplicada (S23.8b, clientes.anular) lo tienen los roles que editan clientes: Recepción y los tres
         // de administración (que reciben todo el catálogo).
         var recepcion = new[]
@@ -79,7 +81,7 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
             Permisos.ClientesAnular,
             Permisos.DispositivosVer, Permisos.DispositivosCrear, Permisos.DispositivosEditar, Permisos.DispositivosVerImei,
             Permisos.ReparacionesVer, Permisos.ReparacionesCrear, Permisos.ReparacionesRecepcion,
-            Permisos.PresupuestosGestionar,
+            Permisos.PresupuestosGestionar, Permisos.PresupuestosManoDeObra,
             Permisos.CelularesVer, Permisos.CelularesVender,
             Permisos.AccesoriosVer, Permisos.AccesoriosGestionar, Permisos.AccesoriosStock,
             Permisos.PedidosVer, Permisos.PedidosGestionar,
@@ -95,6 +97,7 @@ internal sealed class RolPermisoConfiguration : IEntityTypeConfiguration<RolPerm
             Permisos.ClientesVer, Permisos.DispositivosVer, Permisos.DispositivosVerImei,
             Permisos.ReparacionesVer, Permisos.ReparacionesReparar, Permisos.ReparacionesVerDesbloqueo,
             Permisos.ReparacionesTrabajoTecnico, Permisos.PresupuestosGestionar, Permisos.PresupuestosAjustes,
+            Permisos.PresupuestosManoDeObra,
             Permisos.CelularesVer,
             Permisos.AccesoriosVer,
             Permisos.RepuestosVer,

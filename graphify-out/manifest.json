@@ -5544,9 +5544,9 @@
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.IntegrationTests/PagoPorTransferenciaEndpointTests.cs": {
-    "mtime": 1798051376.4178464,
-    "seen": 1798058834.8862808,
-    "ast_hash": "d2b74da571f9ee5f3009a435af48522b",
+    "mtime": 1798060918.474403,
+    "seen": 1798061801.63606,
+    "ast_hash": "27a3201e2a5e911cfb8a9005cf5283c7",
     "semantic_hash": ""
   },
   "backend/tests/PuntoIOS.UnitTests/Pedidos/DatosParaTransferirHandlersTests.cs": {

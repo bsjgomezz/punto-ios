@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { renderConservada } from "@/lib/pantalla-conservada.test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const getIdToken = vi.fn();
@@ -245,6 +245,96 @@ describe("presupuesto con repuestos del stock (S30a)", () => {
   });
 });
 
+describe("la mano de obra del presupuesto según el permiso", () => {
+  const conManoDeObra = (...montos: number[]) => ({
+    ...orden,
+    presupuestoVigente: {
+      id: "v1",
+      numero: 1,
+      total: montos.reduce((a, b) => a + b, 0),
+      items: montos.map((monto) => ({ descripcion: "Mano de obra", tipo: "mano_obra", monto, marca: null, calidad: null, proveedorId: null, proveedorNombre: null })),
+      enviado: true,
+      enviadoEn: null,
+      respuestaAprobada: null,
+      respondidoEn: null,
+      creadoPor: null,
+      creadoEn: "2026-12-01T12:00:00Z",
+    },
+  });
+  const LA_FIJA = "La mano de obra la fija el Administrador.";
+  const abrirEditar = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Editar presupuesto" }));
+    return within(screen.getByRole("group", { name: "Editar presupuesto" }));
+  };
+  const item = (form: ReturnType<typeof within>, n: number) => within(form.getByRole("group", { name: `Ítem ${n}` }));
+  const guardar = async (form: ReturnType<typeof within>, fetchMock: ReturnType<typeof stubApi>) => {
+    fireEvent.click(form.getByRole("button", { name: "Guardar borrador" }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST")!;
+    return (JSON.parse(String(post[1]!.body)) as { items: unknown[] }).items;
+  };
+
+  beforeEach(() => {
+    mocks.getIdToken.mockResolvedValue("t");
+  });
+
+  it("con el permiso se escribe aunque los montos estén regulados", async () => {
+    const fetchMock = stubApi({ ...AJUSTES, manoDeObraBase: 25000, bloqueado: true, puedeCambiarManoDeObra: true });
+    render(<OrdenDetalle id="o1" />);
+
+    const form = await abrirCrear();
+    const monto = item(form, 1).getByRole("textbox", { name: "Monto" });
+    expect(monto).toBeEnabled();
+    fireEvent.change(monto, { target: { value: "41.500" } });
+    expect(form.queryByText(LA_FIJA)).not.toBeInTheDocument();
+    expect(await guardar(form, fetchMock)).toEqual([{ tipo: "mano_obra", monto: 41500 }]);
+  });
+
+  it("sin el permiso se ve como texto, va la base y lo que se agrega son repuestos", async () => {
+    const fetchMock = stubApi({ ...AJUSTES, manoDeObraBase: 25000, puedeCambiarManoDeObra: false });
+    render(<OrdenDetalle id="o1" />);
+
+    const form = await abrirCrear();
+    expect(await item(form, 1).findByText(LA_FIJA)).toBeInTheDocument();
+    expect(item(form, 1).getByText(/25\.000,00/)).toBeInTheDocument();
+    expect(item(form, 1).queryByRole("textbox")).not.toBeInTheDocument();
+    fireEvent.click(form.getByRole("button", { name: "Agregar ítem" }));
+    expect(item(form, 2).getByRole("combobox", { name: "Tipo" })).toHaveValue("repuesto");
+    expect(item(form, 2).getByRole("option", { name: "Mano de obra" })).toBeDisabled();
+    expect(await guardar(form, fetchMock)).toEqual([{ tipo: "mano_obra", monto: 25000 }]);
+  });
+
+  it("sin el permiso, al editar conserva la que ya tenía el presupuesto", async () => {
+    const fetchMock = stubApi({ ...AJUSTES, manoDeObraBase: 25000, bloqueado: true, puedeCambiarManoDeObra: false }, conManoDeObra(40000));
+    render(<OrdenDetalle id="o1" />);
+
+    const form = await abrirEditar();
+    expect(await item(form, 1).findByText(LA_FIJA)).toBeInTheDocument();
+    expect(item(form, 1).getByText(/40\.000,00/)).toBeInTheDocument();
+    expect(await guardar(form, fetchMock)).toEqual([{ tipo: "mano_obra", monto: 40000 }]);
+  });
+
+  it("si el Administrador lo apagó con la orden abierta, el rechazo se muestra y la mano de obra pasa a texto", async () => {
+    const regla = { ...AJUSTES, puedeCambiarManoDeObra: true };
+    const fetchMock = stubApi(regla);
+    const normal = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url, init) => {
+      if (init?.method !== "POST") return normal(url, init);
+      regla.puedeCambiarManoDeObra = false;
+      return Promise.resolve(json({ title: "La mano de obra la fija el Administrador: va una sola vez y es de $ 20.000,00.", codigo: "monto_regulado" }, 409));
+    });
+    render(<OrdenDetalle id="o1" />);
+
+    const form = await abrirCrear();
+    fireEvent.change(item(form, 1).getByRole("textbox", { name: "Monto" }), { target: { value: "41.500" } });
+    fireEvent.click(form.getByRole("button", { name: "Guardar borrador" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("va una sola vez y es de $ 20.000,00");
+    expect(await item(form, 1).findByText(LA_FIJA)).toBeInTheDocument();
+    expect(item(form, 1).getByText(/20\.000,00/)).toBeInTheDocument();
+  });
+});
+
 describe("presupuesto sin ver costos (multiplicador null)", () => {
   const SIN_COSTOS: AjustesDePresupuesto = { ...AJUSTES, multiplicadorRepuesto: null, manoDeObraBase: 25000 };
 
@@ -447,7 +537,7 @@ describe("AjustesDePrecio", () => {
     render(<AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear={false} />);
 
     expect(await screen.findByLabelText("Multiplicador de los repuestos")).toBeDisabled();
-    expect(screen.getByText(/Los montos están regulados/)).toBeInTheDocument();
+    expect(screen.getByText(/estos ajustes están regulados/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Guardar ajustes" })).not.toBeInTheDocument();
   });
 
@@ -483,5 +573,132 @@ describe("AjustesDePrecio", () => {
     volver();
     await waitFor(() => expect(screen.getByLabelText("Mano de obra base")).toHaveValue("30.000"));
     expect(screen.getByLabelText("Multiplicador de los repuestos")).toHaveValue("3");
+  });
+
+  it("sin poder cambiar la mano de obra ve la base como texto y guarda el multiplicador sin tocarla", async () => {
+    const fetchMock = stubAjustes({ ...AJUSTES, puedeCambiarManoDeObra: false });
+    render(<AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear={false} />);
+
+    fireEvent.change(await screen.findByLabelText("Multiplicador de los repuestos"), { target: { value: "3" } });
+    expect(screen.queryByRole("textbox", { name: "Mano de obra base" })).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Mano de obra base" })).toHaveTextContent("La mano de obra la fija el Administrador.");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar ajustes" }));
+
+    await screen.findByText("Ajustes guardados.");
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT");
+    expect(JSON.parse(String(put![1]!.body))).toEqual({ multiplicadorRepuesto: 3, manoDeObraBase: 20000 });
+  });
+
+  it("si no puede cambiar nada no ofrece guardar", async () => {
+    stubAjustes({ ...AJUSTES, multiplicadorRepuesto: null, puedeCambiarManoDeObra: false });
+    render(<AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear={false} />);
+    await screen.findByRole("group", { name: "Mano de obra base" });
+    expect(screen.queryByRole("button", { name: "Guardar ajustes" })).not.toBeInTheDocument();
+  });
+
+  it("quien puede bloquear cambia la base aunque su rol no escriba la mano de obra", async () => {
+    stubAjustes({ ...AJUSTES, bloqueado: true, puedeCambiarManoDeObra: false });
+    render(<AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear />);
+    expect(await screen.findByLabelText("Mano de obra base")).toBeEnabled();
+  });
+});
+
+describe("quién puede cambiar la mano de obra", () => {
+  const obtenerToken = () => Promise.resolve("t");
+  const MANO_DE_OBRA = "presupuestos.mano_de_obra";
+  const rol = (id: string, nombre: string, permisos: string[], version = "1") => ({
+    id,
+    nombre,
+    descripcion: `Rol ${nombre}`,
+    esDeSistema: true,
+    esAdministrador: nombre === "Administrador",
+    permisos,
+    cantidadUsuarios: 1,
+    version,
+  });
+  const ROLES = [
+    rol("a", "Administrador", ["presupuestos.gestionar", MANO_DE_OBRA]),
+    rol("t", "Técnico", ["presupuestos.gestionar", MANO_DE_OBRA]),
+    rol("r", "Recepción/Ventas", ["presupuestos.gestionar"]),
+    rol("c", "Cadete", ["clientes.ver"]),
+  ];
+
+  /** Responde los ajustes, los roles (`roles()` en cada lectura) y el PUT del rol. */
+  function stubRoles(roles: () => typeof ROLES = () => ROLES, put?: () => Response) {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url, init) => {
+      if (init?.method === "PUT") {
+        const id = url.split("/").at(-1);
+        return Promise.resolve(put?.() ?? json({ ...roles().find((r) => r.id === id), ...JSON.parse(String(init.body)), version: "9" }));
+      }
+      if (url.endsWith("/api/v1/roles")) return Promise.resolve(json(roles()));
+      return Promise.resolve(json({ ...AJUSTES, puedeCambiarManoDeObra: true }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+  const puts = (fetchMock: ReturnType<typeof stubRoles>) => fetchMock.mock.calls.filter(([, init]) => init?.method === "PUT");
+  const mostrar = () => render(<AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear puedeEditarRoles />);
+  const bloque = async () => within(await screen.findByRole("group", { name: "Quién puede cambiar la mano de obra" }));
+
+  it("lista los roles que arman presupuestos, sin el Administrador, con su casilla", async () => {
+    stubRoles();
+    mostrar();
+    const casillas = await bloque();
+    expect(await casillas.findByRole("checkbox", { name: "Técnico" })).toBeChecked();
+    expect(casillas.getByRole("checkbox", { name: "Recepción/Ventas" })).not.toBeChecked();
+    expect(casillas.getAllByRole("checkbox")).toHaveLength(2);
+  });
+
+  it("guarda sobre el rol recién leído, sin pisar un permiso que cambió mientras tanto", async () => {
+    let lecturas = 0;
+    const cambiado = rol("t", "Técnico", ["presupuestos.gestionar", MANO_DE_OBRA, "clientes.crear"], "7");
+    const fetchMock = stubRoles(() => (++lecturas === 1 ? ROLES : [cambiado]));
+    mostrar();
+    const casillas = await bloque();
+    fireEvent.click(await casillas.findByRole("checkbox", { name: "Técnico" }));
+
+    expect(await screen.findByText("Listo: Técnico no puede cambiar la mano de obra. Vale desde ahora.")).toBeInTheDocument();
+    expect(puts(fetchMock)).toHaveLength(1);
+    expect(puts(fetchMock)[0][0]).toMatch(/\/api\/v1\/roles\/t$/);
+    expect(JSON.parse(String(puts(fetchMock)[0][1]!.body))).toEqual({
+      nombre: "Técnico",
+      descripcion: "Rol Técnico",
+      permisos: ["presupuestos.gestionar", "clientes.crear"],
+      version: "7",
+    });
+    expect(casillas.getByRole("checkbox", { name: "Técnico" })).not.toBeChecked();
+  });
+
+  it("si otro ya lo había dejado así, no lo manda de nuevo", async () => {
+    let lecturas = 0;
+    const fetchMock = stubRoles(() =>
+      ++lecturas === 1 ? ROLES : [rol("r", "Recepción/Ventas", ["presupuestos.gestionar", MANO_DE_OBRA])],
+    );
+    mostrar();
+    fireEvent.click(await (await bloque()).findByRole("checkbox", { name: "Recepción/Ventas" }));
+    expect(await screen.findByText(/Recepción\/Ventas puede cambiar la mano de obra/)).toBeInTheDocument();
+    expect(puts(fetchMock)).toHaveLength(0);
+  });
+
+  it("si se rechaza lo dice y la casilla vuelve a como está guardada", async () => {
+    stubRoles(undefined, () => json({ codigo: "permiso_que_no_tenes", permiso: MANO_DE_OBRA }, 403));
+    mostrar();
+    const casillas = await bloque();
+    fireEvent.click(await casillas.findByRole("checkbox", { name: "Recepción/Ventas" }));
+    expect(await casillas.findByRole("alert")).toHaveTextContent('"Cambiar la mano de obra del presupuesto"');
+    expect(casillas.getByRole("checkbox", { name: "Recepción/Ventas" })).not.toBeChecked();
+  });
+
+  it("no aparece para quien no edita roles ni con un servidor anterior", async () => {
+    const fetchMock = stubRoles();
+    render(<AjustesDePrecio obtenerToken={obtenerToken} puedeBloquear />);
+    await screen.findByLabelText("Mano de obra base");
+    expect(screen.queryByText("Quién puede cambiar la mano de obra")).not.toBeInTheDocument();
+    cleanup();
+
+    fetchMock.mockImplementation(() => Promise.resolve(json(AJUSTES)));
+    mostrar();
+    await screen.findByLabelText("Mano de obra base");
+    expect(screen.queryByText("Quién puede cambiar la mano de obra")).not.toBeInTheDocument();
   });
 });

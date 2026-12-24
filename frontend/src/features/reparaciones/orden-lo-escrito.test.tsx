@@ -165,7 +165,7 @@ describe("montos de la orden", () => {
     escribir(fila.getByLabelText("Tipo"), "repuesto");
     escribir(fila.getByLabelText("Costo"), "15.000");
     escribir(fila.getByLabelText("Monto"), "");
-    expect(fila.getByLabelText("Monto")).toHaveAttribute("placeholder", "30.000");
+    await waitFor(() => expect(fila.getByLabelText("Monto")).toHaveAttribute("placeholder", "30.000"));
     expect(screen.getByText(/^Costo: se guarda como/)).toHaveTextContent(/15\.000/);
 
     escribir(fila.getByLabelText("Descripción"), "Módulo");

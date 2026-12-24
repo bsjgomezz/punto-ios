@@ -1259,6 +1259,103 @@ describe("PedidoDetalle: iPhones", () => {
   });
 });
 
+describe("PedidoDetalle: un iPhone que nadie apartó de nuevo", () => {
+  type Situacion = "en_venta" | "no_disponible" | null;
+  const equipo = (celularId: string, situacion?: Situacion, color = "Azul"): PedidoPanel["celulares"][number] => ({
+    celularId,
+    marca: "Apple",
+    modelo: "iPhone 13",
+    almacenamiento: "128 GB",
+    color,
+    tieneFoto: false,
+    precio: 850000,
+    situacion,
+  });
+  const con = (pedido: PedidoPanel, ...celulares: PedidoPanel["celulares"]): PedidoPanel => ({
+    ...pedido,
+    celulares,
+    celularesLiberadosEn: "2026-12-08T15:00:00Z",
+  });
+  const acciones = () =>
+    within(screen.getByRole("region", { name: "Acciones del pedido" }))
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+
+  it("sin revisar y en venta: lo dice arriba, no ofrece preparar ni entregar y deja revisar el pago", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    await cargar(stubApi(GESTION, con(informado, equipo("i1", "en_venta"))));
+
+    const aviso = screen.getByRole("note");
+    expect(aviso).toHaveTextContent("A revisar: el iPhone volvió a la venta");
+    expect(aviso).toHaveTextContent("si sigue en venta, se aparta de nuevo para este pedido");
+    expect(acciones()).toEqual(["Cancelar pedido"]);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar pago" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("se aparta de nuevo para este pedido si sigue en venta");
+  });
+
+  it("sin revisar y ya de otro: avisa antes de confirmar y al confirmar queda pagado con el iPhone que falta", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const fetchMock = stubApi(GESTION, con(informado, equipo("i1", "no_disponible")), (url) =>
+      url.endsWith("/pago/confirmar") ? json(con(pagado, equipo("i1", "no_disponible"))) : undefined,
+    );
+    await cargar(fetchMock);
+
+    expect(screen.getByRole("note")).toHaveTextContent("Ese iPhone ya no está disponible. Si la plata entró, confirmá el pago igual");
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar pago" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("vas a tener que ofrecerle otro o devolverle la plata");
+    fireEvent.click(screen.getByRole("button", { name: "Sí, confirmar el pago" }));
+
+    expect(await screen.findByText("Pago confirmado.")).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "Ese iPhone ya no está disponible. Ofrecele otro o cancelá el pedido y devolvele la plata.",
+    );
+    expect(acciones()).toEqual(["Cancelar pedido"]);
+    // Cancelar no oculta un equipo que es de otro.
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar pedido" }));
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("oculto");
+    expect(screen.getByRole("dialog")).toHaveTextContent("El pago no se devuelve solo");
+  });
+
+  it("al rechazar uno que ya no está no promete que puede subir otro, ni en la pantalla ni por WhatsApp", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    const rechazado: PedidoPanel = {
+      ...informado,
+      estadoDePago: "rechazado",
+      comprobantes: [comprobante("c1", { estado: "rechazado", motivoRechazo: "No se lee" })],
+    };
+    await cargar(
+      stubApi(GESTION, con(informado, equipo("i1", "no_disponible")), (url) =>
+        url.endsWith("/pago/rechazar") ? json(con(rechazado, equipo("i1", "no_disponible"))) : undefined,
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Rechazar comprobante" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("no va a poder subir otro");
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("2 horas");
+    fireEvent.change(screen.getByLabelText("Motivo"), { target: { value: "No se lee" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sí, rechazar el comprobante" }));
+
+    expect(await screen.findByText("Comprobante rechazado. El cliente no puede subir otro.")).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("El cliente no puede subir otro comprobante.");
+    const mensaje = decodeURIComponent(screen.getByRole("link", { name: "Avisarle por WhatsApp" }).getAttribute("href")!);
+    expect(mensaje).toContain("El iPhone ya no está disponible, así que no hagas otra transferencia.");
+    expect(mensaje).not.toContain("subir otro");
+  });
+
+  it("con dos iPhones dice cuál falta", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    await cargar(stubApi(GESTION, con(pagado, equipo("i1", null), equipo("i2", "no_disponible", "Negro"))));
+    expect(screen.getByRole("note")).toHaveTextContent("El iPhone 13 128 GB Negro ya no está disponible.");
+  });
+
+  it("con todo apartado, o con un servidor anterior, la ficha queda como siempre", async () => {
+    mocks.getIdToken.mockResolvedValue("t");
+    await cargar(stubApi(GESTION, { ...pagado, celulares: [equipo("i1")] }));
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(acciones()).toEqual(["Marcar preparado", "Marcar entregado", "Cancelar pedido"]);
+  });
+});
+
 describe("PedidoDetalle: sin respuesta del servidor", () => {
   const SIN_RESPUESTA = "No sabemos si llegó a guardarse. Tocá de nuevo el botón para reintentar: no se guarda dos veces.";
   const conIphone: PedidoPanel = {

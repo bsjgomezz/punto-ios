@@ -25,8 +25,10 @@ import {
   type PedidoDto,
   type PedidoResumenDto,
 } from "@/features/tienda/carrito/api";
+import { AvisoDeIphoneSinApartar } from "@/features/tienda/carrito/aviso-iphone-sin-apartar";
 import { CelularDePedido } from "@/features/tienda/carrito/celular-de-pedido";
 import { CoordinarEntrega, debeCoordinarEntrega } from "@/features/tienda/carrito/coordinar-entrega";
+import { conMayuscula, iphonesSinApartar, nombrarSinApartar } from "@/features/tienda/carrito/iphone-sin-apartar";
 import {
   faltaPagar,
   fechaHoraDeArgentina,
@@ -167,6 +169,17 @@ function CelularesDeLaFila({
   );
 }
 
+/** En la fila: el iPhone dejó de estar apartado porque nadie revisó el comprobante. */
+function textoSinApartar(pedido: PedidoResumenDto): string | null {
+  const sinApartar = iphonesSinApartar(pedido);
+  if (!sinApartar) return null;
+  const { siguenEnVenta, cuales } = sinApartar;
+  const uno = cuales.length === 1;
+  const quien = conMayuscula(nombrarSinApartar(pedido, sinApartar, siguenEnVenta ? "el iPhone" : "ese iPhone"));
+  if (siguenEnVenta) return `${quien} ${uno ? "dejó de estar apartado" : "dejaron de estar apartados"}`;
+  return `${quien} ya no ${uno ? "está disponible" : "están disponibles"}`;
+}
+
 /** Compras sin fila en "Tus pedidos", con lo que se puede comentar de cada una. */
 function ComprasSueltas({
   titulo,
@@ -269,6 +282,8 @@ export function PestanaCompras({ obtenerToken }: { obtenerToken: () => Promise<s
                     estado: pedido.estado,
                     formaDePago: pedido.formaDePago,
                     estadoDePago: pedido.estadoDePago,
+                    celulares: pedido.celulares ?? p.celulares,
+                    celularesLiberadosEn: pedido.celularesLiberadosEn,
                   }
                 : p,
             ),
@@ -368,6 +383,11 @@ export function PestanaCompras({ obtenerToken }: { obtenerToken: () => Promise<s
               </span>
               {pedido.celulares && pedido.celulares.length > 0 && (
                 <CelularesDeLaFila pedidoId={pedido.id} celulares={pedido.celulares} obtenerToken={obtenerToken} />
+              )}
+              {textoSinApartar(pedido) && (
+                <span className="cuenta-compra-entrega pedido-vence" style={{ gridColumn: "1 / -1" }} data-vencido>
+                  {textoSinApartar(pedido)}
+                </span>
               )}
               <span className="cuenta-compra-entrega">
                 {textoDeEntrega(pedido.entrega)} · {textoDeUnidades(pedido.cantidadDeUnidades)}
@@ -575,21 +595,25 @@ function DetalleDeCompra({
   const devolucion = textoDeDevolucion(pedido);
   const porTransferencia = pedido.formaDePago === "transferencia";
   const pagoEnCurso = pedido.estadoDePago === "informado" || pedido.estadoDePago === "pagado";
+  // Con un iPhone que ya no está apartado manda ese aviso: no se le pide pagar ni coordinar nada.
+  const sinApartar = iphonesSinApartar(pedido);
   // La pantalla de pago sigue a la vista con el comprobante en revisión, y si venció o el local quitó sus datos.
   const muestraPago =
+    !sinApartar &&
     pedido.estado !== "entregado" &&
     (porTransferencia || quiereTransferir) &&
     (pedido.estadoDePago === "informado" || Boolean(pedido.datosParaTransferir) || necesitaWhatsApp(pedido));
   const coordina = debeCoordinarEntrega(pedido);
-  // Coordinar la entrega o la pantalla de pago (cuando no se puede transferir) ya ofrecen WhatsApp: no se repite abajo.
+  // Coordinar la entrega, el aviso del iPhone o la pantalla de pago (cuando no se puede transferir) ya ofrecen WhatsApp: no se
+  // repite abajo.
   const whatsapp =
-    coordina || (muestraPago && necesitaWhatsApp(pedido))
+    coordina || sinApartar || (muestraPago && necesitaWhatsApp(pedido))
       ? null
       : linkDeWhatsApp(`Hola, te escribo por el pedido ${pedido.numero}.`);
   const explicaPagoEnCurso = pedido.estado === "pendiente" && pagoEnCurso;
   const fechas: [string, string | null][] = [
     ["Hecho", fecha(pedido.creadoEn, true)],
-    ["Reserva hasta", pedido.estado === "pendiente" && faltaPagar(pedido) ? fecha(pedido.venceEn, true) : null],
+    ["Reserva hasta", pedido.estado === "pendiente" && faltaPagar(pedido) && !sinApartar ? fecha(pedido.venceEn, true) : null],
     ["Preparado", fecha(pedido.preparadoEn, true)],
     ["Entregado", fecha(pedido.entregadoEn, true)],
     ["Cancelado", fecha(pedido.canceladoEn, true)],
@@ -608,6 +632,11 @@ function DetalleDeCompra({
       {coordina && (
         <div className="cat-aviso cj-exito">
           <CoordinarEntrega pedido={pedido} />
+        </div>
+      )}
+      {sinApartar && (
+        <div className="cat-aviso cj-exito">
+          <AvisoDeIphoneSinApartar pedido={pedido} sinApartar={sinApartar} />
         </div>
       )}
 

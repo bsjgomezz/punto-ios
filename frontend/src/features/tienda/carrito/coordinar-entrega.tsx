@@ -1,13 +1,18 @@
 import { BotonWhatsApp } from "@/features/catalogo/boton-whatsapp";
 import { linkDeWhatsApp } from "@/lib/whatsapp";
 import type { PedidoResumenDto } from "./api";
+import { iphonesSinApartar } from "./iphone-sin-apartar";
 // El bloque destacado (cj-destino) es el de la solicitud de canje; canje.css va después de catalogo.css, en el que se apoya.
 import "@/features/catalogo/catalogo.css";
 import "@/features/canjes/canje.css";
 
-/** El pago está confirmado y falta entregarlo: lo que sigue es coordinar el retiro o el envío. */
-export function debeCoordinarEntrega(pedido: Pick<PedidoResumenDto, "estado" | "estadoDePago">): boolean {
-  return pedido.estadoDePago === "pagado" && (pedido.estado === "pendiente" || pedido.estado === "preparado");
+/** El pago está confirmado y falta entregarlo: lo que sigue es coordinar el retiro o el envío. Si falta un iPhone, no. */
+export function debeCoordinarEntrega(pedido: Pick<PedidoResumenDto, "estado" | "estadoDePago" | "celulares">): boolean {
+  return (
+    pedido.estadoDePago === "pagado" &&
+    (pedido.estado === "pendiente" || pedido.estado === "preparado") &&
+    iphonesSinApartar(pedido) === null
+  );
 }
 
 export function mensajeDeEntrega(pedido: Pick<PedidoResumenDto, "numero" | "entrega">): string {

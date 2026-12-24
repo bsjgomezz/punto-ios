@@ -92,6 +92,12 @@ public sealed record ComprobanteDePago(
 /// El pago (<see cref="EstadosDePago"/>) va aparte del estado del pedido: con el pago informado o pagado un pendiente no
 /// vence, y rechazar un comprobante deja al menos <see cref="HorasParaSubirOtroComprobante"/> horas. Nada queda pagado sin que alguien del local lo confirme.
 /// </para>
+/// <para>
+/// Un comprobante que nadie revisa no aparta los iPhones para siempre: primero se le recuerda al local
+/// (<see cref="AnotarRecordatorio"/>) y bastante después los iPhones de un pendiente vuelven a la venta
+/// (<see cref="LiberarCelulares"/>). El pedido sigue igual, con el comprobante por revisar; al revisarlo se intenta apartarlos
+/// otra vez (<see cref="VolverAApartar"/>) y los que ya no estén quedan en <see cref="CelularesSinApartar"/>.
+/// </para>
 /// </summary>
 public sealed class PedidoDeTienda
 {
@@ -129,6 +135,15 @@ public sealed class PedidoDeTienda
 
     /// <summary>Horas que le quedan como mínimo al cliente para subir otro comprobante después de un rechazo.</summary>
     public const int HorasParaSubirOtroComprobante = 2;
+
+    /// <summary>Horas sin revisar el último comprobante hasta recordárselo al local (<c>Pedidos:HorasParaRecordarComprobante</c>).</summary>
+    public const int HorasParaRecordarComprobantePorDefecto = 24;
+
+    /// <summary>
+    /// Horas desde ese recordatorio hasta que los iPhones de un pendiente vuelven a la venta
+    /// (<c>Pedidos:HorasParaLiberarCelulares</c>).
+    /// </summary>
+    public const int HorasParaLiberarCelularesPorDefecto = 48;
 
     public const long TamanoMaximoComprobanteBytes = 10 * 1024 * 1024;
 
@@ -240,6 +255,18 @@ public sealed class PedidoDeTienda
 
     /// <summary>Todos los comprobantes en el orden en que se subieron; el último es el que se revisa.</summary>
     public List<ComprobanteDePago> Comprobantes { get; private set; } = [];
+
+    /// <summary>Cuándo se le recordó al local que revise el último comprobante; null si todavía no. Otro comprobante la borra.</summary>
+    public DateTimeOffset? RecordatorioDeComprobanteEn { get; private set; }
+
+    /// <summary>Cuándo volvieron a la venta los iPhones porque nadie revisó el comprobante; null si están todos apartados.</summary>
+    public DateTimeOffset? CelularesLiberadosEn { get; private set; }
+
+    /// <summary>Ids de los celulares del pedido que ya no están apartados para él. Con alguno no se prepara, no se entrega ni se cobra.</summary>
+    public List<Guid> CelularesSinApartar { get; private set; } = [];
+
+    /// <summary>Algún iPhone del pedido no está apartado para él: volvió a la venta y no se recuperó.</summary>
+    public bool LeFaltaApartar => CelularesSinApartar.Count > 0;
 
     /// <summary>El cliente ya informó el pago o el local ya lo dio por pagado.</summary>
     public bool PagoEnCurso => EstadoDePago is EstadosDePago.Informado or EstadosDePago.Pagado;
@@ -417,18 +444,20 @@ public sealed class PedidoDeTienda
 
     /// <summary>
     /// El cliente puede subir un comprobante: pedido activo con la reserva vigente, pago sin pagar o rechazado, menos de
-    /// <see cref="MaximoComprobantes"/> y por transferencia (uno por WhatsApp puede pasar a transferencia si está pendiente).
+    /// <see cref="MaximoComprobantes"/>, por transferencia (uno por WhatsApp puede pasar a transferencia si está pendiente) y
+    /// con todos sus iPhones apartados: nunca se cobra uno que ya no está.
     /// </summary>
     public bool AdmiteComprobante(DateTimeOffset ahora) =>
         EstaActivo
+        && !LeFaltaApartar
         && EstadosDePago.PuedeVencer(EstadoDePago)
         && !ReservaVencida(ahora)
         && (FormaDePago == FormasDePago.Transferencia || Estado == EstadosDePedido.Pendiente)
         && Comprobantes.Count < MaximoComprobantes;
 
     /// <summary>
-    /// El cliente subió el comprobante: el pago queda informado y la forma de pago pasa a transferencia. Lanza
-    /// <see cref="InvalidOperationException"/> si no <see cref="AdmiteComprobante"/>.
+    /// El cliente subió el comprobante: el pago queda informado, la forma de pago pasa a transferencia y los plazos para
+    /// revisarlo empiezan de cero. Lanza <see cref="InvalidOperationException"/> si no <see cref="AdmiteComprobante"/>.
     /// </summary>
     public void InformarPago(ComprobanteDePago comprobante, DateTimeOffset ahora)
     {
@@ -441,6 +470,76 @@ public sealed class PedidoDeTienda
         Comprobantes.Add(comprobante);
         FormaDePago = FormasDePago.Transferencia;
         EstadoDePago = EstadosDePago.Informado;
+        RecordatorioDeComprobanteEn = null;
+        CelularesLiberadosEn = null;
+    }
+
+    /// <summary>
+    /// Hay que recordarle al local que revise el comprobante: pedido activo, pago informado, el último comprobante lleva
+    /// <paramref name="horas"/> o más sin revisar y todavía no se avisó por él.
+    /// </summary>
+    public bool TocaRecordar(DateTimeOffset ahora, int horas) =>
+        EstaActivo
+        && EstadoDePago == EstadosDePago.Informado
+        && RecordatorioDeComprobanteEn is null
+        && Comprobantes.Count > 0
+        && ahora >= Comprobantes[^1].SubidoEn.AddHours(horas);
+
+    /// <summary>Se le recordó al local. Lanza <see cref="InvalidOperationException"/> si no hay comprobante por revisar o ya se avisó.</summary>
+    public void AnotarRecordatorio(DateTimeOffset ahora)
+    {
+        ExigirPagoInformado();
+        if (!EstaActivo || RecordatorioDeComprobanteEn is not null)
+        {
+            throw new InvalidOperationException("Este comprobante ya se recordó.");
+        }
+
+        RecordatorioDeComprobanteEn = ahora;
+    }
+
+    /// <summary>
+    /// Los iPhones tienen que volver a la venta: pedido pendiente (uno preparado ya se separó) con el pago informado, y pasaron
+    /// <paramref name="horas"/> o más desde el RECORDATORIO, no desde el comprobante: nunca se liberan sin haber avisado antes.
+    /// </summary>
+    public bool TocaLiberarCelulares(DateTimeOffset ahora, int horas) =>
+        Estado == EstadosDePedido.Pendiente
+        && EstadoDePago == EstadosDePago.Informado
+        && Celulares.Count > 0
+        && CelularesLiberadosEn is null
+        && RecordatorioDeComprobanteEn is { } recordado
+        && ahora >= recordado.AddHours(horas);
+
+    /// <summary>
+    /// Los iPhones dejan de estar apartados (el caso de uso los libera); el pedido sigue pendiente y con el comprobante por revisar.
+    /// Lanza <see cref="InvalidOperationException"/> si no <see cref="TocaLiberarCelulares"/>.
+    /// </summary>
+    public void LiberarCelulares(DateTimeOffset ahora, int horas)
+    {
+        if (!TocaLiberarCelulares(ahora, horas))
+        {
+            throw new InvalidOperationException("Los celulares de este pedido no se liberan todavía.");
+        }
+
+        CelularesLiberadosEn = ahora;
+        CelularesSinApartar = Celulares.Select(c => c.CelularId).ToList();
+    }
+
+    /// <summary>
+    /// Estos celulares volvieron a quedar apartados para el pedido (el caso de uso los reservó). Cuando no falta ninguno, el pedido
+    /// sigue como si nunca se hubieran liberado. Lanza <see cref="InvalidOperationException"/> si el pedido no está activo.
+    /// </summary>
+    public void VolverAApartar(IReadOnlyCollection<Guid> celularIds)
+    {
+        if (!EstaActivo)
+        {
+            throw new InvalidOperationException("Un pedido terminado no aparta celulares.");
+        }
+
+        CelularesSinApartar = CelularesSinApartar.Where(id => !celularIds.Contains(id)).ToList();
+        if (!LeFaltaApartar)
+        {
+            CelularesLiberadosEn = null;
+        }
     }
 
     /// <summary>
@@ -514,10 +613,14 @@ public sealed class PedidoDeTienda
         DevueltoPorUsuarioId = usuarioId;
     }
 
-    /// <summary>El local lo separó: pendiente → preparado. Lanza <see cref="InvalidOperationException"/> desde otro estado.</summary>
+    /// <summary>
+    /// El local lo separó: pendiente → preparado. Lanza <see cref="InvalidOperationException"/> desde otro estado o si le falta
+    /// algún iPhone.
+    /// </summary>
     public void Preparar(Guid? usuarioId, DateTimeOffset ahora)
     {
         ExigirTransicion(EstadosDePedido.Preparado);
+        ExigirTodoApartado();
         Estado = EstadosDePedido.Preparado;
         PreparadoEn = ahora;
         PreparadoPorUsuarioId = usuarioId;
@@ -528,7 +631,7 @@ public sealed class PedidoDeTienda
     /// transacción. <paramref name="costos"/>: el costo de cada variante en ese momento (con las filas
     /// bloqueadas), que queda copiado en su ítem (null o ausente = sin costo registrado).
     /// <paramref name="metodoDeCobro"/> (<c>MetodosDePago</c>): con qué se cobró; si el pago no estaba registrado, queda
-    /// pagado con ese medio. Lanza <see cref="InvalidOperationException"/> desde otro estado o con un comprobante sin revisar y <see cref="ArgumentException"/> si un costo no es válido.
+    /// pagado con ese medio. Lanza <see cref="InvalidOperationException"/> desde otro estado, con un comprobante sin revisar o si le falta algún iPhone, y <see cref="ArgumentException"/> si un costo no es válido.
     /// </summary>
     public void Entregar(
         Guid? usuarioId,
@@ -538,6 +641,7 @@ public sealed class PedidoDeTienda
     {
         ExigirTransicion(EstadosDePedido.Entregado);
         ExigirSinPagoPorRevisar();
+        ExigirTodoApartado();
         if (costos is not null)
         {
             if (costos.Values.Any(c => c is { } costo && !VarianteDeProducto.CostoEsValido(costo)))
@@ -667,6 +771,14 @@ public sealed class PedidoDeTienda
         if (EstadoDePago == EstadosDePago.Informado)
         {
             throw new InvalidOperationException("El pedido tiene un comprobante sin revisar.");
+        }
+    }
+
+    private void ExigirTodoApartado()
+    {
+        if (LeFaltaApartar)
+        {
+            throw new InvalidOperationException("Al pedido le falta un celular: ya no está apartado para él.");
         }
     }
 

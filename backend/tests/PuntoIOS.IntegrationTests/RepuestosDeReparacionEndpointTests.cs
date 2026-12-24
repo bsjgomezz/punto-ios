@@ -220,17 +220,11 @@ public class RepuestosDeReparacionEndpointTests(PostgresFixture postgres) : ICla
         var orden = await AyudasOrdenes.OrdenAsync(admin);
         await AyudasOrdenes.LlevarAsync(admin, orden.Id, "diagnosticando");
 
-        // Otro monto para el repuesto del stock o para la mano de obra: 409.
-        foreach (var items in new List<ItemPresupuestoRequest>[]
-                 {
-                     [DelStock(pantalla, monto: 50000m)],
-                     [DelStock(pantalla), new("Cambio de pantalla", "mano_obra", 10000m)],
-                 })
-        {
-            var respuesta = await admin.PostAsJsonAsync($"{Ruta}/{orden.Id}/presupuestos", new CrearVersionPresupuestoRequest(items, true));
-            Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
-            Assert.Equal("monto_regulado", await AyudasOrdenes.CodigoAsync(respuesta));
-        }
+        // Otro monto para el repuesto del stock: 409. (La mano de obra no la regula esto, sino su permiso: ManoDeObraEndpointTests.)
+        var respuesta = await admin.PostAsJsonAsync(
+            $"{Ruta}/{orden.Id}/presupuestos", new CrearVersionPresupuestoRequest([DelStock(pantalla, monto: 50000m)], true));
+        Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
+        Assert.Equal("monto_regulado", await AyudasOrdenes.CodigoAsync(respuesta));
 
         // Sin monto o con el regulado: se acepta.
         var aceptada = await admin.PostAsJsonAsync(

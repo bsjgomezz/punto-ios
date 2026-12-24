@@ -13,7 +13,8 @@ namespace PuntoIOS.Application.Features.Pedidos.Panel;
 /// El local acepta el comprobante (<c>POST /pedidos/{id}/pago/confirmar</c>): el pedido queda pagado por transferencia.
 /// <c>comprobanteId</c> es el que revisó el empleado. En orden: 404 <c>pedido_inexistente</c>; 400
 /// <c>comprobante_requerido</c>; 409 <c>pago_no_informado</c>; 409 <c>comprobante_desactualizado</c> si no es el último (el
-/// cliente subió otro). No escribe en el libro de dinero: el ingreso se anota al entregar. Se audita como
+/// cliente subió otro). Si los iPhones habían vuelto a la venta los aparta de nuevo; con uno que ya no está, el pago se confirma
+/// igual (la plata entró) y al pedido le falta ese iPhone. No escribe en el libro de dinero: el ingreso se anota al entregar. Se audita como
 /// <c>pago_confirmado</c>.
 /// </summary>
 public sealed class ConfirmarPagoHandler(
@@ -37,7 +38,8 @@ public sealed class ConfirmarPagoHandler(
 /// El local rechaza el comprobante (<c>POST /pedidos/{id}/pago/rechazar</c>) y el cliente puede subir otro, con 2 horas
 /// como mínimo. <c>comprobanteId</c> es el que revisó el empleado. En orden: 404 <c>pedido_inexistente</c>; 400
 /// <c>comprobante_requerido</c>, <c>motivo_requerido</c> o <c>motivo_invalido</c> (3 a 200 caracteres); 409
-/// <c>pago_no_informado</c>; 409 <c>comprobante_desactualizado</c> si no es el último. Se audita como <c>comprobante_rechazado</c> con el motivo.
+/// <c>pago_no_informado</c>; 409 <c>comprobante_desactualizado</c> si no es el último. Si los iPhones habían vuelto a la venta los
+/// aparta de nuevo; con uno que ya no está, el cliente no puede subir otro y el pedido vence solo. Se audita como <c>comprobante_rechazado</c> con el motivo.
 /// </summary>
 public sealed class RechazarComprobanteHandler(
     IPedidoRepositorio pedidos,
@@ -151,7 +153,8 @@ public sealed class ObtenerComprobanteDePedidoHandler(IPedidoRepositorio pedidos
 
 /// <summary>
 /// Paso común de las acciones del local sobre el pago: bloquea el pedido, lo valida ya bloqueado (así, si otro empleado o
-/// el cliente llegaron antes, la segunda acción recibe su 409), lo cambia, lo audita y guarda.
+/// el cliente llegaron antes, la segunda acción recibe su 409), lo cambia, vuelve a apartar los iPhones que se habían liberado,
+/// lo audita y guarda.
 /// </summary>
 internal sealed class CambioDePago(
     IPedidoRepositorio pedidos,
@@ -212,6 +215,14 @@ internal sealed class CambioDePago(
                 var anterior = pedido.EstadoDePago;
                 cambiar(pedido, usuarioId, ahora);
                 var cambios = new List<CambioDeCampo> { new("estado_de_pago", anterior, pedido.EstadoDePago) };
+
+                // Los iPhones habían vuelto a la venta: si siguen ahí se apartan de nuevo. Si no, el pago vale igual (la plata
+                // entró) y el pedido queda con un iPhone que falta.
+                if (pedido.EstaActivo && pedido.LeFaltaApartar)
+                {
+                    cambios.AddRange(await ReservasDePedido.VolverAApartarAsync(pedidos, auditoria, pedido, usuarioId, ahora, token));
+                }
+
                 if (detalle is not null)
                 {
                     cambios.Add(detalle);

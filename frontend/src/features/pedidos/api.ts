@@ -1,5 +1,6 @@
 import type { Pagina } from "@/features/clientes/api";
 import type { CelularDePedidoDto, ComprobanteDto, EstadoDePago, FormaDePago } from "@/features/tienda/carrito/api";
+import { iphonesSinApartar } from "@/features/tienda/carrito/iphone-sin-apartar";
 import { apiGet, apiGetBlob, apiPost } from "@/lib/api/client";
 
 /** Estados de un pedido de la tienda: pendiente → preparado → entregado; pendiente → entregado; activos → cancelado. */
@@ -102,6 +103,8 @@ export type PedidoPanelResumen = {
   estadoDePago: EstadoDePago;
   /** Las funciones de este módulo siempre lo completan (`[]` si la API todavía no lo manda). */
   celulares: CelularDePedidoDto[];
+  /** Cuándo volvieron a la venta sus iPhones porque nadie revisó el comprobante; null o ausente si están apartados. */
+  celularesLiberadosEn?: string | null;
 };
 
 export type ClienteDePedido = {
@@ -233,6 +236,21 @@ export function obtenerFotoDeCelularDePedido(
   signal?: AbortSignal,
 ): Promise<Blob> {
   return apiGetBlob(`${ruta(id)}/celulares/${encodeURIComponent(celularId)}/foto`, token, signal);
+}
+
+/** Transiciones que se ofrecen: con un iPhone que ya no está apartado no se prepara ni se entrega, solo se cancela. */
+export function transicionesPosibles(pedido: Pick<PedidoPanelResumen, "estado" | "celulares">): EstadoDestino[] {
+  const transiciones = transicionesDePedido(pedido.estado);
+  return iphonesSinApartar(pedido) ? transiciones.filter((destino) => destino === "cancelado") : transiciones;
+}
+
+/** Qué pasa con el iPhone que dejó de estar apartado, en pocas palabras; null si no pasa nada. */
+export function avisoDeIphone(pedido: Pick<PedidoPanelResumen, "estado" | "estadoDePago" | "celulares">): string | null {
+  const sinApartar = iphonesSinApartar(pedido);
+  if (!sinApartar) return null;
+  const uno = sinApartar.cuales.length === 1;
+  if (pedido.estadoDePago === "informado") return `A revisar: ${uno ? "el iPhone volvió" : "los iPhones volvieron"} a la venta`;
+  return uno ? "Falta el iPhone: ya no está disponible" : "Faltan los iPhones: ya no están disponibles";
 }
 
 /** "vence en 5 h", "vence en menos de 1 h" o "venció" para un pendiente; `ahora` en ms. */

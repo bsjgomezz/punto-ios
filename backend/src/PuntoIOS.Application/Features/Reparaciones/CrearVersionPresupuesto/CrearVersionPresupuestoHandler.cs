@@ -57,9 +57,14 @@ public sealed record CrearVersionPresupuestoCommand(Guid OrdenId, List<ItemPresu
 /// proveedor.
 /// </para>
 /// <para>
-/// S30a-bis: con los ajustes bloqueados el backend recalcula los montos (repuesto = costo × cantidad × multiplicador;
-/// mano de obra = monto base) y exige esos valores (409 <c>monto_regulado</c>). Sin bloquear, el monto que manda el
-/// técnico se respeta; si viene en cero se completa con el sugerido.
+/// S30a-bis: con los ajustes bloqueados el backend recalcula el precio de los repuestos (costo × cantidad × multiplicador) y
+/// exige ese valor (409 <c>monto_regulado</c>). Sin bloquear, el monto que manda el técnico se respeta; si viene en cero se
+/// completa con el sugerido.
+/// </para>
+/// <para>
+/// Mano de obra: con <c>presupuestos.mano_de_obra</c> se escribe libre, esté o no bloqueado. Sin él vale la base (en cero se completa)
+/// o la que ya tenía la versión vigente, que la puso alguien que podía; otro monto, o cobrarla más veces, es 409
+/// <c>monto_regulado</c> (<see cref="ManoDeObraSinPermiso"/>).
 /// </para>
 /// <para>
 /// Costos: sin repuestos.ver_costos no se ven, así que un repuesto a comprar que llega sin costo conserva el que tenía
@@ -193,6 +198,10 @@ public sealed class CrearVersionPresupuestoHandler(
             ? new Dictionary<int, decimal>()
             : new CostosGuardados(versiones).Para(entradas);
 
+        var manoDeObraFija = AccesoPorTipo.Tiene(usuarioActual, Permisos.PresupuestosManoDeObra)
+            ? null
+            : new ManoDeObraSinPermiso(anterior, ajustes.ManoDeObraBase);
+
         var items = new List<ItemDePresupuesto>();
         for (var posicion = 0; posicion < entradas.Count; posicion++)
         {
@@ -276,14 +285,14 @@ public sealed class CrearVersionPresupuestoHandler(
                     monto = AjustesDePresupuesto.PrecioSugerido(costo.Value, cantidad, ajustes.MultiplicadorRepuesto);
                 }
             }
-            else if (tipo == TiposDeItemPresupuesto.ManoDeObra && ajustes.Bloqueado)
+            else if (tipo == TiposDeItemPresupuesto.ManoDeObra && manoDeObraFija is not null)
             {
-                if (monto != ajustes.ManoDeObraBase)
+                if (manoDeObraFija.Resolver(monto) is not { } fijada)
                 {
-                    return MontoNoPermitido("la mano de obra", ajustes.ManoDeObraBase);
+                    return ManoDeObraNoPermitida(ajustes.ManoDeObraBase);
                 }
 
-                monto = ajustes.ManoDeObraBase;
+                monto = fijada;
             }
 
             items.Add(new ItemDePresupuesto(
@@ -351,6 +360,12 @@ public sealed class CrearVersionPresupuestoHandler(
             TipoError.Conflicto,
             MontoRegulado,
             $"Los montos del presupuesto están regulados: {descripcion} tiene que ser {esperado.ToString("0.00", CultureInfo.InvariantCulture)}.");
+
+    private static Resultado<OrdenReparacion> ManoDeObraNoPermitida(decimal manoDeObraBase) =>
+        Resultado<OrdenReparacion>.Falla(
+            TipoError.Conflicto,
+            MontoRegulado,
+            $"La mano de obra la fija el Administrador: va una sola vez y es de {NotificadorDeReparaciones.Pesos(manoDeObraBase)}.");
 
     /// <summary>Monto para el historial, siempre con punto y dos decimales ("15000.50").</summary>
     private static string Monto(decimal valor) => valor.ToString("0.00", CultureInfo.InvariantCulture);

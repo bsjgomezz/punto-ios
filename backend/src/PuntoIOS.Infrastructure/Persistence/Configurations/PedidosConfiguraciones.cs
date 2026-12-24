@@ -83,6 +83,13 @@ internal sealed class PedidoDeTiendaConfiguration : IEntityTypeConfiguration<Ped
         builder.Property(p => p.PagoRegistradoPorUsuarioId).HasColumnName("pago_registrado_por_usuario_id");
         builder.Property(p => p.DevueltoEn).HasColumnName("devuelto_en");
         builder.Property(p => p.DevueltoPorUsuarioId).HasColumnName("devuelto_por_usuario_id");
+
+        // Comprobantes que nadie revisó. En los pedidos que ya existían queda todo vacío: primero reciben el recordatorio.
+        builder.Property(p => p.RecordatorioDeComprobanteEn).HasColumnName("recordatorio_de_comprobante_en");
+        builder.Property(p => p.CelularesLiberadosEn).HasColumnName("celulares_liberados_en");
+        builder.Property(p => p.CelularesSinApartar).HasColumnName("celulares_sin_apartar").IsRequired()
+            .HasDefaultValueSql("'{}'::uuid[]");
+        builder.Ignore(p => p.LeFaltaApartar);
         builder.Ignore(p => p.PagoEnCurso);
         builder.Ignore(p => p.EstaActivo);
         builder.Ignore(p => p.CantidadDeUnidades);

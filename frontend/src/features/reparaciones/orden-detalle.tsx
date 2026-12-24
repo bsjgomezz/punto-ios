@@ -55,6 +55,7 @@ import {
   marcarRecibido,
   noRealizar,
   nombreDeTipoItemPresupuesto,
+  LA_FIJA_EL_ADMINISTRADOR,
   obtenerAjustesDePresupuesto,
   precioSugerido,
   nombreDeEstado,
@@ -345,6 +346,8 @@ type FilaPresupuesto = {
   stock: RepuestoDelStock | null;
   cantidad: string;
   descripcionManoDeObra?: string;
+  /** Al editar: esta mano de obra ya estaba en el presupuesto, así que quien no la puede cambiar la conserva. */
+  manoDeObraGuardada?: boolean;
   /**
    * Al editar sin ver costos: la descripción con la que está guardado el costo de este repuesto. El backend lo conserva si
    * viaja sin costo, y lo reconoce por la descripción.
@@ -374,6 +377,12 @@ const filaManoDeObra = (clave: number, ajustes: AjustesDePresupuesto): FilaPresu
 });
 
 const esManoDeObra = (fila: FilaPresupuesto) => fila.tipo === TIPO_MANO_DE_OBRA;
+/** Quien arma el presupuesto no escribe la mano de obra. Un servidor anterior no lo dice: ahí la regula `bloqueado`. */
+const manoDeObraFija = (ajustes: AjustesDePresupuesto) =>
+  ajustes.puedeCambiarManoDeObra === undefined ? ajustes.bloqueado : !ajustes.puedeCambiarManoDeObra;
+/** El monto de la fila no se escribe: lo pone la regla del local. */
+const montoRegulado = (fila: FilaPresupuesto, ajustes: AjustesDePresupuesto) =>
+  esManoDeObra(fila) ? manoDeObraFija(ajustes) : ajustes.bloqueado && fila.tipo === TIPO_REPUESTO;
 const esDelStock = (fila: FilaPresupuesto) => fila.tipo === TIPO_REPUESTO && fila.origen === "stock";
 
 /**
@@ -392,6 +401,7 @@ function filasDeVersion(version: VersionDePresupuesto, nuevaClave: () => number)
       tipo: item.tipo,
       origen: delStock ? "stock" : "compra",
       descripcion: manoDeObra || delStock ? "" : item.descripcion,
+      manoDeObraGuardada: manoDeObra,
       descripcionManoDeObra: manoDeObra && item.descripcion !== nombreManoDeObra ? item.descripcion : undefined,
       monto: montoParaCampo(item.monto),
       marca: delStock ? "" : (item.marca ?? ""),
@@ -418,9 +428,8 @@ function cantidadDeFila(fila: FilaPresupuesto): number | null {
 
 /** Un monto de la fila que se puede escribir no se entiende ("45.00"): no se guarda nada hasta corregirlo. */
 function tieneMontoDudoso(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): boolean {
-  const montoRegulado = ajustes.bloqueado && (esManoDeObra(fila) || fila.tipo === TIPO_REPUESTO);
   const conCosto = fila.tipo === TIPO_REPUESTO && !esDelStock(fila);
-  return (!montoRegulado && esMontoDudoso(fila.monto)) || (conCosto && esMontoDudoso(fila.costo));
+  return (!montoRegulado(fila, ajustes) && esMontoDudoso(fila.monto)) || (conCosto && esMontoDudoso(fila.costo));
 }
 
 /** Costo unitario conocido del repuesto: el de la variante (del stock) o el que se cargó (a comprar). */
@@ -453,13 +462,15 @@ function sugeridoDeFila(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): n
 }
 
 /**
- * Monto que se le cobra al cliente por la fila. Con los montos regulados manda la regla (el sugerido y la mano de obra
- * base); si no, lo escrito, o el sugerido si el monto quedó vacío. 0 si todavía no se sabe.
+ * Monto que se le cobra al cliente por la fila. Si está regulado manda la regla (el sugerido, y la mano de obra base o la que
+ * ya tenía el presupuesto); si no, lo escrito, o el sugerido si el monto quedó vacío. 0 si todavía no se sabe.
  */
 function montoDeFila(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): number {
-  if (ajustes.bloqueado) {
-    if (esManoDeObra(fila)) return ajustes.manoDeObraBase;
-    if (fila.tipo === TIPO_REPUESTO) return sugeridoDeFila(fila, ajustes) ?? 0;
+  if (montoRegulado(fila, ajustes)) {
+    if (!esManoDeObra(fila)) return sugeridoDeFila(fila, ajustes) ?? 0;
+    // Un servidor anterior solo acepta la base.
+    const conserva = fila.manoDeObraGuardada && ajustes.puedeCambiarManoDeObra === false;
+    return (conserva ? montoEscrito(fila.monto) : null) ?? ajustes.manoDeObraBase;
   }
   if (esMontoDudoso(fila.monto)) return 0;
   return montoEscrito(fila.monto) ?? (fila.tipo === TIPO_REPUESTO ? (sugeridoDeFila(fila, ajustes) ?? 0) : 0);
@@ -479,8 +490,11 @@ function filaCompleta(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): boo
 }
 
 /** Fila sin nada escrito en los campos que se ven para su tipo: no se manda. */
-const filaSinDatos = (fila: FilaPresupuesto) => {
-  if (esManoDeObra(fila)) return fila.monto.trim() === "";
+const filaSinDatos = (fila: FilaPresupuesto, ajustes: AjustesDePresupuesto) => {
+  // La que fija el Administrador no se escribe: va igual, con el monto que se ve.
+  if (esManoDeObra(fila)) {
+    return ajustes.puedeCambiarManoDeObra === false ? montoDeFila(fila, ajustes) === 0 : fila.monto.trim() === "";
+  }
   if (esDelStock(fila)) return fila.stock === null && fila.monto.trim() === "";
   return (
     fila.monto.trim() === "" &&
@@ -490,7 +504,7 @@ const filaSinDatos = (fila: FilaPresupuesto) => {
 
 /** Lo que le falta a un repuesto para poder guardarse, o null si no le falta nada. */
 function faltanteDeFila(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): string | null {
-  if (fila.tipo !== TIPO_REPUESTO || filaSinDatos(fila)) return null;
+  if (fila.tipo !== TIPO_REPUESTO || filaSinDatos(fila, ajustes)) return null;
   if (esDelStock(fila)) {
     if (fila.stock === null) return "Falta elegir el repuesto del stock (buscalo y tocá \"Elegir\").";
     if (cantidadDeFila(fila) === null) return `La cantidad va de 1 a ${CANTIDAD_MAXIMA_REPUESTO}.`;
@@ -515,7 +529,7 @@ function faltanteDeFila(fila: FilaPresupuesto, ajustes: AjustesDePresupuesto): s
  */
 function itemsDeFilas(filas: FilaPresupuesto[], ajustes: AjustesDePresupuesto): NuevoItemPresupuesto[] {
   return filas
-    .filter((f) => !filaSinDatos(f))
+    .filter((f) => !filaSinDatos(f, ajustes))
     .map((f): NuevoItemPresupuesto => {
       if (esManoDeObra(f)) {
         const monto = montoDeFila(f, ajustes);
@@ -787,6 +801,7 @@ export function OrdenDetalle({ id }: { id: string }) {
   const [modoPresupuesto, setModoPresupuesto] = useState<"crear" | "editar" | null>(null);
   // Regla de precio del local (S30a-bis): hasta que carga, los valores iniciales.
   const [ajustesPresupuesto, setAjustesPresupuesto] = useState<AjustesDePresupuesto | null>(null);
+  const [recargaDeAjustes, setRecargaDeAjustes] = useState(0);
   const veCostosDeRepuestos = me.kind === "listo" && me.me.permisos.includes(PERMISO_VER_COSTOS_DE_REPUESTOS);
   const ajustes = ajustesPresupuesto ?? (veCostosDeRepuestos ? AJUSTES_POR_DEFECTO : AJUSTES_POR_DEFECTO_SIN_COSTOS);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
@@ -849,8 +864,9 @@ export function OrdenDetalle({ id }: { id: string }) {
 
   const idVigente = estado?.kind === "listo" ? (estado.orden.presupuestoVigente?.id ?? null) : null;
 
-  // La regla de precio del presupuesto se pide una vez, solo si puede armar presupuestos. Si falla se usan los valores
-  // iniciales: el backend recalcula y valida igual.
+  // La regla de precio del presupuesto se pide al abrir la orden, solo si puede armar presupuestos, y de nuevo si el servidor
+  // rechaza un monto (el Administrador la cambió mientras tanto). Si falla se usan los valores iniciales: el backend recalcula y
+  // valida igual.
   useEffect(() => {
     if (!puedePresupuestar) return;
     const controller = new AbortController();
@@ -867,7 +883,7 @@ export function OrdenDetalle({ id }: { id: string }) {
       })
       .catch(() => undefined);
     return () => controller.abort();
-  }, [obtenerToken, puedePresupuestar]);
+  }, [obtenerToken, puedePresupuestar, recargaDeAjustes]);
 
   // Las versiones anteriores se muestran con su cantidad: se piden apenas hay una vigente y de nuevo cuando la
   // vigente cambia (se creó una versión o se eliminó la vigente). Una respuesta no cambia las anteriores.
@@ -1007,7 +1023,10 @@ export function OrdenDetalle({ id }: { id: string }) {
   }
 
   function agregarFilaPresupuesto() {
-    setFilasPresupuesto((actuales) => [...actuales, filaVacia(nuevaClaveDeFila())]);
+    // Quien no puede cambiar la mano de obra la lleva una sola vez: lo que suma son repuestos.
+    const soloRepuestos = ajustes.puedeCambiarManoDeObra === false && filasPresupuesto.some(esManoDeObra);
+    const nueva = filaVacia(nuevaClaveDeFila());
+    setFilasPresupuesto((actuales) => [...actuales, soloRepuestos ? { ...nueva, tipo: TIPO_REPUESTO } : nueva]);
   }
 
   function quitarFilaPresupuesto(clave: number) {
@@ -1069,6 +1088,7 @@ export function OrdenDetalle({ id }: { id: string }) {
       if (historial) setEstado((actual) => (actual?.kind === "listo" ? { ...actual, historial: historial.items } : actual));
     } catch (error) {
       setErrorPresupuesto(mensajeDeErrorDePresupuesto(error));
+      if (error instanceof ApiError && error.problem?.codigo === "monto_regulado") setRecargaDeAjustes((n) => n + 1);
     } finally {
       setGuardandoPresupuesto(false);
       setGuardandoComo(null);
@@ -1203,7 +1223,7 @@ export function OrdenDetalle({ id }: { id: string }) {
   const totalPresupuestoNuevo = filasPresupuesto.reduce((suma, f) => suma + montoDeFila(f, ajustes), 0);
   const hayFaltantes = mostrarFaltantes && filasPresupuesto.some((f) => faltanteDeFila(f, ajustes) !== null);
   /** El total de acá no incluye lo que se va a calcular al guardar: no se muestra como si fuera el final. */
-  const faltaSumarRepuestos = filasPresupuesto.some((f) => !filaSinDatos(f) && loCalculaElSistema(f, ajustes));
+  const faltaSumarRepuestos = filasPresupuesto.some((f) => !filaSinDatos(f, ajustes) && loCalculaElSistema(f, ajustes));
   const puedeGuardarPresupuesto = filasPresupuesto.some((f) => filaCompleta(f, ajustes));
   const montoEntrega = montoEntregaCargado ?? "";
   // `!= null`: una orden sin los campos de entrega (undefined) cuenta como no entregada.
@@ -1914,7 +1934,9 @@ export function OrdenDetalle({ id }: { id: string }) {
                   const faltante = mostrarFaltantes ? faltanteDeFila(fila, ajustes) : null;
                   const idFaltante = `presupuesto-fila-${fila.clave}-faltante`;
                   const idAyuda = `presupuesto-fila-${fila.clave}-ayuda`;
-                  const montoRegulado = ajustes.bloqueado && (esManoDeObra(fila) || fila.tipo === TIPO_REPUESTO);
+                  const regulado = montoRegulado(fila, ajustes);
+                  const laFijaElAdministrador = esManoDeObra(fila) && ajustes.puedeCambiarManoDeObra === false;
+                  const yaTieneOtraManoDeObra = filasPresupuesto.some((f) => f !== fila && esManoDeObra(f));
                   return (
                     <div key={fila.clave} className="presupuesto-fila" role="group" aria-label={`Ítem ${i + 1}`}>
                       <div className="form-actions">
@@ -1925,7 +1947,13 @@ export function OrdenDetalle({ id }: { id: string }) {
                           onChange={(e) => cambiarFilaPresupuesto(fila.clave, "tipo", e.target.value)}
                         >
                           {TIPOS_DE_ITEM_PRESUPUESTO.map((t) => (
-                            <option key={t.codigo} value={t.codigo}>
+                            <option
+                              key={t.codigo}
+                              value={t.codigo}
+                              disabled={
+                                t.codigo === TIPO_MANO_DE_OBRA && ajustes.puedeCambiarManoDeObra === false && yaTieneOtraManoDeObra
+                              }
+                            >
                               {t.nombre}
                             </option>
                           ))}
@@ -2033,46 +2061,52 @@ export function OrdenDetalle({ id }: { id: string }) {
                             </button>
                           </>
                         )}
-                        <span className="presupuesto-monto">
-                          <span className="presupuesto-monto-signo" aria-hidden="true">
-                            $
+                        {laFijaElAdministrador ? (
+                          <span className="precio-fijo" style={{ alignSelf: "center" }}>
+                            {formatearMonto(montoDeFila(fila, ajustes))}
                           </span>
-                          {montoRegulado ? (
-                            <input
-                              aria-label="Monto"
-                              className="presupuesto-monto-input"
-                              value={montoDeFila(fila, ajustes) > 0 ? montoParaCampo(montoDeFila(fila, ajustes)) : ""}
-                              placeholder={
-                                esDelStock(fila) || ajustes.multiplicadorRepuesto === null ? "Lo calcula el sistema" : ""
-                              }
-                              title="Monto regulado: lo fija el local"
-                              readOnly
-                              disabled
-                            />
-                          ) : (
-                            <input
-                              aria-label="Monto"
-                              className="presupuesto-monto-input"
-                              type="text"
-                              inputMode="decimal"
-                              autoComplete="off"
-                              value={fila.monto}
-                              aria-invalid={esMontoDudoso(fila.monto) || undefined}
-                              aria-describedby={`${idAyuda}-monto`}
-                              placeholder={
-                                fila.tipo === TIPO_REPUESTO
-                                  ? sugeridoDeFila(fila, ajustes) !== null
-                                    ? montoParaCampo(sugeridoDeFila(fila, ajustes))
-                                    : esDelStock(fila)
-                                      ? "Sugerido"
-                                      : ""
-                                  : ""
-                              }
-                              disabled={guardandoPresupuesto}
-                              onChange={(e) => cambiarFilaPresupuesto(fila.clave, "monto", e.target.value)}
-                            />
-                          )}
-                        </span>
+                        ) : (
+                          <span className="presupuesto-monto">
+                            <span className="presupuesto-monto-signo" aria-hidden="true">
+                              $
+                            </span>
+                            {regulado ? (
+                              <input
+                                aria-label="Monto"
+                                className="presupuesto-monto-input"
+                                value={montoDeFila(fila, ajustes) > 0 ? montoParaCampo(montoDeFila(fila, ajustes)) : ""}
+                                placeholder={
+                                  esDelStock(fila) || ajustes.multiplicadorRepuesto === null ? "Lo calcula el sistema" : ""
+                                }
+                                title="Monto regulado: lo fija el local"
+                                readOnly
+                                disabled
+                              />
+                            ) : (
+                              <input
+                                aria-label="Monto"
+                                className="presupuesto-monto-input"
+                                type="text"
+                                inputMode="decimal"
+                                autoComplete="off"
+                                value={fila.monto}
+                                aria-invalid={esMontoDudoso(fila.monto) || undefined}
+                                aria-describedby={`${idAyuda}-monto`}
+                                placeholder={
+                                  fila.tipo === TIPO_REPUESTO
+                                    ? sugeridoDeFila(fila, ajustes) !== null
+                                      ? montoParaCampo(sugeridoDeFila(fila, ajustes))
+                                      : esDelStock(fila)
+                                        ? "Sugerido"
+                                        : ""
+                                    : ""
+                                }
+                                disabled={guardandoPresupuesto}
+                                onChange={(e) => cambiarFilaPresupuesto(fila.clave, "monto", e.target.value)}
+                              />
+                            )}
+                          </span>
+                        )}
                         <button
                           type="button"
                           className="btn btn-quiet"
@@ -2093,7 +2127,8 @@ export function OrdenDetalle({ id }: { id: string }) {
                       {fila.tipo === TIPO_REPUESTO && !esDelStock(fila) && (
                         <AyudaDeMonto id={`${idAyuda}-costo`} de="Costo" valor={fila.costo} />
                       )}
-                      {!montoRegulado && <AyudaDeMonto id={`${idAyuda}-monto`} de="Monto" valor={fila.monto} />}
+                      {!regulado && <AyudaDeMonto id={`${idAyuda}-monto`} de="Monto" valor={fila.monto} />}
+                      {laFijaElAdministrador && <p className="client-meta presupuesto-precio">{LA_FIJA_EL_ADMINISTRADOR}</p>}
                       {fila.tipo === TIPO_REPUESTO && textoDePrecio(fila, ajustes) && (
                         <p className="client-meta presupuesto-precio">{textoDePrecio(fila, ajustes)}</p>
                       )}

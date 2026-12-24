@@ -19,6 +19,7 @@ import { LO_CAMBIA_GESTION, rechazoDePrecio } from "@/features/precios/reglas";
 import { METODOS_DE_PAGO, OPCIONES_DE_GARANTIA, formatearMonto } from "@/features/reparaciones/api";
 import type { ComprobanteDto } from "@/features/tienda/carrito/api";
 import { CelularDePedido } from "@/features/tienda/carrito/celular-de-pedido";
+import { conMayuscula, iphonesSinApartar, nombrarSinApartar } from "@/features/tienda/carrito/iphone-sin-apartar";
 import { faltaPagar, fechaHoraDeArgentina, motivoDelRechazo } from "@/features/tienda/carrito/pago";
 import { VistaDeComprobante } from "@/features/tienda/carrito/vista-de-comprobante";
 import { ApiError } from "@/lib/api/client";
@@ -27,6 +28,7 @@ import { linkDeWhatsApp } from "@/lib/whatsapp";
 import {
   MEDIOS_DE_PAGO,
   MOTIVO,
+  avisoDeIphone,
   cambiarEstadoDePedido,
   confirmarPago,
   metodoDeCobroSugerido,
@@ -40,6 +42,7 @@ import {
   registrarDevolucion,
   registrarPago,
   transicionesDePedido,
+  transicionesPosibles,
   type DatosDeCambio,
   type EstadoDestino,
   type PedidoPanel,
@@ -191,6 +194,7 @@ const plazoParaSubirOtro = (pedido: PedidoPanel) =>
   pedido.estado === "pendiente" ? fechaHoraDeArgentina(pedido.venceEn) : null;
 
 function mensajeDeRechazo(pedido: PedidoPanel): string {
+  if (iphonesSinApartar(pedido)) return "Comprobante rechazado. El cliente no puede subir otro.";
   const plazo = plazoParaSubirOtro(pedido);
   return `Comprobante rechazado: el cliente puede subir otro${plazo ? ` hasta el ${plazo}` : ""}.`;
 }
@@ -199,10 +203,14 @@ function mensajeDeRechazo(pedido: PedidoPanel): string {
 function linkParaAvisarElRechazo(pedido: PedidoPanel): string | null {
   const motivo = motivoDelRechazo(pedido);
   const plazo = plazoParaSubirOtro(pedido);
+  const sinApartar = iphonesSinApartar(pedido);
+  const comoSigue = sinApartar
+    ? `${conMayuscula(nombrarSinApartar(pedido, sinApartar, "el iPhone"))} ya no ${sinApartar.cuales.length === 1 ? "está disponible" : "están disponibles"}, así que no hagas otra transferencia. Si querés, vemos otro equipo.`
+    : `Podés subir otro${plazo ? ` hasta el ${plazo}` : ""} desde Mi cuenta, en Compras.`;
   return linkDeWhatsApp(
     `Hola ${pedido.cliente.nombre}, te escribimos de Punto iOS por tu pedido ${pedido.numero}: no pudimos confirmar el comprobante${
       motivo ? `: ${motivo}` : ""
-    }. Podés subir otro${plazo ? ` hasta el ${plazo}` : ""} desde Mi cuenta, en Compras.`,
+    }. ${comoSigue}`,
     numeroWhatsapp(pedido.cliente.telefono),
   );
 }
@@ -218,6 +226,39 @@ function numerosDeIguales(celulares: PedidoPanel["celulares"]): Map<string, numb
     if (iguales.length > 1) numeros.set(celular.celularId, iguales.indexOf(celular) + 1);
   }
   return numeros;
+}
+
+/** El iPhone que se dejó de apartar porque nadie revisó el comprobante: qué pasó y qué hay que hacer. */
+function AvisoDelIphone({ pedido }: { pedido: PedidoPanel }) {
+  const sinApartar = iphonesSinApartar(pedido);
+  if (!sinApartar) return null;
+  const { siguenEnVenta, cuales } = sinApartar;
+  const uno = cuales.length === 1;
+  const noEsta = `${conMayuscula(nombrarSinApartar(pedido, sinApartar, "ese iPhone"))} ya no ${uno ? "está disponible" : "están disponibles"}.`;
+  const cuando = pedido.celularesLiberadosEn ? `El ${fecha(pedido.celularesLiberadosEn)} ` : "";
+  const dejo = `${uno ? "dejó de estar apartado" : "dejaron de estar apartados"} porque nadie había revisado el comprobante.`;
+  const queHacer: Record<string, string> = {
+    pagado: "Ofrecele otro o cancelá el pedido y devolvele la plata.",
+    rechazado: "Ofrecele otro o cancelá el pedido. El cliente no puede subir otro comprobante.",
+  };
+  return (
+    <div className="aviso-destacado" role="note" style={{ marginBottom: "1rem" }}>
+      {pedido.estadoDePago === "informado" ? (
+        <>
+          <strong>{avisoDeIphone(pedido)}</strong>
+          <br />
+          {conMayuscula(cuando + dejo)}{" "}
+          {siguenEnVenta
+            ? `Confirmá o rechazá el pago: si ${uno ? "sigue" : "siguen"} en venta, se ${uno ? "aparta" : "apartan"} de nuevo para este pedido.`
+            : `${noEsta} Si la plata entró, confirmá el pago igual: después ofrecele otro o cancelá el pedido y devolvele la plata.`}
+        </>
+      ) : (
+        <>
+          <strong>{noEsta}</strong> {queHacer[pedido.estadoDePago] ?? "Ofrecele otro o cancelá el pedido."}
+        </>
+      )}
+    </div>
+  );
 }
 
 /** Qué pasa al deshacer la entrega de un pedido. */
@@ -470,7 +511,9 @@ export function PedidoDetalle({ id }: { id: string }) {
   const pedido = datos?.kind === "listo" ? datos.pedido : null;
   const celulares = pedido?.celulares ?? [];
   const numeros = numerosDeIguales(celulares);
-  const transiciones = pedido ? transicionesDePedido(pedido.estado) : [];
+  const transiciones = pedido ? transicionesPosibles(pedido) : [];
+  /** Los que quedan ocultos al cancelar: uno que ya no está apartado para este pedido no se toca. */
+  const apartados = celulares.filter((c) => !c.situacion);
   const whatsapp = pedido
     ? linkDeWhatsApp(
         `Hola ${pedido.cliente.nombre}, te escribimos de Punto iOS por tu pedido ${pedido.numero}.`,
@@ -523,6 +566,8 @@ export function PedidoDetalle({ id }: { id: string }) {
               {mensaje}
             </p>
           )}
+
+          <AvisoDelIphone pedido={pedido} />
 
           <section aria-label="Cliente" className="client-form">
             <h2 className="client-form-title">Cliente</h2>
@@ -836,9 +881,9 @@ export function PedidoDetalle({ id }: { id: string }) {
                   onVolver={() => setConfirmando(null)}
                 >
                   <p>Se libera el stock reservado y no se puede deshacer.</p>
-                  {celulares.length > 0 && (
+                  {apartados.length > 0 && (
                     <p>
-                      {celulares.length === 1
+                      {apartados.length === 1
                         ? "El iPhone queda oculto, fuera de la tienda, hasta que lo vuelvas a publicar desde su ficha."
                         : "Los iPhones quedan ocultos, fuera de la tienda, hasta que los vuelvas a publicar desde sus fichas."}
                     </p>
@@ -1092,6 +1137,7 @@ function DialogoDePago({
       {error}
     </p>
   );
+  const sinApartar = iphonesSinApartar(pedido);
   const comunes = { ocupado: enviando, textoOcupado: "Guardando…", onVolver };
 
   if (dialogo.tipo === "confirmar") {
@@ -1103,6 +1149,12 @@ function DialogoDePago({
         onConfirmar={() => void enviar({ tipo: "confirmar", comprobanteId: dialogo.comprobanteId })}
       >
         <p>Revisá que la transferencia esté acreditada en la cuenta.</p>
+        {sinApartar &&
+          (sinApartar.siguenEnVenta ? (
+            <p>Al confirmar, el iPhone se aparta de nuevo para este pedido si sigue en venta.</p>
+          ) : (
+            <p>El iPhone ya no está disponible: después vas a tener que ofrecerle otro o devolverle la plata.</p>
+          ))}
         {aviso}
       </DialogoConfirmacion>
     );
@@ -1121,7 +1173,11 @@ function DialogoDePago({
         }}
       >
         <p>El cliente va a ver el motivo.</p>
-        {pedido.estado === "pendiente" && <p>Va a tener por lo menos 2 horas para subir otro.</p>}
+        {sinApartar && !sinApartar.siguenEnVenta ? (
+          <p>El iPhone ya no está disponible: no va a poder subir otro.</p>
+        ) : (
+          pedido.estado === "pendiente" && <p>Va a tener por lo menos 2 horas para subir otro.</p>
+        )}
         <div className="field">
           <label htmlFor={idMotivo}>Motivo</label>
           <textarea
@@ -1153,6 +1209,7 @@ function DialogoDePago({
           else void enviar({ tipo: "registrar", medio });
         }}
       >
+        {sinApartar && <p>El iPhone ya no está disponible: marcalo solo si la plata ya entró.</p>}
         <div className="field">
           <label htmlFor={idMedio}>Medio</label>
           <select

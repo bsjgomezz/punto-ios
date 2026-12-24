@@ -46,8 +46,8 @@ public static class Permisos
     public const string PresupuestosGestionar = "presupuestos.gestionar";
 
     /// <summary>
-    /// Cambiar el multiplicador de los repuestos y la mano de obra base del presupuesto, solo mientras los ajustes no
-    /// estén bloqueados (S30a-bis). Se le da al Técnico.
+    /// Cambiar el multiplicador de los repuestos y, con <see cref="PresupuestosManoDeObra"/>, la mano de obra base del
+    /// presupuesto, solo mientras los ajustes no estén bloqueados (S30a-bis). Se le da al Técnico.
     /// </summary>
     public const string PresupuestosAjustes = "presupuestos.ajustes";
 
@@ -55,6 +55,12 @@ public static class Permisos
     /// Bloquear o desbloquear la regulación de montos del presupuesto y cambiarla siempre (S30a-bis). Administrador.
     /// </summary>
     public const string PresupuestosAjustesBloquear = "presupuestos.ajustes_bloquear";
+
+    /// <summary>
+    /// Escribir libre la mano de obra de cada presupuesto, aunque los montos estén regulados. Sin él vale la mano de obra base o la
+    /// que ya tenía la versión vigente. Lo tienen los roles que arman presupuestos; el Administrador lo prende y lo apaga por rol.
+    /// </summary>
+    public const string PresupuestosManoDeObra = "presupuestos.mano_de_obra";
     public const string CelularesVer = "celulares.ver";
     public const string CelularesGestionar = "celulares.gestionar";
     public const string CelularesVerImei = "celulares.ver_imei";
@@ -189,8 +195,9 @@ public static class Permisos
         [ReparacionesTrabajoTecnico] = "Empezar a diagnosticar, no realizar la reparación (con informe) y marcarla terminada (queda registrado)",
         [ReparacionesCancelar] = "Cancelar una orden a la espera de recibir o recibida (queda registrado)",
         [PresupuestosGestionar] = "Armar, enviar y eliminar versiones del presupuesto y registrar su aprobación o rechazo (queda registrado)",
-        [PresupuestosAjustes] = "Cambiar el multiplicador de los repuestos y la mano de obra del presupuesto mientras no estén bloqueados",
+        [PresupuestosAjustes] = "Cambiar el multiplicador de los repuestos y la mano de obra base (con \"Cambiar la mano de obra\") mientras no estén bloqueados",
         [PresupuestosAjustesBloquear] = "Bloquear o desbloquear los montos del presupuesto y cambiarlos siempre (queda registrado)",
+        [PresupuestosManoDeObra] = "Cambiar la mano de obra del presupuesto",
         [CelularesVer] = "Ver celulares en venta",
         [CelularesGestionar] = "Cargar y editar celulares en venta",
         [CelularesVerImei] = "Ver el IMEI completo de los celulares en venta (queda registrado)",
@@ -288,6 +295,7 @@ public static class Permisos
         [PresupuestosGestionar] = GrupoPresupuestos,
         [PresupuestosAjustes] = GrupoPresupuestos,
         [PresupuestosAjustesBloquear] = GrupoPresupuestos,
+        [PresupuestosManoDeObra] = GrupoPresupuestos,
         [CelularesVer] = GrupoCelulares,
         [CelularesGestionar] = GrupoCelulares,
         [CelularesVerImei] = GrupoCelulares,

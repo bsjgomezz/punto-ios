@@ -133,6 +133,18 @@ public interface IPedidoRepositorio
     Task<IReadOnlyList<Guid>> ListarVencidosAsync(DateTimeOffset ahora, int maximo, CancellationToken ct);
 
     /// <summary>
+    /// Ids de hasta <paramref name="maximo"/> pedidos activos con el pago informado, cuyo último comprobante se subió hasta
+    /// <paramref name="subidosHasta"/> y todavía no se recordó. El más viejo primero.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ListarConComprobanteSinRecordarAsync(DateTimeOffset subidosHasta, int maximo, CancellationToken ct);
+
+    /// <summary>
+    /// Ids de hasta <paramref name="maximo"/> pedidos pendientes con celulares apartados y el pago informado, recordados hasta
+    /// <paramref name="recordadosHasta"/>. El recordado hace más tiempo, primero.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> ListarConCelularesPorLiberarAsync(DateTimeOffset recordadosHasta, int maximo, CancellationToken ct);
+
+    /// <summary>
     /// Ejecuta <paramref name="operacion"/> en una transacción, con el seguimiento de cambios limpio al empezar: lo leído
     /// antes deja de estar seguido. Lo que se guarde adentro se confirma junto al final.
     /// </summary>

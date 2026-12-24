@@ -35,6 +35,12 @@ public static class TiposDeNotificacion
     /// <summary>El cliente subió el comprobante de una transferencia: hay que confirmarlo o rechazarlo.</summary>
     public const string PagoInformado = "pago_informado";
 
+    /// <summary>Pasó un día y nadie revisó el comprobante de un pedido.</summary>
+    public const string ComprobanteSinRevisar = "comprobante_sin_revisar";
+
+    /// <summary>Nadie revisó el comprobante y el iPhone del pedido volvió a la venta.</summary>
+    public const string IphoneLiberado = "iphone_liberado";
+
     /// <summary>Venció la reserva de un celular (Fase 9): hay que decidir qué hacer con la seña.</summary>
     public const string ReservaVencida = "reserva_vencida";
 
@@ -54,7 +60,7 @@ public static class TiposDeNotificacion
     {
         PresupuestoRespondidoPortal, PresupuestoCreado, EstadoCambiado, EquipoRecibido, PedidoWeb, PlazoVencido, StockBajo,
         PedidoTienda, ReservaVencida, RepuestoFaltante, CanjeNuevo, CanjeRespondido, PagoInformado,
-        ComentarioNuevo, EntregaDeshecha,
+        ComentarioNuevo, EntregaDeshecha, ComprobanteSinRevisar, IphoneLiberado,
     };
 }
 

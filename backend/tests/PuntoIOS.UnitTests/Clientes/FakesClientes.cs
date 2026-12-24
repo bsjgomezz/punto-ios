@@ -95,7 +95,7 @@ internal sealed class LocalFijo(Guid localId) : ILocalActual
 internal sealed class UsuarioFijo(Guid usuarioId) : ICurrentUserAccessor
 {
     public CurrentUser? GetCurrentUser() =>
-        new("uid", "a@b.com", true, null, usuarioId, Permisos: [Domain.Identidad.Permisos.PreciosDefinir]);
+        new("uid", "a@b.com", true, null, usuarioId, Permisos: [Domain.Identidad.Permisos.PreciosDefinir, Domain.Identidad.Permisos.PresupuestosManoDeObra]);
 }
 
 internal sealed class DispositivoRepoEnMemoria : PuntoIOS.Application.Features.Dispositivos.Puertos.IDispositivoRepositorio

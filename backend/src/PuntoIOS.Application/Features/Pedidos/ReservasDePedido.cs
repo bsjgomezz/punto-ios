@@ -1,3 +1,4 @@
+using System.Globalization;
 using PuntoIOS.Application.Features.Auditoria.Puertos;
 using PuntoIOS.Application.Features.Celulares.Reservas;
 using PuntoIOS.Application.Features.Pedidos.Puertos;
@@ -37,17 +38,82 @@ internal static class ReservasDePedido
     {
         foreach (var copia in pedido.Celulares)
         {
-            var celular = celulares[copia.CelularId].Celular;
-            var anterior = celular.Estado;
-            celular.ReservarParaPedido(pedido.Id);
-            auditoria.Agregar(AuditoriaDeReservas.Registrar(celular, AccionesAuditadas.Reservado, null, ahora,
-            [
-                new CambioDeCampo("pedido", null, pedido.Numero),
-                new CambioDeCampo("precio_acordado", null, CelularEnVenta.FormatearMonto(copia.Precio)),
-                new CambioDeCampo("estado", anterior, celular.Estado),
-            ]));
+            ReservarCelular(auditoria, pedido, copia, celulares[copia.CelularId].Celular, null, ahora);
         }
     }
+
+    private static void ReservarCelular(
+        IAuditoriaRepositorio auditoria,
+        PedidoDeTienda pedido,
+        CelularDePedido copia,
+        CelularEnVenta celular,
+        Guid? usuarioId,
+        DateTimeOffset ahora)
+    {
+        var anterior = celular.Estado;
+        celular.ReservarParaPedido(pedido.Id);
+        auditoria.Agregar(AuditoriaDeReservas.Registrar(celular, AccionesAuditadas.Reservado, usuarioId, ahora,
+        [
+            new CambioDeCampo("pedido", null, pedido.Numero),
+            new CambioDeCampo("precio_acordado", null, CelularEnVenta.FormatearMonto(copia.Precio)),
+            new CambioDeCampo("estado", anterior, celular.Estado),
+        ]));
+    }
+
+    /// <summary>
+    /// Nadie revisó el comprobante: los iPhones de un pedido ya bloqueado (el caso de uso vio que le toca) vuelven a la tienda
+    /// como en un vencimiento, y se audita en cada uno y en el pedido, sin usuario. El pedido y sus accesorios siguen igual.
+    /// </summary>
+    public static async Task LiberarSinCancelarAsync(
+        IPedidoRepositorio pedidos,
+        IAuditoriaRepositorio auditoria,
+        PedidoDeTienda pedido,
+        DateTimeOffset ahora,
+        int horas,
+        CancellationToken ct)
+    {
+        var celulares = await BloquearCelularesAsync(pedidos, pedido.Celulares.Select(c => c.CelularId).ToList(), ct);
+        LiberarCelulares(auditoria, pedido, celulares, OrigenesDeCancelacion.Vencimiento, null, ahora);
+        pedido.LiberarCelulares(ahora, horas);
+        auditoria.Agregar(RegistroAuditoria.Registrar(
+            pedido.LocalId, EntidadesAuditadas.Pedido, pedido.Id, AccionesAuditadas.CelularesLiberados, null, ahora,
+            [new CambioDeCampo("celulares_liberados", null, Entero(pedido.CelularesSinApartar.Count))]));
+    }
+
+    /// <summary>
+    /// Se revisó el comprobante después de liberar los iPhones: aparta otra vez los que siguen en venta, al precio del pedido
+    /// aunque la ficha haya cambiado. Los que ya no están (los reservó o compró otro, o se ocultaron) no se tocan y quedan en
+    /// <see cref="PedidoDeTienda.CelularesSinApartar"/>. Va con el pedido ya bloqueado; devuelve lo que cambió, para la
+    /// auditoría del pedido.
+    /// </summary>
+    public static async Task<IReadOnlyList<CambioDeCampo>> VolverAApartarAsync(
+        IPedidoRepositorio pedidos,
+        IAuditoriaRepositorio auditoria,
+        PedidoDeTienda pedido,
+        Guid? usuarioId,
+        DateTimeOffset ahora,
+        CancellationToken ct)
+    {
+        var celulares = await BloquearCelularesAsync(pedidos, pedido.CelularesSinApartar, ct);
+        var apartados = new List<Guid>();
+        foreach (var copia in pedido.Celulares.Where(c => pedido.CelularesSinApartar.Contains(c.CelularId)))
+        {
+            if (celulares.GetValueOrDefault(copia.CelularId) is { SeVende: true } enVenta)
+            {
+                ReservarCelular(auditoria, pedido, copia, enVenta.Celular, usuarioId, ahora);
+                apartados.Add(copia.CelularId);
+            }
+        }
+
+        pedido.VolverAApartar(apartados);
+        return
+        [
+            new CambioDeCampo("celulares_apartados", null, Entero(apartados.Count)),
+            new CambioDeCampo("celulares_que_faltan", null, Entero(pedido.CelularesSinApartar.Count)),
+        ];
+    }
+
+    private static string Entero(int valor) => valor.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Bloquea las variantes de los ítems (ordenadas por id) y las lee ya bloqueadas.</summary>
     public static async Task<IReadOnlyDictionary<Guid, VarianteEnVenta>> BloquearVariantesAsync(

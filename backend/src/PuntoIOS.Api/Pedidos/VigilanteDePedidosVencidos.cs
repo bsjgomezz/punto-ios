@@ -6,8 +6,9 @@ namespace PuntoIOS.Api.Pedidos;
 
 /// <summary>
 /// Servicio en segundo plano (S23.10), como <see cref="Plazos.VigilanteDePlazosDeRetiro"/>: corre al arrancar y después
-/// cada <see cref="PedidosOptions.IntervaloMinutos"/> (5 por defecto) y cancela los pedidos pendientes con la reserva
-/// vencida. Solo llama al caso de uso en un scope nuevo; los errores se registran y no tiran el proceso.
+/// cada <see cref="PedidosOptions.IntervaloMinutos"/> (5 por defecto). Cancela los pedidos pendientes con la reserva
+/// vencida, recuerda los comprobantes sin revisar y vuelve a poner en venta los iPhones de los que siguen sin revisarse. Solo llama
+/// a cada caso de uso en un scope nuevo; si uno falla se registra, los demás corren igual y el proceso sigue.
 /// </summary>
 public sealed class VigilanteDePedidosVencidos(
     IServiceScopeFactory alcances,
@@ -35,14 +36,27 @@ public sealed class VigilanteDePedidosVencidos(
 
     private async Task CorridaAsync(CancellationToken detencion)
     {
+        await TareaAsync(
+            "vencer pedidos", s => s.GetRequiredService<VencerPedidosHandler>().HandleAsync(detencion), detencion);
+        await TareaAsync(
+            "recordar comprobantes sin revisar",
+            s => s.GetRequiredService<RecordarComprobantesHandler>().HandleAsync(detencion),
+            detencion);
+        await TareaAsync(
+            "volver a poner en venta los iPhones sin revisar",
+            s => s.GetRequiredService<LiberarCelularesSinRevisarHandler>().HandleAsync(detencion),
+            detencion);
+    }
+
+    private async Task TareaAsync(string tarea, Func<IServiceProvider, Task<int>> correr, CancellationToken detencion)
+    {
         try
         {
             using var alcance = alcances.CreateScope();
-            var casoDeUso = alcance.ServiceProvider.GetRequiredService<VencerPedidosHandler>();
-            var vencidos = await casoDeUso.HandleAsync(detencion);
-            if (vencidos > 0)
+            var cantidad = await correr(alcance.ServiceProvider);
+            if (cantidad > 0)
             {
-                logger.LogInformation("Vencieron {Cantidad} pedidos de la tienda; se liberó su reserva.", vencidos);
+                logger.LogInformation("Vigilante de pedidos de la tienda ({Tarea}): {Cantidad} pedidos.", tarea, cantidad);
             }
         }
         catch (OperationCanceledException) when (detencion.IsCancellationRequested)
@@ -51,7 +65,8 @@ public sealed class VigilanteDePedidosVencidos(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Falló una corrida del vigilante de pedidos vencidos; se reintentará en el próximo intervalo.");
+            logger.LogError(
+                ex, "Falló el vigilante de pedidos de la tienda ({Tarea}); se reintentará en el próximo intervalo.", tarea);
         }
     }
 }

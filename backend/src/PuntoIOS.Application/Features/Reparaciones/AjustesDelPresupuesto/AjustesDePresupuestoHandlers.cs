@@ -13,7 +13,8 @@ namespace PuntoIOS.Application.Features.Reparaciones.AjustesDelPresupuesto;
 
 /// <summary>
 /// Ajustes de precio del presupuesto del local (S30a-bis). <c>PuedeCambiar</c> y <c>PuedeBloquear</c> le dicen al
-/// frontend qué puede hacer el usuario: cambiar los valores, o además bloquear/desbloquear la regulación.
+/// frontend qué puede hacer el usuario con los ajustes: cambiar los valores, o además bloquear/desbloquear la regulación.
+/// <c>PuedeCambiarManoDeObra</c>: si escribe libre la mano de obra de cada presupuesto (con <c>PuedeCambiar</c>, también la base).
 /// <c>MultiplicadorRepuesto</c>: null sin <c>repuestos.ver_costos</c> (con el precio a la vista, deja calcular el costo).
 /// </summary>
 public sealed record AjustesDePresupuestoDto(
@@ -23,7 +24,8 @@ public sealed record AjustesDePresupuestoDto(
     string? ActualizadoPor,
     DateTimeOffset? ActualizadoEn,
     bool PuedeCambiar,
-    bool PuedeBloquear);
+    bool PuedeBloquear,
+    bool PuedeCambiarManoDeObra);
 
 /// <summary>Valores nuevos de los ajustes. <c>MultiplicadorRepuesto</c> null = dejar el que está. El bloqueo se cambia solo con <c>presupuestos.ajustes_bloquear</c>.</summary>
 public sealed record ActualizarAjustesDePresupuestoCommand(
@@ -52,7 +54,8 @@ internal static class ArmadorDeAjustes
             nombre,
             ajustes.ActualizadoEn,
             puedeBloquear || (Tiene(usuarioActual, Permisos.PresupuestosAjustes) && !ajustes.Bloqueado),
-            puedeBloquear);
+            puedeBloquear,
+            Tiene(usuarioActual, Permisos.PresupuestosManoDeObra));
     }
 
     public static bool Tiene(ICurrentUserAccessor usuarioActual, string permiso) =>
@@ -79,7 +82,8 @@ public sealed class ObtenerAjustesDePresupuestoHandler(
 /// prende o apaga el bloqueo. <c>presupuestos.ajustes</c> cambia los valores solo si no está bloqueado y no puede tocar
 /// el bloqueo (403 <c>sin_permiso_bloqueo</c> si lo intenta); con los ajustes bloqueados, 409
 /// <c>ajustes_bloqueados</c>. El multiplicador lo cambia solo quien lo ve (<c>repuestos.ver_costos</c>; si no, 403
-/// <c>sin_permiso_costos</c>). Lo que cambió queda en la auditoría del local, con el valor de antes.
+/// <c>sin_permiso_costos</c>). La mano de obra base la cambia quien puede bloquear, o quien tiene <c>presupuestos.ajustes</c> y
+/// <c>presupuestos.mano_de_obra</c> (si no, 403 <c>sin_permiso_mano_de_obra</c>); reenviar la que está no es cambiarla. Lo que cambió queda en la auditoría del local, con el valor de antes.
 /// </summary>
 public sealed class ActualizarAjustesDePresupuestoHandler(
     IOrdenReparacionRepositorio ordenes,
@@ -94,6 +98,7 @@ public sealed class ActualizarAjustesDePresupuestoHandler(
     public const string SinPermisoBloqueo = "sin_permiso_bloqueo";
     public const string SinPermiso = "sin_permiso_ajustes";
     public const string SinPermisoCostos = "sin_permiso_costos";
+    public const string SinPermisoManoDeObra = "sin_permiso_mano_de_obra";
 
     public async Task<Resultado<AjustesDePresupuestoDto>> HandleAsync(
         ActualizarAjustesDePresupuestoCommand comando, CancellationToken ct)
@@ -132,6 +137,15 @@ public sealed class ActualizarAjustesDePresupuestoHandler(
                     TipoError.Conflicto,
                     AjustesBloqueados,
                     "Los montos del presupuesto están bloqueados: solo quien puede bloquearlos puede cambiarlos.");
+            }
+
+            if (comando.ManoDeObraBase != ajustes.ManoDeObraBase
+                && !ArmadorDeAjustes.Tiene(usuarioActual, Permisos.PresupuestosManoDeObra))
+            {
+                return Resultado<AjustesDePresupuestoDto>.Falla(
+                    TipoError.Prohibido,
+                    SinPermisoManoDeObra,
+                    "La mano de obra base la fija el Administrador. Actualizá la página para ver la que vale ahora.");
             }
         }
 

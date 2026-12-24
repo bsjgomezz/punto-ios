@@ -16,6 +16,7 @@ import {
   FILTROS_DE_ESTADO,
   FILTROS_DE_PAGO,
   FILTRO_POR_DEFECTO,
+  avisoDeIphone,
   listarPedidos,
   nombreDeEstadoPedido,
   obtenerFotoDeCelularDePedido,
@@ -289,6 +290,11 @@ export function PedidosPage() {
                             </>
                           )}
                         </span>
+                        {avisoDeIphone(p) && (
+                          <span className="client-meta pedido-vence" data-vencido style={{ display: "block", marginTop: "0.25rem" }}>
+                            {avisoDeIphone(p)}
+                          </span>
+                        )}
                         {p.celulares.length > 0 && <CelularesDeLaFila pedidoId={p.id} celulares={p.celulares} />}
                       </span>{" "}
                       {/* Uno debajo del otro: en el celular no entran los dos al lado del número. */}

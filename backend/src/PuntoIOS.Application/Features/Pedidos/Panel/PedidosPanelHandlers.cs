@@ -101,8 +101,9 @@ public sealed class ListarPedidosHandler(IPedidoRepositorio pedidos)
         var texto = string.IsNullOrWhiteSpace(consulta.Buscar) ? null : consulta.Buscar.Trim();
         var resultado = await pedidos.ListarAsync(
             new FiltroDePedidos(estados, texto, estadosDePago, porEntregar), consulta.Pagina, ct);
+        var enVenta = await CelularesLiberados.QueSiguenEnVentaAsync(pedidos, resultado.Items, ct);
         return Resultado<PagedResult<PedidoPanelResumenDto>>.Ok(new PagedResult<PedidoPanelResumenDto>(
-            resultado.Items.Select(PedidoPanelResumenDto.Desde).ToList(),
+            resultado.Items.Select(p => PedidoPanelResumenDto.Desde(p, enVenta)).ToList(),
             resultado.Page,
             resultado.PageSize,
             resultado.TotalCount));
@@ -121,7 +122,8 @@ public sealed class ObtenerPedidoHandler(IPedidoRepositorio pedidos, ICuentaClie
         }
 
         var cuenta = await cuentas.ObtenerPorIdAsync(pedido.CuentaClienteId, ct);
-        return Resultado<PedidoPanelDto>.Ok(PedidoPanelDto.Desde(pedido, cuenta));
+        var enVenta = await CelularesLiberados.QueSiguenEnVentaAsync(pedidos, [pedido], ct);
+        return Resultado<PedidoPanelDto>.Ok(PedidoPanelDto.Desde(pedido, cuenta, enVenta));
     }
 }
 
@@ -144,7 +146,8 @@ public sealed record CambiarEstadoPedidoCommand(
 /// El local prepara, entrega o cancela un pedido (<c>POST /pedidos/{id}/estado</c>), con el pedido, sus
 /// celulares y sus variantes bloqueados (en ese orden y cada grupo por id). 400 <c>estado_invalido</c>; cancelar exige motivo (400
 /// <c>motivo_requerido</c>, o <c>motivo_invalido</c> si no tiene de 3 a 200 caracteres); 404 <c>pedido_inexistente</c>;
-/// 409 <c>transicion_invalida</c>. Entregar libera la reserva y DESPUÉS registra una venta por ítem (motivo
+/// 409 <c>transicion_invalida</c>; 409 <c>celular_no_reservado</c> al preparar o entregar uno al que le falta un iPhone que volvió a la
+/// venta. Entregar libera la reserva y DESPUÉS registra una venta por ítem (motivo
 /// "Pedido PED-000012", con el aviso de stock bajo si corresponde); si alguna variante ya no tiene stock real, 409
 /// <c>stock_insuficiente</c> y no cambia nada. Cada ítem entregado guarda una copia del costo de su variante en ese
 /// momento (costo de lo vendido del resumen financiero). Entregar exige el cobro (S31): <c>MontoCobrado</c> y <c>MetodoPago</c>; si
@@ -248,6 +251,14 @@ public sealed class CambiarEstadoPedidoHandler(
         if (estado is EstadosDePedido.Entregado or EstadosDePedido.Cancelado && pedido.EstadoDePago == EstadosDePago.Informado)
         {
             return Resultado<PedidoDeTienda>.Falla(PedidosErrores.PagoSinRevisar());
+        }
+
+        // Un iPhone que volvió a la venta no se separa ni se entrega: puede ser de otro. Se puede cancelar.
+        if (estado != EstadosDePedido.Cancelado && pedido.LeFaltaApartar)
+        {
+            return Resultado<PedidoDeTienda>.Falla(pedido.EstadoDePago == EstadosDePago.Informado
+                ? PedidosErrores.PagoSinRevisar()
+                : PedidosErrores.FaltaElIphone());
         }
 
         if (estado == EstadosDePedido.Entregado

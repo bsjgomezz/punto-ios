@@ -1,3 +1,4 @@
+using PuntoIOS.Application.Features.Pedidos.Puertos;
 using PuntoIOS.Domain.Cuentas;
 using PuntoIOS.Domain.Locales;
 using PuntoIOS.Domain.Pedidos;
@@ -75,7 +76,8 @@ public sealed record ItemDePedidoDto(
 
 /// <summary>
 /// Celular del pedido (una unidad): la copia del equipo y del precio del momento en que se pidió. <c>TieneFoto</c>: la foto
-/// se pide por el pedido, así se ve aunque el equipo ya no esté en la tienda. Nunca lleva IMEI, costo, gastos ni ganancia.
+/// se pide por el pedido, así se ve aunque el equipo ya no esté en la tienda. <c>Situacion</c>: null = apartado para el pedido, o
+/// un código de <see cref="SituacionesDeCelular"/>. Nunca lleva IMEI, costo, gastos ni ganancia.
 /// </summary>
 public sealed record CelularDePedidoDto(
     Guid CelularId,
@@ -84,13 +86,52 @@ public sealed record CelularDePedidoDto(
     string Almacenamiento,
     string? Color,
     bool TieneFoto,
-    decimal Precio)
+    decimal Precio,
+    string? Situacion = null)
 {
-    public static CelularDePedidoDto Desde(CelularDePedido c) =>
-        new(c.CelularId, c.Marca, c.Modelo, c.Almacenamiento, c.Color, c.FotoId is not null, c.Precio);
+    /// <summary><paramref name="enVenta"/>: los que se liberaron y siguen en la tienda (<see cref="CelularesLiberados"/>).</summary>
+    public static IReadOnlyList<CelularDePedidoDto> DelPedido(PedidoDeTienda p, IReadOnlySet<Guid>? enVenta) =>
+        p.Celulares
+            .Select(c => new CelularDePedidoDto(
+                c.CelularId, c.Marca, c.Modelo, c.Almacenamiento, c.Color, c.FotoId is not null, c.Precio,
+                SituacionesDeCelular.De(p, c.CelularId, enVenta)))
+            .ToList();
 }
 
-/// <summary>Fila de "Mis compras" (el más nuevo primero).</summary>
+/// <summary>Qué pasó con un iPhone que se dejó de apartar porque nadie revisó el comprobante. Solo en pedidos activos.</summary>
+public static class SituacionesDeCelular
+{
+    /// <summary>Volvió a la tienda y sigue ahí: al revisar el comprobante se aparta de nuevo.</summary>
+    public const string EnVenta = "en_venta";
+
+    /// <summary>Ya no está: lo reservó o compró otro, o el local lo sacó de la tienda.</summary>
+    public const string NoDisponible = "no_disponible";
+
+    // Con el comprobante ya revisado se intentó apartar de nuevo: el que falta no vuelve a este pedido aunque otro lo suelte.
+    internal static string? De(PedidoDeTienda pedido, Guid celularId, IReadOnlySet<Guid>? enVenta) =>
+        !pedido.EstaActivo || !pedido.CelularesSinApartar.Contains(celularId) ? null
+        : pedido.EstadoDePago == EstadosDePago.Informado && enVenta?.Contains(celularId) == true ? EnVenta
+        : NoDisponible;
+}
+
+/// <summary>Consulta de los iPhones que los pedidos dejaron de apartar, para contar si todavía se pueden recuperar.</summary>
+internal static class CelularesLiberados
+{
+    /// <summary>De los iPhones sin apartar de esos pedidos, los que hoy se venden. Sin ninguno no consulta nada.</summary>
+    public static async Task<IReadOnlySet<Guid>> QueSiguenEnVentaAsync(
+        IPedidoRepositorio pedidos, IEnumerable<PedidoDeTienda> consultados, CancellationToken ct)
+    {
+        var ids = consultados.Where(p => p.EstaActivo).SelectMany(p => p.CelularesSinApartar).Distinct().ToList();
+        return ids.Count == 0
+            ? new HashSet<Guid>()
+            : (await pedidos.ObtenerCelularesAsync(ids, ct)).Values.Where(c => c.SeVende).Select(c => c.Celular.Id).ToHashSet();
+    }
+}
+
+/// <summary>
+/// Fila de "Mis compras" (el más nuevo primero). <c>CelularesLiberadosEn</c>, acá y en los demás: cuándo dejaron de estar
+/// apartados sus iPhones porque nadie revisó el comprobante (null = están apartados o el pedido ya terminó).
+/// </summary>
 public sealed record PedidoResumenDto(
     Guid Id,
     string Numero,
@@ -102,9 +143,10 @@ public sealed record PedidoResumenDto(
     DateTimeOffset VenceEn,
     string FormaDePago,
     string EstadoDePago,
-    IReadOnlyList<CelularDePedidoDto> Celulares)
+    IReadOnlyList<CelularDePedidoDto> Celulares,
+    DateTimeOffset? CelularesLiberadosEn = null)
 {
-    public static PedidoResumenDto Desde(PedidoDeTienda p) =>
+    public static PedidoResumenDto Desde(PedidoDeTienda p, IReadOnlySet<Guid>? enVenta = null) =>
         new(
             p.Id,
             p.Numero,
@@ -116,7 +158,8 @@ public sealed record PedidoResumenDto(
             p.VenceEn,
             p.FormaDePago,
             p.EstadoDePago,
-            p.Celulares.Select(CelularDePedidoDto.Desde).ToList());
+            CelularDePedidoDto.DelPedido(p, enVenta),
+            p.EstaActivo ? p.CelularesLiberadosEn : null);
 }
 
 /// <summary>Un comprobante del pedido, sin su ruta en el almacén ni quién lo revisó.</summary>
@@ -163,9 +206,11 @@ public sealed record PedidoDto(
     DateTimeOffset? DevueltoEn,
     IReadOnlyList<ComprobanteDto> Comprobantes,
     DatosParaTransferirDto? DatosParaTransferir,
-    IReadOnlyList<CelularDePedidoDto> Celulares)
+    IReadOnlyList<CelularDePedidoDto> Celulares,
+    DateTimeOffset? CelularesLiberadosEn = null)
 {
-    public static PedidoDto Desde(PedidoDeTienda p, DatosParaTransferir? delLocal, DateTimeOffset ahora) =>
+    public static PedidoDto Desde(
+        PedidoDeTienda p, DatosParaTransferir? delLocal, DateTimeOffset ahora, IReadOnlySet<Guid>? enVenta = null) =>
         new(
             p.Id,
             p.Numero,
@@ -190,7 +235,8 @@ public sealed record PedidoDto(
             p.DevueltoEn,
             p.Comprobantes.Select(ComprobanteDto.Desde).ToList(),
             delLocal is not null && p.AdmiteComprobante(ahora) ? DatosParaTransferirDto.Desde(delLocal) : null,
-            p.Celulares.Select(CelularDePedidoDto.Desde).ToList());
+            CelularDePedidoDto.DelPedido(p, enVenta),
+            p.EstaActivo ? p.CelularesLiberadosEn : null);
 }
 
 /// <summary>Datos bancarios del local para cobrar por transferencia (todo null si no están cargados).</summary>
@@ -219,9 +265,10 @@ public sealed record PedidoPanelResumenDto(
     ClienteDelPedidoResumenDto Cliente,
     string FormaDePago,
     string EstadoDePago,
-    IReadOnlyList<CelularDePedidoDto> Celulares)
+    IReadOnlyList<CelularDePedidoDto> Celulares,
+    DateTimeOffset? CelularesLiberadosEn = null)
 {
-    public static PedidoPanelResumenDto Desde(PedidoDeTienda p) =>
+    public static PedidoPanelResumenDto Desde(PedidoDeTienda p, IReadOnlySet<Guid>? enVenta = null) =>
         new(
             p.Id,
             p.Numero,
@@ -234,7 +281,8 @@ public sealed record PedidoPanelResumenDto(
             new ClienteDelPedidoResumenDto(p.NombreCliente, p.TelefonoCliente),
             p.FormaDePago,
             p.EstadoDePago,
-            p.Celulares.Select(CelularDePedidoDto.Desde).ToList());
+            CelularDePedidoDto.DelPedido(p, enVenta),
+            p.EstaActivo ? p.CelularesLiberadosEn : null);
 }
 
 /// <summary>
@@ -275,9 +323,10 @@ public sealed record PedidoPanelDto(
     DateTimeOffset? PagadoEn,
     DateTimeOffset? DevueltoEn,
     IReadOnlyList<ComprobanteDto> Comprobantes,
-    IReadOnlyList<CelularDePedidoDto> Celulares)
+    IReadOnlyList<CelularDePedidoDto> Celulares,
+    DateTimeOffset? CelularesLiberadosEn = null)
 {
-    public static PedidoPanelDto Desde(PedidoDeTienda p, CuentaCliente? cuenta) =>
+    public static PedidoPanelDto Desde(PedidoDeTienda p, CuentaCliente? cuenta, IReadOnlySet<Guid>? enVenta = null) =>
         new(
             p.Id,
             p.Numero,
@@ -309,5 +358,6 @@ public sealed record PedidoPanelDto(
             p.PagadoEn,
             p.DevueltoEn,
             p.Comprobantes.Select(ComprobanteDto.Desde).ToList(),
-            p.Celulares.Select(CelularDePedidoDto.Desde).ToList());
+            CelularDePedidoDto.DelPedido(p, enVenta),
+            p.EstaActivo ? p.CelularesLiberadosEn : null);
 }

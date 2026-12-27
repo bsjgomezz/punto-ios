@@ -241,7 +241,8 @@ describe("Caja: contar", () => {
     await contar();
     escribir("50000");
     fireEvent.click(guardar());
-    expect(await screen.findByRole("region", { name: "Guardado. Está justo" })).toHaveFocus();
+    const guardado = await screen.findByRole("region", { name: "Guardado. Está justo" });
+    await waitFor(() => expect(guardado).toHaveFocus());
     expect(caja.envios).toEqual([{ contado: 50000, esperado: 50000, nota: null }]);
   });
 
@@ -379,7 +380,9 @@ describe("Caja: se corta la red al guardar", () => {
     await contar();
     escribir("49500");
     fireEvent.click(guardar());
-    expect(await screen.findByRole("region", { name: `Guardado. Faltan ${formatearMonto(500)}` })).toHaveFocus();
+    const guardado = await screen.findByRole("region", { name: `Guardado. Faltan ${formatearMonto(500)}` });
+    // El foco pasa en un efecto, un instante después de que aparece.
+    await waitFor(() => expect(guardado).toHaveFocus());
     expect(caja.conteos).toHaveLength(2);
   });
 

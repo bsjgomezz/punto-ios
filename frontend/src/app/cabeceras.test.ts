@@ -26,6 +26,13 @@ describe("cabeceras de seguridad", () => {
     expect(csp).toEqual(expect.arrayContaining(["frame-ancestors 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'"]));
   });
 
+  it("la cámara y el micrófono solo se pueden usar en el testeo", async () => {
+    const cabeceras = await cabecerasDe("/testeo");
+    expect(cabeceras["Permissions-Policy"]).toContain("camera=(self), microphone=(self)");
+    expect(cabeceras["X-Content-Type-Options"]).toBe("nosniff");
+    expect((await cabecerasDe("/testeo/otra"))["Permissions-Policy"]).toContain("camera=(), microphone=()");
+  });
+
   it("el portal sigue sin mandar su dirección (lleva el código del cliente)", async () => {
     expect((await cabecerasDe("/seguimiento/ABC"))["Referrer-Policy"]).toBe("no-referrer");
     expect((await cabecerasDe("/tienda"))["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");

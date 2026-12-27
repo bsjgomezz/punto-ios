@@ -1,5 +1,6 @@
 "use client";
 
+import { SeccionTesteo } from "@/features/testeo/seccion-testeo";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { EnlaceEnTexto } from "@/components/enlace-en-texto";
 import { BackLink } from "@/components/back-link";
@@ -349,6 +350,8 @@ export function CanjeDetalle({ id }: { id: string }) {
             <h2 className="client-form-title">iPhone que le interesa</h2>
             <p>{canje.celularInteresNombre ?? "No eligió"}</p>
           </section>
+
+          <SeccionTesteo ficha="canjes" id={canje.id} puedeTestear={puedeGestionar} />
 
           <section aria-label="Imágenes" className="client-form">
             <h2 className="client-form-title">Imágenes</h2>

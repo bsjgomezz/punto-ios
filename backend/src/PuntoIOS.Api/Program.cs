@@ -14,6 +14,7 @@ using PuntoIOS.Api.Pedidos;
 using PuntoIOS.Api.PedidosWeb;
 using PuntoIOS.Api.Seguridad;
 using PuntoIOS.Api.Sesion;
+using PuntoIOS.Api.Testeos;
 using PuntoIOS.Infrastructure;
 using PuntoIOS.Api.Plazos;
 using PuntoIOS.Infrastructure.Persistence;
@@ -98,6 +99,7 @@ builder.Services.AddLimitesDePedidosWeb();
 builder.Services.AddLimitesDeMiCuenta();
 builder.Services.AddPedidosDeLaTienda();
 builder.Services.AddPlanCanje();
+builder.Services.AddLimitesDeTesteos();
 builder.Services.AddReservasDeCelulares();
 
 builder.Services.AddHealthChecks()

@@ -119,6 +119,9 @@ Orden acordado: S23.6 → S23.7 → S23.4/S23.5 (Fase 8b, ya completados arriba)
 - Decisión del dueño (19/12/2026): no se carga nada sin internet. Se descartan la cola offline, la sincronización y los conflictos (ex S36, S37, S38).
 **Pruebas:** corte de red y servidor apagado; stock guardado visible sin conexión.
 
+### Testeo rápido de iPhone (`docs/superpowers/specs/2026-12-27-testeo-de-iphone-design.md`)
+- QR en la ficha de la orden, del canje y del celular en venta; 14 pruebas en Safari y el resultado en la ficha. 🟡 *Compilado y probado por Claude el 2026-12-27 (pendiente: pruebas del dueño): `dotnet test` 2304/2304 (1646 unitarias, 3 arquitectura, 655 integración con PostgreSQL 16); `npx vitest run` 2107/2107; lint, typecheck y build sin errores; `e2e/testeo.spec.ts` 4/4 con cámara y micrófono simulados y el backend simulado. **No se pudo verificar:** un iPhone de verdad (permisos de Safari, lentes, sonido en silencio, sensor de movimiento). Migración `Testeos` (aditiva). Pasos del dueño, en este orden: 1) migración, 2) backend, 3) frontend.*
+
 ### Fase 13 — Seguridad, pruebas finales y servidor → Hito D
 Revisión de permisos y secretos, rate limiting, validación de archivos, auditoría completa, pruebas E2E de flujos críticos, HTTPS, backups y recuperación, logs y monitoreo, documentación de despliegue.
 

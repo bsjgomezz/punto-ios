@@ -31,6 +31,9 @@ public static class Politicas
     /// </summary>
     public const string ProveedoresAlta = "proveedores-alta";
 
+    /// <summary>Testear el equipo de una orden: reparaciones.recepcion (al recibirlo) o reparaciones.trabajo_tecnico.</summary>
+    public const string ReparacionesTestear = "reparaciones-testear";
+
     /// <summary>Permisos que acepta cada política combinada (alcanza con uno).</summary>
     public static readonly IReadOnlyDictionary<string, string[]> Combinadas = new Dictionary<string, string[]>
     {
@@ -38,5 +41,6 @@ public static class Politicas
         [ProductosGestionar] = [Permisos.AccesoriosGestionar, Permisos.RepuestosGestionar],
         [ProductosStock] = [Permisos.AccesoriosStock, Permisos.RepuestosGestionar],
         [ProveedoresAlta] = [Permisos.PresupuestosGestionar, Permisos.ComprasGestionar],
+        [ReparacionesTestear] = [Permisos.ReparacionesRecepcion, Permisos.ReparacionesTrabajoTecnico],
     };
 }

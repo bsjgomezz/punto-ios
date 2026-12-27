@@ -305,6 +305,12 @@ public static class AccionesAuditadas
 
     /// <summary>El local volvió a mostrar un comentario que había quitado.</summary>
     public const string ComentarioMostrado = "comentario_mostrado";
+
+    /// <summary>
+    /// Se completó un testeo del equipo (orden, canje o celular). Cambios: "anda", "falla" y "sin_probar" (nombres de las
+    /// pruebas; solo los que tienen alguna). El usuario es quien lo inició.
+    /// </summary>
+    public const string TesteoCompletado = "testeo_completado";
 }
 
 /// <summary>

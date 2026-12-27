@@ -4047,6 +4047,72 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                     b.ToTable("versiones_presupuesto", (string)null);
                 });
 
+            modelBuilder.Entity("PuntoIOS.Domain.Testeos.Testeo", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CompletadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completado_en");
+
+                    b.Property<DateTimeOffset>("CreadoEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("creado_en");
+
+                    b.Property<string>("Equipo")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("equipo");
+
+                    b.Property<string>("Huella")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("huella");
+
+                    b.Property<Guid?>("IniciadoPorUsuarioId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("iniciado_por_usuario_id");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notas");
+
+                    b.Property<string>("Origen")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("origen");
+
+                    b.Property<Guid>("OrigenId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("origen_id");
+
+                    b.Property<DateTimeOffset>("VenceEn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("vence_en");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Huella")
+                        .IsUnique();
+
+                    b.HasIndex("LocalId", "Origen", "OrigenId", "CompletadoEn");
+
+                    b.ToTable("testeos", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_testeos_origen", "origen IN ('reparacion', 'canje', 'celular')");
+                        });
+                });
+
             modelBuilder.Entity("PuntoIOS.Domain.Accesorios.FotoProducto", b =>
                 {
                     b.HasOne("PuntoIOS.Domain.Locales.Local", null)
@@ -4973,6 +5039,42 @@ namespace PuntoIOS.Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("PuntoIOS.Domain.Testeos.Testeo", b =>
+                {
+                    b.HasOne("PuntoIOS.Domain.Locales.Local", null)
+                        .WithMany()
+                        .HasForeignKey("LocalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsMany("PuntoIOS.Domain.Testeos.ResultadoDePrueba", "Resultados", b1 =>
+                        {
+                            b1.Property<Guid>("TesteoId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<string>("Codigo")
+                                .IsRequired();
+
+                            b1.Property<string>("Resultado")
+                                .IsRequired();
+
+                            b1.HasKey("TesteoId", "__synthesizedOrdinal");
+
+                            b1.ToTable("testeos");
+
+                            b1
+                                .ToJson("resultados")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("TesteoId");
+                        });
+
+                    b.Navigation("Resultados");
                 });
 
             modelBuilder.Entity("PuntoIOS.Domain.Identidad.Rol", b =>

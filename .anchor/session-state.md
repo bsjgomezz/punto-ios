@@ -1,6 +1,6 @@
 # Session state (auto-saved — last known reality)
 
-_Updated: 2026-12-27 21:44:23_  ·  branch: `claude/bold-fermi-j4fpna`
+_Updated: 2026-12-27 21:44:36_  ·  branch: `claude/bold-fermi-j4fpna`
 
 ## Uncommitted changes
 ```
@@ -9,12 +9,13 @@ _Updated: 2026-12-27 21:44:23_  ·  branch: `claude/bold-fermi-j4fpna`
 
 Diff stat:
 ```
- .anchor/session-state.md | 26 +-------------------------
- 1 file changed, 1 insertion(+), 25 deletions(-)
+ .anchor/session-state.md | 21 +--------------------
+ 1 file changed, 1 insertion(+), 20 deletions(-)
 ```
 
 ## Recent commits
 ```
+3e36c73 Actualizar el estado de sesion autoguardado
 069752c Testeo rapido de iPhone con QR en reparaciones, canjes y celulares
 072801b Pruebas de caja y finanzas que no dependen de la velocidad de la maquina
 eedcb16 Actualizar el estado de sesion autoguardado
@@ -22,7 +23,6 @@ c0155b2 Actualizar el estado de sesion autoguardado
 e3f74d4 Actualizar el estado de sesion autoguardado
 ad9aca7 Actualizar el estado de sesion autoguardado
 9eedfa6 Actualizar el estado de sesion autoguardado
-7011536 Avisos de comprobantes sin revisar y permiso de la mano de obra
 ```
 
 ## Resume

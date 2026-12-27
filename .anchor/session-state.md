@@ -1,6 +1,6 @@
 # Session state (auto-saved — last known reality)
 
-_Updated: 2026-12-27 21:09:10_  ·  branch: `claude/bold-fermi-j4fpna`
+_Updated: 2026-12-27 21:10:09_  ·  branch: `claude/bold-fermi-j4fpna`
 
 ## Uncommitted changes
 ```
@@ -9,12 +9,13 @@ _Updated: 2026-12-27 21:09:10_  ·  branch: `claude/bold-fermi-j4fpna`
 
 Diff stat:
 ```
- .anchor/session-state.md | 35 +----------------------------------
- 1 file changed, 1 insertion(+), 34 deletions(-)
+ .anchor/session-state.md | 21 +--------------------
+ 1 file changed, 1 insertion(+), 20 deletions(-)
 ```
 
 ## Recent commits
 ```
+9eedfa6 Actualizar el estado de sesion autoguardado
 7011536 Avisos de comprobantes sin revisar y permiso de la mano de obra
 609b759 Prueba de pagos que no depende del orden
 12ae7e3 Revision completa, seguridad y decisiones del local
@@ -22,7 +23,6 @@ Diff stat:
 167fd42 Caja: contar la plata en vez de abrir y cerrar
 becddbb Plata: una sola cuenta con lo que te quedo
 a20625c Vender: celulares y accesorios en una sola venta
-826fb5a Panel simple: seis secciones con pestanas y pendientes del dia
 ```
 
 ## Resume

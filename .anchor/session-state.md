@@ -1,42 +1,28 @@
 # Session state (auto-saved — last known reality)
 
-_Updated: 2026-12-21 22:03:22_  ·  branch: `main`
+_Updated: 2026-12-27 21:09:10_  ·  branch: `claude/bold-fermi-j4fpna`
 
 ## Uncommitted changes
 ```
  M .anchor/session-state.md
- M graphify-out/.graphify_build_state.json
- M graphify-out/.graphify_labels.json.sig
- M graphify-out/.graphify_labels.pending.json
- M graphify-out/GRAPH_REPORT.md
- M graphify-out/graph.html
- M graphify-out/graph.json
- M graphify-out/manifest.json
 ```
 
 Diff stat:
 ```
- .anchor/session-state.md                   |  28 +-
- graphify-out/.graphify_build_state.json    |   2 +-
- graphify-out/.graphify_labels.json.sig     |   2 +-
- graphify-out/.graphify_labels.pending.json | 152 +++--
- graphify-out/GRAPH_REPORT.md               | 899 ++++++++++++++++-------------
- graphify-out/graph.html                    |   8 +-
- graphify-out/graph.json                    |   2 +-
- graphify-out/manifest.json                 | 486 +++++++++++++---
- 8 files changed, 975 insertions(+), 604 deletions(-)
+ .anchor/session-state.md | 35 +----------------------------------
+ 1 file changed, 1 insertion(+), 34 deletions(-)
 ```
 
 ## Recent commits
 ```
-037224f Plan canje: pagina publica, Mi cuenta y panel
-0649e53 Login en iPhone: Google por redirección, dominio propio de Firebase Auth y formulario sin trabarse
-0770c51 F12: app instalable, botón Instalar app, indicador de conexión, stock sin internet y fondo de cintas en el catálogo
-99abbc6 F12: plan de app instalable, íconos y logo de Punto iOS
-d816f07 F11 Finanzas: cuentas, caja diaria, gastos, retiros, transferencias, resumen de ganancias y CSV
-07d2a1b Rediseño de Control del taller: tarjetas por técnico, barra por estado, historial con signo y páginas
-feecc74 F10 S30c: Control del taller (tablero por técnico, uso de repuestos e historial de stock)
-b87cd0c F10 S30b: venta de mostrador (backend, pantalla y pruebas)
+7011536 Avisos de comprobantes sin revisar y permiso de la mano de obra
+609b759 Prueba de pagos que no depende del orden
+12ae7e3 Revision completa, seguridad y decisiones del local
+946309b Comentarios de clientes con compra o reparacion entregada
+167fd42 Caja: contar la plata en vez de abrir y cerrar
+becddbb Plata: una sola cuenta con lo que te quedo
+a20625c Vender: celulares y accesorios en una sola venta
+826fb5a Panel simple: seis secciones con pestanas y pendientes del dia
 ```
 
 ## Resume

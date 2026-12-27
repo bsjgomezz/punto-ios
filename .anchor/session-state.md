@@ -1,6 +1,6 @@
 # Session state (auto-saved — last known reality)
 
-_Updated: 2026-12-27 21:10:09_  ·  branch: `claude/bold-fermi-j4fpna`
+_Updated: 2026-12-27 21:10:28_  ·  branch: `claude/bold-fermi-j4fpna`
 
 ## Uncommitted changes
 ```
@@ -15,6 +15,7 @@ Diff stat:
 
 ## Recent commits
 ```
+ad9aca7 Actualizar el estado de sesion autoguardado
 9eedfa6 Actualizar el estado de sesion autoguardado
 7011536 Avisos de comprobantes sin revisar y permiso de la mano de obra
 609b759 Prueba de pagos que no depende del orden
@@ -22,7 +23,6 @@ Diff stat:
 946309b Comentarios de clientes con compra o reparacion entregada
 167fd42 Caja: contar la plata en vez de abrir y cerrar
 becddbb Plata: una sola cuenta con lo que te quedo
-a20625c Vender: celulares y accesorios en una sola venta
 ```
 
 ## Resume

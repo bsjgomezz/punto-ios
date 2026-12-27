@@ -1,5 +1,6 @@
 "use client";
 
+import { SeccionTesteo } from "@/features/testeo/seccion-testeo";
 import { useSearchParams } from "next/navigation";
 import { type PointerEvent as EventoDePuntero, useEffect, useRef, useState } from "react";
 import { EnlaceEnTexto } from "@/components/enlace-en-texto";
@@ -77,6 +78,7 @@ const ETIQUETAS: Record<string, string> = {
 };
 
 const ACCIONES: Record<string, string> = {
+  testeo_completado: "Testeo del equipo",
   creado: "Celular cargado",
   editado: "Datos editados",
   imei_consultado: "IMEI completo consultado",
@@ -801,6 +803,8 @@ export function CelularDetalle({ id }: { id: string }) {
               </p>
             )}
           </section>
+
+          <SeccionTesteo ficha="celulares" id={id} puedeTestear={puedeGestionar} onGuardado={recargar} />
 
           {puedeVerCostos && celular.costos && (
             <CostosDelCelular

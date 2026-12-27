@@ -296,6 +296,8 @@ describe("Cuánto quedó: un solo período", () => {
     fireEvent.click(boton("Elegir fechas"));
     expect(screen.getByLabelText("Desde")).toHaveValue("2026-12-01");
     expect(screen.getByLabelText("Hasta")).toHaveValue("2026-12-22");
+    // Venta por venta pide su primer día recién cuando llega el período: si no se espera, cae después de vaciar la lista.
+    await waitFor(() => expect(pedidos).toContain("dia 2026-12-18 todas"));
     pedidos.length = 0;
 
     fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2025-01-01" } });

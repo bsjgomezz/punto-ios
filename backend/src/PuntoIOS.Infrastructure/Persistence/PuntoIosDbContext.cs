@@ -17,6 +17,7 @@ using PuntoIOS.Domain.Operaciones;
 using PuntoIOS.Domain.Pedidos;
 using PuntoIOS.Domain.Proveedores;
 using PuntoIOS.Domain.Reparaciones;
+using PuntoIOS.Domain.Testeos;
 using PuntoIOS.Infrastructure.Persistence.Configurations;
 
 namespace PuntoIOS.Infrastructure.Persistence;
@@ -73,6 +74,8 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
     public DbSet<PedidoDeTienda> PedidosTienda => Set<PedidoDeTienda>();
 
     public DbSet<SolicitudDeCanje> SolicitudesCanje => Set<SolicitudDeCanje>();
+
+    public DbSet<Testeo> Testeos => Set<Testeo>();
 
     public DbSet<ComentarioDeCliente> ComentariosCliente => Set<ComentarioDeCliente>();
 
@@ -132,6 +135,7 @@ public sealed class PuntoIosDbContext(DbContextOptions<PuntoIosDbContext> option
         modelBuilder.Entity<FotoProducto>().HasQueryFilter(f => f.LocalId == LocalActualId);
         modelBuilder.Entity<PedidoDeTienda>().HasQueryFilter(p => p.LocalId == LocalActualId);
         modelBuilder.Entity<SolicitudDeCanje>().HasQueryFilter(s => s.LocalId == LocalActualId);
+        modelBuilder.Entity<Testeo>().HasQueryFilter(t => t.LocalId == LocalActualId);
         modelBuilder.Entity<ComentarioDeCliente>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<CompraAProveedor>().HasQueryFilter(c => c.LocalId == LocalActualId);
         modelBuilder.Entity<VentaDeMostrador>().HasQueryFilter(v => v.LocalId == LocalActualId);

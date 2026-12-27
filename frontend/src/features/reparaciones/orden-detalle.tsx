@@ -1,5 +1,6 @@
 "use client";
 
+import { SeccionTesteo } from "@/features/testeo/seccion-testeo";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackLink } from "@/components/back-link";
@@ -93,6 +94,7 @@ type Estado =
   | { kind: "error" };
 
 const ACCIONES: Record<string, string> = {
+  testeo_completado: "Testeo del equipo",
   creado: "Equipo recibido",
   desbloqueo_consultado: "Se vio el código de desbloqueo",
   estado_cambiado: "Cambió el estado",
@@ -2339,6 +2341,13 @@ export function OrdenDetalle({ id }: { id: string }) {
               onRecargar={() => setRecarga((n) => n + 1)}
             />
           )}
+
+          <SeccionTesteo
+            ficha="reparaciones"
+            id={id}
+            puedeTestear={puedeRecepcion || puedeTrabajoTecnico}
+            onGuardado={() => setRecarga((n) => n + 1)}
+          />
 
           <section aria-label="Fotos del equipo" className="history">
             <h2 className="client-form-title">Fotos</h2>

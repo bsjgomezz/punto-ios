@@ -105,6 +105,7 @@ using PuntoIOS.Application.Features.Reparaciones.Puertos;
 using PuntoIOS.Application.Features.Reparaciones.ResponderPresupuesto;
 using PuntoIOS.Application.Features.Reparaciones.SolicitarReparacionWeb;
 using PuntoIOS.Application.Features.Reparaciones.VerDesbloqueo;
+using PuntoIOS.Application.Features.Testeos;
 using PuntoIOS.Application.Features.TiendaPublica;
 using PuntoIOS.Application.Features.Identidad.IdentificarUsuario;
 using PuntoIOS.Application.Features.Identidad.ListarCuentasCliente;
@@ -358,6 +359,12 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ObtenerImagenDeCanjeHandler>();
         services.AddScoped<OfertarCanjeHandler>();
         services.AddScoped<CerrarCanjeHandler>();
+
+        // Testeo rápido del equipo: iniciarlo y verlo desde las fichas, y completarlo desde el iPhone con el código.
+        services.AddScoped<IniciarTesteoHandler>();
+        services.AddScoped<ListarTesteosHandler>();
+        services.AddScoped<ConsultarTesteoHandler>();
+        services.AddScoped<CompletarTesteoHandler>();
         services.AddSingleton<ListarModelosDeIphoneHandler>();
 
         // Comentarios de clientes: desde la cuenta, desde el seguimiento, en la página de inicio y en el panel. Usan los límites

@@ -1,0 +1,301 @@
+.testeo {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: min(100% - 2rem, 30rem);
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding-block: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-bottom));
+}
+
+.testeo-avance p {
+  margin: 0 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.testeo-avance progress {
+  display: block;
+  width: 100%;
+  height: 0.4rem;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--line);
+  overflow: hidden;
+  appearance: none;
+}
+
+.testeo-avance progress::-webkit-progress-bar {
+  background: var(--line);
+}
+
+.testeo-avance progress::-webkit-progress-value {
+  background: var(--violet);
+}
+
+.testeo-avance progress::-moz-progress-bar {
+  background: var(--violet);
+}
+
+.testeo-prueba {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.testeo-prueba h1 {
+  margin: 0;
+  font-size: 1.7rem;
+  outline: none;
+}
+
+.testeo-prueba p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.testeo-prueba .field {
+  width: 100%;
+}
+
+.testeo-prueba textarea {
+  /* 16 px: con menos, el iPhone agranda la página al escribir. */
+  font-size: 1rem;
+}
+
+.testeo .btn {
+  min-height: 3rem;
+}
+
+.testeo-video {
+  width: 100%;
+  max-height: 45dvh;
+  border-radius: 0.75rem;
+  background: #000;
+  object-fit: contain;
+}
+
+.testeo-espejo {
+  transform: scaleX(-1);
+}
+
+.testeo-lentes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.testeo-lentes p {
+  width: 100%;
+}
+
+.testeo-lentes [aria-pressed="true"] {
+  border-color: var(--violet);
+}
+
+.testeo-nivel {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 12rem;
+  height: 12rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.testeo-nivel span {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--violet);
+}
+
+/* Siempre a mano, aunque la prueba sea larga. */
+.testeo-botones {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  padding-block: 0.75rem max(0.5rem, env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+
+/* Con :hover también: en el iPhone queda puesto después de tocar, y parecería una respuesta ya elegida. */
+.testeo-botones .btn.testeo-falla:not(:disabled),
+.testeo-botones .btn.testeo-anda:not(:disabled) {
+  min-height: 3.75rem;
+  font-size: 1.15rem;
+  background: transparent;
+  box-shadow: none;
+}
+
+.testeo-botones .testeo-falla {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.testeo-botones .testeo-anda {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.testeo-botones .btn.testeo-falla[aria-pressed="true"]:not(:disabled) {
+  background: color-mix(in srgb, var(--bad) 22%, transparent);
+}
+
+.testeo-botones .btn.testeo-anda[aria-pressed="true"]:not(:disabled) {
+  background: color-mix(in srgb, var(--ok) 22%, transparent);
+}
+
+.testeo-terminar {
+  grid-column: 1 / -1;
+  min-height: 2.75rem;
+  border: 0;
+  background: none;
+  color: var(--violet);
+  font: inherit;
+  text-decoration: underline;
+}
+
+.testeo-lista {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.testeo-lista button {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.testeo-guardar {
+  width: 100%;
+}
+
+.testeo-resultado {
+  flex: none;
+  color: var(--muted);
+}
+
+.testeo-resultado-anda {
+  color: var(--ok);
+}
+
+.testeo-resultado-falla {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+.testeo-lienzo,
+.testeo-color {
+  position: fixed;
+  z-index: 200;
+  inset: 0;
+}
+
+.testeo-color {
+  border: 0;
+  border-radius: 0;
+}
+
+.testeo-lienzo {
+  display: grid;
+  background: var(--bg);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.testeo-lienzo > span {
+  border: 1px solid var(--line);
+}
+
+.testeo-lienzo > span[data-pintado] {
+  border-color: transparent;
+  background: var(--violet-strong);
+}
+
+.testeo-lienzo .testeo-salir {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  background: var(--surface);
+  touch-action: none;
+}
+
+/* ---------- En la ficha del personal ---------- */
+.testeo-qr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+/* Fondo blanco con margen: sobre el fondo oscuro la cámara no lo lee. */
+.testeo-qr-imagen {
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: #fff;
+  line-height: 0;
+}
+
+.testeo-qr-datos {
+  display: grid;
+  flex: 1 1 14rem;
+  gap: 0.6rem;
+  justify-items: start;
+}
+
+.testeo-qr-datos p {
+  margin: 0;
+}
+
+.testeo-codigo {
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.testeo-aviso {
+  margin: 0.75rem 0;
+}
+
+.testeo-guardado {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.testeo-guardado p {
+  margin: 0;
+}
+
+.testeo-guardado ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.25rem 1.5rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.testeo-guardado li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}

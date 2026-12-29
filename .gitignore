@@ -26,3 +26,6 @@ test-results/
 .DS_Store
 Thumbs.db
 _to_delete/
+
+# Estado de sesion autoguardado (se reescribe solo)
+.anchor/session-state.md

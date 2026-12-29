@@ -63,7 +63,8 @@ describe("fotos que no subieron al recibir el equipo", () => {
     const onCreada = await recibirCon(["a.jpg", "b.jpg", "c.jpg"]);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("2 fotos no subieron (de 3)");
-    expect(screen.getByRole("heading", { name: "Equipo recibido: orden 25" })).toHaveFocus();
+    // El foco se pone en un efecto, que puede correr un instante después de que aparece el aviso.
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Equipo recibido: orden 25" })).toHaveFocus());
     expect(screen.queryByText("a.jpg")).not.toBeInTheDocument();
     expect(onCreada).not.toHaveBeenCalled();
 
